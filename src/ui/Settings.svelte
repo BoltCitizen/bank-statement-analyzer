@@ -36,7 +36,7 @@
 </section>
 <section class="box">
   <h2>App</h2>
-  <div class="row"><span>Version</span><span class="num" data-testid="version">{__APP_VERSION__}</span></div>
+  <div class="row"><span>Version</span><span class="num" data-testid="version">{__APP_VERSION__} · {__APP_BUILT__}</span></div>
   <div class="row"><span>Commit</span><span class="num">{__APP_COMMIT__}</span></div>
 </section>
 

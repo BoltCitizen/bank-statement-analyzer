@@ -5,6 +5,8 @@
 export interface VersionInfo {
   version: string;
   commit: string;
+  /** Build date and time; missing from versions built before it existed. */
+  built?: string;
   changes: string[];
 }
 

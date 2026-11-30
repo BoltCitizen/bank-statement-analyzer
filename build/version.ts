@@ -3,6 +3,8 @@ import { execSync } from 'node:child_process';
 export interface BuildInfo {
   version: string;
   commit: string;
+  /** Build date and time, German local time ("30.11.2026, 15:33"). */
+  built: string;
   changes: string[];
 }
 
@@ -22,5 +24,13 @@ export function buildInfo(): BuildInfo {
     .split('\n')
     .map((s) => s.trim())
     .filter(Boolean);
-  return { version: count, commit, changes };
+  const built = new Intl.DateTimeFormat('de-DE', {
+    timeZone: 'Europe/Berlin',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date());
+  return { version: count, commit, built, changes };
 }

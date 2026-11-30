@@ -12,6 +12,7 @@ export default defineConfig(({ mode }) => {
     define: {
       __APP_VERSION__: JSON.stringify(info.version),
       __APP_COMMIT__: JSON.stringify(info.commit),
+      __APP_BUILT__: JSON.stringify(info.built),
     },
     build: {
       target: 'es2022',
