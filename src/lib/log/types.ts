@@ -2,7 +2,7 @@
  * One line of log/<device>.jsonl. Each device appends only to its own file.
  * Current state = all CSVs + all device logs merged by time (see merge.ts).
  */
-export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry;
+export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry;
 
 interface Base {
   /** Unique: "<device>:<seq>". */
@@ -75,7 +75,23 @@ export interface ImportEntry extends Base {
   booked: string[];
 }
 
+/**
+ * Sets (or deletes) one rule. The newest entry per rule id wins. Rules apply in
+ * order of pos; the first match decides; a manual category always wins.
+ */
+export interface RuleEntry extends Base {
+  type: 'rule';
+  rule: string;
+  /** Condition in canonical form (rule language of the Python app). */
+  when: string;
+  category: string;
+  comment: string;
+  pos: number;
+  deleted?: boolean;
+}
+
 export type NewEntry =
+  | Omit<RuleEntry, keyof Base>
   | Omit<ImportEntry, keyof Base>
   | Omit<DeviceEntry, keyof Base>
   | Omit<CategorizeEntry, keyof Base>
