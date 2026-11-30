@@ -301,22 +301,32 @@ export function applyView(rows: Transaction[], view: TableView, ctx: RowContext)
 }
 
 /**
+ * The next state of a sort level on a header click: the direction turns; the
+ * amount also goes through its absolute value (↓, ↑, |↓|, |↑|, then ↓ again).
+ */
+export function nextSort(s: SortLevel): SortLevel {
+  if (s.key !== 'amount') return { ...s, desc: !s.desc };
+  if (s.desc) return s.abs ? { key: s.key, desc: false, abs: true } : { key: s.key, desc: false };
+  return s.abs ? { key: s.key, desc: true } : { key: s.key, desc: true, abs: true };
+}
+
+/**
  * A click on a column header sorts by that column only; a click on the only
- * sort column turns its direction (keeping "absolut" for the amount).
+ * sort column moves it on (see nextSort).
  */
 export function clickSort(view: TableView, key: ColumnKey): TableView {
   const first = view.sort[0];
-  if (first?.key === key) return { ...view, sort: [view.sort.length === 1 ? { ...first, desc: !first.desc } : first] };
+  if (first?.key === key) return { ...view, sort: [view.sort.length === 1 ? nextSort(first) : first] };
   return { ...view, sort: [{ key, desc: defaultDesc(COLUMN.get(key)!) }] };
 }
 
 /**
  * Shift-click: the column becomes the next sort level, or, if it already is
- * one, turns that level's direction.
+ * one, moves that level on (see nextSort).
  */
 export function addSort(view: TableView, key: ColumnKey): TableView {
   const i = view.sort.findIndex((s) => s.key === key);
-  if (i >= 0) return { ...view, sort: view.sort.map((s, j) => (j === i ? { ...s, desc: !s.desc } : s)) };
+  if (i >= 0) return { ...view, sort: view.sort.map((s, j) => (j === i ? nextSort(s) : s)) };
   if (view.sort.length >= MAX_SORT) return view;
   return { ...view, sort: [...view.sort, { key, desc: defaultDesc(COLUMN.get(key)!) }] };
 }

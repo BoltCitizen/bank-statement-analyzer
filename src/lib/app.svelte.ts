@@ -8,7 +8,6 @@ import { virtualTransactions, type Transaction } from './transactions';
 import type { TxState } from './log/merge';
 import type { NewEntry } from './log/types';
 import { canonicalCategory } from './names';
-import { planMigration, type MigrationPlan } from './migration';
 import { CSV_FOLDER_ERROR, findCsv } from './store/csvguard';
 import { caseOf, caseView, type CaseView } from './cases';
 import type { CaseEntry } from './log/types';
@@ -16,6 +15,7 @@ import { suggestRules, type RuleSuggestion } from './suggest';
 import { evaluate } from './rules/evaluate';
 import { compileRules, effectiveCategories, type CompiledRule, type Effective } from './rules/apply';
 import type { GroupMode } from './group';
+import { CpiFormatError, mergeCpi, parseCpiCsv, type Cpi } from './cpi';
 import { DEFAULT_VIEW, mergedComment, normalizeView, type ColumnKey, type TableView } from './table';
 
 /** Result line of the last import, shown in the import box. */
@@ -81,9 +81,6 @@ export class App {
   /** Category per transaction after manual choices and rules. */
   effective = $state.raw<Map<string, Effective>>(new Map());
   rules = $state.raw<CompiledRule[]>([]);
-  /** A planned migration from the Python app, shown with its report until taken over or closed. */
-  pendingMigration = $state.raw<MigrationPlan | null>(null);
-  migrated = $state(false);
   /** Notes per category, from the Python app (snapshot). */
   categoryNotes = $state.raw<Map<string, string>>(new Map());
   /** Rule open in the editor: an id, or "" for a new rule. */
@@ -109,6 +106,8 @@ export class App {
   ruleCounts = $state.raw<Map<string, number>>(new Map());
   /** All notes per transaction, merged into one text (column "Kommentar"). */
   notes = $state.raw<Map<string, string>>(new Map());
+  /** Consumer price index: bundled values with imported ones on top. */
+  cpi = $state.raw<Cpi>(mergeCpi([]));
   /** Layout of the transactions table. Changes show at once and are written shortly after. */
   tableView = $state.raw<TableView>(DEFAULT_VIEW);
   /** Layer "Tabelle" (columns and sorting) is open. */
@@ -272,9 +271,9 @@ export class App {
     this.followUps = st ? new Map(st.followUps) : new Map();
     this.followUpDue = st ? new Map(st.followUpDue) : new Map();
     this.rules = st ? compileRules(st.rules) : [];
-    this.migrated = st?.migrated ?? false;
     this.categoryNotes = st ? new Map(st.categoryNotes) : new Map();
     this.groupIgnored = st ? new Map(st.groupIgnored) : new Map();
+    this.cpi = mergeCpi(st?.cpi ?? []);
     this.effective = st ? effectiveCategories(this.transactions, st.tx, this.rules, { comments: st.comments, followUps: st.followUps }) : new Map();
     const ruleComment = new Map(this.rules.map((r) => [r.entry.rule, r.entry.comment]));
     const notes = new Map<string, string>();
@@ -389,31 +388,31 @@ export class App {
     });
   }
 
+  /**
+   * Imports consumer price index values from a Bundesbank CSV picked by the user.
+   * Only months that are new or changed are stored; nothing new is no step.
+   */
+  async importCpi(file: File): Promise<void> {
+    await this.guard(async () => {
+      let values: Map<string, number>;
+      try {
+        values = parseCpiCsv(new TextDecoder().decode(await file.arrayBuffer()));
+      } catch (e) {
+        if (e instanceof CpiFormatError) return void (this.errors = [...this.errors, `${file.name}: ${e.message}`]);
+        throw e;
+      }
+      const changed: Record<string, number> = {};
+      for (const [m, v] of values) if (this.cpi.get(m) !== v) changed[m] = v;
+      if (!Object.keys(changed).length) return;
+      await this.folder!.record([{ type: 'cpi', name: file.name, values: changed }]);
+      await this.saved();
+    });
+  }
+
   /** Opens the rule editor for a new rule with this condition; it counts only once saved. */
   newRule(when: string): void {
     this.ruleDraft = { when, category: '' };
     this.editingRule = '';
-  }
-
-  /** Reads the Python app's state files and plans the migration. Writes nothing. */
-  async readMigration(files: File[]): Promise<void> {
-    await this.guard(async () => {
-      const f = this.folder;
-      if (!f || !files.length) return;
-      const picked = await Promise.all(files.map(async (x) => ({ name: x.name, bytes: new Uint8Array(await x.arrayBuffer()) })));
-      this.pendingMigration = await planMigration(picked, f.state);
-    });
-  }
-
-  /** "Übernehmen": writes the migration as one undoable step. Only without differences. */
-  async finishMigration(): Promise<void> {
-    const m = this.pendingMigration;
-    if (!m || m.differences.length) return;
-    await this.guard(async () => {
-      await this.folder!.record(m.entries);
-      this.pendingMigration = null;
-      await this.saved();
-    });
   }
 
   /** Saves the rule from the editor (rule "" = new, added at the end). Saving without a change is no step. */
@@ -606,10 +605,6 @@ export class App {
       await f.record(entries);
       await this.saved();
     });
-  }
-
-  cancelMigration(): void {
-    this.pendingMigration = null;
   }
 
   cancelImport(): void {

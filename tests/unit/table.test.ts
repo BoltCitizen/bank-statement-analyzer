@@ -7,6 +7,7 @@ import {
   applyView,
   addSort,
   clickSort,
+  nextSort,
   gridTemplate,
   setWidth,
   filterLabel,
@@ -55,6 +56,22 @@ describe('sorting', () => {
     v = addSort(v, 'date');
     expect(v.sort[1]).toEqual({ key: 'date', desc: false });
     expect(clickSort(DEFAULT_VIEW, 'date').sort).toEqual([{ key: 'date', desc: true }]); // drops the amount level first
+  });
+
+  it('a header click on the amount goes through its absolute value', () => {
+    let v: TableView = { ...DEFAULT_VIEW, sort: [{ key: 'amount', desc: true }] };
+    const seen = [];
+    for (let i = 0; i < 4; i++) {
+      v = clickSort(v, 'amount');
+      seen.push(v.sort[0]);
+    }
+    expect(seen).toEqual([
+      { key: 'amount', desc: false },
+      { key: 'amount', desc: true, abs: true },
+      { key: 'amount', desc: false, abs: true },
+      { key: 'amount', desc: true },
+    ]);
+    expect(nextSort({ key: 'date', desc: true })).toEqual({ key: 'date', desc: false });
   });
 
   it('sorts the amount by its absolute value', () => {

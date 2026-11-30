@@ -72,6 +72,8 @@ export interface State {
   exclusions: Set<string>;
   /** Words and values never used for grouping, by ignoreKey(column, value). */
   groupIgnored: Map<string, { column: string; value: string }>;
+  /** Imported consumer price index values, oldest import first. */
+  cpi: Record<string, number>[];
   /** Newest stored layout of the transactions table, or null. */
   view: TableView | null;
   /** Actions that are taken back. */
@@ -97,6 +99,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
   const cases = new Map<string, CaseEntry>();
   const categoryNotes = new Map<string, string>();
   let view: TableView | null = null;
+  const cpi: Record<string, number>[] = [];
   // The last categorization per tx, including undone ones, to judge "prev".
   for (const e of all) {
     if (e.type === 'device') {
@@ -117,6 +120,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
     } else if (e.type === 'virtual') virtual.set(e.vid, e);
     else if (e.type === 'migration') migrated = true;
     else if (e.type === 'view') view = e.table;
+    else if (e.type === 'cpi') cpi.push(e.values);
     else if (e.type === 'categoryNote') {
       if (e.note) categoryNotes.set(e.category, e.note);
       else categoryNotes.delete(e.category);
@@ -137,7 +141,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
   const ordered = [...rules.values()]
     .filter((r) => !r.deleted)
     .sort((a, b) => a.pos - b.pos || (a.rule < b.rule ? -1 : 1));
-  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), rules: ordered, followUps, followUpDue, comments, virtual, migrated, exclusions, groupIgnored, cases, categoryNotes, view };
+  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), rules: ordered, followUps, followUpDue, comments, virtual, migrated, exclusions, groupIgnored, cases, categoryNotes, view, cpi };
 }
 
 function applyCategorize(tx: Map<string, TxState>, e: CategorizeEntry): void {

@@ -4,7 +4,7 @@
  */
 import type { TableView } from '../table';
 
-export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CaseEntry | CategoryNoteEntry | ViewEntry | GroupIgnoreEntry;
+export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CaseEntry | CategoryNoteEntry | ViewEntry | GroupIgnoreEntry | CpiEntry;
 
 interface Base {
   /** Unique: "<device>:<seq>". */
@@ -118,6 +118,15 @@ export interface GroupIgnoreEntry extends Base {
   migrated?: boolean;
 }
 
+/** Consumer price index values from a file the user imported (Statistik → Inflation). A later import wins per month. */
+export interface CpiEntry extends Base {
+  type: 'cpi';
+  /** File name, for display only. */
+  name: string;
+  /** "YYYY-MM" → index value (2020 = 100). */
+  values: Record<string, number>;
+}
+
 /** Layout of the "Umsätze" table (columns, sort, filters). The newest one wins on every device; never undone. */
 export interface ViewEntry extends Base {
   type: 'view';
@@ -185,6 +194,7 @@ export interface RuleEntry extends Base {
 }
 
 export type NewEntry =
+  | Omit<CpiEntry, keyof Base>
   | Omit<GroupIgnoreEntry, keyof Base>
   | Omit<ViewEntry, keyof Base>
   | Omit<CategoryNoteEntry, keyof Base>
