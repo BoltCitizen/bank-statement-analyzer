@@ -93,7 +93,7 @@
 
 <style>
   .small {
-    font-size: 0.875rem;
+    font-size: 1rem;
   }
   p {
     margin: 0;

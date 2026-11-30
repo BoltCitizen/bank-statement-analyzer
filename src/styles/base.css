@@ -36,7 +36,7 @@ input {
 }
 .box h2 {
   margin: 0;
-  font: var(--md-title-medium);
+  font: var(--md-headline-small);
 }
 .row {
   display: flex;

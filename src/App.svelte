@@ -71,7 +71,7 @@
   {#if app.view !== 'settings' && !app.selection}
     <Nav {app} />
   {/if}
-  <main class:wide={app.view === 'start'}>
+  <main>
     {#if app.view === 'settings'}
       <Settings {app} {testBuild} />
     {:else if app.view === 'categorize'}
@@ -119,16 +119,17 @@
 <Bottom {app} />
 
 <style>
+  /* Every view uses the full width of the window, on the phone and the laptop (Vincent, 2026-11-30). */
   main {
-    max-width: 720px;
-    margin: 0 auto;
     padding: 8px 16px 160px;
     display: flex;
     flex-direction: column;
     gap: 16px;
   }
-  /* The transactions table uses the full width of the window. */
-  main.wide {
-    max-width: none;
+  @media (min-width: 600px) {
+    main {
+      padding-left: 24px;
+      padding-right: 24px;
+    }
   }
 </style>

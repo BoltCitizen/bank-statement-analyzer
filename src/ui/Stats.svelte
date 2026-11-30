@@ -249,7 +249,7 @@
     margin: 0;
   }
   .small {
-    font-size: 0.875rem;
+    font-size: 1rem;
   }
   .total {
     font-weight: 600;
@@ -299,7 +299,7 @@
     cursor: pointer;
   }
   .head {
-    font-size: 0.875rem;
+    font-size: 1rem;
     padding-bottom: 4px;
   }
   .head span:nth-child(3),
@@ -361,7 +361,7 @@
     .open .status {
       grid-column: 1 / -1;
       text-align: left;
-      font-size: 0.875rem;
+      font-size: 1rem;
     }
     .open .status:empty {
       display: none;

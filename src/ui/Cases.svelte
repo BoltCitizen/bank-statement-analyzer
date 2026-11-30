@@ -64,7 +64,7 @@
     margin: 0;
   }
   .small {
-    font-size: 0.875rem;
+    font-size: 1rem;
   }
   .total {
     color: var(--md-on-surface-variant);
