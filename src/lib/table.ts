@@ -23,7 +23,8 @@ export type ColumnKey =
   | 'mref'
   | 'kref'
   | 'category'
-  | 'comment';
+  | 'comment'
+  | 'source';
 
 export type Kind = 'date' | 'text' | 'amount' | 'choice';
 
@@ -84,6 +85,8 @@ export const COLUMNS: ColumnDef[] = [
   { key: 'kref', label: 'Kundenreferenz', kind: 'text', min: 9, grow: 1, get: cell('Kundenreferenz') },
   { key: 'category', label: 'Kategorie', kind: 'choice', min: 9, grow: 2, get: (t, c) => c.category(t) },
   { key: 'comment', label: 'Kommentar', kind: 'text', min: 10, grow: 3, get: (t, c) => c.comment(t) },
+  // From a statement or entered in the app.
+  { key: 'source', label: 'Herkunft', kind: 'choice', min: 8, grow: 0, get: (t) => (t.virtual ? 'Von Hand' : 'Auszug') },
 ];
 
 export const COLUMN = new Map(COLUMNS.map((c) => [c.key, c]));

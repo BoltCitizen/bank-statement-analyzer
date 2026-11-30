@@ -56,9 +56,9 @@
       <button class="btn" aria-label="Zeitraum danach" onclick={() => step++}>Danach<Icon name="right" /></button>
     </div>
   {/if}
-  <div class="row"><span>Einnahmen</span><span class="num" data-testid="income">{formatCents(stats.income)}</span></div>
+  <div class="row"><span>Einnahmen</span><span class="num income" data-testid="income">{formatCents(stats.income)}</span></div>
   <div class="row"><span>Ausgaben</span><span class="num" data-testid="expense">{formatCents(stats.expense)}</span></div>
-  <div class="row total"><span>Saldo</span><span class="num" data-testid="balance">{formatCents(stats.income + stats.expense)}</span></div>
+  <div class="row total"><span>Saldo</span><span class="num" class:income={stats.income + stats.expense > 0} data-testid="balance">{formatCents(stats.income + stats.expense)}</span></div>
 </section>
 
 <section class="box list" aria-label="Kategorien">
@@ -71,7 +71,7 @@
         <li data-testid="stat-row" style="--depth: {r.depth}">
           <button class="cat" aria-expanded={open.has(r.path)} onclick={() => toggle(r.path)}>
             <span class="name">{r.name}</span>
-            <span class="num amount" >{formatCents(r.cents)}</span>
+            <span class="num amount" class:income={r.cents > 0}>{formatCents(r.cents)}</span>
             <span class="num status muted">{kind === 'month' ? '' : formatCents(r.perMonth)}</span>
           </button>
           {#if open.has(r.path)}
@@ -85,7 +85,7 @@
                   <li>
                     <button class="tx" onclick={() => (app.picking = t.id)} aria-label="Kategorie für {counterparty(t)}">
                       <span class="name"><span>{counterparty(t)}</span><span class="muted small">{formatDate(t.date)}</span></span>
-                      <span class="num">{t.pending ? '≈ ' : ''}{formatCents(t.amountCents)}</span>
+                      <span class="num" class:income={t.amountCents > 0}>{t.pending ? '≈ ' : ''}{formatCents(t.amountCents)}</span>
                     </button>
                   </li>
                 {/each}

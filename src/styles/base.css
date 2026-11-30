@@ -19,6 +19,9 @@ input {
   font: inherit;
   color: inherit;
 }
+.income {
+  color: var(--amount-income);
+}
 .num {
   font-family: var(--md-font-number);
   font-variant-numeric: tabular-nums;

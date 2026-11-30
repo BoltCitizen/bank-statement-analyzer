@@ -100,3 +100,19 @@ test('header click sorts, drag and drop moves a column, columns can be hidden', 
   await expect(headers.nth(4)).toHaveText(/^IBAN/);
   await expect(page.getByTestId('tx').first()).toContainText('DE987');
 });
+
+test('Herkunft filter shows only transactions entered by hand', async ({ page }) => {
+  await start(page);
+  await page.getByRole('button', { name: 'Umsatz' }).click();
+  const form = page.getByRole('dialog', { name: 'Neuer Umsatz' });
+  await form.getByLabel('Betrag in €').fill('5');
+  await form.getByLabel('Verwendungszweck').fill('Bargeld Kiosk');
+  await form.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByTestId('tx')).toHaveCount(6);
+  await page.getByRole('button', { name: 'Tabelle' }).click();
+  await page.getByRole('dialog', { name: 'Tabelle' }).getByRole('button', { name: 'Filter Herkunft' }).click();
+  const f = page.getByRole('dialog', { name: 'Filter · Herkunft' });
+  await f.getByRole('button', { name: 'Von Hand' }).click();
+  await expect(page.getByTestId('tx')).toHaveCount(1);
+  await expect(page.getByTestId('tx')).toContainText('Bargeld Kiosk');
+});

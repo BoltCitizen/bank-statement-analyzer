@@ -85,6 +85,12 @@ describe('filters', () => {
     expect(ids(applyView(rows, v, ctx))).toEqual(['b']);
   });
 
+  it('Herkunft: only hand-entered transactions', () => {
+    const list = [...rows, { ...tx('v', '2026-05-02', 900, 'Bar'), virtual: true }];
+    const v = setFilter(DEFAULT_VIEW, 'source', { kind: 'choice', values: ['Von Hand'], none: false });
+    expect(ids(applyView(list, v, ctx))).toEqual(['v']);
+  });
+
   it('an empty filter is removed', () => {
     const v = setFilter(DEFAULT_VIEW, 'party', { kind: 'text', text: '  ' });
     expect(v.filters).toEqual({});

@@ -66,7 +66,7 @@
       <section class="box">
         <div class="row">
           <span>{counterparty(tx)}</span>
-          <span class="num">{tx.pending ? '≈ ' : ''}{formatCents(tx.amountCents)}</span>
+          <span class="num" class:income={tx.amountCents > 0}>{tx.pending ? '≈ ' : ''}{formatCents(tx.amountCents)}</span>
         </div>
         <span class="muted">{formatDate(tx.date)} · {tx.purpose}</span>
         {#if app.caseByTx.get(tx.id)}<span class="muted small" data-testid="tx-case">Erstattung: {app.caseByTx.get(tx.id)!.name}</span>{/if}
@@ -95,7 +95,7 @@
             {#each linkCandidates as c (c.id)}
               <li>
                 <button class="item link" onclick={() => app.linkVirtual(tx.id, c.id)}>
-                  <span>{counterparty(c)} · {formatDate(c.date)}</span><span class="num">{formatCents(c.amountCents)}</span>
+                  <span>{counterparty(c)} · {formatDate(c.date)}</span><span class="num" class:income={c.amountCents > 0}>{formatCents(c.amountCents)}</span>
                 </button>
               </li>
             {:else}

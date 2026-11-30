@@ -237,7 +237,7 @@
       {#if matches?.length}
         <ul class="samples">
           {#each matches.slice(0, 3) as t (t.id)}
-            <li><span>{counterparty(t)} · {formatDate(t.date)}</span><span class="num">{formatCents(t.amountCents)}</span></li>
+            <li><span>{counterparty(t)} · {formatDate(t.date)}</span><span class="num" class:income={t.amountCents > 0}>{formatCents(t.amountCents)}</span></li>
           {/each}
         </ul>
       {/if}
