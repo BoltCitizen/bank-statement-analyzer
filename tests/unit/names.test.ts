@@ -15,3 +15,12 @@ describe('normalizeName', () => {
   it('takes the spelling of an existing name', () =>
     expect(canonicalName('öpnv abo', ['Lebensmittel', 'Öpnv-Abo'])).toBe('Öpnv-Abo'));
 });
+
+import { canonicalCategory, normalizeCategory } from '../../src/lib/names';
+
+describe('categories', () => {
+  it('normalizes every level', () => expect(normalizeCategory('ausgaben ·  öpnv abo')).toBe('Ausgaben · Öpnv-Abo'));
+  it('keeps the spelling of an existing one', () =>
+    expect(canonicalCategory('AUSGABEN·öpnv-abo', ['Ausgaben · Öpnv-Abo'])).toBe('Ausgaben · Öpnv-Abo'));
+  it('drops empty levels', () => expect(normalizeCategory(' · Miete · ')).toBe('Miete'));
+});

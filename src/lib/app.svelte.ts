@@ -6,6 +6,7 @@ import { previewImport, resolveOpen, type ImportPreview } from './importer';
 import { FormatError } from './dkb/statement';
 import type { Transaction } from './transactions';
 import type { TxState } from './log/merge';
+import { canonicalCategory } from './names';
 
 /** Result line of the last import, shown in the import box. */
 export interface ImportResult {
@@ -55,6 +56,10 @@ export class App {
   /** An import waiting for the user to resolve unclear matches. */
   pendingImport = $state.raw<ImportPreview | null>(null);
   lastImport = $state.raw<ImportResult | null>(null);
+  /** Transaction whose category is being chosen. */
+  picking = $state<string | null>(null);
+  /** All categories in use, sorted. */
+  knownCategories = $state.raw<string[]>([]);
 
   private store: FileStore | null = null;
   private handle: FileSystemDirectoryHandle | null = null;
@@ -190,6 +195,9 @@ export class App {
       ? [...st.transactions.values()].sort((a, b) => (a.date === b.date ? b.amountCents - a.amountCents : a.date < b.date ? 1 : -1))
       : [];
     this.categories = st ? new Map(st.tx) : new Map();
+    const cats = new Set<string>();
+    for (const c of this.categories.values()) if (c.category) cats.add(c.category);
+    this.knownCategories = [...cats].sort((a, b) => a.localeCompare(b, 'de'));
   }
 
   /** Reads a picked statement. Writes at once unless some rows need the user's choice. */
@@ -220,6 +228,19 @@ export class App {
     await this.guard(async () => {
       await this.commit(p, choices);
       this.pendingImport = null;
+    });
+  }
+
+  /** Manual category for one transaction (null = none). One undoable step; closes the picker. */
+  async categorize(tx: string, category: string | null): Promise<void> {
+    await this.guard(async () => {
+      const name = category === null ? null : canonicalCategory(category, this.knownCategories);
+      if (name === '') return;
+      const cur = this.folder?.state.tx.get(tx);
+      this.picking = null;
+      if ((cur?.category ?? null) === name && !cur?.conflict) return; // no change, no step
+      await this.folder!.categorize(tx, name);
+      await this.saved();
     });
   }
 

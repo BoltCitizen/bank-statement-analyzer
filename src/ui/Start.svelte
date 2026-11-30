@@ -44,12 +44,14 @@
       {#each app.transactions as t (t.id)}
         {@const cat = app.categories.get(t.id)}
         <li data-testid="tx">
+          <button class="tx" onclick={() => (app.picking = t.id)} aria-label="Kategorie für {counterparty(t)}">
           <div class="name">
             <span class="party">{counterparty(t)}</span>
             <span class="muted small">{formatDate(t.date)} · {t.purpose}</span>
           </div>
           <span class="num amount" class:income={t.amountCents > 0}>{t.pending ? '≈ ' : ''}{formatCents(t.amountCents)}</span>
           <span class="status" class:conflict={cat?.conflict}>{cat?.category ?? ''}{cat?.conflict ? ' ⚠' : ''}</span>
+          </button>
         </li>
       {/each}
     </ul>
@@ -74,13 +76,21 @@
     margin: 0;
     padding: 0;
   }
-  li {
+  .tx {
+    width: 100%;
+    border: none;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 0.7fr);
     gap: 12px;
     align-items: center;
     padding: 8px 16px;
     min-height: 56px;
+  }
+  li {
+    display: block;
   }
   li + li {
     border-top: 1px solid var(--md-outline-variant);
