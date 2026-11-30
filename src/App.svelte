@@ -12,6 +12,8 @@
   import RuleEditor from './ui/RuleEditor.svelte';
   import Nav from './ui/Nav.svelte';
   import VirtualForm from './ui/VirtualForm.svelte';
+  import Cases from './ui/Cases.svelte';
+  import CaseForm from './ui/CaseForm.svelte';
   import type { App } from './lib/app.svelte';
 
   let { app, testBuild = false }: { app: App; testBuild?: boolean } = $props();
@@ -21,6 +23,7 @@
     const onPop = () => {
       if (closingLayer) return void (closingLayer = false); // our own history.back() after a layer closed
       if (app.editingVirtual !== null) app.editingVirtual = null;
+      else if (app.editingCase !== null) app.editingCase = null;
       else if (app.picking) app.picking = null;
       else if (app.editingRule !== null) app.closeRuleEditor();
       else if (app.selection) app.selection = null;
@@ -36,7 +39,7 @@
   let closingLayer = false;
   $effect(() => {
     // A full-screen layer gets a history entry, so the back gesture closes it.
-    const open = !!app.pendingImport || !!app.picking || !!app.pendingMigration || app.editingRule !== null || !!app.selection || app.editingVirtual !== null;
+    const open = !!app.pendingImport || !!app.picking || !!app.pendingMigration || app.editingRule !== null || !!app.selection || app.editingVirtual !== null || app.editingCase !== null;
     if (open && !layerOpen) history.pushState({ layer: 'open' }, '');
     if (!open && layerOpen && history.state?.layer === 'open') {
       closingLayer = true;
@@ -54,6 +57,8 @@
   <main>
     {#if app.view === 'settings'}
       <Settings {app} {testBuild} />
+    {:else if app.view === 'cases'}
+      <Cases {app} />
     {:else if app.view === 'stats'}
       <Stats {app} />
     {:else if app.view === 'rules'}
@@ -67,6 +72,9 @@
   {/if}
   {#if app.picking}
     <CategoryPicker {app} />
+  {/if}
+  {#if app.editingCase !== null}
+    <CaseForm {app} />
   {/if}
   {#if app.editingVirtual !== null}
     <VirtualForm {app} />

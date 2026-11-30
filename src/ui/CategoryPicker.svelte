@@ -69,6 +69,7 @@
           <span class="num">{tx.pending ? '≈ ' : ''}{formatCents(tx.amountCents)}</span>
         </div>
         <span class="muted">{formatDate(tx.date)} · {tx.purpose}</span>
+        {#if app.caseByTx.get(tx.id)}<span class="muted small" data-testid="tx-case">Erstattung: {app.caseByTx.get(tx.id)!.name}</span>{/if}
         {#if tx.virtual}<span class="muted small">Von Hand{tx.pending ? ' · erwartet' : ''}</span>{/if}
         {#if fuEditing}
           <div class="fu-edit">

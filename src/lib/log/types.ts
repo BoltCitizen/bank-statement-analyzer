@@ -2,7 +2,7 @@
  * One line of log/<device>.jsonl. Each device appends only to its own file.
  * Current state = all CSVs + all device logs merged by time (see merge.ts).
  */
-export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry;
+export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CaseEntry;
 
 interface Base {
   /** Unique: "<device>:<seq>". */
@@ -78,6 +78,23 @@ export interface ExclusionEntry extends Base {
   migrated?: boolean;
 }
 
+/**
+ * A reimbursement case: expenses and the reimbursements they should bring.
+ * The newest entry per case id wins. Grouping is only ever done by hand.
+ */
+export interface CaseEntry extends Base {
+  type: 'case';
+  cid: string;
+  name: string;
+  expenses: string[];
+  reimbursements: string[];
+  /** Expected reimbursement in cents; null = the expenses in full. */
+  expected: number | null;
+  /** Closed by hand (otherwise it closes itself when nothing is open). */
+  closed: boolean;
+  deleted?: boolean;
+}
+
 /** Takes back one earlier action (all its entries). Never undone itself; log entries are never deleted. */
 export interface UndoEntry extends Base {
   type: 'undo';
@@ -139,6 +156,7 @@ export interface RuleEntry extends Base {
 }
 
 export type NewEntry =
+  | Omit<CaseEntry, keyof Base>
   | Omit<ExclusionEntry, keyof Base>
   | Omit<FollowUpEntry, keyof Base>
   | Omit<VirtualEntry, keyof Base>

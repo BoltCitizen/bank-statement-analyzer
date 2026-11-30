@@ -2,7 +2,7 @@
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
   let { app }: { app: App } = $props();
-  const title = $derived(app.view === 'settings' ? 'Einstellungen' : app.view === 'rules' ? 'Regeln' : app.view === 'stats' ? 'Statistik' : 'Umsätze');
+  const title = $derived(app.view === 'settings' ? 'Einstellungen' : app.view === 'rules' ? 'Regeln' : app.view === 'stats' ? 'Statistik' : app.view === 'cases' ? 'Erstattungen' : 'Umsätze');
 </script>
 
 <header>
