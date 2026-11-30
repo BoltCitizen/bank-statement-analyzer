@@ -113,50 +113,55 @@ describe('migration from the Python app', () => {
   });
 });
 
-describe('migration from a picked folder', () => {
-  const inFolder = (f: PickedFile, dir: string): PickedFile => ({ name: `agent-scope/${dir}/${f.name}`, bytes: f.bytes });
-  const folderFiles = () => [
-    inFolder(file('synthetic_data/DKB.csv'), 'input'),
-    ...stateFiles().map((x) => inFolder(x, 'state')),
-    inFolder(file('demo_run/workspace/category_results.csv'), 'workspace'),
-  ];
-
-  it('reads only input/, previous_input/, state/ and workspace/category_results.csv', () => {
-    expect(migrationFileKind('agent-scope/input/DKB.csv')).toBe('input');
-    expect(migrationFileKind('agent-scope/previous_input/DKB_2025.csv')).toBe('previous');
-    expect(migrationFileKind('agent-scope/state/rules.toml')).toBe('state');
-    expect(migrationFileKind('agent-scope/workspace/category_results.csv')).toBe('state');
-    expect(migrationFileKind('agent-scope/state/category_results.csv')).toBeNull();
-    expect(migrationFileKind('agent-scope/synthetic_data/DKB.csv')).toBeNull();
-    expect(migrationFileKind('agent-scope/demo_run/state/rules.toml')).toBeNull();
-    expect(migrationFileKind('agent-scope/README.md')).toBeNull();
+describe('migration from files picked one by one', () => {
+  it('tells state files from statements by name', () => {
+    expect(migrationFileKind('rules.toml')).toBe('state');
+    expect(migrationFileKind('category_results.csv')).toBe('state');
+    expect(migrationFileKind('DKB.csv')).toBe('input');
+    expect(migrationFileKind('notes.txt')).toBeNull();
   });
 
-  it('migrates everything from the folder layout, with category notes', async () => {
+  it('migrates the category notes', async () => {
     const f = await folder();
-    const m = await planMigration(folderFiles(), f.state, (e) => f.preview(e));
-    expect(m.differences).toEqual([]);
+    const m = await planMigration(all(), f.state, (e) => f.preview(e));
     expect(m.summary).toContain('3 Notizen zu Kategorien übernommen.');
     await f.record(m.entries);
-    expect(f.state.transactions.size).toBe(5);
     expect(f.state.categoryNotes.get('Expenses')).toBe('Synthetic category summary');
     expect(f.state.categoryNotes.get('Expenses · Card-Purchase')).toBe('Synthetic manual category');
   });
 
-  it('fills a follow-up without columns from previous_input/', async () => {
+  it('reports a file picked as state file that is none', async () => {
+    const f = await folder();
+    const m = await planMigration([...all(), { name: 'DKB_alt.csv', kind: 'unknown', bytes: new Uint8Array() }], f.state, (e) => f.preview(e));
+    expect(m.differences).toEqual(['Unbekannte Datei: DKB_alt.csv']);
+  });
+
+  it('fills a follow-up without columns from an older statement', async () => {
     const { legacyUid } = await import('../../src/lib/dkb/identity');
     const { parseStatement, decodeStatement } = await import('../../src/lib/dkb/statement');
     const head = new TextDecoder().decode(readFileSync(new URL('synthetic_data/DKB.csv', DIR))).split('\n').slice(0, 5).join('\n');
-    const prev = `${head}\n"15.12.25";"15.12.25";"Gebucht";"Muster";"Bäckerei";"Brötchen";"Ausgang";"DE222";"-3,50";"";"";""\n`;
-    const bytes = new TextEncoder().encode(prev);
+    const bytes = new TextEncoder().encode(`${head}\n"15.12.25";"15.12.25";"Gebucht";"Muster";"Bäckerei";"Brötchen";"Ausgang";"DE222";"-3,50";"";"";""\n`);
     const uid = await legacyUid(parseStatement(decodeStatement(bytes)).rows[0]!);
-    const files = folderFiles().map((x) => (x.name.endsWith('follow_up.csv') ? edit(x, (s) => s + `${uid},Old bakery note\n`) : x));
-    files.push({ name: 'agent-scope/previous_input/DKB_2025.csv', bytes });
+    const files = all().map((x) => (x.name === 'follow_up.csv' ? edit(x, (s) => s + `${uid},Old bakery note\n`) : x));
+    files.push({ name: 'DKB_2025.csv', kind: 'previous', bytes });
     const f = await folder();
     const m = await planMigration(files, f.state, (e) => f.preview(e));
     expect(m.differences).toEqual([]);
     await f.record(m.entries);
     const old = [...f.state.transactions.values()].find((t) => t.date === '2025-12-15')!;
     expect(f.state.followUps.get(old.id)).toBe('Old bakery note');
+  });
+});
+
+describe('data folder guard', () => {
+  it('finds a CSV anywhere in the folder by name only', async () => {
+    const { findCsv } = await import('../../src/lib/store/csvguard');
+    const clean = new MemoryStore();
+    await clean.write('log/laptop.jsonl', '');
+    expect(await findCsv(clean)).toBeNull();
+    const dirty = new MemoryStore();
+    await dirty.write('log/laptop.jsonl', '');
+    await dirty.write('archiv/2025/DKB.CSV', 'x');
+    expect(await findCsv(dirty)).toBe('archiv/2025/DKB.CSV');
   });
 });

@@ -15,6 +15,8 @@ import type { Transaction } from './transactions';
 export interface PickedFile {
   name: string;
   bytes: Uint8Array;
+  /** Set by the button it was picked with; without it the name decides. */
+  kind?: MigrationFileKind | 'unknown';
 }
 
 export interface MigrationLine {
@@ -51,23 +53,15 @@ const REQUIRED = ['manual_categories.csv', 'rules.toml', 'category_results.csv']
 export type MigrationFileKind = 'state' | 'input' | 'previous';
 
 /**
- * Which picked file the migration reads. A picked folder gives paths like
- * "<folder>/state/rules.toml": only <folder>/input/*.csv, <folder>/previous_input/*.csv,
- * <folder>/state/<state file> and <folder>/workspace/category_results.csv count;
- * everything else in the folder is left alone. Single files are taken by name.
+ * What a picked file is, by its name: a known state file, or else a statement
+ * CSV. Files are always picked one by one, never as a folder: the app never
+ * works in a folder that holds bank CSVs. Older statements (the Python app's
+ * previous_input/) are picked with their own button and passed as 'previous'.
  */
-export function migrationFileKind(path: string): MigrationFileKind | null {
-  const parts = path.split('/');
-  const base = parts.at(-1)!;
-  const csv = base.toLowerCase().endsWith('.csv');
-  if (parts.length === 1) return (STATE_FILES as readonly string[]).includes(base) ? 'state' : csv ? 'input' : null;
-  if (parts.length !== 3) return null;
-  const dir = parts[1];
-  if (dir === 'state' && (STATE_FILES as readonly string[]).includes(base) && base !== 'category_results.csv') return 'state';
-  if (dir === 'workspace' && base === 'category_results.csv') return 'state';
-  if (dir === 'input' && csv) return 'input';
-  if (dir === 'previous_input' && csv) return 'previous';
-  return null;
+export function migrationFileKind(name: string): MigrationFileKind | null {
+  const base = name.split('/').pop()!;
+  if ((STATE_FILES as readonly string[]).includes(base)) return 'state';
+  return base.toLowerCase().endsWith('.csv') ? 'input' : null;
 }
 
 type Table = Record<string, string>[];
@@ -114,13 +108,13 @@ export async function planMigration(
   const previous: PickedFile[] = [];
   for (const f of files) {
     const base = f.name.split('/').pop()!;
-    const kind = migrationFileKind(f.name);
+    const kind = f.kind ?? migrationFileKind(f.name);
     if (kind === 'state') {
       if (texts.has(base)) differences.push(`${base} wurde zweimal gewählt.`);
       texts.set(base, new TextDecoder('utf-8').decode(f.bytes));
     } else if (kind === 'input') statements.push(f);
     else if (kind === 'previous') previous.push(f);
-    else if (!f.name.includes('/')) differences.push(`Unbekannte Datei: ${base}`);
+    else differences.push(`Unbekannte Datei: ${base}`);
   }
   for (const r of REQUIRED) if (!texts.has(r)) differences.push(`${r} fehlt.`);
   if (statements.length !== 1) differences.push(`Genau ein Auszug (der aus input/ der Python-App) wird gebraucht, gewählt: ${statements.length}.`);
