@@ -123,3 +123,16 @@ describe('data folder guard', () => {
     expect(await findCsv(dirty)).toBe('archiv/2025/DKB.CSV');
   });
 });
+
+describe('data folder guard', () => {
+  it('finds a CSV anywhere in the folder by name only', async () => {
+    const { findCsv } = await import('../../src/lib/store/csvguard');
+    const clean = new MemoryStore();
+    await clean.write('log/laptop.jsonl', '');
+    expect(await findCsv(clean)).toBeNull();
+    const dirty = new MemoryStore();
+    await dirty.write('log/laptop.jsonl', '');
+    await dirty.write('archiv/2025/DKB.CSV', 'x');
+    expect(await findCsv(dirty)).toBe('archiv/2025/DKB.CSV');
+  });
+});
