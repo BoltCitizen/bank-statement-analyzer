@@ -15,6 +15,7 @@ import type { CaseEntry } from './log/types';
 import { suggestRules, type RuleSuggestion } from './suggest';
 import { evaluate } from './rules/evaluate';
 import { compileRules, effectiveCategories, type CompiledRule, type Effective } from './rules/apply';
+import type { GroupMode } from './group';
 import { DEFAULT_VIEW, mergedComment, normalizeView, type ColumnKey, type TableView } from './table';
 
 /** Result line of the last import, shown in the import box. */
@@ -28,7 +29,7 @@ export interface ImportResult {
 }
 
 export type Phase = 'loading' | 'unsupported' | 'pick' | 'permission' | 'device' | 'ready';
-export type View = 'start' | 'cases' | 'rules' | 'stats' | 'settings';
+export type View = 'start' | 'categorize' | 'cases' | 'rules' | 'stats' | 'settings';
 
 /** Where the app keeps "who am I and which folder" between starts. Replaced by a test double in e2e builds. */
 export interface Local {
@@ -67,6 +68,14 @@ export class App {
   lastImport = $state.raw<ImportResult | null>(null);
   /** Transaction whose category is being chosen. */
   picking = $state<string | null>(null);
+  /** Several transactions whose category is being chosen at once. */
+  pickingMany = $state.raw<string[] | null>(null);
+  /** "Kategorisieren": transactions skipped for this session (never stored, no effect on statistics). */
+  skipped = $state.raw<Set<string>>(new Set());
+  /** "Kategorisieren": which group comes first. */
+  groupMode = $state<GroupMode>('volume');
+  /** Words and values never used for grouping, by ignoreKey. */
+  groupIgnored = $state.raw<Map<string, { column: string; value: string }>>(new Map());
   /** All categories in use, sorted. */
   knownCategories = $state.raw<string[]>([]);
   /** Category per transaction after manual choices and rules. */
@@ -267,6 +276,7 @@ export class App {
     this.rules = st ? compileRules(st.rules) : [];
     this.migrated = st?.migrated ?? false;
     this.categoryNotes = st ? new Map(st.categoryNotes) : new Map();
+    this.groupIgnored = st ? new Map(st.groupIgnored) : new Map();
     this.effective = st ? effectiveCategories(this.transactions, st.tx, this.rules, { comments: st.comments, followUps: st.followUps }) : new Map();
     const ruleComment = new Map(this.rules.map((r) => [r.entry.rule, r.entry.comment]));
     const notes = new Map<string, string>();
@@ -337,6 +347,54 @@ export class App {
       await this.folder!.categorize(tx, name);
       await this.saved();
     });
+  }
+
+  /** One category (null = none) for several transactions: one undoable step; closes the picker and ends the selection. */
+  async categorizeMany(ids: string[], category: string | null): Promise<void> {
+    await this.guard(async () => {
+      const name = category === null ? null : canonicalCategory(category, this.knownCategories);
+      if (name === '') return;
+      const f = this.folder!;
+      this.pickingMany = null;
+      this.selection = null;
+      const entries: NewEntry[] = [];
+      for (const tx of ids) {
+        const cur = f.state.tx.get(tx);
+        if ((cur?.category ?? null) === name && !cur?.conflict) continue;
+        entries.push({ type: 'categorize', tx, category: name, prev: cur?.by ?? null });
+      }
+      if (!entries.length) return;
+      await f.record(entries);
+      await this.saved();
+    });
+  }
+
+  /** "Überspringen": hides transactions from "Kategorisieren" until the app is closed. Not stored, not a step. */
+  skip(ids: Iterable<string>): void {
+    this.skipped = new Set([...this.skipped, ...ids]);
+    this.selection = null;
+  }
+
+  /** "Nie gruppieren": the word or value is never used for a group again (one step). */
+  async ignoreGroup(column: string, value: string): Promise<void> {
+    await this.guard(async () => {
+      await this.folder!.record([{ type: 'groupIgnore', column, value }]);
+      await this.saved();
+    });
+  }
+
+  /** Takes a word or value back into grouping (one step). */
+  async unignoreGroup(column: string, value: string): Promise<void> {
+    await this.guard(async () => {
+      await this.folder!.record([{ type: 'groupIgnore', column, value, deleted: true }]);
+      await this.saved();
+    });
+  }
+
+  /** Opens the rule editor for a new rule with this condition; it counts only once saved. */
+  newRule(when: string): void {
+    this.ruleDraft = { when, category: '' };
+    this.editingRule = '';
   }
 
   /** Reads the Python app's state files and plans the migration. Writes nothing. */

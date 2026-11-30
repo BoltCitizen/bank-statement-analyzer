@@ -4,7 +4,7 @@
  */
 import type { TableView } from '../table';
 
-export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CaseEntry | CategoryNoteEntry | ViewEntry;
+export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CaseEntry | CategoryNoteEntry | ViewEntry | GroupIgnoreEntry;
 
 interface Base {
   /** Unique: "<device>:<seq>". */
@@ -105,6 +105,19 @@ export interface CategoryNoteEntry extends Base {
   migrated?: boolean;
 }
 
+/**
+ * A word or value never used for grouping in "Kategorisieren" (the Python app's
+ * ignored_volume_entries.csv). Words are stored casefolded.
+ */
+export interface GroupIgnoreEntry extends Base {
+  type: 'groupIgnore';
+  /** DKB column, e.g. "Verwendungszweck". */
+  column: string;
+  value: string;
+  deleted?: boolean;
+  migrated?: boolean;
+}
+
 /** Layout of the "Umsätze" table (columns, sort, filters). The newest one wins on every device; never undone. */
 export interface ViewEntry extends Base {
   type: 'view';
@@ -172,6 +185,7 @@ export interface RuleEntry extends Base {
 }
 
 export type NewEntry =
+  | Omit<GroupIgnoreEntry, keyof Base>
   | Omit<ViewEntry, keyof Base>
   | Omit<CategoryNoteEntry, keyof Base>
   | Omit<CaseEntry, keyof Base>

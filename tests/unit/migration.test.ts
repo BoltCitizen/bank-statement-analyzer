@@ -32,6 +32,7 @@ describe('migration of the Python app state files', () => {
     const st = f.state;
     expect(st.migrated).toBe(true);
     expect([...st.exclusions]).toEqual(['verwendungszweck\u001fcontract']);
+    expect([...st.groupIgnored.values()]).toEqual([{ column: 'Zahlungspflichtige*r', value: 'usher' }]);
     expect(st.transactions.size).toBe(5);
     expect(st.rules.map((r) => [r.rule, r.when, r.category])).toEqual([
       ['r_0001', 'verwendungszweck contains "Contract" AND betrag < 0', 'Expenses · Housing'],
