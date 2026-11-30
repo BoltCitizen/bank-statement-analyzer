@@ -1,7 +1,8 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
-  import { GROUP_MODES, sharedCondition, topGroup } from '../lib/group';
+  import { GROUP_MODES, suggestCondition, topGroup } from '../lib/group';
+  import GroupRule from './GroupRule.svelte';
   import { whenLabel } from '../lib/rules/chips';
   import { counterparty, type Transaction } from '../lib/transactions';
   import { formatCents, formatDate } from '../lib/format';
@@ -15,7 +16,7 @@
   const group = $derived(topGroup(candidates, app.groupMode, new Set(app.groupIgnored.keys())));
   // Without a group (nothing in common left), the rest is shown as it is.
   const members = $derived<Transaction[]>(group ? group.members : candidates);
-  const sum = $derived(members.reduce((s, t) => s + t.amountCents, 0));
+  const groupKey = $derived(group ? `${group.column}\u001f${group.value}` : '');
 
   const sel = $derived(app.selection);
   const chosen = $derived(sel ? members.filter((t) => sel.has(t.id)) : []);
@@ -30,8 +31,9 @@
     if (sel && !members.some((t) => sel.has(t.id))) app.selection = null;
   });
 
+  // A rule from chosen transactions starts with what they all share (Python: examples → suggested condition).
   function ruleFor(txs: Transaction[]) {
-    const when = (sel ? sharedCondition(txs) : null) ?? group?.when ?? sharedCondition(txs) ?? '';
+    const when = suggestCondition(txs, app.folder?.state.exclusions ?? []) ?? group?.when ?? '';
     app.selection = null;
     app.newRule(when);
   }
@@ -66,27 +68,9 @@
 
 {#if members.length}
   <section class="box list" aria-label="Gruppe" data-testid="group">
-    <div class="head">
-      <div class="name">
-        {#if group}
-          <span data-testid="group-label">{whenLabel(group.when)}</span>
-        {:else}
-          <span data-testid="group-label">Ohne gemeinsames Merkmal</span>
-        {/if}
-        <span class="muted small"><span class="num">{members.length}</span> {members.length === 1 ? 'Umsatz' : 'Umsätze'}</span>
-      </div>
-      <span class="num sum" class:income={sum > 0}>{formatCents(sum)}</span>
+    <div class="card">
+      {#key groupKey}<GroupRule {app} {group} {members} />{/key}
     </div>
-    {#if !sel}
-      <div class="btns actions-inline">
-        <button class="btn filled" disabled={app.busy} onclick={() => (app.pickingMany = members.map((t) => t.id))}>Kategorie · <span class="num">{members.length}</span></button>
-        <button class="btn" disabled={app.busy} onclick={() => ruleFor(members)}>Regel</button>
-        <button class="btn" onclick={() => app.skip(members.map((t) => t.id))}>Überspringen</button>
-        {#if group}
-          <button class="btn" disabled={app.busy} onclick={() => app.ignoreGroup(group.column, group.value)}>Nie gruppieren</button>
-        {/if}
-      </div>
-    {/if}
     <ul>
       {#each members as t (t.id)}
         <li data-testid="group-tx">
@@ -135,19 +119,11 @@
   .list {
     padding: 8px 0;
   }
-  .head {
+  .card {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 8px 16px 0;
-  }
-  .sum {
-    font: var(--md-title-large);
-    white-space: nowrap;
-  }
-  .actions-inline {
-    padding: 0 16px 8px;
+    flex-direction: column;
+    gap: 12px;
+    padding: 8px 16px 12px;
   }
   ul {
     list-style: none;
@@ -185,9 +161,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .head .name {
-    overflow-wrap: anywhere;
   }
   .amount {
     font-size: 1.125rem;

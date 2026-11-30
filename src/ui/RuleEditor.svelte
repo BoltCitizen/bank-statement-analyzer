@@ -20,7 +20,7 @@
   import { fieldKind, type Field } from '../lib/rules/ast';
   import { parseCondition } from '../lib/rules/parse';
   import { evaluate } from '../lib/rules/evaluate';
-  import { categoryKey, normalizeCategory } from '../lib/names';
+  import CategoryInput from './CategoryInput.svelte';
   import { counterparty } from '../lib/transactions';
   import { formatCents, formatDate } from '../lib/format';
   let { app }: { app: App } = $props();
@@ -36,8 +36,7 @@
   let focused = $state(false);
   let openChip = $state<number | null>(null);
   let catQuery = $state(existing?.category ?? draft?.category ?? '');
-  let catFocused = $state(false);
-  let newCats = $state<string[]>([]);
+  let catExact = $state<string | null>(null);
   let comment = $state(existing?.comment ?? '');
   let input = $state<HTMLInputElement>();
 
@@ -59,16 +58,6 @@
     const st = app.folder?.state;
     return app.transactions.filter((t) => evaluate(node, { row: t.row, comment: st?.comments.get(t.id), followUp: st?.followUps.get(t.id) ?? null }));
   });
-
-  const allCats = $derived([...app.knownCategories, ...newCats]);
-  const catNew = $derived(catQuery.trimStart().startsWith('#'));
-  const catTyped = $derived(normalizeCategory(catQuery.replace(/^\s*#/, '')));
-  const catExact = $derived(allCats.find((c) => categoryKey(c) === categoryKey(catTyped)) ?? null);
-  const catMatches = $derived.by(() => {
-    const words = categoryKey(catTyped).split(/[\s·-]+/).filter(Boolean);
-    return allCats.filter((c) => words.every((w) => c.toLocaleLowerCase('de-DE').includes(w)));
-  });
-  const showCats = $derived(catFocused && !(catExact && categoryKey(catExact) === categoryKey(catQuery)));
 
   const problem = $derived(checked.message ?? (!catExact ? 'Kategorie aus der Liste wählen, neu mit #.' : null));
   const problemBad = $derived(checked.states.includes('bad'));
@@ -244,36 +233,7 @@
     </section>
 
     <section class="box">
-      <label class="field">
-        <span>Kategorie</span>
-        <input
-          bind:value={catQuery}
-          placeholder="Kategorie, neu mit #"
-          autocomplete="off"
-          onfocus={() => (catFocused = true)}
-          onblur={() => (catFocused = false)}
-          onkeydown={(e) => {
-            const first = catNew && catTyped && !catExact ? catTyped : catMatches[0];
-            if (((e.key === 'Tab' && catQuery.trim()) || e.key === 'Enter') && first) {
-              e.preventDefault();
-              if (!allCats.includes(first)) newCats = [...newCats, first];
-              catQuery = first;
-            }
-          }}
-        />
-      </label>
-      {#if showCats}
-        <ul class="suggest" role="listbox" aria-label="Kategorien">
-          {#if catNew && catTyped && !catExact}
-            <li>
-              <button class="item" role="option" aria-selected="false" onmousedown={(e) => e.preventDefault()} onclick={() => ((newCats = [...newCats, catTyped]), (catQuery = catTyped))}>Neu „{catTyped}“ anlegen</button>
-            </li>
-          {/if}
-          {#each catMatches as c (c)}
-            <li><button class="item" role="option" aria-selected="false" onmousedown={(e) => e.preventDefault()} onclick={() => (catQuery = c)}>{c}</button></li>
-          {/each}
-        </ul>
-      {/if}
+      <CategoryInput {app} bind:query={catQuery} bind:chosen={catExact} />
       <label class="field">
         <span>Notiz</span>
         <input bind:value={comment} autocomplete="off" />
