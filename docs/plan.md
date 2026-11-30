@@ -74,6 +74,7 @@ The result line says how many rows are new, already known, re-linked, and how ma
 | Rule | Log entry: condition chips → category | A manual categorization always beats a rule; a rule never overwrites it |
 | Follow-up | Log entry on a transaction: note + optional date | Shown until it is marked done |
 | Virtual transaction | Log entry with its own ID | Marked with "≈" while it is expected rather than booked; can later be linked to the real booking |
+| Table view | Log entry "view": column order and visibility, sort levels, filters | The newest one wins on every device; written about 1 s after a change; not a step for "Rückgängig" |
 | Reimbursement case | Log entry grouping expense IDs and reimbursement IDs | Shows the expected amount, the received amount and the difference; open until the difference is 0 or closed by hand |
 
 ## Migration of the Python app
@@ -108,6 +109,8 @@ App-Präferenzen applies in full, and the UI is German. The rules below shape th
 - **Rule suggestions** (proposal): they follow the pattern for Claude's suggestions. They appear prefilled and editable and only count after "Übernehmen", even though the app, not Claude, makes them.
 - **Estimated values** (virtual or expected transactions, open reimbursements) are marked with "≈".
 - **Lists:** name, the key number (amount, in the middle and large) and the status, in three columns. Dates show the year only when it isn't the current one.
+- **Umsätze table:** uses the full window width. On wide windows a table with headers: a header click makes that column the first sort level (a second click turns its direction; up to 3 levels), headers move by drag and drop, a funnel per header opens that column's filter. On the phone the two-line list stays; sorting, filters, shown columns and their order are set under "Tabelle" (the columns icon in the status line). Active filters show as chips above the list, with a trash icon to remove them. Filters: text contains every word; amount positive or negative and from–to (absolute value); date from–to; category (a parent also matches its sub-categories), Umsatztyp and Status from the values in use, with "Ohne".
+- **Kommentar column:** all notes of a transaction in one column, one line each, merged like the Python app: "Von Hand: …", then "Kategorie: …" (note of the manual categorization) or else "Regel: …" (comment of the deciding rule), then "⚑ date · note" for an open follow-up.
 - **Phone:** bottom bar with at most 5 views, settings as a gear at the top right, buttons 56 px, text at least 16 px.
 - **On opening** (proposal): there is no server, so the vault files are the confirmed state. The app shows data only after it has read them.
 

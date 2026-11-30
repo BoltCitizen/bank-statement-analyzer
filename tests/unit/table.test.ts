@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest';
+import type { Transaction } from '../../src/lib/transactions';
+import { mergeLogs } from '../../src/lib/log/merge';
+import type { LogEntry } from '../../src/lib/log/types';
+import {
+  DEFAULT_VIEW,
+  applyView,
+  clickSort,
+  filterLabel,
+  COLUMN,
+  mergedComment,
+  moveColumn,
+  normalizeView,
+  setFilter,
+  stepColumn,
+  toggleColumn,
+  type RowContext,
+  type TableView,
+} from '../../src/lib/table';
+
+function tx(id: string, date: string, cents: number, payee: string, category = ''): Transaction & { cat: string } {
+  const row = { Buchungsdatum: '', Wertstellung: '', Status: 'Gebucht', 'Zahlungspflichtige*r': '', 'Zahlungsempfänger*in': payee, Verwendungszweck: `Zweck ${id}`, Umsatztyp: '', IBAN: '', 'Betrag (€)': '', 'Gläubiger-ID': '', Mandatsreferenz: '', Kundenreferenz: '' };
+  return { id, keys: [], uids: [], files: [], row, date, amountCents: cents, payer: cents > 0 ? payee : '', payee: cents < 0 ? payee : '', purpose: `Zweck ${id}`, pending: false, cat: category } as Transaction & { cat: string };
+}
+const ctx: RowContext = { category: (t) => (t as Transaction & { cat: string }).cat, comment: () => '' };
+const ids = (list: Transaction[]) => list.map((t) => t.id);
+
+const rows = [
+  tx('a', '2026-05-01', -1000, 'Zeta', 'Ausgaben · Wohnen'),
+  tx('b', '2026-05-01', 5000, 'Alpha', 'Einnahmen'),
+  tx('c', '2026-05-03', -200, 'Beta', 'Ausgaben · Essen'),
+  tx('d', '2026-04-20', -300, 'Alpha'),
+];
+
+describe('sorting', () => {
+  it('sorts newest first, then largest amount, by default', () => {
+    expect(ids(applyView(rows, DEFAULT_VIEW, ctx))).toEqual(['c', 'b', 'a', 'd']);
+  });
+
+  it('sorts by several columns: date, then name', () => {
+    const view: TableView = { ...DEFAULT_VIEW, sort: [{ key: 'date', desc: false }, { key: 'party', desc: false }] };
+    expect(ids(applyView(rows, view, ctx))).toEqual(['d', 'b', 'a', 'c']);
+  });
+
+  it('a header click makes the column the first level; a second click turns it', () => {
+    let v = clickSort(DEFAULT_VIEW, 'party');
+    expect(v.sort).toEqual([{ key: 'party', desc: false }, { key: 'date', desc: true }, { key: 'amount', desc: true }]);
+    v = clickSort(v, 'party');
+    expect(v.sort[0]).toEqual({ key: 'party', desc: true });
+    v = clickSort(v, 'category');
+    expect(v.sort.map((s) => s.key)).toEqual(['category', 'party', 'date']);
+  });
+
+  it('puts empty values last in both directions', () => {
+    const asc = applyView(rows, { ...DEFAULT_VIEW, sort: [{ key: 'category', desc: false }] }, ctx);
+    const desc = applyView(rows, { ...DEFAULT_VIEW, sort: [{ key: 'category', desc: true }] }, ctx);
+    expect(ids(asc).at(-1)).toBe('d');
+    expect(ids(desc).at(-1)).toBe('d');
+  });
+});
+
+describe('filters', () => {
+  it('only positive amounts', () => {
+    const v = setFilter(DEFAULT_VIEW, 'amount', { kind: 'amount', sign: 'pos', min: null, max: null });
+    expect(ids(applyView(rows, v, ctx))).toEqual(['b']);
+    expect(filterLabel(COLUMN.get('amount')!, v.filters.amount!)).toBe('Betrag: positiv');
+  });
+
+  it('amount range works on the absolute value', () => {
+    const v = setFilter(DEFAULT_VIEW, 'amount', { kind: 'amount', sign: 'all', min: 250, max: 1000 });
+    expect(ids(applyView(rows, v, ctx)).sort()).toEqual(['a', 'd']);
+  });
+
+  it('a category matches its sub-categories; "Ohne" adds uncategorized', () => {
+    let v = setFilter(DEFAULT_VIEW, 'category', { kind: 'choice', values: ['Ausgaben'], none: false });
+    expect(ids(applyView(rows, v, ctx)).sort()).toEqual(['a', 'c']);
+    v = setFilter(DEFAULT_VIEW, 'category', { kind: 'choice', values: ['Einnahmen'], none: true });
+    expect(ids(applyView(rows, v, ctx)).sort()).toEqual(['b', 'd']);
+  });
+
+  it('text filter: every word, case-insensitive; dates from–to', () => {
+    let v = setFilter(DEFAULT_VIEW, 'party', { kind: 'text', text: 'alp' });
+    expect(ids(applyView(rows, v, ctx)).sort()).toEqual(['b', 'd']);
+    v = setFilter(v, 'date', { kind: 'date', from: '2026-05-01', to: null });
+    expect(ids(applyView(rows, v, ctx))).toEqual(['b']);
+  });
+
+  it('an empty filter is removed', () => {
+    const v = setFilter(DEFAULT_VIEW, 'party', { kind: 'text', text: '  ' });
+    expect(v.filters).toEqual({});
+  });
+});
+
+describe('columns', () => {
+  it('drag and drop moves a column to the place of another', () => {
+    const v = moveColumn(DEFAULT_VIEW, 'amount', 'date');
+    expect(v.columns.slice(0, 3).map((c) => c.key)).toEqual(['amount', 'date', 'party']);
+  });
+
+  it('up and down skip hidden columns; the last shown column stays', () => {
+    const v = stepColumn(DEFAULT_VIEW, 'comment', 1);
+    expect(v).toEqual(DEFAULT_VIEW); // the next ones are all hidden
+    let only = DEFAULT_VIEW;
+    for (const c of DEFAULT_VIEW.columns) if (c.shown && c.key !== 'date') only = toggleColumn(only, c.key);
+    expect(toggleColumn(only, 'date')).toBe(only);
+  });
+
+  it('a stored view keeps its order; unknown parts fall back, new columns join hidden', () => {
+    const v = normalizeView({ columns: [{ key: 'amount', shown: true }, { key: 'nope', shown: true }], sort: [{ key: 'amount', desc: false }, { key: 'x' }], filters: { amount: { kind: 'text', text: 'x' } } });
+    expect(v.columns[0]).toEqual({ key: 'amount', shown: true });
+    expect(v.columns.filter((c) => c.shown)).toHaveLength(1);
+    expect(v.columns).toHaveLength(DEFAULT_VIEW.columns.length);
+    expect(v.sort).toEqual([{ key: 'amount', desc: false }]);
+    expect(v.filters).toEqual({});
+    expect(normalizeView(null)).toEqual(DEFAULT_VIEW);
+  });
+});
+
+describe('comment column', () => {
+  it('merges notes like the Python app: hand-entered, category or rule, follow-up', () => {
+    expect(mergedComment({ virtual: true, virtualComment: 'Bar', categoryComment: 'Miete Mai', ruleComment: 'nie', followUp: 'Beleg', followUpDue: '2026-12-15' })).toBe(
+      'Von Hand: Bar\nKategorie: Miete Mai\n⚑ Di 15.12. · Beleg',
+    );
+    expect(mergedComment({ ruleComment: 'Abo' })).toBe('Regel: Abo');
+    expect(mergedComment({ virtual: true })).toBe('Von Hand');
+    expect(mergedComment({})).toBe('');
+  });
+});
+
+it('the newest stored view wins in the merged log', () => {
+  const base = { device: 'd', action: 'x' };
+  const view = (seq: number, ts: string, key: 'date' | 'amount'): LogEntry => ({ ...base, id: `d:${seq}`, seq, ts, action: `d:${seq}`, type: 'view', table: { ...DEFAULT_VIEW, sort: [{ key, desc: true }] } });
+  const st = mergeLogs([[view(1, '2026-01-01T00:00:00Z', 'date'), view(2, '2026-01-02T00:00:00Z', 'amount')]]);
+  expect(st.view?.sort[0]?.key).toBe('amount');
+});

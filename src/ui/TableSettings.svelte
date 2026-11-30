@@ -1,0 +1,187 @@
+<script lang="ts">
+  import type { App } from '../lib/app.svelte';
+  import { COLUMN, COLUMNS, DEFAULT_VIEW, MAX_SORT, defaultDesc, isActive, stepColumn, toggleColumn, type ColumnKey } from '../lib/table';
+  import Icon from './Icon.svelte';
+  let { app }: { app: App } = $props();
+
+  // Changes apply at once; they are a view, not data, so "Rückgängig" does not take them back.
+  const view = $derived(app.tableView);
+  const unsorted = $derived(COLUMNS.filter((c) => !view.sort.some((s) => s.key === c.key)));
+  const isDefault = $derived(JSON.stringify(view) === JSON.stringify(DEFAULT_VIEW));
+
+  function addSort(key: string) {
+    const def = COLUMN.get(key as ColumnKey);
+    if (!def) return;
+    app.setTableView({ ...view, sort: [...view.sort, { key: def.key, desc: defaultDesc(def) }].slice(0, MAX_SORT) });
+  }
+  function turn(i: number) {
+    app.setTableView({ ...view, sort: view.sort.map((s, j) => (j === i ? { ...s, desc: !s.desc } : s)) });
+  }
+  function removeSort(i: number) {
+    app.setTableView({ ...view, sort: view.sort.filter((_, j) => j !== i) });
+  }
+</script>
+
+<div class="layer" role="dialog" aria-modal="true" aria-labelledby="table-title">
+  <header>
+    <button class="icon-btn" aria-label="Schließen" onclick={() => (app.tableOpen = false)}>✕</button>
+    <h1 id="table-title">Tabelle</h1>
+  </header>
+  <div class="content">
+    <section class="box" aria-labelledby="sort-title">
+      <h2 id="sort-title">Sortierung</h2>
+      <ol class="levels">
+        {#each view.sort as s, i (s.key)}
+          <li class="level" data-testid="sort-level">
+            <span class="num n">{i + 1}.</span>
+            <span class="grow label">{COLUMN.get(s.key)!.label}</span>
+            <button class="icon-btn" aria-label="{COLUMN.get(s.key)!.label}: {s.desc ? 'absteigend' : 'aufsteigend'}" title={s.desc ? 'Absteigend' : 'Aufsteigend'} onclick={() => turn(i)}>
+              <Icon name={s.desc ? 'down' : 'up'} />
+            </button>
+            <button class="icon-btn" aria-label="Sortierung entfernen: {COLUMN.get(s.key)!.label}" onclick={() => removeSort(i)}><Icon name="delete" /></button>
+          </li>
+        {:else}
+          <li class="muted">Nach Buchungsdatum, neueste zuerst.</li>
+        {/each}
+      </ol>
+      {#if view.sort.length < MAX_SORT}
+        <label class="field">
+          <span>{view.sort.length ? 'Danach sortieren nach' : 'Sortieren nach'}</span>
+          <select
+            value=""
+            onchange={(e) => {
+              addSort(e.currentTarget.value);
+              e.currentTarget.value = '';
+            }}
+          >
+            <option value="" disabled>Spalte wählen</option>
+            {#each unsorted as c (c.key)}<option value={c.key}>{c.label}</option>{/each}
+          </select>
+        </label>
+      {/if}
+    </section>
+
+    <section class="box" aria-labelledby="cols-title">
+      <h2 id="cols-title">Spalten</h2>
+      <ul class="cols">
+        {#each view.columns as c, i (c.key)}
+          {@const def = COLUMN.get(c.key)!}
+          <li class="col" data-testid="col-{c.key}">
+            <label class="check grow"><input type="checkbox" checked={c.shown} onchange={() => app.setTableView(toggleColumn(view, c.key))} />{def.label}</label>
+            <button class="icon-btn fbtn" class:active={isActive(view.filters[c.key])} aria-label="Filter {def.label}" onclick={() => (app.filtering = c.key)}><Icon name="filter" /></button>
+            <button class="icon-btn" aria-label="{def.label} nach oben" disabled={i === 0} onclick={() => app.setTableView(stepColumn(view, c.key, -1))}><Icon name="up" /></button>
+            <button class="icon-btn" aria-label="{def.label} nach unten" disabled={i === view.columns.length - 1} onclick={() => app.setTableView(stepColumn(view, c.key, 1))}><Icon name="down" /></button>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  </div>
+  <footer>
+    <button class="btn" disabled={isDefault} onclick={() => app.setTableView(structuredClone(DEFAULT_VIEW))}>Auf Standard zurücksetzen</button>
+  </footer>
+</div>
+
+<style>
+  .layer {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    background: var(--md-surface);
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 64px;
+    padding: 0 16px 0 4px;
+  }
+  h1 {
+    margin: 0;
+    font: var(--md-title-large);
+  }
+  .content {
+    flex: 1;
+    overflow: auto;
+    padding: 0 16px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 720px;
+    width: 100%;
+    margin: 0 auto;
+  }
+  ol,
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .level,
+  .col {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 56px;
+  }
+  .col + .col {
+    border-top: 1px solid var(--md-outline-variant);
+  }
+  .n {
+    width: 1.5rem;
+  }
+  .grow {
+    flex: 1;
+    min-width: 0;
+  }
+  .label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+    cursor: pointer;
+  }
+  .check input {
+    width: 24px;
+    height: 24px;
+    flex: none;
+  }
+  .fbtn.active {
+    background: var(--md-primary);
+    color: var(--md-on-primary);
+  }
+  select {
+    min-height: var(--md-button-height);
+    padding: 0 16px;
+    border: 1px solid var(--md-outline);
+    border-radius: var(--md-shape-field);
+    background: transparent;
+    font: inherit;
+    color: inherit;
+  }
+  select option {
+    background: var(--md-surface-container-high);
+  }
+  footer {
+    padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
+    max-width: 720px;
+    width: 100%;
+    margin: 0 auto;
+  }
+  @media (min-width: 600px) and (min-height: 480px) {
+    .layer {
+      inset: 5vh 50%;
+      transform: translateX(-50%);
+      width: min(720px, 90vw);
+      border-radius: var(--md-shape-dialog);
+      background: var(--md-surface-container-high);
+      box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.32);
+    }
+  }
+</style>

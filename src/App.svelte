@@ -14,6 +14,8 @@
   import VirtualForm from './ui/VirtualForm.svelte';
   import Cases from './ui/Cases.svelte';
   import CaseForm from './ui/CaseForm.svelte';
+  import TableSettings from './ui/TableSettings.svelte';
+  import ColumnFilter from './ui/ColumnFilter.svelte';
   import type { App } from './lib/app.svelte';
 
   let { app, testBuild = false }: { app: App; testBuild?: boolean } = $props();
@@ -22,7 +24,12 @@
     // The back gesture closes the settings page instead of leaving the app.
     const onPop = () => {
       if (closingLayer) return void (closingLayer = false); // our own history.back() after a layer closed
-      if (app.editingVirtual !== null) app.editingVirtual = null;
+      if (app.filtering) {
+        app.filtering = null;
+        // The table layer below stays open and needs its own history entry again.
+        if (app.tableOpen) history.pushState({ layer: 'open' }, '');
+      } else if (app.tableOpen) app.tableOpen = false;
+      else if (app.editingVirtual !== null) app.editingVirtual = null;
       else if (app.editingCase !== null) app.editingCase = null;
       else if (app.picking) app.picking = null;
       else if (app.editingRule !== null) app.closeRuleEditor();
@@ -35,11 +42,18 @@
     return () => window.removeEventListener('popstate', onPop);
   });
 
+  $effect(() => {
+    // A changed table layout is written before the page goes away.
+    const onHide = () => document.visibilityState === 'hidden' && void app.flushView();
+    document.addEventListener('visibilitychange', onHide);
+    return () => document.removeEventListener('visibilitychange', onHide);
+  });
+
   let layerOpen = false;
   let closingLayer = false;
   $effect(() => {
     // A full-screen layer gets a history entry, so the back gesture closes it.
-    const open = !!app.pendingImport || !!app.picking || !!app.pendingMigration || app.editingRule !== null || !!app.selection || app.editingVirtual !== null || app.editingCase !== null;
+    const open = !!app.pendingImport || !!app.picking || !!app.pendingMigration || app.editingRule !== null || !!app.selection || app.editingVirtual !== null || app.editingCase !== null || app.tableOpen || !!app.filtering;
     if (open && !layerOpen) history.pushState({ layer: 'open' }, '');
     if (!open && layerOpen && history.state?.layer === 'open') {
       closingLayer = true;
@@ -54,7 +68,7 @@
   {#if app.view !== 'settings' && !app.selection}
     <Nav {app} />
   {/if}
-  <main>
+  <main class:wide={app.view === 'start'}>
     {#if app.view === 'settings'}
       <Settings {app} {testBuild} />
     {:else if app.view === 'cases'}
@@ -85,6 +99,12 @@
   {#if app.pendingMigration}
     <Migration {app} />
   {/if}
+  {#if app.tableOpen}
+    <TableSettings {app} />
+  {/if}
+  {#if app.filtering}
+    {#key app.filtering}<ColumnFilter {app} />{/key}
+  {/if}
 {:else}
   <Setup {app} />
 {/if}
@@ -98,5 +118,9 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
+  }
+  /* The transactions table uses the full width of the window. */
+  main.wide {
+    max-width: none;
   }
 </style>

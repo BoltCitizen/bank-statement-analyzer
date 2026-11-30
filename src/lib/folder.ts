@@ -152,7 +152,16 @@ export class DataFolder {
     return mergeLogs([...others, [...this.own, ...written]]);
   }
 
-  async record(newEntries: NewEntry[], opts: { undoable?: boolean } = {}): Promise<string> {
+  /** Writes run one after another, so two writes never build on the same seq. */
+  private queue: Promise<unknown> = Promise.resolve();
+
+  record(newEntries: NewEntry[], opts: { undoable?: boolean } = {}): Promise<string> {
+    const run = this.queue.then(() => this.write(newEntries, opts));
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async write(newEntries: NewEntry[], opts: { undoable?: boolean }): Promise<string> {
     const { written, seq, action } = this.build(newEntries);
     const next = [...this.own, ...written];
     // Whole file from memory: no append, no read-back of our own file.
