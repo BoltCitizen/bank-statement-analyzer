@@ -12,8 +12,6 @@ import { parseRulesToml, type TomlRule } from './rules/toml';
 export interface PickedFile {
   name: string;
   bytes: Uint8Array;
-  /** Set by the button it was picked with; without it the name decides. */
-  kind?: MigrationFileKind | 'unknown';
 }
 
 export interface MigrationPlan {
