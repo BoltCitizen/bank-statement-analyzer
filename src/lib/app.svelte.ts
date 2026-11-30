@@ -8,7 +8,7 @@ import { virtualTransactions, type Transaction } from './transactions';
 import type { TxState } from './log/merge';
 import type { NewEntry } from './log/types';
 import { canonicalCategory } from './names';
-import { planMigration, type MigrationPlan } from './migration';
+import { migrationFileKind, planMigration, type MigrationPlan } from './migration';
 import { caseOf, caseView, type CaseView } from './cases';
 import type { CaseEntry } from './log/types';
 import { suggestRules, type RuleSuggestion } from './suggest';
@@ -73,6 +73,8 @@ export class App {
   /** A planned migration from the Python app, shown with its report until taken over or closed. */
   pendingMigration = $state.raw<MigrationPlan | null>(null);
   migrated = $state(false);
+  /** Notes per category, from the Python app (snapshot). */
+  categoryNotes = $state.raw<Map<string, string>>(new Map());
   /** Rule open in the editor: an id, or "" for a new rule. */
   editingRule = $state<string | null>(null);
   /** Prefill for a new rule (from a suggestion). */
@@ -240,6 +242,7 @@ export class App {
     this.followUpDue = st ? new Map(st.followUpDue) : new Map();
     this.rules = st ? compileRules(st.rules) : [];
     this.migrated = st?.migrated ?? false;
+    this.categoryNotes = st ? new Map(st.categoryNotes) : new Map();
     this.effective = st ? effectiveCategories(this.transactions, st.tx, this.rules, { comments: st.comments, followUps: st.followUps }) : new Map();
     const counts = new Map<string, number>();
     for (const e of this.effective.values()) if (e.rule) counts.set(e.rule, (counts.get(e.rule) ?? 0) + 1);
@@ -302,7 +305,10 @@ export class App {
     await this.guard(async () => {
       const f = this.folder;
       if (!f || !files.length) return;
-      const picked = await Promise.all(files.map(async (x) => ({ name: x.name, bytes: new Uint8Array(await x.arrayBuffer()) })));
+      // A picked folder: only the files the migration reads are opened.
+      const named = files.map((x) => ({ x, name: (x as File & { webkitRelativePath?: string }).webkitRelativePath || x.name }));
+      const wanted = named.filter((n) => !n.name.includes('/') || migrationFileKind(n.name) !== null);
+      const picked = await Promise.all(wanted.map(async (n) => ({ name: n.name, bytes: new Uint8Array(await n.x.arrayBuffer()) })));
       this.pendingMigration = await planMigration(picked, f.state, (e) => f.preview(e));
     });
   }

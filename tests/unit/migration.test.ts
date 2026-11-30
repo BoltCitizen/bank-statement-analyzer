@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DataFolder } from '../../src/lib/folder';
-import { planMigration, type PickedFile } from '../../src/lib/migration';
+import { migrationFileKind, planMigration, type PickedFile } from '../../src/lib/migration';
 import { MemoryStore } from '../../src/lib/store/memory';
 import { compileRules, effectiveCategories } from '../../src/lib/rules/apply';
 
@@ -110,5 +110,53 @@ describe('migration from the Python app', () => {
     const files = all().map((x) => (x.name === 'follow_up.csv' ? edit(x, (s) => s + 'b'.repeat(64) + ',Lost note\n') : x));
     const m = await planMigration(files, f.state, (e) => f.preview(e));
     expect(m.differences).toEqual(['follow_up.csv: Eintrag bbbbbbbb… passt zu keiner Buchung und hat keine Buchungsdaten.']);
+  });
+});
+
+describe('migration from a picked folder', () => {
+  const inFolder = (f: PickedFile, dir: string): PickedFile => ({ name: `agent-scope/${dir}/${f.name}`, bytes: f.bytes });
+  const folderFiles = () => [
+    inFolder(file('synthetic_data/DKB.csv'), 'input'),
+    ...stateFiles().map((x) => inFolder(x, 'state')),
+    inFolder(file('demo_run/workspace/category_results.csv'), 'workspace'),
+  ];
+
+  it('reads only input/, previous_input/, state/ and workspace/category_results.csv', () => {
+    expect(migrationFileKind('agent-scope/input/DKB.csv')).toBe('input');
+    expect(migrationFileKind('agent-scope/previous_input/DKB_2025.csv')).toBe('previous');
+    expect(migrationFileKind('agent-scope/state/rules.toml')).toBe('state');
+    expect(migrationFileKind('agent-scope/workspace/category_results.csv')).toBe('state');
+    expect(migrationFileKind('agent-scope/state/category_results.csv')).toBeNull();
+    expect(migrationFileKind('agent-scope/synthetic_data/DKB.csv')).toBeNull();
+    expect(migrationFileKind('agent-scope/demo_run/state/rules.toml')).toBeNull();
+    expect(migrationFileKind('agent-scope/README.md')).toBeNull();
+  });
+
+  it('migrates everything from the folder layout, with category notes', async () => {
+    const f = await folder();
+    const m = await planMigration(folderFiles(), f.state, (e) => f.preview(e));
+    expect(m.differences).toEqual([]);
+    expect(m.summary).toContain('3 Notizen zu Kategorien übernommen.');
+    await f.record(m.entries);
+    expect(f.state.transactions.size).toBe(5);
+    expect(f.state.categoryNotes.get('Expenses')).toBe('Synthetic category summary');
+    expect(f.state.categoryNotes.get('Expenses · Card-Purchase')).toBe('Synthetic manual category');
+  });
+
+  it('fills a follow-up without columns from previous_input/', async () => {
+    const { legacyUid } = await import('../../src/lib/dkb/identity');
+    const { parseStatement, decodeStatement } = await import('../../src/lib/dkb/statement');
+    const head = new TextDecoder().decode(readFileSync(new URL('synthetic_data/DKB.csv', DIR))).split('\n').slice(0, 5).join('\n');
+    const prev = `${head}\n"15.12.25";"15.12.25";"Gebucht";"Muster";"Bäckerei";"Brötchen";"Ausgang";"DE222";"-3,50";"";"";""\n`;
+    const bytes = new TextEncoder().encode(prev);
+    const uid = await legacyUid(parseStatement(decodeStatement(bytes)).rows[0]!);
+    const files = folderFiles().map((x) => (x.name.endsWith('follow_up.csv') ? edit(x, (s) => s + `${uid},Old bakery note\n`) : x));
+    files.push({ name: 'agent-scope/previous_input/DKB_2025.csv', bytes });
+    const f = await folder();
+    const m = await planMigration(files, f.state, (e) => f.preview(e));
+    expect(m.differences).toEqual([]);
+    await f.record(m.entries);
+    const old = [...f.state.transactions.values()].find((t) => t.date === '2025-12-15')!;
+    expect(f.state.followUps.get(old.id)).toBe('Old bakery note');
   });
 });

@@ -62,6 +62,8 @@ export interface State {
   comments: Map<string, string>;
   virtual: Map<string, VirtualEntry>;
   migrated: boolean;
+  /** Note per category. */
+  categoryNotes: Map<string, string>;
   /** Reimbursement cases by id (deleted ones left out). */
   cases: Map<string, CaseEntry>;
   /** Fragments never suggested for rules, as exclusionKey(field, value). */
@@ -86,6 +88,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
   let migrated = false;
   const exclusions = new Set<string>();
   const cases = new Map<string, CaseEntry>();
+  const categoryNotes = new Map<string, string>();
   // The last categorization per tx, including undone ones, to judge "prev".
   for (const e of all) {
     if (e.type === 'device') {
@@ -105,7 +108,10 @@ export function mergeLogs(logs: LogEntry[][]): State {
       }
     } else if (e.type === 'virtual') virtual.set(e.vid, e);
     else if (e.type === 'migration') migrated = true;
-    else if (e.type === 'case') {
+    else if (e.type === 'categoryNote') {
+      if (e.note) categoryNotes.set(e.category, e.note);
+      else categoryNotes.delete(e.category);
+    } else if (e.type === 'case') {
       if (e.deleted) cases.delete(e.cid);
       else cases.set(e.cid, e);
     } else if (e.type === 'exclusion') {
@@ -119,7 +125,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
   const ordered = [...rules.values()]
     .filter((r) => !r.deleted)
     .sort((a, b) => a.pos - b.pos || (a.rule < b.rule ? -1 : 1));
-  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), rules: ordered, followUps, followUpDue, comments, virtual, migrated, exclusions, cases };
+  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), rules: ordered, followUps, followUpDue, comments, virtual, migrated, exclusions, cases, categoryNotes };
 }
 
 function applyCategorize(tx: Map<string, TxState>, e: CategorizeEntry): void {

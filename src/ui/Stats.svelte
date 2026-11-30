@@ -75,6 +75,9 @@
             <span class="num status muted">{kind === 'month' ? '' : formatCents(r.perMonth)}</span>
           </button>
           {#if open.has(r.path)}
+            {#if app.categoryNotes.get(r.path)}
+              <p class="detail note small" data-testid="category-note">{app.categoryNotes.get(r.path)}</p>
+            {/if}
             {#if r.transactions.length}
               <div class="detail muted small">{r.transactions.length} {r.transactions.length === 1 ? 'Umsatz' : 'Umsätze'}</div>
               <ul class="txs">
@@ -96,6 +99,9 @@
 </section>
 
 <style>
+  .note {
+    white-space: pre-line;
+  }
   p {
     margin: 0;
   }
