@@ -9,7 +9,7 @@
     <section class="box update" aria-live="polite">
       <div class="row">
         <h2>Neue Version</h2>
-        <span class="num">{updates.waiting.version} · {updates.waiting.commit}</span>
+        <span class="num">{updates.waiting.version}{updates.waiting.built ? ` · ${updates.waiting.built}` : ''} · {updates.waiting.commit}</span>
       </div>
       {#if updates.waiting.changes.length}
         <ul>

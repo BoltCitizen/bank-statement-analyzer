@@ -1,6 +1,7 @@
 /* Service worker of Bank Statement Analyzer. Generated at build time from build/sw-template.js. */
 const VERSION = __SW_VERSION__;
 const COMMIT = __SW_COMMIT__;
+const BUILT = __SW_BUILT__;
 const CHANGES = __SW_CHANGES__;
 const ASSETS = __SW_ASSETS__;
 const CACHE = `bsa-${VERSION}-${COMMIT}`;
@@ -49,7 +50,7 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('message', (event) => {
   const msg = event.data;
   if (msg === 'info') {
-    event.ports[0]?.postMessage({ version: VERSION, commit: COMMIT, changes: CHANGES });
+    event.ports[0]?.postMessage({ version: VERSION, commit: COMMIT, built: BUILT, changes: CHANGES });
   } else if (msg === 'activate') {
     self.skipWaiting();
   }

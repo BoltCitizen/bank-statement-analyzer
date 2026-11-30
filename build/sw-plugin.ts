@@ -18,6 +18,7 @@ export function serviceWorker(info: BuildInfo): Plugin {
       const source = template
         .replace('__SW_VERSION__', JSON.stringify(info.version))
         .replace('__SW_COMMIT__', JSON.stringify(info.commit))
+        .replace('__SW_BUILT__', JSON.stringify(info.built))
         .replace('__SW_CHANGES__', JSON.stringify(info.changes))
         .replace('__SW_ASSETS__', JSON.stringify(assets));
       this.emitFile({ type: 'asset', fileName: 'sw.js', source });
