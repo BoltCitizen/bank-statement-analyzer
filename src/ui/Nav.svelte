@@ -2,8 +2,9 @@
   import Icon from './Icon.svelte';
   import type { App, View } from '../lib/app.svelte';
   let { app }: { app: App } = $props();
-  const items: { view: View; label: string; icon: 'list' | 'filter' }[] = [
+  const items: { view: View; label: string; icon: 'list' | 'filter' | 'chart' }[] = [
     { view: 'start', label: 'Umsätze', icon: 'list' },
+    { view: 'stats', label: 'Statistik', icon: 'chart' },
     { view: 'rules', label: 'Regeln', icon: 'filter' },
   ];
 

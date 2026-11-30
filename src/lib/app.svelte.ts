@@ -21,7 +21,7 @@ export interface ImportResult {
 }
 
 export type Phase = 'loading' | 'unsupported' | 'pick' | 'permission' | 'device' | 'ready';
-export type View = 'start' | 'rules' | 'settings';
+export type View = 'start' | 'rules' | 'stats' | 'settings';
 
 /** Where the app keeps "who am I and which folder" between starts. Replaced by a test double in e2e builds. */
 export interface Local {

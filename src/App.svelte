@@ -8,6 +8,7 @@
   import CategoryPicker from './ui/CategoryPicker.svelte';
   import Migration from './ui/Migration.svelte';
   import Rules from './ui/Rules.svelte';
+  import Stats from './ui/Stats.svelte';
   import RuleEditor from './ui/RuleEditor.svelte';
   import Nav from './ui/Nav.svelte';
   import type { App } from './lib/app.svelte';
@@ -51,6 +52,8 @@
   <main>
     {#if app.view === 'settings'}
       <Settings {app} {testBuild} />
+    {:else if app.view === 'stats'}
+      <Stats {app} />
     {:else if app.view === 'rules'}
       <Rules {app} />
     {:else}
