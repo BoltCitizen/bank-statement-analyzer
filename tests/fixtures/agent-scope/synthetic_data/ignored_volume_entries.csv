@@ -1,0 +1,4 @@
+column,match_type,value
+Zahlungspflichtige*r,word,usher
+Zahlungsempfänger*in,word,landlord
+Verwendungszweck,word,123.456

@@ -1,0 +1,78 @@
+import { parseAmount, parseDate, rowFor, type RawRow } from './dkb/statement';
+import type { ImportEntry, ImportedRow } from './log/types';
+
+export interface Transaction {
+  id: string;
+  /** All keys this transaction has had (first one first). */
+  keys: string[];
+  /** ISO date. */
+  date: string;
+  amountCents: number;
+  payer: string;
+  payee: string;
+  purpose: string;
+  /** True while the bank lists it as "Vorgemerkt" (shown with ≈). */
+  pending: boolean;
+  /** Raw row mapped to the current DKB columns, from the latest file that had it. */
+  row: RawRow;
+  /** Python app uids this transaction had, for migration. */
+  uids: string[];
+  /** File hashes that brought this transaction. */
+  files: string[];
+}
+
+/** Builds the transactions from all import entries that are not undone, in log order. */
+export function buildTransactions(imports: ImportEntry[]): Map<string, Transaction> {
+  const tx = new Map<string, Transaction>();
+  for (const imp of imports) {
+    const toRow = (r: ImportedRow): RawRow => rowFor(imp.format, r.cells);
+    for (const r of imp.rows) {
+      const existing = tx.get(r.id);
+      if (existing) {
+        // Two devices imported the same booking before syncing: same id, one transaction.
+        addOnce(existing.files, imp.file);
+        if (r.uid) addOnce(existing.uids, r.uid);
+        continue;
+      }
+      tx.set(r.id, make(r, toRow(r), imp.file));
+    }
+    for (const r of imp.relinked) {
+      const t = tx.get(r.id);
+      if (!t) continue;
+      Object.assign(t, fields(toRow(r)));
+      addOnce(t.keys, r.key);
+      addOnce(t.files, imp.file);
+      if (r.uid) addOnce(t.uids, r.uid);
+    }
+    for (const id of imp.booked) {
+      const t = tx.get(id);
+      if (t) t.pending = false;
+    }
+  }
+  return tx;
+}
+
+function make(r: ImportedRow, row: RawRow, file: string): Transaction {
+  return { id: r.id, keys: [r.key], uids: r.uid ? [r.uid] : [], files: [file], ...fields(row) };
+}
+
+function fields(row: RawRow) {
+  return {
+    row,
+    date: parseDate(row['Buchungsdatum']),
+    amountCents: parseAmount(row['Betrag (€)']),
+    payer: row['Zahlungspflichtige*r'].trim(),
+    payee: row['Zahlungsempfänger*in'].trim(),
+    purpose: row['Verwendungszweck'].trim(),
+    pending: row['Status'].trim().toLowerCase() === 'vorgemerkt',
+  };
+}
+
+function addOnce(list: string[], v: string): void {
+  if (!list.includes(v)) list.push(v);
+}
+
+/** The party shown for a transaction: whoever got the money for an expense, whoever paid for income. */
+export function counterparty(t: Transaction): string {
+  return (t.amountCents < 0 ? t.payee : t.payer) || t.purpose;
+}
