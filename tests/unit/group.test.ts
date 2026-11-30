@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DataFolder } from '../../src/lib/folder';
-import { groupWords, ignoreKey, sharedCondition, topGroup } from '../../src/lib/group';
+import { groupWords, ignoreKey, suggestCondition, topGroup } from '../../src/lib/group';
 import { previewImport } from '../../src/lib/importer';
 import { MemoryStore } from '../../src/lib/store/memory';
+import { exclusionKey } from '../../src/lib/suggest';
 
 const FIXTURE = new Uint8Array(readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url)));
 
@@ -53,10 +54,16 @@ describe('grouping for "Kategorisieren"', () => {
     expect(topGroup(txs, 'volume', ignored)!.when).toBe('iban is "DE987"');
   });
 
-  it('a rule from chosen transactions starts with the most stable value they share', async () => {
+  it('a rule from examples: every fragment they share, joined with AND (Python suggest_condition)', async () => {
     const { txs } = await transactions();
-    expect(sharedCondition(txs.slice(1, 3))).toBe('mandatsreferenz is "MREF-1010101"');
-    expect(sharedCondition([txs[0]!])).toBe('iban is "DE111"');
-    expect(sharedCondition(txs)).toBeNull();
+    expect(suggestCondition(txs.slice(1, 3))).toBe(
+      'zahlungspflichtiger is "usher" AND zahlungsempfaenger is "LaNdLoRd" AND verwendungszweck contains "Contract Nr. 123.456" AND umsatztyp is "Ausgang" AND iban is "DE987" AND glaeubiger_id is "DE876" AND mandatsreferenz is "MREF-1010101"',
+    );
+    // Different IBANs become alternatives; nothing else is shared.
+    expect(suggestCondition(txs)).toBe('umsatztyp is "Ausgang" AND (iban is "DE111" OR iban is "DE987")');
+    // "Nie vorschlagen" fragments are left out.
+    expect(suggestCondition(txs.slice(1, 3), [exclusionKey('verwendungszweck', 'contract'), exclusionKey('umsatztyp', 'ausgang')])).toBe(
+      'zahlungspflichtiger is "usher" AND zahlungsempfaenger is "LaNdLoRd" AND verwendungszweck contains "Nr. 123.456" AND iban is "DE987" AND glaeubiger_id is "DE876" AND mandatsreferenz is "MREF-1010101"',
+    );
   });
 });

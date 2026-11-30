@@ -144,39 +144,169 @@ function greater(a: number[], b: number[]): boolean {
   return false;
 }
 
-/**
- * A condition for a rule from chosen transactions: the most stable value all of
- * them share (Mandatsreferenz, Gläubiger-ID, IBAN, party), else the longest word
- * all of their parties or purposes share. Null if they share nothing.
- */
-export function sharedCondition(txs: Transaction[]): string | null {
-  if (!txs.length) return null;
-  const same = (get: (t: Transaction) => string) => {
-    const v = get(txs[0]!).trim();
-    return v && txs.every((t) => casefold(get(t).trim()) === casefold(v)) ? v : null;
-  };
-  const exact: [TextField, (t: Transaction) => string][] = [
-    ['mandatsreferenz', (t) => t.row['Mandatsreferenz'] ?? ''],
-    ['glaeubiger_id', (t) => t.row['Gläubiger-ID'] ?? ''],
-    ['iban', (t) => t.row['IBAN'] ?? ''],
-  ];
-  for (const [field, get] of exact) {
-    const v = same(get);
-    if (v) return renderNode({ kind: 'text', field, op: 'is', value: v });
-  }
-  const party = same((t) => (t.amountCents < 0 ? t.payee : t.payer));
-  if (party) return renderNode({ kind: 'text', field: 'zahlungspartei', op: 'contains', value: party });
-  const common = (get: (t: Transaction) => string) => {
-    let words = groupWords(get(txs[0]!));
-    for (const t of txs.slice(1)) {
-      const w = new Set(groupWords(get(t)));
-      words = words.filter((x) => w.has(x));
+// ---------------------------------------------------------------------------
+// Rule condition from example transactions: port of Agent Scope rule_suggestion.py
+// (suggest_condition), without its regex mode. Every useful fragment all examples
+// share becomes a condition; they are joined with AND.
+
+/** A word needs this many characters, a number this many digits (Python rule_min_letters/digits). */
+const RULE_MIN_LETTERS = 2;
+const RULE_MIN_DIGITS = 3;
+const WORD = /[\p{L}\p{N}]+/gu;
+
+const RULE_FIELDS: [TextField, keyof RawRow][] = [
+  ['zahlungspflichtiger', 'Zahlungspflichtige*r'],
+  ['zahlungsempfaenger', 'Zahlungsempfänger*in'],
+  ['verwendungszweck', 'Verwendungszweck'],
+  ['umsatztyp', 'Umsatztyp'],
+  ['iban', 'IBAN'],
+  ['glaeubiger_id', 'Gläubiger-ID'],
+  ['mandatsreferenz', 'Mandatsreferenz'],
+  ['kundenreferenz', 'Kundenreferenz'],
+];
+
+interface Exclusion {
+  field: string;
+  value: string;
+}
+
+const tokens = (s: string) => s.match(WORD) ?? [];
+const words = (s: string) => [...s.matchAll(WORD)];
+const q = (field: string, op: string, value: string) => renderNode({ kind: 'text', field: field as TextField, op: op as 'is', value });
+
+function isRuleWord(w: string): boolean {
+  return /^\p{N}+$/u.test(w) ? w.length >= RULE_MIN_DIGITS : w.length >= RULE_MIN_LETTERS;
+}
+
+function containsSeq(toks: string[], cand: string[]): boolean {
+  const t = toks.map(casefold);
+  const c = cand.map(casefold);
+  for (let i = 0; i + c.length <= t.length; i++) if (c.every((x, k) => t[i + k] === x)) return true;
+  return false;
+}
+
+/** Longest word runs of the first example's values that every other example has (in one of its values). */
+export function sharedWordSequences(options: string[][], ignored: string[][] = [], blocked: string[][] = []): string[][] {
+  if (!options.length) return [];
+  const first = options[0]!.map(tokens);
+  const picked: { o: number; start: number; cand: string[] }[] = [];
+  const keys = new Set<string>();
+  first.forEach((toks, o) => {
+    const used = toks.map(() => false);
+    for (let len = toks.length; len > 0; len--) {
+      for (let start = 0; start + len <= toks.length; start++) {
+        if (used.slice(start, start + len).some(Boolean)) continue;
+        const cand = toks.slice(start, start + len);
+        if (ignored.some((ig) => containsSeq(ig, cand))) continue;
+        if (blocked.some((b) => containsSeq(cand, b))) continue;
+        if (!options.slice(1).every((vals) => vals.some((v) => containsSeq(tokens(v), cand)))) continue;
+        const key = cand.map(casefold).join('\u001f');
+        if (!keys.has(key)) {
+          picked.push({ o, start, cand });
+          keys.add(key);
+        }
+        for (let k = start; k < start + len; k++) used[k] = true;
+      }
     }
-    return words.sort((a, b) => b.length - a.length)[0] ?? null;
-  };
-  const pw = common((t) => (t.amountCents < 0 ? t.payee : t.payer));
-  if (pw) return renderNode({ kind: 'text', field: 'zahlungspartei', op: 'contains', value: pw });
-  const vw = common((t) => t.purpose);
-  if (vw) return renderNode({ kind: 'text', field: 'verwendungszweck', op: 'contains', value: vw });
+  });
+  return picked.sort((a, b) => a.o - b.o || a.start - b.start).map((p) => p.cand);
+}
+
+/** The run as written in the first example, if every other example contains exactly that text. */
+function sharedLiteral(shared: string[], options: string[][]): string | null {
+  const folded = shared.map(casefold);
+  for (const value of options[0] ?? []) {
+    const m = words(value);
+    for (let start = 0; start + folded.length <= m.length; start++) {
+      const run = m.slice(start, start + folded.length);
+      if (!run.every((x, k) => casefold(x[0]) === folded[k])) continue;
+      const last = run.at(-1)!;
+      const cand = value.slice(run[0]!.index!, last.index! + last[0].length);
+      if (options.slice(1).every((vals) => vals.some((v) => casefold(v).includes(casefold(cand))))) return cand;
+    }
+  }
   return null;
+}
+
+function sharedWordsConditions(field: string, shared: string[], options: string[][]): string[] {
+  const literal = sharedLiteral(shared, options);
+  if (literal && shared.some(isRuleWord)) return [q(field, 'contains', literal)];
+  return dedupe(shared.filter(isRuleWord).map((w) => q(field, 'contains', w)));
+}
+
+function dedupe(conds: string[]): string[] {
+  const seen = new Set<string>();
+  return conds.filter((c) => {
+    const k = casefold(c);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+function fieldConditions(field: TextField, column: keyof RawRow, txs: Transaction[], ex: Exclusion[]): string[] {
+  const values = txs.map((t) => t.row[column] ?? '');
+  const unique = new Map(values.map((v) => [casefold(v), v]));
+  if (unique.size === 1) {
+    const v = [...unique.values()][0]!;
+    // Python also writes `field is ""` for a column empty in all examples; that says nothing, so it is left out.
+    return v.trim() ? [q(field, 'is', v)] : [];
+  }
+  if (field === 'iban') return [`(${[...unique.values()].filter((v) => v.trim()).map((v) => q('iban', 'is', v)).join(' OR ')})`];
+  const blocked: string[][] = [];
+  for (const e of ex) {
+    if (e.field !== field) continue;
+    const toks = tokens(e.value).map(casefold);
+    if (!toks.length) continue;
+    blocked.push(toks, ...toks.map((t) => [t]));
+  }
+  const opts = values.map((v) => [v]);
+  return dedupe(sharedWordSequences(opts, [], blocked).flatMap((w) => sharedWordsConditions(field, w, opts)));
+}
+
+function partyConditions(txs: Transaction[]): string[] {
+  const rows = txs.map((t) => [t.row['Zahlungspflichtige*r'] ?? '', t.row['Zahlungsempfänger*in'] ?? '']);
+  if (!rows.length) return [];
+  let shared = new Set(rows[0]!.map(casefold));
+  for (const r of rows.slice(1)) {
+    const f = new Set(r.map(casefold));
+    shared = new Set([...shared].filter((x: string) => f.has(x)));
+  }
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const v of rows[0]!) {
+    const k = casefold(v);
+    if (k && shared.has(k) && !seen.has(k)) {
+      out.push(q('zahlungspartei', 'is', v));
+      seen.add(k);
+    }
+  }
+  const exact = [...shared].map((v) => tokens(v).map(casefold));
+  for (const w of sharedWordSequences(rows, exact)) out.push(...sharedWordsConditions('zahlungspartei', w, rows));
+  return out;
+}
+
+const signature = (c: string) => casefold(c.slice(c.indexOf(' ') + 1));
+
+function excluded(cond: string, ex: Exclusion[]): boolean {
+  // Only the simple shapes produced above: `field op "value"`, possibly OR-ed in parentheses.
+  return [...cond.matchAll(/(\w+) \w+(?: \w+)? "((?:[^"\\]|\\.)*)"/g)].some(([, field, value]) => ex.some((e) => e.field === field && casefold(value!.replace(/\\(.)/g, '$1')).includes(e.value)));
+}
+
+/**
+ * The Python app's rule suggestion from example transactions: all useful
+ * fragments the examples share, joined with AND. Null if they share none.
+ * exclusions: "Nie vorschlagen" keys (exclusionKey).
+ */
+export function suggestCondition(txs: Transaction[], exclusions: Iterable<string> = []): string | null {
+  if (!txs.length) return null;
+  const ex = [...exclusions].map((k) => {
+    const i = k.indexOf('\u001f');
+    return { field: k.slice(0, i), value: k.slice(i + 1) };
+  });
+  const field = RULE_FIELDS.flatMap(([f, c]) => fieldConditions(f, c, txs, ex));
+  const specific = new Set(field.filter((c) => c.startsWith('zahlungspflichtiger ') || c.startsWith('zahlungsempfaenger ')).map(signature));
+  const party = partyConditions(txs).filter((c) => !specific.has(signature(c)));
+  const all = dedupe([...party, ...field].filter((c) => !excluded(c, ex)));
+  return all.length ? all.join(' AND ') : null;
 }
