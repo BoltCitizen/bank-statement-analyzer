@@ -55,7 +55,7 @@ export interface VirtualEntry extends Base {
   vid: string;
   cells: Record<string, string>;
   comment: string;
-  /** Expected rather than booked (shown with ≈ until linked to the real booking). */
+  /** Legacy: "Erwartet" was removed (2026-11-30); old entries show as plain virtual transactions. */
   expected?: boolean;
   /** The real booking it turned into; it is then no longer listed itself. */
   linked?: string | null;

@@ -4,7 +4,7 @@
   import { formatCents, formatDate } from '../lib/format';
   import { longpress } from '../lib/longpress';
   import Icon from './Icon.svelte';
-  import { activeFilters, applyView, clickSort, filterLabel, gridTemplate, isActive, moveColumn, setFilter, shownColumns, type ColumnDef, type ColumnKey, type RowContext } from '../lib/table';
+  import { activeFilters, addSort, applyView, clickSort, setWidth, filterLabel, gridTemplate, isActive, moveColumn, setFilter, shownColumns, type ColumnDef, type ColumnKey, type RowContext } from '../lib/table';
   import type { Transaction } from '../lib/transactions';
   let { app }: { app: App } = $props();
   let input: HTMLInputElement;
@@ -25,7 +25,7 @@
     comment: (t) => app.notes.get(t.id) ?? '',
   };
   const cols = $derived(shownColumns(view));
-  const grid = $derived(gridTemplate(cols));
+  const grid = $derived(gridTemplate(cols, view.widths));
   const filters = $derived(activeFilters(view));
   const showComment = $derived(view.columns.some((c) => c.key === 'comment' && c.shown));
 
@@ -33,7 +33,7 @@
   const shown = $derived(applyView(onlyFollowUp ? followUps : app.transactions, view, ctx));
   const sortLevel = (key: ColumnKey) => {
     const i = view.sort.findIndex((s) => s.key === key);
-    return i < 0 ? null : { n: i + 1, desc: view.sort[i]!.desc };
+    return i < 0 ? null : { n: i + 1, desc: view.sort[i]!.desc, abs: !!view.sort[i]!.abs };
   };
 
   // Drag and drop of column headers (mouse; on the phone the order is set under "Tabelle").
@@ -42,6 +42,53 @@
   function drop(target: ColumnKey) {
     if (dragging) app.setTableView(moveColumn(view, dragging, target));
     dragging = dragOver = null;
+  }
+
+  // Column width: drag the right edge of a header; double-click fits it to its content.
+  let resizing = false;
+  const remPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  function startResize(e: PointerEvent, key: ColumnKey) {
+    e.preventDefault();
+    e.stopPropagation();
+    const handle = e.currentTarget as HTMLElement;
+    const th = handle.parentElement!;
+    const startX = e.clientX;
+    const startW = th.getBoundingClientRect().width;
+    resizing = true;
+    handle.setPointerCapture(e.pointerId);
+    let w = startW;
+    const move = (ev: PointerEvent) => {
+      w = Math.max(startW + ev.clientX - startX, 0);
+      app.tableView = setWidth(view, key, w / remPx()); // shown at once, written on release
+    };
+    const up = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', up);
+      handle.removeEventListener('pointercancel', up);
+      resizing = false;
+      app.setTableView(setWidth(app.tableView, key, w / remPx()));
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+    handle.addEventListener('pointercancel', up);
+  }
+  let tableEl = $state<HTMLElement | null>(null);
+  function autoWidth(key: ColumnKey) {
+    if (!tableEl) return;
+    let px = 0;
+    // Width the content needs, measured on its text (cells cut it off with "…").
+    const range = document.createRange();
+    const contentWidth = (el: Element) => {
+      range.selectNodeContents(el);
+      return range.getBoundingClientRect().width;
+    };
+    for (const el of tableEl.querySelectorAll<HTMLElement>(`[data-col="${key}"]`)) {
+      const sort = el.querySelector('.sort');
+      const filter = el.querySelector<HTMLElement>('.fbtn');
+      const need = sort ? contentWidth(sort) + (filter?.offsetWidth ?? 0) : contentWidth(el);
+      px = Math.max(px, need);
+    }
+    if (px) app.setTableView(setWidth(view, key, px / remPx() + 0.5));
   }
 
   function text(c: ColumnDef, t: Transaction): string {
@@ -76,7 +123,7 @@
   <div class="row">
     <div class="btns">
       <button class="btn" disabled={app.busy} onclick={() => input.click()}>CSV importieren</button>
-      <button class="btn" disabled={app.busy} onclick={() => (app.editingVirtual = '')}><Icon name="add" />Umsatz</button>
+      <button class="btn" disabled={app.busy} onclick={() => (app.editingVirtual = '')}><Icon name="add" />Virtuell</button>
     </div>
   </div>
   <input
@@ -133,7 +180,7 @@
     <p class="muted">Noch keine Umsätze.</p>
   {:else if wide}
     <div class="scroll">
-      <div class="table" style:min-width="{grid.minRem}rem">
+      <div class="table" style:min-width="{grid.minRem}rem" bind:this={tableEl}>
         <div class="thead" role="row" style:grid-template-columns={grid.template}>
           {#each cols as c (c.key)}
             {@const lvl = sortLevel(c.key)}
@@ -146,7 +193,9 @@
               aria-sort={lvl?.n === 1 ? (lvl.desc ? 'descending' : 'ascending') : undefined}
               draggable="true"
               data-testid="th-{c.key}"
+              data-col={c.key}
               ondragstart={(e) => {
+                if (resizing) return void e.preventDefault();
                 dragging = c.key;
                 e.dataTransfer?.setData('text/plain', c.key);
               }}
@@ -161,11 +210,20 @@
               }}
               ondragend={() => (dragging = dragOver = null)}
             >
-              <button class="sort" title="Sortieren" onclick={() => app.setTableView(clickSort(view, c.key))}>
+              <button class="sort" title="Sortieren · mit Umschalttaste als weitere Stufe" onclick={(e) => app.setTableView(e.shiftKey ? addSort(view, c.key) : clickSort(view, c.key))}>
                 <span class="label">{c.label}</span>
-                {#if lvl}<span class="mark" data-testid="sort-{c.key}"><Icon name={lvl.desc ? 'down' : 'up'} />{#if view.sort.length > 1}<span class="num">{lvl.n}</span>{/if}</span>{/if}
+                {#if lvl}<span class="mark" data-testid="sort-{c.key}">{#if lvl.abs}<span>|</span>{/if}<Icon name={lvl.desc ? 'down' : 'up'} />{#if lvl.abs}<span>|</span>{/if}{#if view.sort.length > 1}<span class="num">{lvl.n}</span>{/if}</span>{/if}
               </button>
               <button class="fbtn" class:active={isActive(view.filters[c.key])} aria-label="Filter {c.label}" onclick={() => (app.filtering = c.key)}><Icon name="filter" /></button>
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <span
+                class="resize"
+                draggable="false"
+                title="Breite ziehen · Doppelklick: passend"
+                data-testid="resize-{c.key}"
+                onpointerdown={(e) => startResize(e, c.key)}
+                ondblclick={() => autoWidth(c.key)}
+              ></span>
             </div>
           {/each}
         </div>
@@ -184,13 +242,13 @@
               >
                 {#each cols as c (c.key)}
                   {#if c.key === 'category'}
-                    <span class="td" class:conflict={cat?.conflict} class:muted={eff?.rule}>{eff?.category ?? ''}{cat?.conflict ? ' ⚠' : ''}</span>
+                    <span class="td" data-col={c.key} class:conflict={cat?.conflict} class:muted={eff?.rule}>{eff?.category ?? ''}{cat?.conflict ? ' ⚠' : ''}</span>
                   {:else if c.key === 'comment'}
-                    <span class="td note">{app.notes.get(t.id) ?? ''}</span>
+                    <span class="td note" data-col={c.key}>{app.notes.get(t.id) ?? ''}</span>
                   {:else if c.kind === 'amount'}
-                    <span class="td num end" class:income={t.amountCents > 0}>{text(c, t)}</span>
+                    <span class="td num end" data-col={c.key} class:income={t.amountCents > 0}>{text(c, t)}</span>
                   {:else}
-                    <span class="td" class:num={c.kind === 'date' || c.key === 'iban'} title={c.kind === 'text' ? text(c, t) : undefined}>{text(c, t)}</span>
+                    <span class="td" data-col={c.key} class:num={c.kind === 'date' || c.key === 'iban'} title={c.kind === 'text' ? text(c, t) : undefined}>{text(c, t)}</span>
                   {/if}
                 {/each}
               </button>
@@ -355,12 +413,37 @@
     font: var(--md-label-large);
   }
   .th {
+    position: relative;
     display: flex;
     align-items: center;
     min-width: 0;
     min-height: var(--md-touch);
     border-radius: var(--md-shape-field);
     cursor: grab;
+  }
+  .resize {
+    position: absolute;
+    top: 8px;
+    bottom: 8px;
+    right: -0.5rem;
+    width: 12px;
+    margin-right: -6px;
+    cursor: col-resize;
+    touch-action: none;
+    z-index: 1;
+  }
+  .resize::after {
+    content: '';
+    position: absolute;
+    left: 5px;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--md-outline-variant);
+    border-radius: 1px;
+  }
+  .resize:hover::after {
+    background: var(--md-primary);
   }
   .th.end {
     justify-content: flex-end;

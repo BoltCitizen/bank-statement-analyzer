@@ -20,6 +20,8 @@
   --md-on-error: #ffffff;
   --md-error-container: #ffdad6;
   --md-on-error-container: #410002;
+  /* Income amounts: a quiet green, readable at 4.5:1 on every surface. Expenses keep the text colour. */
+  --amount-income: #2b6a46;
 
   --md-font-text: 'Roboto Flex', system-ui, sans-serif;
   --md-font-number: 'Roboto Mono', ui-monospace, monospace;
@@ -57,6 +59,7 @@
     --md-surface-container-low: #191c20;
     --md-surface-container: #1d2024;
     --md-surface-container-high: #272a2f;
+    --amount-income: #8ed1a6;
     --md-surface-container-highest: #32353a;
     --md-error: #ffb4ab;
     --md-on-error: #690005;

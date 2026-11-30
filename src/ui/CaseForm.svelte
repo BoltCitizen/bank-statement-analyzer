@@ -96,7 +96,7 @@
           {@const t = byId.get(id)}
           <div class="chip" data-testid="{kind}-chip">
             <span class="chip-text">{t ? `${counterparty(t)} · ${formatDate(t.date)}` : 'Nicht mehr vorhanden'}</span>
-            <span class="num">{t ? formatCents(t.amountCents) : ''}</span>
+            <span class="num" class:income={!!t && t.amountCents > 0}>{t ? formatCents(t.amountCents) : ''}</span>
             <button
               class="icon-btn"
               aria-label="Entfernen"
@@ -118,7 +118,7 @@
             {#each list as t (t.id)}
               <li>
                 <button class="item" role="option" aria-selected="false" onmousedown={(e) => e.preventDefault()} onclick={() => add(kind, t)}>
-                  <span>{counterparty(t)} · {formatDate(t.date)}</span><span class="num">{t.pending ? '≈ ' : ''}{formatCents(t.amountCents)}</span>
+                  <span>{counterparty(t)} · {formatDate(t.date)}</span><span class="num" class:income={t.amountCents > 0}>{t.pending ? '≈ ' : ''}{formatCents(t.amountCents)}</span>
                 </button>
               </li>
             {:else}

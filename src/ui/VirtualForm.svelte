@@ -14,7 +14,6 @@
   let party = $state(cur ? (cur.amountCents < 0 ? cur.payee : cur.payer) : '');
   let purpose = $state(cur?.purpose ?? '');
   let comment = $state(entry?.comment ?? '');
-  let expected = $state(cur?.pending ?? false);
 
   const value = $derived(parseAmountInput(amount));
   const problem = $derived(
@@ -24,14 +23,14 @@
   async function save() {
     if (problem || value === null) return;
     const cents = Math.round(Math.abs(value) * 100) * (income ? 1 : -1);
-    await app.saveVirtual({ vid, date, cents, party, purpose, comment, expected });
+    await app.saveVirtual({ vid, date, cents, party, purpose, comment });
   }
 </script>
 
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="virtual-title">
   <header>
     <button class="icon-btn" aria-label="Schließen" onclick={() => (app.editingVirtual = null)}>✕</button>
-    <h1 id="virtual-title">{vid ? 'Umsatz ändern' : 'Neuer Umsatz'}</h1>
+    <h1 id="virtual-title">{vid ? 'Virtuellen Umsatz ändern' : 'Neuer virtueller Umsatz'}</h1>
   </header>
   <div class="content">
     <section class="box">
@@ -44,7 +43,6 @@
       <label class="field"><span>{income ? 'Von' : 'An'}</span><input bind:value={party} autocomplete="off" /></label>
       <label class="field"><span>Verwendungszweck</span><input bind:value={purpose} autocomplete="off" /></label>
       <label class="field"><span>Notiz</span><input bind:value={comment} autocomplete="off" /></label>
-      <label class="check"><input type="checkbox" bind:checked={expected} /> Erwartet (noch nicht gebucht)</label>
     </section>
   </div>
   <footer>
@@ -80,16 +78,6 @@
     max-width: 720px;
     width: 100%;
     margin: 0 auto;
-  }
-  .check {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-height: 48px;
-  }
-  .check input {
-    width: 24px;
-    height: 24px;
   }
   footer {
     padding: 8px 16px calc(8px + env(safe-area-inset-bottom));

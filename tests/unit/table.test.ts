@@ -5,7 +5,10 @@ import type { LogEntry } from '../../src/lib/log/types';
 import {
   DEFAULT_VIEW,
   applyView,
+  addSort,
   clickSort,
+  gridTemplate,
+  setWidth,
   filterLabel,
   COLUMN,
   mergedComment,
@@ -42,13 +45,22 @@ describe('sorting', () => {
     expect(ids(applyView(rows, view, ctx))).toEqual(['d', 'b', 'a', 'c']);
   });
 
-  it('a header click makes the column the first level; a second click turns it', () => {
+  it('a header click sorts by that column only; Shift-click adds a level', () => {
     let v = clickSort(DEFAULT_VIEW, 'party');
-    expect(v.sort).toEqual([{ key: 'party', desc: false }, { key: 'date', desc: true }, { key: 'amount', desc: true }]);
+    expect(v.sort).toEqual([{ key: 'party', desc: false }]);
     v = clickSort(v, 'party');
-    expect(v.sort[0]).toEqual({ key: 'party', desc: true });
-    v = clickSort(v, 'category');
-    expect(v.sort.map((s) => s.key)).toEqual(['category', 'party', 'date']);
+    expect(v.sort).toEqual([{ key: 'party', desc: true }]);
+    v = addSort(v, 'date');
+    expect(v.sort).toEqual([{ key: 'party', desc: true }, { key: 'date', desc: true }]);
+    v = addSort(v, 'date');
+    expect(v.sort[1]).toEqual({ key: 'date', desc: false });
+    expect(clickSort(DEFAULT_VIEW, 'date').sort).toEqual([{ key: 'date', desc: true }]); // drops the amount level first
+  });
+
+  it('sorts the amount by its absolute value', () => {
+    const v: TableView = { ...DEFAULT_VIEW, sort: [{ key: 'amount', desc: true, abs: true }] };
+    expect(ids(applyView(rows, v, ctx))).toEqual(['b', 'a', 'd', 'c']);
+    expect(normalizeView(v).sort).toEqual([{ key: 'amount', desc: true, abs: true }]);
   });
 
   it('puts empty values last in both directions', () => {
@@ -85,6 +97,12 @@ describe('filters', () => {
     expect(ids(applyView(rows, v, ctx))).toEqual(['b']);
   });
 
+  it('Herkunft: only hand-entered transactions', () => {
+    const list = [...rows, { ...tx('v', '2026-05-02', 900, 'Bar'), virtual: true }];
+    const v = setFilter(DEFAULT_VIEW, 'source', { kind: 'choice', values: ['Virtuell'], none: false });
+    expect(ids(applyView(list, v, ctx))).toEqual(['v']);
+  });
+
   it('an empty filter is removed', () => {
     const v = setFilter(DEFAULT_VIEW, 'party', { kind: 'text', text: '  ' });
     expect(v.filters).toEqual({});
@@ -116,13 +134,24 @@ describe('columns', () => {
   });
 });
 
+describe('widths', () => {
+  it('a width set by hand is fixed; null goes back to the default', () => {
+    const cols = [COLUMN.get('date')!, COLUMN.get('purpose')!];
+    let v = setWidth(DEFAULT_VIEW, 'purpose', 20.04);
+    expect(gridTemplate(cols, v.widths).template).toBe('12rem 20rem');
+    expect(setWidth(v, 'date', 1).widths.date).toBe(4); // never thinner than 4 rem
+    v = setWidth(v, 'purpose', null);
+    expect(gridTemplate(cols, v.widths).template).toBe('12rem minmax(10rem, 3fr)');
+  });
+});
+
 describe('comment column', () => {
   it('merges notes like the Python app: hand-entered, category or rule, follow-up', () => {
     expect(mergedComment({ virtual: true, virtualComment: 'Bar', categoryComment: 'Miete Mai', ruleComment: 'nie', followUp: 'Beleg', followUpDue: '2026-12-15' })).toBe(
-      'Von Hand: Bar\nKategorie: Miete Mai\n⚑ Di 15.12. · Beleg',
+      'Virtuell: Bar\nKategorie: Miete Mai\n⚑ Di 15.12. · Beleg',
     );
     expect(mergedComment({ ruleComment: 'Abo' })).toBe('Regel: Abo');
-    expect(mergedComment({ virtual: true })).toBe('Von Hand');
+    expect(mergedComment({ virtual: true })).toBe('Virtuell');
     expect(mergedComment({})).toBe('');
   });
 });

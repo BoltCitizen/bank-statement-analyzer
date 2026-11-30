@@ -34,7 +34,7 @@
               disabled={taken.has(c.id) && choices[i] !== c.id}
               onclick={() => (choices[i] = c.id)}
             >
-              Wie {counterparty(c)} · {formatDate(c.date)} · <span class="num">{formatCents(c.amountCents)}</span>
+              Wie {counterparty(c)} · {formatDate(c.date)} · <span class="num" class:income={c.amountCents > 0}>{formatCents(c.amountCents)}</span>
             </button>
           {/each}
           <button class="btn choice" class:filled={choices[i] === null} onclick={() => (choices[i] = null)}>Neuer Umsatz</button>
