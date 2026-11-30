@@ -22,7 +22,7 @@ The frozen Python console app gets rebuilt as an offline web app. It runs from a
 The first release is built in five stages. The phone is usable for daily categorizing after stage 1. Each stage ships on its own and uses the data files of the stages before it unchanged.
 
 1. **Import and categorize.** Import DKB CSVs, keep the transaction identity stable, apply rules, categorize by hand, and migrate the Python app's state. Migration is in this stage on purpose: without it, the phone would start empty and the two apps would drift apart.
-2. **Statistics.** Totals per category and period, derived from the data only and never stored.
+2. **Statistics.** Totals per category and period, derived from the data only and never stored. View "Statistik": Monat, Jahr or Alles (stepping with Davor / Danach; opens on the month of the newest booking), income, expenses and balance, then a category tree (parents add up their children) with the total and Ø per month; uncategorized splits into income and expenses. The average divides by calendar months, the running period only up to today, "Alles" from the first to the last booking. Opening a category lists its bookings; a tap changes the category.
 3. **Rule suggestions.** The app proposes rules from manual categorizations. A proposal only takes effect after "Übernehmen".
 4. **Follow-up and virtual transactions.** Mark transactions to follow up. Add transactions that are not on the statement, such as cash or an expected booking.
 5. **Reimbursement tracking.** Group expenses with the reimbursements they should bring (business trips: employer; health costs: insurer), and show what is still open.
