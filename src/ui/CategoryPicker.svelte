@@ -105,18 +105,6 @@
     width: 100%;
     margin: 0 auto;
   }
-    .item {
-    width: 100%;
-    min-height: 56px;
-    padding: 0 16px;
-    border: none;
-    background: transparent;
-    text-align: left;
-    cursor: pointer;
-  }
-  .empty {
-    padding: 16px;
-  }
   .small {
     font-size: 0.875rem;
   }
