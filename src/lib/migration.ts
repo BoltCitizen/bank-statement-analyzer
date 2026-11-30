@@ -7,6 +7,8 @@ import type { ImportedRow, NewEntry } from './log/types';
 import { normalizeCategory } from './names';
 import { normalizeCondition } from './rules/parse';
 import { parseRulesToml, type TomlRule } from './rules/toml';
+import { GROUP_COLUMNS } from './group';
+import { casefold } from './rules/evaluate';
 
 /** A state file the user picked from the Python app's state/ folder. */
 export interface PickedFile {
@@ -260,8 +262,24 @@ export async function planMigration(
     }
     if (n) summary.push(`${n} Notizen zu Kategorien übernommen.`);
   }
-  const kept = ['ignored_volume_entries.csv', 'settings.json'].filter((f) => texts.has(f));
-  if (kept.length) summary.push(`${kept.join(' und ')}: aufbewahrt, in der App ohne Wirkung (Anzeige der Konsole).`);
+  // Words and values the Python app never used for grouping ("Kategorisieren").
+  if (texts.has('ignored_volume_entries.csv')) {
+    let n = 0;
+    for (const r of readTable(texts.get('ignored_volume_entries.csv')!)) {
+      const column = r['column'] ?? '';
+      const value = (r['value'] ?? '').trim();
+      const col = GROUP_COLUMNS.find((c) => c.column === column);
+      if (!value) continue;
+      if (!col) {
+        skipped.push(`Nie gruppieren: ${column} „${value}“ (Spalte gibt es in der App nicht)`);
+        continue;
+      }
+      entries.push({ type: 'groupIgnore', column, value: col.word ? casefold(value) : value, migrated: true });
+      n++;
+    }
+    if (n) summary.push(`${n} Einträge „Nie gruppieren“ übernommen.`);
+  }
+  if (texts.has('settings.json')) summary.push('settings.json: aufbewahrt, in der App ohne Wirkung (Anzeige der Konsole).');
 
   // 6. The state files themselves, unchanged, with the report.
   entries.push({ type: 'migration', files: Object.fromEntries(texts), report: [...summary, ...skipped.map((x) => `Nicht übernommen: ${x}`)] });

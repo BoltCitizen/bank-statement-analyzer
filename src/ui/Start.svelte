@@ -101,6 +101,7 @@
     if (!followUps.length) onlyFollowUp = false;
   });
   const sel = $derived(app.selection);
+  const selVirtual = $derived(!!sel && app.transactions.every((t) => !sel.has(t.id) || t.virtual));
   function toggle(id: string) {
     const next = new Set(sel ?? []);
     if (next.has(id)) next.delete(id);
@@ -153,10 +154,12 @@
   <div class="selbar" role="toolbar" aria-label="Auswahl">
     <button class="icon-btn" aria-label="Auswahl beenden" onclick={() => (app.selection = null)}>✕</button>
     <span class="count num" data-testid="selected-count">{sel.size}</span>
-    <button class="btn text" onclick={() => (app.selection = new Set(app.transactions.filter((t) => t.virtual).map((t) => t.id)))}>Alle auswählen</button>
+    <button class="btn text" onclick={() => (app.selection = new Set(shown.map((t) => t.id)))}>Alle auswählen</button>
   </div>
   <div class="actions" role="toolbar" aria-label="Aktionen für die Auswahl">
-    <button disabled={app.busy} onclick={() => app.deleteVirtual(sel)}><Icon name="delete" /><span>Löschen</span></button>
+    <button disabled={app.busy} onclick={() => (app.pickingMany = [...sel])}><Icon name="category" /><span>Kategorie</span></button>
+    <!-- Only transactions entered by hand can be deleted. -->
+    {#if selVirtual}<button disabled={app.busy} onclick={() => app.deleteVirtual(sel)}><Icon name="delete" /><span>Löschen</span></button>{/if}
   </div>
 {/if}
 
@@ -236,8 +239,8 @@
                 class="tx grid"
                 style:grid-template-columns={grid.template}
                 class:selected={sel?.has(t.id)}
-                use:longpress={() => t.virtual && toggle(t.id)}
-                onclick={() => (sel ? t.virtual && toggle(t.id) : (app.picking = t.id))}
+                use:longpress={() => toggle(t.id)}
+                onclick={() => (sel ? toggle(t.id) : (app.picking = t.id))}
                 aria-label="Kategorie für {counterparty(t)}"
               >
                 {#each cols as c (c.key)}
@@ -269,8 +272,8 @@
           <button
             class="tx"
             class:selected={sel?.has(t.id)}
-            use:longpress={() => t.virtual && toggle(t.id)}
-            onclick={() => (sel ? t.virtual && toggle(t.id) : (app.picking = t.id))}
+            use:longpress={() => toggle(t.id)}
+            onclick={() => (sel ? toggle(t.id) : (app.picking = t.id))}
             aria-label="Kategorie für {counterparty(t)}"
           >
           <div class="name">

@@ -13,6 +13,8 @@
   import Nav from './ui/Nav.svelte';
   import VirtualForm from './ui/VirtualForm.svelte';
   import Cases from './ui/Cases.svelte';
+  import Categorize from './ui/Categorize.svelte';
+  import BulkCategory from './ui/BulkCategory.svelte';
   import CaseForm from './ui/CaseForm.svelte';
   import TableSettings from './ui/TableSettings.svelte';
   import ColumnFilter from './ui/ColumnFilter.svelte';
@@ -32,6 +34,7 @@
       else if (app.editingVirtual !== null) app.editingVirtual = null;
       else if (app.editingCase !== null) app.editingCase = null;
       else if (app.picking) app.picking = null;
+      else if (app.pickingMany) app.pickingMany = null;
       else if (app.editingRule !== null) app.closeRuleEditor();
       else if (app.selection) app.selection = null;
       else if (app.pendingMigration) app.cancelMigration();
@@ -53,7 +56,7 @@
   let closingLayer = false;
   $effect(() => {
     // A full-screen layer gets a history entry, so the back gesture closes it.
-    const open = !!app.pendingImport || !!app.picking || !!app.pendingMigration || app.editingRule !== null || !!app.selection || app.editingVirtual !== null || app.editingCase !== null || app.tableOpen || !!app.filtering;
+    const open = !!app.pendingImport || !!app.picking || !!app.pickingMany || !!app.pendingMigration || app.editingRule !== null || !!app.selection || app.editingVirtual !== null || app.editingCase !== null || app.tableOpen || !!app.filtering;
     if (open && !layerOpen) history.pushState({ layer: 'open' }, '');
     if (!open && layerOpen && history.state?.layer === 'open') {
       closingLayer = true;
@@ -71,6 +74,8 @@
   <main class:wide={app.view === 'start'}>
     {#if app.view === 'settings'}
       <Settings {app} {testBuild} />
+    {:else if app.view === 'categorize'}
+      <Categorize {app} />
     {:else if app.view === 'cases'}
       <Cases {app} />
     {:else if app.view === 'stats'}
@@ -86,6 +91,9 @@
   {/if}
   {#if app.picking}
     <CategoryPicker {app} />
+  {/if}
+  {#if app.pickingMany}
+    <BulkCategory {app} />
   {/if}
   {#if app.editingCase !== null}
     <CaseForm {app} />

@@ -2,8 +2,9 @@
   import Icon from './Icon.svelte';
   import type { App, View } from '../lib/app.svelte';
   let { app }: { app: App } = $props();
-  const items: { view: View; label: string; icon: 'list' | 'filter' | 'chart' | 'refund' }[] = [
+  const items: { view: View; label: string; icon: 'list' | 'filter' | 'chart' | 'refund' | 'category' }[] = [
     { view: 'start', label: 'Umsätze', icon: 'list' },
+    { view: 'categorize', label: 'Kategorisieren', icon: 'category' },
     { view: 'stats', label: 'Statistik', icon: 'chart' },
     { view: 'cases', label: 'Erstattungen', icon: 'refund' },
     { view: 'rules', label: 'Regeln', icon: 'filter' },
@@ -77,11 +78,16 @@
       background: var(--md-surface-container);
       gap: 0;
     }
+    /* Five labels at 16 px: each item as wide as its label, so none is cut; a very narrow phone hyphenates. */
     button {
-      flex: 1;
+      flex: 1 1 auto;
+      min-width: 0;
       flex-direction: column;
       gap: 4px;
-      padding: 0;
+      padding: 0 2px;
+      text-align: center;
+      hyphens: auto;
+      overflow-wrap: anywhere;
       border-bottom: none;
       color: var(--md-on-surface-variant);
     }

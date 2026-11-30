@@ -1,5 +1,8 @@
 <script lang="ts">
   import type { App } from '../lib/app.svelte';
+  import Icon from './Icon.svelte';
+  import { groupCondition, type GroupColumn } from '../lib/group';
+  import { whenLabel } from '../lib/rules/chips';
   let { app, testBuild }: { app: App; testBuild: boolean } = $props();
   let input = $state<HTMLInputElement>();
   async function read() {
@@ -21,6 +24,20 @@
     <button class="btn" onclick={() => app.pickFolder()}>Ordner wechseln</button>
   {/if}
 </section>
+{#if app.groupIgnored.size}
+  <section class="box" aria-label="Nie gruppieren">
+    <h2>Nie gruppieren</h2>
+    <div class="chips">
+      {#each [...app.groupIgnored.values()] as g (g.column + g.value)}
+        {@const label = whenLabel(groupCondition(g.column as GroupColumn, g.value))}
+        <span class="chip" data-testid="ignored">
+          <span>{label}</span>
+          <button class="icon-btn" aria-label="Entfernen: {label}" disabled={app.busy} onclick={() => app.unignoreGroup(g.column, g.value)}><Icon name="delete" /></button>
+        </span>
+      {/each}
+    </div>
+  </section>
+{/if}
 <section class="box">
   <h2>Python-App</h2>
   {#if app.migrated}
@@ -42,6 +59,20 @@
 </section>
 
 <style>
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding-left: 12px;
+    border-radius: var(--md-shape-chip);
+    border: 1px solid var(--md-outline);
+    font: var(--md-label-large);
+  }
   .steps {
     margin: 0;
     padding-left: 20px;

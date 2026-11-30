@@ -105,6 +105,18 @@ input {
   border-radius: var(--md-shape-field);
   background: transparent;
 }
+.field select {
+  min-height: var(--md-button-height);
+  padding: 0 16px;
+  border: 1px solid var(--md-outline);
+  border-radius: var(--md-shape-field);
+  background: transparent;
+  font: inherit;
+  color: inherit;
+}
+.field select option {
+  background: var(--md-surface-container-high);
+}
 .field input:focus {
   outline: 2px solid var(--md-primary);
   outline-offset: -1px;
