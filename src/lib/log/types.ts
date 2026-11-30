@@ -2,7 +2,7 @@
  * One line of log/<device>.jsonl. Each device appends only to its own file.
  * Current state = all CSVs + all device logs merged by time (see merge.ts).
  */
-export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CaseEntry;
+export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CaseEntry | CategoryNoteEntry;
 
 interface Base {
   /** Unique: "<device>:<seq>". */
@@ -95,6 +95,14 @@ export interface CaseEntry extends Base {
   deleted?: boolean;
 }
 
+/** A note on a category (the Python app's user_notes); an empty note removes it. */
+export interface CategoryNoteEntry extends Base {
+  type: 'categoryNote';
+  category: string;
+  note: string;
+  migrated?: boolean;
+}
+
 /** Takes back one earlier action (all its entries). Never undone itself; log entries are never deleted. */
 export interface UndoEntry extends Base {
   type: 'undo';
@@ -156,6 +164,7 @@ export interface RuleEntry extends Base {
 }
 
 export type NewEntry =
+  | Omit<CategoryNoteEntry, keyof Base>
   | Omit<CaseEntry, keyof Base>
   | Omit<ExclusionEntry, keyof Base>
   | Omit<FollowUpEntry, keyof Base>

@@ -36,3 +36,26 @@ test('a difference blocks Übernehmen', async ({ page }) => {
   await expect(dialog.getByRole('alert')).toContainText('Abweichung bei „Expenses · Card-Purchase“');
   await expect(dialog.getByRole('button', { name: 'Übernehmen' })).toBeDisabled();
 });
+
+test('takes over a picked Python app folder and shows category notes', async ({ page }) => {
+  const { mkdtempSync, mkdirSync, copyFileSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const root = join(mkdtempSync(join(tmpdir(), 'bsa-')), 'agent-scope');
+  for (const d of ['input', 'state', 'workspace', 'demo_run']) mkdirSync(join(root, d), { recursive: true });
+  copyFileSync(new URL('synthetic_data/DKB.csv', DIR), join(root, 'input/DKB.csv'));
+  for (const n of readdirSync(new URL('demo_run/state/', DIR))) copyFileSync(new URL(`demo_run/state/${n}`, DIR), join(root, 'state', n));
+  copyFileSync(new URL('demo_run/workspace/category_results.csv', DIR), join(root, 'workspace/category_results.csv'));
+  writeFileSync(join(root, 'demo_run/other.csv'), 'not read');
+  await page.getByTestId('migration-folder').setInputFiles(root);
+  const dialog = page.getByRole('dialog', { name: 'Python-App übernehmen' });
+  await expect(dialog.getByTestId('migration-line')).toHaveCount(4);
+  await expect(dialog).toContainText('3 Notizen zu Kategorien übernommen.');
+  await dialog.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(page.getByText('Übernommen.')).toBeVisible();
+  await page.getByRole('button', { name: 'Zurück' }).click();
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Statistik' }).click();
+  await page.getByRole('radio', { name: 'Alles' }).click();
+  await page.getByRole('button', { name: /^Expenses/ }).first().click();
+  await expect(page.getByTestId('category-note')).toHaveText('Synthetic category summary');
+});

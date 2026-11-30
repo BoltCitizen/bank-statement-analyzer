@@ -2,6 +2,12 @@
   import type { App } from '../lib/app.svelte';
   let { app, testBuild }: { app: App; testBuild: boolean } = $props();
   let input = $state<HTMLInputElement>();
+  let dir = $state<HTMLInputElement>();
+  async function read(el: HTMLInputElement) {
+    const files = [...(el.files ?? [])];
+    el.value = '';
+    await app.readMigration(files);
+  }
 </script>
 
 <section class="box">
@@ -21,20 +27,13 @@
   {#if app.migrated}
     <p class="muted">Übernommen.</p>
   {:else}
-    <p class="muted">Den Auszug aus input/, alle Dateien aus state/ und workspace/category_results.csv auswählen.</p>
-    <button class="btn" disabled={app.busy} onclick={() => input?.click()}>Dateien auswählen</button>
-    <input
-      bind:this={input}
-      type="file"
-      multiple
-      hidden
-      data-testid="migration-input"
-      onchange={async () => {
-        const files = [...(input!.files ?? [])];
-        input!.value = '';
-        await app.readMigration(files);
-      }}
-    />
+    <p class="muted">Den Ordner der Python-App wählen, der input/, state/ und workspace/ enthält. Gelesen werden nur diese Dateien; nichts wird hochgeladen.</p>
+    <div class="btns">
+      <button class="btn filled" disabled={app.busy} onclick={() => dir?.click()}>Ordner wählen</button>
+      <button class="btn" disabled={app.busy} onclick={() => input?.click()}>Einzelne Dateien</button>
+    </div>
+    <input bind:this={dir} type="file" webkitdirectory hidden data-testid="migration-folder" onchange={() => read(dir!)} />
+    <input bind:this={input} type="file" multiple hidden data-testid="migration-input" onchange={() => read(input!)} />
   {/if}
 </section>
 <section class="box">

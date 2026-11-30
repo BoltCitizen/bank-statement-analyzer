@@ -48,6 +48,28 @@ const STATE_FILES = [
 
 const REQUIRED = ['manual_categories.csv', 'rules.toml', 'category_results.csv'];
 
+export type MigrationFileKind = 'state' | 'input' | 'previous';
+
+/**
+ * Which picked file the migration reads. A picked folder gives paths like
+ * "<folder>/state/rules.toml": only <folder>/input/*.csv, <folder>/previous_input/*.csv,
+ * <folder>/state/<state file> and <folder>/workspace/category_results.csv count;
+ * everything else in the folder is left alone. Single files are taken by name.
+ */
+export function migrationFileKind(path: string): MigrationFileKind | null {
+  const parts = path.split('/');
+  const base = parts.at(-1)!;
+  const csv = base.toLowerCase().endsWith('.csv');
+  if (parts.length === 1) return (STATE_FILES as readonly string[]).includes(base) ? 'state' : csv ? 'input' : null;
+  if (parts.length !== 3) return null;
+  const dir = parts[1];
+  if (dir === 'state' && (STATE_FILES as readonly string[]).includes(base) && base !== 'category_results.csv') return 'state';
+  if (dir === 'workspace' && base === 'category_results.csv') return 'state';
+  if (dir === 'input' && csv) return 'input';
+  if (dir === 'previous_input' && csv) return 'previous';
+  return null;
+}
+
 type Table = Record<string, string>[];
 
 function readTable(text: string): Table {
@@ -89,13 +111,16 @@ export async function planMigration(
   // Sort the picked files: one statement CSV, known state files, nothing else.
   const texts = new Map<string, string>();
   const statements: PickedFile[] = [];
+  const previous: PickedFile[] = [];
   for (const f of files) {
     const base = f.name.split('/').pop()!;
-    if ((STATE_FILES as readonly string[]).includes(base)) {
+    const kind = migrationFileKind(f.name);
+    if (kind === 'state') {
       if (texts.has(base)) differences.push(`${base} wurde zweimal gewählt.`);
       texts.set(base, new TextDecoder('utf-8').decode(f.bytes));
-    } else if (base.toLowerCase().endsWith('.csv')) statements.push(f);
-    else differences.push(`Unbekannte Datei: ${base}`);
+    } else if (kind === 'input') statements.push(f);
+    else if (kind === 'previous') previous.push(f);
+    else if (!f.name.includes('/')) differences.push(`Unbekannte Datei: ${base}`);
   }
   for (const r of REQUIRED) if (!texts.has(r)) differences.push(`${r} fehlt.`);
   if (statements.length !== 1) differences.push(`Genau ein Auszug (der aus input/ der Python-App) wird gebraucht, gewählt: ${statements.length}.`);
@@ -114,7 +139,7 @@ export async function planMigration(
     differences.push(`${stFile.name}: Die Python-App liest nur das aktuelle DKB-Format.`);
     return { entries: [], lines: [], summary, differences };
   }
-  const imp = await previewImport(stFile.bytes, stFile.name, state.transactions, state.files);
+  const imp = await previewImport(stFile.bytes, stFile.name.split('/').pop()!, state.transactions, state.files);
   if (imp.open.length) {
     differences.push(`${imp.open.length} Buchungen im Auszug sind nicht eindeutig zuzuordnen. Bitte den Auszug zuerst normal importieren.`);
     return { entries: [], lines: [], summary, differences };
@@ -144,15 +169,27 @@ export async function planMigration(
   const followUps = texts.has('follow_up.csv') ? readTable(texts.get('follow_up.csv')!) : [];
   const extraRows: { uid: string; row: RawRow; cells: string[] }[] = [];
   const lost: string[] = [];
+  // Older statements (previous_input/): only to fill in entries that carry no columns, as the Python app does.
+  const older = new Map<string, RawRow>();
+  for (const f of previous) {
+    try {
+      const pst = parseStatement(decodeStatement(f.bytes));
+      if (pst.format !== 'dkb-giro-2023') continue;
+      for (const row of pst.rows) older.set(await legacyUid(row), row);
+    } catch {
+      summary.push(`${f.name.split('/').pop()}: nicht lesbar, übergangen.`);
+    }
+  }
   for (const [file, table] of [['manual_categories.csv', manual], ['follow_up.csv', followUps]] as const) {
     for (const r of table) {
       const uid = r['uid'] ?? '';
       if (!uid || byUid.has(uid) || extraRows.some((x) => x.uid === uid)) continue;
-      if (!hasColumns(r)) {
+      const old = older.get(uid);
+      if (!hasColumns(r) && !old) {
         lost.push(`${file}: Eintrag ${uid.slice(0, 8)}… passt zu keiner Buchung und hat keine Buchungsdaten.`);
         continue;
       }
-      const cells = cellsOf(r);
+      const cells = hasColumns(r) ? cellsOf(r) : COLUMNS.map((c) => old![c]);
       const row = Object.fromEntries(COLUMNS.map((c, j) => [c, cells[j]!])) as RawRow;
       try {
         parseDate(row['Buchungsdatum']);
@@ -288,6 +325,23 @@ export async function planMigration(
     for (const r of ex) entries.push({ type: 'exclusion', field: r['field']!, value: r['value']!, migrated: true });
     if (ex.length) summary.push(`${ex.length} Ausschlüsse für Regelvorschläge übernommen.`);
   }
+
+  // Notes the user wrote per category in category_results.csv.
+  const resultRows = readTable(texts.get('category_results.csv')!);
+  let notes2 = 0;
+  for (const r of resultRows) {
+    const note = (r['user_notes'] ?? '').trim();
+    const category = normalizeCategory(r['category'] ?? '');
+    if (!note || !category) continue;
+    entries.push({ type: 'categoryNote', category, note, migrated: true });
+    notes2++;
+  }
+  if (notes2) summary.push(`${notes2} Notizen zu Kategorien übernommen.`);
+  if (resultRows.some((r) => r['user_window_start'] || r['user_window_end'])) {
+    summary.push('Zeitfenster je Kategorie gibt es in der App nicht; die Statistik wählt den Zeitraum oben.');
+  }
+  const kept = ['ignored_volume_entries.csv', 'settings.json'].filter((f) => texts.has(f));
+  if (kept.length) summary.push(`${kept.join(' und ')}: aufbewahrt, in der App ohne Wirkung (Anzeige der Konsole).`);
 
   // 7. The state files themselves, unchanged.
   const report = [...summary];
