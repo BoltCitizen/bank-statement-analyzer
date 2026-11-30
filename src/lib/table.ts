@@ -95,7 +95,7 @@ export const COLUMNS: ColumnDef[] = [
   { key: 'category', label: 'Kategorie', kind: 'choice', min: 9, grow: 2, get: (t, c) => c.category(t) },
   { key: 'comment', label: 'Kommentar', kind: 'text', min: 10, grow: 3, get: (t, c) => c.comment(t) },
   // From a statement or entered in the app.
-  { key: 'source', label: 'Herkunft', kind: 'choice', min: 8, grow: 0, get: (t) => (t.virtual ? 'Von Hand' : 'Auszug') },
+  { key: 'source', label: 'Herkunft', kind: 'choice', min: 8, grow: 0, get: (t) => (t.virtual ? 'Virtuell' : 'Auszug') },
 ];
 
 export const COLUMN = new Map(COLUMNS.map((c) => [c.key, c]));
@@ -362,7 +362,7 @@ export function setFilter(view: TableView, key: ColumnKey, f: Filter | null): Ta
 // ---------- Comment ----------
 
 export interface CommentParts {
-  /** Entered by hand ("Von Hand"), with the comment given there. */
+  /** Virtual transaction ("Virtuell"), with the comment given there. */
   virtual?: boolean;
   virtualComment?: string;
   /** Note of the manual categorization. */
@@ -380,7 +380,7 @@ export interface CommentParts {
 export function mergedComment(p: CommentParts): string {
   const lines: string[] = [];
   const v = p.virtualComment?.trim();
-  if (p.virtual) lines.push(v ? `Von Hand: ${v}` : 'Von Hand');
+  if (p.virtual) lines.push(v ? `Virtuell: ${v}` : 'Virtuell');
   const mc = p.categoryComment?.trim();
   const rc = p.ruleComment?.trim();
   if (mc) lines.push(`Kategorie: ${mc}`);

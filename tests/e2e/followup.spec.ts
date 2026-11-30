@@ -32,36 +32,34 @@ test('follow-up with a due date; the filter shows open ones until Erledigt', asy
   await expect(page.getByRole('button', { name: /Nachverfolgen ·/ })).toHaveCount(0);
 });
 
-test('an expected transaction shows ≈, links to its booking and passes on its category', async ({ page }) => {
+test('a transaction entered by hand is marked "Virtuell", without ≈, and takes a category', async ({ page }) => {
   await start(page);
-  await page.getByRole('button', { name: 'Umsatz' }).click();
-  const form = page.getByRole('dialog', { name: 'Neuer Umsatz' });
+  await page.getByRole('button', { name: 'Virtuell', exact: true }).click();
+  const form = page.getByRole('dialog', { name: 'Neuer virtueller Umsatz' });
+  await expect(form.getByLabel('Erwartet')).toHaveCount(0);
   await form.getByLabel('Betrag in €').fill('28,29');
   await form.getByLabel('Datum').fill('2026-05-27');
   await form.getByLabel('An').fill('Online-Shop');
-  await form.getByLabel('Erwartet').check();
   await form.getByRole('button', { name: 'Speichern' }).click();
   await expect(form).toBeHidden();
   const v = page.getByTestId('tx').filter({ hasText: 'Online-Shop' });
-  await expect(v).toContainText('≈ −28,29 €');
-  await expect(v).toContainText('Von Hand');
+  await expect(v).toContainText('−28,29 €');
+  await expect(v).not.toContainText('≈');
+  await expect(v).toContainText('Virtuell');
 
   await v.getByRole('button').click();
   const layer = page.getByRole('dialog', { name: 'Kategorie' });
+  await expect(layer.getByRole('button', { name: 'Mit Buchung verknüpfen' })).toHaveCount(0);
   await layer.getByLabel('Suche').fill('#Einkauf');
   await layer.getByLabel('Suche').press('Enter');
-  await v.getByRole('button').click();
-  await layer.getByRole('button', { name: 'Mit Buchung verknüpfen' }).click();
-  await layer.getByRole('list', { name: 'Buchungen' }).getByRole('button').first().click();
   await expect(layer).toBeHidden();
-  await expect(page.getByTestId('tx')).toHaveCount(5);
-  await expect(page.getByTestId('tx').filter({ hasText: 'Firma/Ausland' })).toContainText('Einkauf');
+  await expect(v).toContainText('Einkauf');
 });
 
 test('long press selects hand-entered transactions to delete', async ({ page }) => {
   await start(page);
-  await page.getByRole('button', { name: 'Umsatz' }).click();
-  const form = page.getByRole('dialog', { name: 'Neuer Umsatz' });
+  await page.getByRole('button', { name: 'Virtuell', exact: true }).click();
+  const form = page.getByRole('dialog', { name: 'Neuer virtueller Umsatz' });
   await form.getByLabel('Betrag in €').fill('5');
   await form.getByLabel('Verwendungszweck').fill('Bargeld Kiosk');
   await form.getByRole('button', { name: 'Speichern' }).click();

@@ -99,7 +99,7 @@ describe('filters', () => {
 
   it('Herkunft: only hand-entered transactions', () => {
     const list = [...rows, { ...tx('v', '2026-05-02', 900, 'Bar'), virtual: true }];
-    const v = setFilter(DEFAULT_VIEW, 'source', { kind: 'choice', values: ['Von Hand'], none: false });
+    const v = setFilter(DEFAULT_VIEW, 'source', { kind: 'choice', values: ['Virtuell'], none: false });
     expect(ids(applyView(list, v, ctx))).toEqual(['v']);
   });
 
@@ -148,10 +148,10 @@ describe('widths', () => {
 describe('comment column', () => {
   it('merges notes like the Python app: hand-entered, category or rule, follow-up', () => {
     expect(mergedComment({ virtual: true, virtualComment: 'Bar', categoryComment: 'Miete Mai', ruleComment: 'nie', followUp: 'Beleg', followUpDue: '2026-12-15' })).toBe(
-      'Von Hand: Bar\nKategorie: Miete Mai\n⚑ Di 15.12. · Beleg',
+      'Virtuell: Bar\nKategorie: Miete Mai\n⚑ Di 15.12. · Beleg',
     );
     expect(mergedComment({ ruleComment: 'Abo' })).toBe('Regel: Abo');
-    expect(mergedComment({ virtual: true })).toBe('Von Hand');
+    expect(mergedComment({ virtual: true })).toBe('Virtuell');
     expect(mergedComment({})).toBe('');
   });
 });

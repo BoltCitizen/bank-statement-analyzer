@@ -79,7 +79,7 @@ export function counterparty(t: Transaction): string {
   return (t.amountCents < 0 ? t.payee : t.payer) || t.purpose;
 }
 
-/** Virtual transactions still to list: not deleted and not yet linked to their real booking. "pending" = expected. */
+/** Virtual transactions still to list: not deleted (and not linked, a feature that is gone; old entries stay hidden). */
 export function virtualTransactions(entries: Iterable<VirtualEntry>): Transaction[] {
   const out: Transaction[] = [];
   for (const v of entries) {
@@ -87,7 +87,7 @@ export function virtualTransactions(entries: Iterable<VirtualEntry>): Transactio
     const row = Object.fromEntries(Object.entries(v.cells)) as RawRow;
     for (const k of ['Buchungsdatum', 'Wertstellung', 'Status', 'Zahlungspflichtige*r', 'Zahlungsempfänger*in', 'Verwendungszweck', 'Umsatztyp', 'IBAN', 'Betrag (€)', 'Gläubiger-ID', 'Mandatsreferenz', 'Kundenreferenz'] as const) row[k] ??= '';
     try {
-      out.push({ id: v.vid, keys: [], uids: [], files: [], ...fields(row), pending: !!v.expected, virtual: true });
+      out.push({ id: v.vid, keys: [], uids: [], files: [], ...fields(row), pending: false, virtual: true });
     } catch {
       // unreadable date or amount: left out (the migration checks them)
     }

@@ -26,11 +26,11 @@ describe('follow-up', () => {
 });
 
 describe('virtual transactions', () => {
-  it('are listed until linked or deleted; expected ones count as pending (≈)', async () => {
+  it('are listed until deleted; an old "expected" flag no longer counts as pending', async () => {
     const f = await folder();
     await f.record([{ type: 'virtual', vid: 'v1', cells, comment: '', expected: true }]);
     const [v] = virtualTransactions(f.state.virtual.values());
-    expect(v).toMatchObject({ id: 'v1', date: '2026-06-15', amountCents: -1500, payee: 'Kiosk', pending: true, virtual: true });
+    expect(v).toMatchObject({ id: 'v1', date: '2026-06-15', amountCents: -1500, payee: 'Kiosk', pending: false, virtual: true });
     await f.record([{ type: 'virtual', vid: 'v1', cells, comment: '', expected: true, linked: 't9' }]);
     expect(virtualTransactions(f.state.virtual.values())).toEqual([]);
     await f.undo();

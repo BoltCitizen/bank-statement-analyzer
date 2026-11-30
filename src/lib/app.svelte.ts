@@ -83,8 +83,6 @@ export class App {
   ruleDraft = $state.raw<{ when: string; category: string } | null>(null);
   /** Virtual transaction in the form: an id, or "" for a new one. */
   editingVirtual = $state<string | null>(null);
-  /** Virtual transaction whose real booking is being chosen. */
-  linkingVirtual = $state<string | null>(null);
   /** Reimbursement cases, open ones first. */
   cases = $state.raw<CaseView[]>([]);
   /** Case per transaction id. */
@@ -399,7 +397,7 @@ export class App {
   }
 
   /** Saves a transaction entered by hand (vid "" = new). */
-  async saveVirtual(v: { vid: string; date: string; cents: number; party: string; purpose: string; comment: string; expected: boolean }): Promise<void> {
+  async saveVirtual(v: { vid: string; date: string; cents: number; party: string; purpose: string; comment: string }): Promise<void> {
     await this.guard(async () => {
       const f = this.folder!;
       const [y, m, d] = v.date.split('-');
@@ -413,32 +411,9 @@ export class App {
       const cur = v.vid ? f.state.virtual.get(v.vid) : undefined;
       this.editingVirtual = null;
       const vid = cur ? cur.vid : `v_${f.device}_${f.ownSeq + 1}`;
-      const next = { type: 'virtual' as const, vid, cells, comment: v.comment.trim(), expected: v.expected };
-      if (cur && JSON.stringify(cur.cells) === JSON.stringify(cells) && cur.comment === next.comment && !!cur.expected === v.expected) return;
+      const next = { type: 'virtual' as const, vid, cells, comment: v.comment.trim() };
+      if (cur && JSON.stringify(cur.cells) === JSON.stringify(cells) && cur.comment === next.comment && !cur.expected) return;
       await f.record([next]);
-      await this.saved();
-    });
-  }
-
-  /**
-   * Links a virtual transaction to its real booking: it is no longer listed,
-   * and its manual category and follow-up go to the booking if that has none.
-   */
-  async linkVirtual(vid: string, tx: string): Promise<void> {
-    await this.guard(async () => {
-      const f = this.folder!;
-      const st = f.state;
-      const v = st.virtual.get(vid);
-      this.linkingVirtual = null;
-      this.picking = null;
-      if (!v) return;
-      const { id: _i, device: _d, seq: _s, ts: _t, action: _a, ...rest } = v;
-      const entries: NewEntry[] = [{ ...rest, linked: tx }];
-      const cat = st.tx.get(vid)?.category;
-      if (cat && !st.tx.get(tx)?.category) entries.push({ type: 'categorize', tx, category: cat, prev: st.tx.get(tx)?.by ?? null });
-      const note = st.followUps.get(vid);
-      if (note && !st.followUps.has(tx)) entries.push({ type: 'followup', tx, note, due: st.followUpDue.get(vid) ?? null });
-      await f.record(entries);
       await this.saved();
     });
   }

@@ -9,8 +9,8 @@ test('groups expenses with reimbursements by hand and shows what is open', async
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
   await expect(page.getByTestId('tx')).toHaveCount(5);
   // A reimbursement, entered by hand for the test.
-  await page.getByRole('button', { name: 'Umsatz' }).click();
-  const vf = page.getByRole('dialog', { name: 'Neuer Umsatz' });
+  await page.getByRole('button', { name: 'Virtuell', exact: true }).click();
+  const vf = page.getByRole('dialog', { name: 'Neuer virtueller Umsatz' });
   await vf.getByRole('radio', { name: 'Einnahme' }).click();
   await vf.getByLabel('Betrag in €').fill('20');
   await vf.getByLabel('Von').fill('Versicherung');

@@ -123,7 +123,7 @@
   <div class="row">
     <div class="btns">
       <button class="btn" disabled={app.busy} onclick={() => input.click()}>CSV importieren</button>
-      <button class="btn" disabled={app.busy} onclick={() => (app.editingVirtual = '')}><Icon name="add" />Umsatz</button>
+      <button class="btn" disabled={app.busy} onclick={() => (app.editingVirtual = '')}><Icon name="add" />Virtuell</button>
     </div>
   </div>
   <input

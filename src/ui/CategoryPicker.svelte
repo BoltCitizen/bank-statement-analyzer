@@ -23,15 +23,6 @@
     fuEditing = false;
     await app.setFollowUp(tx.id, fuNote, fuDue || null);
   }
-  // Real bookings a virtual transaction may have become: same direction, closest amount and date.
-  const linkCandidates = $derived.by(() => {
-    if (!tx?.virtual || app.linkingVirtual !== tx.id) return [];
-    const day = (d: string) => Date.parse(d) / 86_400_000;
-    return app.transactions
-      .filter((t) => !t.virtual && Math.sign(t.amountCents) === Math.sign(tx.amountCents) && Math.abs(day(t.date) - day(tx.date)) <= 60)
-      .sort((a, b) => Math.abs(a.amountCents - tx.amountCents) - Math.abs(b.amountCents - tx.amountCents) || Math.abs(day(a.date) - day(tx.date)) - Math.abs(day(b.date) - day(tx.date)))
-      .slice(0, 10);
-  });
 
   // New categories only through their own row, which appears once "#" is typed.
   const isNew = $derived(query.trimStart().startsWith('#'));
@@ -59,7 +50,7 @@
 {#if tx}
   <div class="layer" role="dialog" aria-modal="true" aria-labelledby="pick-title">
     <header>
-      <button class="icon-btn" aria-label="Schließen" onclick={() => ((app.picking = null), (app.linkingVirtual = null))}>✕</button>
+      <button class="icon-btn" aria-label="Schließen" onclick={() => (app.picking = null)}>✕</button>
       <h1 id="pick-title">Kategorie</h1>
     </header>
     <div class="content">
@@ -70,7 +61,7 @@
         </div>
         <span class="muted">{formatDate(tx.date)} · {tx.purpose}</span>
         {#if app.caseByTx.get(tx.id)}<span class="muted small" data-testid="tx-case">Erstattung: {app.caseByTx.get(tx.id)!.name}</span>{/if}
-        {#if tx.virtual}<span class="muted small">Von Hand{tx.pending ? ' · erwartet' : ''}</span>{/if}
+        {#if tx.virtual}<span class="muted small">Virtuell</span>{/if}
         {#if fuEditing}
           <div class="fu-edit">
             <label class="field"><span>Nachverfolgen</span><input bind:value={fuNote} autocomplete="off" onkeydown={(e) => e.key === 'Enter' && saveFollowUp()} /></label>
@@ -87,22 +78,8 @@
           {/if}
           {#if tx.virtual}
             <button class="btn" disabled={app.busy} onclick={() => (app.editingVirtual = tx.id)}>Ändern</button>
-            <button class="btn" disabled={app.busy} onclick={() => (app.linkingVirtual = app.linkingVirtual === tx.id ? null : tx.id)}>Mit Buchung verknüpfen</button>
           {/if}
         </div>
-        {#if tx.virtual && app.linkingVirtual === tx.id}
-          <ul class="links" aria-label="Buchungen">
-            {#each linkCandidates as c (c.id)}
-              <li>
-                <button class="item link" onclick={() => app.linkVirtual(tx.id, c.id)}>
-                  <span>{counterparty(c)} · {formatDate(c.date)}</span><span class="num" class:income={c.amountCents > 0}>{formatCents(c.amountCents)}</span>
-                </button>
-              </li>
-            {:else}
-              <li class="muted empty">Keine Buchung in 60 Tagen um das Datum.</li>
-            {/each}
-          </ul>
-        {/if}
         {#if cur?.conflict}
           <p class="conflict" role="note">
             ⚠ Zwei Geräte haben das gleichzeitig geändert: {deviceName(cur.conflict.loser)} „{cur.conflict.loserCategory ?? 'ohne'}“,
@@ -229,18 +206,6 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-  }
-  .links {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .link {
-    display: flex;
-    justify-content: space-between;
-    gap: 16px;
-    align-items: center;
-    padding: 0;
   }
   .conflict {
     margin: 0;
