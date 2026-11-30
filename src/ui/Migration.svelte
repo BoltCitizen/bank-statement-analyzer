@@ -20,23 +20,21 @@
         </ul>
       </section>
     {/if}
-    {#if m.lines.length}
-      <section class="box" aria-label="Vergleich">
-        <div class="line head muted"><span></span><span>Python</span><span>App</span></div>
-        {#each m.lines as l (l.label)}
-          <div class="line" data-testid="migration-line" class:bad={!l.ok}>
-            <span>{l.ok ? '' : '✗ '}{l.label}</span>
-            <span class="num">{l.python}</span>
-            <span class="num">{l.app}</span>
-          </div>
-        {/each}
-      </section>
-    {/if}
     {#if m.summary.length}
       <section class="box">
         {#each m.summary as s, i (i)}
-          <p>{s}</p>
+          <p data-testid="migration-summary">{s}</p>
         {/each}
+      </section>
+    {/if}
+    {#if m.skipped.length}
+      <section class="box" aria-label="Nicht übernommen">
+        <h2>Nicht übernommen</h2>
+        <ul>
+          {#each m.skipped as s, i (i)}
+            <li data-testid="migration-skipped">{s}</li>
+          {/each}
+        </ul>
       </section>
     {/if}
   </div>
@@ -86,22 +84,9 @@
     background: var(--md-error-container);
     color: var(--md-on-error-container);
   }
-  .problems ul {
+  ul {
     margin: 0;
     padding-left: 20px;
-  }
-  .line {
-    display: grid;
-    grid-template-columns: 1fr auto auto;
-    gap: 16px;
-    padding: 4px 0;
-  }
-  .line .num {
-    text-align: right;
-    min-width: 7ch;
-  }
-  .bad {
-    color: var(--md-error);
   }
   footer {
     padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
