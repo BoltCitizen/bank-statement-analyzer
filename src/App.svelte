@@ -11,6 +11,7 @@
   import Stats from './ui/Stats.svelte';
   import RuleEditor from './ui/RuleEditor.svelte';
   import Nav from './ui/Nav.svelte';
+  import VirtualForm from './ui/VirtualForm.svelte';
   import type { App } from './lib/app.svelte';
 
   let { app, testBuild = false }: { app: App; testBuild?: boolean } = $props();
@@ -19,7 +20,8 @@
     // The back gesture closes the settings page instead of leaving the app.
     const onPop = () => {
       if (closingLayer) return void (closingLayer = false); // our own history.back() after a layer closed
-      if (app.picking) app.picking = null;
+      if (app.editingVirtual !== null) app.editingVirtual = null;
+      else if (app.picking) app.picking = null;
       else if (app.editingRule !== null) app.closeRuleEditor();
       else if (app.selection) app.selection = null;
       else if (app.pendingMigration) app.cancelMigration();
@@ -34,7 +36,7 @@
   let closingLayer = false;
   $effect(() => {
     // A full-screen layer gets a history entry, so the back gesture closes it.
-    const open = !!app.pendingImport || !!app.picking || !!app.pendingMigration || app.editingRule !== null || !!app.selection;
+    const open = !!app.pendingImport || !!app.picking || !!app.pendingMigration || app.editingRule !== null || !!app.selection || app.editingVirtual !== null;
     if (open && !layerOpen) history.pushState({ layer: 'open' }, '');
     if (!open && layerOpen && history.state?.layer === 'open') {
       closingLayer = true;
@@ -65,6 +67,9 @@
   {/if}
   {#if app.picking}
     <CategoryPicker {app} />
+  {/if}
+  {#if app.editingVirtual !== null}
+    <VirtualForm {app} />
   {/if}
   {#if app.editingRule !== null}
     <RuleEditor {app} />

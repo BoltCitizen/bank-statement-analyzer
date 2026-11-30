@@ -54,8 +54,10 @@ export interface State {
   files: Set<string>;
   /** Current rules in order (deleted ones left out). */
   rules: RuleEntry[];
-  /** Follow-up note per transaction id. */
+  /** Open follow-up note per transaction id (done ones are left out). */
   followUps: Map<string, string>;
+  /** Due date of an open follow-up. */
+  followUpDue: Map<string, string>;
   /** Comment per transaction id (from the categorization). */
   comments: Map<string, string>;
   virtual: Map<string, VirtualEntry>;
@@ -76,6 +78,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
   const imports: ImportEntry[] = [];
   const rules = new Map<string, RuleEntry>();
   const followUps = new Map<string, string>();
+  const followUpDue = new Map<string, string>();
   const comments = new Map<string, string>();
   const virtual = new Map<string, VirtualEntry>();
   let migrated = false;
@@ -91,8 +94,12 @@ export function mergeLogs(logs: LogEntry[][]): State {
     else if (e.type === 'categorize') applyCategorize(tx, e);
     else if (e.type === 'rule') rules.set(e.rule, e);
     else if (e.type === 'followup') {
-      if (e.note === null) followUps.delete(e.tx);
-      else followUps.set(e.tx, e.note);
+      followUpDue.delete(e.tx);
+      if (e.note === null || e.done) followUps.delete(e.tx);
+      else {
+        followUps.set(e.tx, e.note);
+        if (e.due) followUpDue.set(e.tx, e.due);
+      }
     } else if (e.type === 'virtual') virtual.set(e.vid, e);
     else if (e.type === 'migration') migrated = true;
     else if (e.type === 'exclusion') {
@@ -106,7 +113,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
   const ordered = [...rules.values()]
     .filter((r) => !r.deleted)
     .sort((a, b) => a.pos - b.pos || (a.rule < b.rule ? -1 : 1));
-  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), rules: ordered, followUps, comments, virtual, migrated, exclusions };
+  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), rules: ordered, followUps, followUpDue, comments, virtual, migrated, exclusions };
 }
 
 function applyCategorize(tx: Map<string, TxState>, e: CategorizeEntry): void {
