@@ -20,7 +20,7 @@
     const onPop = () => {
       if (closingLayer) return void (closingLayer = false); // our own history.back() after a layer closed
       if (app.picking) app.picking = null;
-      else if (app.editingRule !== null) app.editingRule = null;
+      else if (app.editingRule !== null) app.closeRuleEditor();
       else if (app.selection) app.selection = null;
       else if (app.pendingMigration) app.cancelMigration();
       else if (app.pendingImport) app.cancelImport();

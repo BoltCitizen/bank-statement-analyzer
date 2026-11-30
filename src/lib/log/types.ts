@@ -2,7 +2,7 @@
  * One line of log/<device>.jsonl. Each device appends only to its own file.
  * Current state = all CSVs + all device logs merged by time (see merge.ts).
  */
-export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry;
+export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry;
 
 interface Base {
   /** Unique: "<device>:<seq>". */
@@ -56,6 +56,16 @@ export interface MigrationEntry extends Base {
   type: 'migration';
   files: Record<string, string>;
   report: string[];
+}
+
+/** A text fragment never offered as a rule suggestion (the Python app's suggestion_exclusions.csv). */
+export interface ExclusionEntry extends Base {
+  type: 'exclusion';
+  /** Rule field name, e.g. "verwendungszweck". */
+  field: string;
+  value: string;
+  deleted?: boolean;
+  migrated?: boolean;
 }
 
 /** Takes back one earlier action (all its entries). Never undone itself; log entries are never deleted. */
@@ -119,6 +129,7 @@ export interface RuleEntry extends Base {
 }
 
 export type NewEntry =
+  | Omit<ExclusionEntry, keyof Base>
   | Omit<FollowUpEntry, keyof Base>
   | Omit<VirtualEntry, keyof Base>
   | Omit<MigrationEntry, keyof Base>
