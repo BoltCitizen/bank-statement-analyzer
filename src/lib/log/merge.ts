@@ -1,4 +1,4 @@
-import type { CategorizeEntry, ImportEntry, LogEntry, RuleEntry } from './types';
+import type { CategorizeEntry, ImportEntry, LogEntry, RuleEntry, VirtualEntry } from './types';
 import { buildTransactions, type Transaction } from '../transactions';
 
 export interface LogProblem {
@@ -53,6 +53,12 @@ export interface State {
   files: Set<string>;
   /** Current rules in order (deleted ones left out). */
   rules: RuleEntry[];
+  /** Follow-up note per transaction id. */
+  followUps: Map<string, string>;
+  /** Comment per transaction id (from the categorization). */
+  comments: Map<string, string>;
+  virtual: Map<string, VirtualEntry>;
+  migrated: boolean;
   /** Actions that are taken back. */
   undone: Set<string>;
 }
@@ -66,6 +72,10 @@ export function mergeLogs(logs: LogEntry[][]): State {
   const tx = new Map<string, TxState>();
   const imports: ImportEntry[] = [];
   const rules = new Map<string, RuleEntry>();
+  const followUps = new Map<string, string>();
+  const comments = new Map<string, string>();
+  const virtual = new Map<string, VirtualEntry>();
+  let migrated = false;
   // The last categorization per tx, including undone ones, to judge "prev".
   for (const e of all) {
     if (e.type === 'device') {
@@ -76,11 +86,19 @@ export function mergeLogs(logs: LogEntry[][]): State {
     if (e.type === 'import') imports.push(e);
     else if (e.type === 'categorize') applyCategorize(tx, e);
     else if (e.type === 'rule') rules.set(e.rule, e);
+    else if (e.type === 'followup') {
+      if (e.note === null) followUps.delete(e.tx);
+      else followUps.set(e.tx, e.note);
+    } else if (e.type === 'virtual') virtual.set(e.vid, e);
+    else if (e.type === 'migration') migrated = true;
+    if (e.type === 'categorize') {
+      if (e.comment) comments.set(e.tx, e.comment);
+    }
   }
   const ordered = [...rules.values()]
     .filter((r) => !r.deleted)
     .sort((a, b) => a.pos - b.pos || (a.rule < b.rule ? -1 : 1));
-  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), rules: ordered };
+  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), rules: ordered, followUps, comments, virtual, migrated };
 }
 
 function applyCategorize(tx: Map<string, TxState>, e: CategorizeEntry): void {

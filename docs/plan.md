@@ -85,6 +85,8 @@ The migration is one-time and runs in the web app. Afterwards the Python app is 
 3. An import report compares the number of transactions, the number of categorized transactions and the total per category against the Python app. It stops on any difference.
 4. Rehearse first with synthetic CSVs and state files that the Python app itself produced, then run it once on the real vault.
 
+How it works in the app: Settings → "Python-App" → pick the statement from `input/`, every file in `state/` and `workspace/category_results.csv`. The app shows the report (bookings in the statement, categorized bookings, count and total per category, Python vs. app) and enables "Übernehmen" only without any difference. Manual categories and follow-ups whose booking is not in the statement are imported from their stored columns; a legacy follow-up without columns that matches nothing stops the migration. Categories get the enforced spelling. Rules keep their ids and order and go after any rules the app already has. The state files are kept unchanged in the migration entry. The whole migration is one step that "Rückgängig" takes back, and it runs only once.
+
 The state file formats, the rule language and the re-link logic are described in the Agent Scope findings (read 2026-11-30). Old transactions are matched by recomputing the Python uid (sha256 over all 12 columns as `name\0value\x1f`, NaN-like cells as empty) for every imported row of the current format.
 
 ## Hosting and safe updates

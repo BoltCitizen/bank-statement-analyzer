@@ -6,6 +6,7 @@
   import Bottom from './ui/Bottom.svelte';
   import ImportMatch from './ui/ImportMatch.svelte';
   import CategoryPicker from './ui/CategoryPicker.svelte';
+  import Migration from './ui/Migration.svelte';
   import type { App } from './lib/app.svelte';
 
   let { app, testBuild = false }: { app: App; testBuild?: boolean } = $props();
@@ -13,7 +14,9 @@
   $effect(() => {
     // The back gesture closes the settings page instead of leaving the app.
     const onPop = () => {
+      if (closingLayer) return void (closingLayer = false); // our own history.back() after a layer closed
       if (app.picking) app.picking = null;
+      else if (app.pendingMigration) app.cancelMigration();
       else if (app.pendingImport) app.cancelImport();
       else app.view = 'start';
     };
@@ -22,11 +25,15 @@
   });
 
   let layerOpen = false;
+  let closingLayer = false;
   $effect(() => {
     // A full-screen layer gets a history entry, so the back gesture closes it.
-    const open = !!app.pendingImport || !!app.picking;
+    const open = !!app.pendingImport || !!app.picking || !!app.pendingMigration;
     if (open && !layerOpen) history.pushState({ layer: 'open' }, '');
-    if (!open && layerOpen && history.state?.layer === 'open') history.back();
+    if (!open && layerOpen && history.state?.layer === 'open') {
+      closingLayer = true;
+      history.back();
+    }
     layerOpen = open;
   });
 </script>
@@ -45,6 +52,9 @@
   {/if}
   {#if app.picking}
     <CategoryPicker {app} />
+  {/if}
+  {#if app.pendingMigration}
+    <Migration {app} />
   {/if}
 {:else}
   <Setup {app} />

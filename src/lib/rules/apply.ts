@@ -32,6 +32,7 @@ export function effectiveCategories(
   transactions: Iterable<Transaction>,
   manual: Map<string, TxState>,
   rules: CompiledRule[],
+  notes: { comments?: Map<string, string>; followUps?: Map<string, string> } = {},
 ): Map<string, Effective> {
   const out = new Map<string, Effective>();
   for (const t of transactions) {
@@ -41,7 +42,7 @@ export function effectiveCategories(
       continue;
     }
     for (const r of rules) {
-      if (r.node && evaluate(r.node, { row: t.row })) {
+      if (r.node && evaluate(r.node, { row: t.row, comment: notes.comments?.get(t.id), followUp: notes.followUps?.get(t.id) ?? null })) {
         out.set(t.id, { category: r.entry.category, rule: r.entry.rule });
         break;
       }
