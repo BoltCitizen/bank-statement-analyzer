@@ -21,7 +21,7 @@ export interface ImportResult {
 }
 
 export type Phase = 'loading' | 'unsupported' | 'pick' | 'permission' | 'device' | 'ready';
-export type View = 'start' | 'settings';
+export type View = 'start' | 'rules' | 'settings';
 
 /** Where the app keeps "who am I and which folder" between starts. Replaced by a test double in e2e builds. */
 export interface Local {
@@ -68,6 +68,12 @@ export class App {
   /** A planned migration from the Python app, shown with its report until taken over or closed. */
   pendingMigration = $state.raw<MigrationPlan | null>(null);
   migrated = $state(false);
+  /** Rule open in the editor: an id, or "" for a new rule. */
+  editingRule = $state<string | null>(null);
+  /** Selected rules in selection mode (long press), or null outside it. */
+  selection = $state.raw<Set<string> | null>(null);
+  /** Transactions each rule decides (manual choices and earlier rules win). */
+  ruleCounts = $state.raw<Map<string, number>>(new Map());
 
   private store: FileStore | null = null;
   private handle: FileSystemDirectoryHandle | null = null;
@@ -206,6 +212,9 @@ export class App {
     this.rules = st ? compileRules(st.rules) : [];
     this.migrated = st?.migrated ?? false;
     this.effective = st ? effectiveCategories(st.transactions.values(), st.tx, this.rules, { comments: st.comments, followUps: st.followUps }) : new Map();
+    const counts = new Map<string, number>();
+    for (const e of this.effective.values()) if (e.rule) counts.set(e.rule, (counts.get(e.rule) ?? 0) + 1);
+    this.ruleCounts = counts;
     const cats = new Set<string>();
     for (const c of this.categories.values()) if (c.category) cats.add(c.category);
     for (const r of this.rules) cats.add(r.entry.category);
@@ -273,6 +282,54 @@ export class App {
     await this.guard(async () => {
       await this.folder!.record(m.entries);
       this.pendingMigration = null;
+      await this.saved();
+    });
+  }
+
+  /** Saves the rule from the editor (rule "" = new, added at the end). Saving without a change is no step. */
+  async saveRule(r: { rule: string; when: string; category: string; comment: string }): Promise<void> {
+    await this.guard(async () => {
+      const f = this.folder!;
+      const category = canonicalCategory(r.category, this.knownCategories);
+      const cur = f.state.rules.find((x) => x.rule === r.rule);
+      this.editingRule = null;
+      if (cur && cur.when === r.when && cur.category === category && cur.comment === r.comment) return;
+      const pos = cur ? cur.pos : f.state.rules.reduce((m, x) => Math.max(m, x.pos + 1), 0);
+      const rule = cur ? cur.rule : `r_${f.device}_${f.ownSeq + 1}`;
+      await f.setRule({ rule, when: r.when, category, comment: r.comment, pos });
+      await this.saved();
+    });
+  }
+
+  /** Deletes the selected rules in one step. */
+  async deleteRules(ids: Set<string>): Promise<void> {
+    await this.guard(async () => {
+      const f = this.folder!;
+      const entries = f.state.rules.filter((r) => ids.has(r.rule)).map(({ rule, when, category, comment, pos }) => ({ type: 'rule' as const, rule, when, category, comment, pos, deleted: true }));
+      this.selection = null;
+      if (!entries.length) return;
+      await f.record(entries);
+      await this.saved();
+    });
+  }
+
+  /** Moves the selected rules one place up (-1) or down (1) in the order; the first match decides. */
+  async moveRules(ids: Set<string>, dir: -1 | 1): Promise<void> {
+    await this.guard(async () => {
+      const f = this.folder!;
+      const list = [...f.state.rules];
+      const idx = list.map((r, i) => (ids.has(r.rule) ? i : -1)).filter((i) => i >= 0);
+      if (!idx.length || (dir < 0 ? idx[0] === 0 : idx.at(-1) === list.length - 1)) return;
+      for (const i of dir < 0 ? idx : [...idx].reverse()) {
+        const j = i + dir;
+        [list[i], list[j]] = [list[j]!, list[i]!];
+      }
+      const entries = list
+        .map((r, pos) => ({ r, pos }))
+        .filter(({ r, pos }) => r.pos !== pos)
+        .map(({ r, pos }) => ({ type: 'rule' as const, rule: r.rule, when: r.when, category: r.category, comment: r.comment, pos }));
+      if (!entries.length) return;
+      await f.record(entries);
       await this.saved();
     });
   }

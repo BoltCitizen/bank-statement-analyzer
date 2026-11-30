@@ -106,3 +106,18 @@ input {
   outline: 2px solid var(--md-primary);
   outline-offset: -1px;
 }
+
+@media (max-width: 599px) {
+  :root {
+    --nav-height: 80px;
+  }
+}
+.btn {
+  white-space: nowrap;
+}
+.btn svg {
+  width: 24px;
+  height: 24px;
+  fill: currentColor;
+  flex: none;
+}

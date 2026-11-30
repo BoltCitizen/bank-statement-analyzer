@@ -1,0 +1,101 @@
+<script lang="ts">
+  import Icon from './Icon.svelte';
+  import type { App, View } from '../lib/app.svelte';
+  let { app }: { app: App } = $props();
+  const items: { view: View; label: string; icon: 'list' | 'filter' }[] = [
+    { view: 'start', label: 'Umsätze', icon: 'list' },
+    { view: 'rules', label: 'Regeln', icon: 'filter' },
+  ];
+
+  function go(view: View) {
+    if (view === app.view) return;
+    // The start view is the bottom of the history; other main views sit one entry above it.
+    if (view === 'start') history.back();
+    else {
+      if (app.view === 'start') history.pushState({ view }, '');
+      else history.replaceState({ view }, '');
+      app.view = view;
+    }
+  }
+</script>
+
+<nav aria-label="Ansichten">
+  {#each items as it (it.view)}
+    <button class:active={app.view === it.view} aria-current={app.view === it.view ? 'page' : undefined} onclick={() => go(it.view)}>
+      <span class="pill"><Icon name={it.icon} /></span>
+      <span>{it.label}</span>
+    </button>
+  {/each}
+</nav>
+
+<style>
+  nav {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    background: var(--md-surface);
+    max-width: 720px;
+    margin: 0 auto;
+    width: 100%;
+    padding: 0 16px;
+  }
+  button {
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--md-touch);
+    padding: 0 16px;
+    font: var(--md-label-large);
+    color: var(--md-on-surface-variant);
+    border-bottom: 3px solid transparent;
+  }
+  button.active {
+    color: var(--md-primary);
+    border-bottom-color: var(--md-primary);
+  }
+  .pill :global(svg) {
+    width: 24px;
+    height: 24px;
+    fill: currentColor;
+    display: block;
+  }
+  @media (max-width: 599px) {
+    nav {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 2;
+      max-width: none;
+      height: calc(var(--nav-height) + env(safe-area-inset-bottom));
+      padding: 12px 0 calc(16px + env(safe-area-inset-bottom));
+      background: var(--md-surface-container);
+      gap: 0;
+    }
+    button {
+      flex: 1;
+      flex-direction: column;
+      gap: 4px;
+      padding: 0;
+      border-bottom: none;
+      color: var(--md-on-surface-variant);
+    }
+    button.active {
+      color: var(--md-on-surface);
+    }
+    .pill {
+      width: 64px;
+      height: 32px;
+      border-radius: var(--md-shape-full);
+      display: grid;
+      place-items: center;
+    }
+    button.active .pill {
+      background: var(--md-secondary-container);
+      color: var(--md-on-secondary-container);
+    }
+  }
+</style>

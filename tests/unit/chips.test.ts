@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { check, condLabel, fuzzy, parseAmountInput, suggest, toTokens, whenLabel, type Token } from '../../src/lib/rules/chips';
+import { normalizeCondition } from '../../src/lib/rules/parse';
+
+const cond = (field: 'verwendungszweck' | 'betrag', op: string, ...values: string[]): Token =>
+  ({ t: 'cond', c: { field, op, values } }) as Token;
+const and: Token = { t: 'and' };
+const or: Token = { t: 'or' };
+
+describe('chip line', () => {
+  it('round-trips stored conditions, alternatives as one chip', () => {
+    for (const src of [
+      'verwendungszweck contains "Contract" AND betrag < 0',
+      'v c ("a" OR "b") AND NOT (b > 10 OR d >= 2026-01-01)',
+      'v dnc ("a" OR "b")',
+      'f exists OR (zp is "X" AND abs <= 2.5)',
+    ]) {
+      const canonical = normalizeCondition(src);
+      expect(check(toTokens(canonical)).when).toBe(canonical);
+    }
+    const t = toTokens(normalizeCondition('v c ("Miete" OR "Strom" OR "Gas")'));
+    expect(t).toHaveLength(1);
+    expect(condLabel((t[0] as Extract<Token, { t: 'cond' }>).c)).toBe('Verwendungszweck enthält Miete, Strom oder Gas');
+  });
+
+  it('writes amounts typed the German way with a dot decimal', () => {
+    expect(check([cond('betrag', '<', '-2.200,20')]).when).toBe('betrag < -2200.2');
+    expect(parseAmountInput('15')).toBe(15);
+    expect(parseAmountInput('abc')).toBeNull();
+  });
+
+  it('marks open (grey) and wrong (red) tokens', () => {
+    expect(check([]).message).toBe('Bedingung fehlt.');
+    const open = check([cond('verwendungszweck', 'contains', 'x'), and]);
+    expect(open.states).toEqual(['ok', 'open']);
+    expect(open.when).toBeNull();
+    expect(check([cond('verwendungszweck', 'contains')]).states).toEqual(['open']);
+    const mixed = check([cond('verwendungszweck', 'contains', 'a'), and, cond('verwendungszweck', 'contains', 'b'), or, cond('betrag', '<', '0')]);
+    expect(mixed.states).toEqual(['ok', 'ok', 'ok', 'bad', 'ok']);
+    expect(mixed.message).toBe('UND und ODER auf einer Ebene: Klammern setzen.');
+    expect(check([cond('verwendungszweck', 'contains', 'a'), cond('betrag', '<', '0')]).states).toEqual(['ok', 'bad']);
+    expect(check([{ t: '(' }, cond('betrag', '<', '0')]).states).toEqual(['open', 'ok']);
+    expect(check([cond('betrag', '<', '0'), { t: ')' }]).states).toEqual(['ok', 'bad']);
+    expect(check([cond('betrag', '<', 'zehn')]).states).toEqual(['bad']);
+  });
+
+  it('suggests what fits at the cursor, also with letters missing', () => {
+    expect(fuzzy('Verwendungszweck', 'vwz')).toBe(true);
+    expect(suggest('', false).map((s) => s.label)).toEqual(['UND', 'ODER', ')']);
+    expect(suggest('vwz', true)[0]!.label).toBe('Verwendungszweck …');
+    expect(suggest('Miete', true).map((s) => s.label)).toContain('Verwendungszweck enthält Miete');
+    expect(suggest('od', false)[0]!.label).toBe('ODER');
+  });
+
+  it('shows a whole condition as text', () => {
+    expect(whenLabel('verwendungszweck contains "Contract" AND betrag < 0')).toBe('Verwendungszweck enthält Contract UND Betrag < 0');
+  });
+});
