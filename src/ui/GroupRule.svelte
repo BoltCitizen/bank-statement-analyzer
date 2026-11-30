@@ -11,8 +11,8 @@
   /** The group shown as a rule proposal (Python: "Selected group", then "New rule"). Without a group: the rest. */
   let { app, group, members }: { app: App; group: Group | null; members: Transaction[] } = $props();
 
-  // The condition the rule starts with: the group's own one; the rest gets what its transactions share.
-  const when = $derived(group ? group.when : (suggestCondition(members, app.folder?.state.exclusions ?? []) ?? ''));
+  // The rule starts like the Python app's suggestion: everything the group's transactions share (Vincent, 2026-11-30).
+  const when = $derived(suggestCondition(members, app.folder?.state.exclusions ?? []) ?? group?.when ?? '');
   let query = $state('');
   let chosen = $state<string | null>(null);
 
@@ -40,8 +40,8 @@
 
 <div class="head">
   <div class="name">
-    <span class="small muted">{group ? 'Gruppe' : 'Ohne gemeinsames Merkmal'}</span>
-    {#if when}<span class="cond" data-testid="group-label">{whenLabel(when)}</span>{/if}
+    <span class="small muted">Gruppe</span>
+    <span class="cond" data-testid="group-label">{group ? whenLabel(group.when) : 'Ohne gemeinsames Merkmal'}</span>
     <span class="muted small"><span class="num">{members.length}</span> {members.length === 1 ? 'Umsatz' : 'Umsätze'}{#if members.length > 1} · <span class="num">{formatCents(min)}</span> bis <span class="num">{formatCents(max)}</span>{/if}</span>
   </div>
   <span class="num sum" class:income={sum > 0}>{formatCents(sum)}</span>
@@ -49,6 +49,10 @@
 
 {#if when}
   <div class="rule">
+    <div class="name">
+      <span class="small muted">Regel</span>
+      <span data-testid="rule-when">{whenLabel(when)}</span>
+    </div>
     <CategoryInput {app} bind:query bind:chosen />
     <div class="row hits">
       <span class="muted" data-testid="rule-hits">Regel trifft <span class="num">{hits.length}</span>, davon <span class="num">{fresh.length}</span> ohne Kategorie</span>

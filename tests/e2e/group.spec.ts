@@ -41,6 +41,8 @@ test('the group is a rule proposal: choose a category, see the hits, save the ru
   await nav(page, 'Kategorisieren').click();
   const group = page.getByTestId('group');
   await expect(page.getByTestId('group-label')).toHaveText(/usher/);
+  // The rule starts with everything the group's transactions share, like the Python app.
+  await expect(page.getByTestId('rule-when')).toHaveText(/usher.*UND.*Contract Nr\. 123\.456.*UND.*MREF-1010101/i);
   await expect(page.getByTestId('rule-hits')).toHaveText('Regel trifft 4, davon 4 ohne Kategorie');
   await expect(group.getByRole('button', { name: 'Regel speichern' })).toBeDisabled();
   await group.getByRole('button', { name: 'Treffer zeigen' }).click();
@@ -52,7 +54,7 @@ test('the group is a rule proposal: choose a category, see the hits, save the ru
   await expect(page.getByTestId('open-count')).toHaveText('1');
   await expect(page.getByTestId('group-label')).not.toHaveText(/usher/);
   await nav(page, 'Regeln').click();
-  await expect(page.getByTestId('rule')).toHaveText([/usher.*4.*Miete/]);
+  await expect(page.getByTestId('rule')).toHaveText([/usher.*MREF-1010101.*4.*Miete/i]);
 });
 
 test('"Bedingung ändern" opens the rule editor with the group condition and the chosen category', async ({ page }) => {
@@ -62,7 +64,8 @@ test('"Bedingung ändern" opens the rule editor with the group condition and the
   await cat.press('Enter');
   await page.getByRole('button', { name: 'Bedingung ändern' }).click();
   const editor = page.getByRole('dialog', { name: 'Neue Regel' });
-  await expect(editor.getByTestId('cond-chip')).toHaveText(/usher/);
+  await expect(editor.getByTestId('cond-chip')).toHaveCount(7);
+  await expect(editor.getByTestId('cond-chip').first()).toHaveText(/usher/i);
   await expect(editor.getByTestId('matches')).toHaveText('Trifft 4 Umsätze');
   await expect(editor.getByRole('textbox', { name: 'Kategorie' })).toHaveValue('Miete');
   await editor.getByRole('button', { name: 'Speichern' }).click();
