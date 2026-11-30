@@ -47,6 +47,57 @@ describe('migration of the Python app state files', () => {
     expect([...eff.values()].filter((e) => e.rule === 'r_0001')).toHaveLength(4);
   });
 
+  it('applies "Nie gruppieren" and settings.json from the stored files, also for a migration from before the app used them', async () => {
+    const f = await folder();
+    const m = await planMigration(stateFiles(), f.state);
+    // Older versions wrote only the migration entry for these two files.
+    expect(m.entries.filter((e) => e.type === 'groupIgnore')).toEqual([]);
+    await f.record(m.entries);
+    expect([...f.state.groupIgnored.keys()]).toEqual(['Zahlungspflichtige*r\u001fusher']);
+    expect(f.state.groupSettings).toEqual({
+      columns: ['Zahlungspflichtige*r', 'Zahlungsempfänger*in', 'Verwendungszweck'],
+      mode: 'volume',
+      groupMinLetters: 2,
+      groupMinDigits: 3,
+      ruleMinLetters: 2,
+      ruleMinDigits: 3,
+    });
+    // Taken back into grouping by hand, and "Gruppieren nach" changed: both stay.
+    await f.record([{ type: 'groupIgnore', column: 'Zahlungspflichtige*r', value: 'usher', deleted: true }]);
+    await f.record([{ type: 'groupColumns', columns: ['IBAN', 'Verwendungszweck', 'Unbekannt'] }]);
+    expect(f.state.groupIgnored.size).toBe(0);
+    expect(f.state.groupSettings.columns).toEqual(['Verwendungszweck', 'IBAN']);
+  });
+
+  it('settings.json: first group and word lengths; no or an empty list of columns means all', async () => {
+    const f = await folder();
+    const settings = edit(stateFiles().find((x) => x.name === 'settings.json')!, (s) => {
+      const j = JSON.parse(s);
+      j.visible_columns = [];
+      j.default_transactions_view.shown_group = 'newest_transaction';
+      j.suggestion_thresholds = { rule_min_letters: 3, rule_min_digits: 4, group_min_letters: 4, group_min_digits: 5 };
+      return JSON.stringify(j);
+    });
+    const m = await planMigration([...stateFiles().filter((x) => x.name !== 'settings.json'), settings], f.state);
+    await f.record(m.entries);
+    expect(f.state.groupSettings).toEqual({
+      columns: ['Zahlungspflichtige*r', 'Zahlungsempfänger*in', 'Verwendungszweck', 'IBAN', 'Gläubiger-ID', 'Mandatsreferenz', 'Kundenreferenz'],
+      mode: 'newest',
+      groupMinLetters: 4,
+      groupMinDigits: 5,
+      ruleMinLetters: 3,
+      ruleMinDigits: 4,
+    });
+  });
+
+  it('lists "Nie gruppieren" rows of columns the app has no groups for', async () => {
+    const f = await folder();
+    const ignored = edit(file('demo_run/state/ignored_volume_entries.csv'), (s) => `${s.trimEnd()}\nvirtual,full_cell,__virtual__\n`);
+    const m = await planMigration([...stateFiles().filter((x) => x.name !== 'ignored_volume_entries.csv'), ignored], f.state);
+    expect(m.summary).toContain('1 Einträge „Nie gruppieren“ übernommen.');
+    expect(m.skipped).toEqual(['Nie gruppieren: virtual „__virtual__“ (Spalte gibt es in der App nicht)']);
+  });
+
   it('does not need category_results.csv, and takes its notes when given', async () => {
     const f = await folder();
     const m = await planMigration([...stateFiles(), file('demo_run/workspace/category_results.csv')], f.state);

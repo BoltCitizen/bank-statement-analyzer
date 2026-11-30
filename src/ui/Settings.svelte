@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { App } from '../lib/app.svelte';
   import Icon from './Icon.svelte';
-  import { groupCondition, type GroupColumn } from '../lib/group';
+  import { GROUP_COLUMNS, groupColumnsOf, groupCondition, type GroupColumn } from '../lib/group';
   import { whenLabel } from '../lib/rules/chips';
   let { app, testBuild }: { app: App; testBuild: boolean } = $props();
   let input = $state<HTMLInputElement>();
@@ -9,6 +9,13 @@
     const files = [...(input!.files ?? [])];
     input!.value = '';
     await app.readMigration(files);
+  }
+  // At least one column stays on.
+  function toggleColumn(column: GroupColumn) {
+    const on = new Set(app.groupSettings.columns);
+    if (on.has(column)) on.delete(column);
+    else on.add(column);
+    if (on.size) app.setGroupColumns(groupColumnsOf(on));
   }
 </script>
 
@@ -23,6 +30,22 @@
   {#if !testBuild}
     <button class="btn" onclick={() => app.pickFolder()}>Ordner wechseln</button>
   {/if}
+</section>
+<section class="box" aria-label="Gruppieren nach">
+  <h2>Gruppieren nach</h2>
+  <p class="muted">Kategorisieren bildet Gruppen nur aus diesen Spalten.</p>
+  <div class="chips">
+    {#each GROUP_COLUMNS as c (c.column)}
+      {@const on = app.groupSettings.columns.includes(c.column)}
+      <button
+        class="chip toggle"
+        class:on
+        aria-pressed={on}
+        disabled={app.busy || (on && app.groupSettings.columns.length === 1)}
+        onclick={() => toggleColumn(c.column)}>{c.column}</button
+      >
+    {/each}
+  </div>
 </section>
 {#if app.groupIgnored.size}
   <section class="box" aria-label="Nie gruppieren">
@@ -72,6 +95,24 @@
     border-radius: var(--md-shape-chip);
     border: 1px solid var(--md-outline);
     font: var(--md-label-large);
+  }
+  .toggle {
+    min-height: 32px;
+    padding: 0 12px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+  .toggle.on {
+    border-color: transparent;
+    background: var(--md-secondary-container);
+    color: var(--md-on-secondary-container);
+  }
+  .toggle:disabled {
+    cursor: default;
+  }
+  p {
+    margin: 0;
   }
   .steps {
     margin: 0;

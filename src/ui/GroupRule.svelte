@@ -12,7 +12,7 @@
   let { app, group, members }: { app: App; group: Group | null; members: Transaction[] } = $props();
 
   // The rule starts like the Python app's suggestion: everything the group's transactions share (Vincent, 2026-11-30).
-  const when = $derived(suggestCondition(members, app.folder?.state.exclusions ?? []) ?? group?.when ?? '');
+  const when = $derived(suggestCondition(members, app.folder?.state.exclusions ?? [], app.groupSettings) ?? group?.when ?? '');
   let query = $state('');
   let chosen = $state<string | null>(null);
 

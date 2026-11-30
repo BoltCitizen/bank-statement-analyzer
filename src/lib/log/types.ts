@@ -4,7 +4,7 @@
  */
 import type { TableView } from '../table';
 
-export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CaseEntry | CategoryNoteEntry | ViewEntry | GroupIgnoreEntry;
+export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CaseEntry | CategoryNoteEntry | ViewEntry | GroupIgnoreEntry | GroupColumnsEntry;
 
 interface Base {
   /** Unique: "<device>:<seq>". */
@@ -118,6 +118,12 @@ export interface GroupIgnoreEntry extends Base {
   migrated?: boolean;
 }
 
+/** "Gruppieren nach": the columns groups come from in "Kategorisieren" (the Python app's active columns). The newest one wins. */
+export interface GroupColumnsEntry extends Base {
+  type: 'groupColumns';
+  columns: string[];
+}
+
 /** Layout of the "Umsätze" table (columns, sort, filters). The newest one wins on every device; never undone. */
 export interface ViewEntry extends Base {
   type: 'view';
@@ -185,6 +191,7 @@ export interface RuleEntry extends Base {
 }
 
 export type NewEntry =
+  | Omit<GroupColumnsEntry, keyof Base>
   | Omit<GroupIgnoreEntry, keyof Base>
   | Omit<ViewEntry, keyof Base>
   | Omit<CategoryNoteEntry, keyof Base>

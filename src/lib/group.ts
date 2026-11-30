@@ -5,6 +5,7 @@
  * total (or the newest / oldest transaction). Ported from Agent Scope
  * (main_menu.get_shown_group_view, volume_analysis).
  */
+import { parseCsv } from './dkb/csv';
 import type { RawRow } from './dkb/statement';
 import type { TextField } from './rules/ast';
 import { casefold } from './rules/evaluate';
@@ -35,9 +36,93 @@ export const GROUP_MODES: [GroupMode, string][] = [
   ['oldest', 'Ältester Umsatz'],
 ];
 
-/** A word needs this many characters, a number this many digits (Python defaults group_min_letters/digits). */
-export const GROUP_MIN_LETTERS = 2;
-export const GROUP_MIN_DIGITS = 3;
+/**
+ * How groups and rule proposals are made. Defaults are the Python app's; the
+ * migration brings its settings.json, and "Gruppieren nach" changes the columns.
+ */
+export interface GroupSettings {
+  /** Columns groups come from (Python "Active columns"), in GROUP_COLUMNS order. */
+  columns: GroupColumn[];
+  /** Group shown first when the app starts (Python default_transactions_view.shown_group). */
+  mode: GroupMode;
+  /** A group word needs this many characters, a number this many digits. */
+  groupMinLetters: number;
+  groupMinDigits: number;
+  /** The same for words in proposed rules. */
+  ruleMinLetters: number;
+  ruleMinDigits: number;
+}
+
+export const DEFAULT_GROUP_SETTINGS: GroupSettings = {
+  columns: GROUP_COLUMNS.map((c) => c.column),
+  mode: 'volume',
+  groupMinLetters: 2,
+  groupMinDigits: 3,
+  ruleMinLetters: 2,
+  ruleMinDigits: 3,
+};
+
+/** Known group columns of a list, in GROUP_COLUMNS order. */
+export function groupColumnsOf(names: Iterable<string>): GroupColumn[] {
+  const set = new Set(names);
+  return GROUP_COLUMNS.filter((c) => set.has(c.column)).map((c) => c.column);
+}
+
+const PYTHON_MODES: Record<string, GroupMode> = {
+  highest_abs_volume: 'volume',
+  highest_positive_volume: 'income',
+  highest_negative_volume: 'expenses',
+  newest_transaction: 'newest',
+  oldest_transaction: 'oldest',
+};
+
+/** What the Python app's settings.json changes about grouping; anything unreadable keeps the default. */
+export function pythonGroupSettings(json: string, base: GroupSettings = DEFAULT_GROUP_SETTINGS): GroupSettings {
+  let raw: Record<string, unknown>;
+  try {
+    raw = JSON.parse(json) as Record<string, unknown>;
+  } catch {
+    return base;
+  }
+  if (!raw || typeof raw !== 'object') return base;
+  const out = { ...base };
+  // Python: an empty list means all columns are active.
+  const visible = raw['visible_columns'];
+  if (Array.isArray(visible) && visible.length) out.columns = groupColumnsOf(visible.filter((v): v is string => typeof v === 'string'));
+  const view = raw['default_transactions_view'] as Record<string, unknown> | undefined;
+  const mode = view && typeof view === 'object' ? PYTHON_MODES[String(view['shown_group'])] : undefined;
+  if (mode) out.mode = mode;
+  const th = raw['suggestion_thresholds'] as Record<string, unknown> | undefined;
+  const num = (k: string, d: number) => (th && typeof th === 'object' && Number.isInteger(th[k]) && (th[k] as number) > 0 ? (th[k] as number) : d);
+  out.groupMinLetters = num('group_min_letters', out.groupMinLetters);
+  out.groupMinDigits = num('group_min_digits', out.groupMinDigits);
+  out.ruleMinLetters = num('rule_min_letters', out.ruleMinLetters);
+  out.ruleMinDigits = num('rule_min_digits', out.ruleMinDigits);
+  return out;
+}
+
+/**
+ * The Python app's ignored_volume_entries.csv (column,match_type,value), as
+ * "Nie gruppieren" entries; rows of columns the app has no groups for are left out.
+ */
+export function pythonIgnored(csv: string): { known: { column: GroupColumn; value: string }[]; unknown: { column: string; value: string }[] } {
+  const rows = parseCsv(csv, ',').filter((r) => r.some((c) => c !== ''));
+  const head = rows[0] ?? [];
+  const ci = head.indexOf('column');
+  const vi = head.indexOf('value');
+  const known: { column: GroupColumn; value: string }[] = [];
+  const unknown: { column: string; value: string }[] = [];
+  if (ci < 0 || vi < 0) return { known, unknown };
+  for (const r of rows.slice(1)) {
+    const column = r[ci] ?? '';
+    const value = (r[vi] ?? '').trim();
+    if (!value) continue;
+    const col = GROUP_COLUMNS.find((c) => c.column === column);
+    if (col) known.push({ column: col.column, value: col.word ? casefold(value) : value });
+    else unknown.push({ column, value });
+  }
+  return { known, unknown };
+}
 
 export interface Group {
   column: GroupColumn;
@@ -52,20 +137,20 @@ export interface Group {
 export const ignoreKey = (column: string, value: string) => `${column}\u001f${casefold(value.trim())}`;
 
 /** The distinct words of a cell, casefolded, in order (Python extract_words). */
-export function groupWords(cell: string): string[] {
+export function groupWords(cell: string, s: Pick<GroupSettings, 'groupMinLetters' | 'groupMinDigits'> = DEFAULT_GROUP_SETTINGS): string[] {
   const out: string[] = [];
   for (const raw of cell.match(/[\p{L}\p{N}]+/gu) ?? []) {
     const w = casefold(raw);
-    const ok = /^\p{N}+$/u.test(w) ? w.length >= GROUP_MIN_DIGITS : w.length >= GROUP_MIN_LETTERS;
+    const ok = /^\p{N}+$/u.test(w) ? w.length >= s.groupMinDigits : w.length >= s.groupMinLetters;
     if (ok && !out.includes(w)) out.push(w);
   }
   return out;
 }
 
-function valuesOf(t: Transaction, c: (typeof GROUP_COLUMNS)[number]): string[] {
+function valuesOf(t: Transaction, c: (typeof GROUP_COLUMNS)[number], s: GroupSettings): string[] {
   const cell = (t.row[c.column] ?? '').trim();
   if (!cell) return [];
-  return c.word ? groupWords(cell) : [cell];
+  return c.word ? groupWords(cell, s) : [cell];
 }
 
 interface Candidate {
@@ -77,11 +162,11 @@ interface Candidate {
   expenses: number;
 }
 
-function candidates(txs: Transaction[], ignored: Set<string>): Candidate[][] {
-  return GROUP_COLUMNS.map((col) => {
+function candidates(txs: Transaction[], ignored: Set<string>, s: GroupSettings): Candidate[][] {
+  return GROUP_COLUMNS.filter((col) => s.columns.includes(col.column)).map((col) => {
     const byValue = new Map<string, Candidate>();
     for (const t of txs) {
-      for (const value of valuesOf(t, col)) {
+      for (const value of valuesOf(t, col, s)) {
         if (ignored.has(ignoreKey(col.column, value))) continue;
         let c = byValue.get(value);
         if (!c) byValue.set(value, (c = { col, value, members: [], volume: 0, income: 0, expenses: 0 }));
@@ -110,9 +195,9 @@ export function groupCondition(column: GroupColumn, value: string): string {
  * The group to show for these transactions, or null if none has one (all
  * fields empty or ignored, or no income / expenses for that mode).
  */
-export function topGroup(txs: Transaction[], mode: GroupMode, ignored: Set<string> = new Set()): Group | null {
+export function topGroup(txs: Transaction[], mode: GroupMode, ignored: Set<string> = new Set(), settings: GroupSettings = DEFAULT_GROUP_SETTINGS): Group | null {
   if (!txs.length) return null;
-  const cols = candidates(txs, ignored);
+  const cols = candidates(txs, ignored, settings);
   if (mode === 'newest' || mode === 'oldest') {
     // The transaction first, then the group around it that is largest, most specific, biggest.
     let target = txs[0]!;
@@ -149,9 +234,6 @@ function greater(a: number[], b: number[]): boolean {
 // (suggest_condition), without its regex mode. Every useful fragment all examples
 // share becomes a condition; they are joined with AND.
 
-/** A word needs this many characters, a number this many digits (Python rule_min_letters/digits). */
-const RULE_MIN_LETTERS = 2;
-const RULE_MIN_DIGITS = 3;
 const WORD = /[\p{L}\p{N}]+/gu;
 
 const RULE_FIELDS: [TextField, keyof RawRow][] = [
@@ -174,8 +256,11 @@ const tokens = (s: string) => s.match(WORD) ?? [];
 const words = (s: string) => [...s.matchAll(WORD)];
 const q = (field: string, op: string, value: string) => renderNode({ kind: 'text', field: field as TextField, op: op as 'is', value });
 
-function isRuleWord(w: string): boolean {
-  return /^\p{N}+$/u.test(w) ? w.length >= RULE_MIN_DIGITS : w.length >= RULE_MIN_LETTERS;
+/** A word needs this many characters, a number this many digits (Python rule_min_letters/digits). */
+type RuleMins = Pick<GroupSettings, 'ruleMinLetters' | 'ruleMinDigits'>;
+
+function isRuleWord(w: string, s: RuleMins): boolean {
+  return /^\p{N}+$/u.test(w) ? w.length >= s.ruleMinDigits : w.length >= s.ruleMinLetters;
 }
 
 function containsSeq(toks: string[], cand: string[]): boolean {
@@ -228,10 +313,10 @@ function sharedLiteral(shared: string[], options: string[][]): string | null {
   return null;
 }
 
-function sharedWordsConditions(field: string, shared: string[], options: string[][]): string[] {
+function sharedWordsConditions(field: string, shared: string[], options: string[][], s: RuleMins): string[] {
   const literal = sharedLiteral(shared, options);
-  if (literal && shared.some(isRuleWord)) return [q(field, 'contains', literal)];
-  return dedupe(shared.filter(isRuleWord).map((w) => q(field, 'contains', w)));
+  if (literal && shared.some((w) => isRuleWord(w, s))) return [q(field, 'contains', literal)];
+  return dedupe(shared.filter((w) => isRuleWord(w, s)).map((w) => q(field, 'contains', w)));
 }
 
 function dedupe(conds: string[]): string[] {
@@ -244,7 +329,7 @@ function dedupe(conds: string[]): string[] {
   });
 }
 
-function fieldConditions(field: TextField, column: keyof RawRow, txs: Transaction[], ex: Exclusion[]): string[] {
+function fieldConditions(field: TextField, column: keyof RawRow, txs: Transaction[], ex: Exclusion[], s: RuleMins): string[] {
   const values = txs.map((t) => t.row[column] ?? '');
   const unique = new Map(values.map((v) => [casefold(v), v]));
   if (unique.size === 1) {
@@ -261,10 +346,10 @@ function fieldConditions(field: TextField, column: keyof RawRow, txs: Transactio
     blocked.push(toks, ...toks.map((t) => [t]));
   }
   const opts = values.map((v) => [v]);
-  return dedupe(sharedWordSequences(opts, [], blocked).flatMap((w) => sharedWordsConditions(field, w, opts)));
+  return dedupe(sharedWordSequences(opts, [], blocked).flatMap((w) => sharedWordsConditions(field, w, opts, s)));
 }
 
-function partyConditions(txs: Transaction[]): string[] {
+function partyConditions(txs: Transaction[], s: RuleMins): string[] {
   const rows = txs.map((t) => [t.row['Zahlungspflichtige*r'] ?? '', t.row['Zahlungsempfänger*in'] ?? '']);
   if (!rows.length) return [];
   let shared = new Set(rows[0]!.map(casefold));
@@ -282,7 +367,7 @@ function partyConditions(txs: Transaction[]): string[] {
     }
   }
   const exact = [...shared].map((v) => tokens(v).map(casefold));
-  for (const w of sharedWordSequences(rows, exact)) out.push(...sharedWordsConditions('zahlungspartei', w, rows));
+  for (const w of sharedWordSequences(rows, exact)) out.push(...sharedWordsConditions('zahlungspartei', w, rows, s));
   return out;
 }
 
@@ -298,15 +383,15 @@ function excluded(cond: string, ex: Exclusion[]): boolean {
  * fragments the examples share, joined with AND. Null if they share none.
  * exclusions: "Nie vorschlagen" keys (exclusionKey).
  */
-export function suggestCondition(txs: Transaction[], exclusions: Iterable<string> = []): string | null {
+export function suggestCondition(txs: Transaction[], exclusions: Iterable<string> = [], settings: RuleMins = DEFAULT_GROUP_SETTINGS): string | null {
   if (!txs.length) return null;
   const ex = [...exclusions].map((k) => {
     const i = k.indexOf('\u001f');
     return { field: k.slice(0, i), value: k.slice(i + 1) };
   });
-  const field = RULE_FIELDS.flatMap(([f, c]) => fieldConditions(f, c, txs, ex));
+  const field = RULE_FIELDS.flatMap(([f, c]) => fieldConditions(f, c, txs, ex, settings));
   const specific = new Set(field.filter((c) => c.startsWith('zahlungspflichtiger ') || c.startsWith('zahlungsempfaenger ')).map(signature));
-  const party = partyConditions(txs).filter((c) => !specific.has(signature(c)));
+  const party = partyConditions(txs, settings).filter((c) => !specific.has(signature(c)));
   const all = dedupe([...party, ...field].filter((c) => !excluded(c, ex)));
   return all.length ? all.join(' AND ') : null;
 }
