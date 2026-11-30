@@ -1,5 +1,5 @@
 import { parseAmount, parseDate, rowFor, type RawRow } from './dkb/statement';
-import type { ImportEntry, ImportedRow } from './log/types';
+import type { ImportEntry, ImportedRow, VirtualEntry } from './log/types';
 
 export interface Transaction {
   id: string;
@@ -19,6 +19,8 @@ export interface Transaction {
   uids: string[];
   /** File hashes that brought this transaction. */
   files: string[];
+  /** Entered in the app, not from a statement. */
+  virtual?: boolean;
 }
 
 /** Builds the transactions from all import entries that are not undone, in log order. */
@@ -75,4 +77,20 @@ function addOnce(list: string[], v: string): void {
 /** The party shown for a transaction: whoever got the money for an expense, whoever paid for income. */
 export function counterparty(t: Transaction): string {
   return (t.amountCents < 0 ? t.payee : t.payer) || t.purpose;
+}
+
+/** Virtual transactions still to list: not deleted and not yet linked to their real booking. "pending" = expected. */
+export function virtualTransactions(entries: Iterable<VirtualEntry>): Transaction[] {
+  const out: Transaction[] = [];
+  for (const v of entries) {
+    if (v.deleted || v.linked) continue;
+    const row = Object.fromEntries(Object.entries(v.cells)) as RawRow;
+    for (const k of ['Buchungsdatum', 'Wertstellung', 'Status', 'Zahlungspflichtige*r', 'Zahlungsempfänger*in', 'Verwendungszweck', 'Umsatztyp', 'IBAN', 'Betrag (€)', 'Gläubiger-ID', 'Mandatsreferenz', 'Kundenreferenz'] as const) row[k] ??= '';
+    try {
+      out.push({ id: v.vid, keys: [], uids: [], files: [], ...fields(row), pending: !!v.expected, virtual: true });
+    } catch {
+      // unreadable date or amount: left out (the migration checks them)
+    }
+  }
+  return out;
 }

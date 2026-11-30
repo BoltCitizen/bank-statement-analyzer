@@ -4,8 +4,9 @@ import type { FileStore } from './store/types';
 import { getLocal, setLocal } from './local';
 import { previewImport, resolveOpen, type ImportPreview } from './importer';
 import { FormatError } from './dkb/statement';
-import type { Transaction } from './transactions';
+import { virtualTransactions, type Transaction } from './transactions';
 import type { TxState } from './log/merge';
+import type { NewEntry } from './log/types';
 import { canonicalCategory } from './names';
 import { planMigration, type MigrationPlan } from './migration';
 import { suggestRules, type RuleSuggestion } from './suggest';
@@ -74,6 +75,13 @@ export class App {
   editingRule = $state<string | null>(null);
   /** Prefill for a new rule (from a suggestion). */
   ruleDraft = $state.raw<{ when: string; category: string } | null>(null);
+  /** Virtual transaction in the form: an id, or "" for a new one. */
+  editingVirtual = $state<string | null>(null);
+  /** Virtual transaction whose real booking is being chosen. */
+  linkingVirtual = $state<string | null>(null);
+  /** Open follow-ups and their due dates (snapshots). */
+  followUps = $state.raw<Map<string, string>>(new Map());
+  followUpDue = $state.raw<Map<string, string>>(new Map());
   /** Rules the app proposes from manual categorizations; none counts before "Übernehmen". */
   suggestions = $state.raw<RuleSuggestion[]>([]);
   /** Selected rules in selection mode (long press), or null outside it. */
@@ -212,12 +220,14 @@ export class App {
     this.canUndo = this.folder?.canUndo ?? false;
     const st = this.folder?.state;
     this.transactions = st
-      ? [...st.transactions.values()].sort((a, b) => (a.date === b.date ? b.amountCents - a.amountCents : a.date < b.date ? 1 : -1))
+      ? [...st.transactions.values(), ...virtualTransactions(st.virtual.values())].sort((a, b) => (a.date === b.date ? b.amountCents - a.amountCents : a.date < b.date ? 1 : -1))
       : [];
     this.categories = st ? new Map(st.tx) : new Map();
+    this.followUps = st ? new Map(st.followUps) : new Map();
+    this.followUpDue = st ? new Map(st.followUpDue) : new Map();
     this.rules = st ? compileRules(st.rules) : [];
     this.migrated = st?.migrated ?? false;
-    this.effective = st ? effectiveCategories(st.transactions.values(), st.tx, this.rules, { comments: st.comments, followUps: st.followUps }) : new Map();
+    this.effective = st ? effectiveCategories(this.transactions, st.tx, this.rules, { comments: st.comments, followUps: st.followUps }) : new Map();
     const counts = new Map<string, number>();
     for (const e of this.effective.values()) if (e.rule) counts.set(e.rule, (counts.get(e.rule) ?? 0) + 1);
     this.ruleCounts = counts;
@@ -306,6 +316,92 @@ export class App {
       const pos = cur ? cur.pos : f.state.rules.reduce((m, x) => Math.max(m, x.pos + 1), 0);
       const rule = cur ? cur.rule : `r_${f.device}_${f.ownSeq + 1}`;
       await f.setRule({ rule, when: r.when, category, comment: r.comment, pos });
+      await this.saved();
+    });
+  }
+
+  /** Adds or changes a follow-up note (one step). */
+  async setFollowUp(tx: string, note: string, due: string | null): Promise<void> {
+    await this.guard(async () => {
+      const st = this.folder!.state;
+      const clean = note.trim();
+      if (!clean) return;
+      if (st.followUps.get(tx) === clean && (st.followUpDue.get(tx) ?? null) === due) return;
+      await this.folder!.record([{ type: 'followup', tx, note: clean, due }]);
+      await this.saved();
+    });
+  }
+
+  /** "Erledigt": the follow-up is no longer shown. */
+  async doneFollowUp(tx: string): Promise<void> {
+    await this.guard(async () => {
+      const st = this.folder!.state;
+      const note = st.followUps.get(tx);
+      if (note === undefined) return;
+      await this.folder!.record([{ type: 'followup', tx, note, due: st.followUpDue.get(tx) ?? null, done: true }]);
+      await this.saved();
+    });
+  }
+
+  /** Saves a transaction entered by hand (vid "" = new). */
+  async saveVirtual(v: { vid: string; date: string; cents: number; party: string; purpose: string; comment: string; expected: boolean }): Promise<void> {
+    await this.guard(async () => {
+      const f = this.folder!;
+      const [y, m, d] = v.date.split('-');
+      const amount = (v.cents / 100).toFixed(2).replace('.', ',');
+      const cells: Record<string, string> = {
+        Buchungsdatum: `${d}.${m}.${y}`,
+        Verwendungszweck: v.purpose.trim(),
+        'Betrag (€)': amount,
+        [v.cents < 0 ? 'Zahlungsempfänger*in' : 'Zahlungspflichtige*r']: v.party.trim(),
+      };
+      const cur = v.vid ? f.state.virtual.get(v.vid) : undefined;
+      this.editingVirtual = null;
+      const vid = cur ? cur.vid : `v_${f.device}_${f.ownSeq + 1}`;
+      const next = { type: 'virtual' as const, vid, cells, comment: v.comment.trim(), expected: v.expected };
+      if (cur && JSON.stringify(cur.cells) === JSON.stringify(cells) && cur.comment === next.comment && !!cur.expected === v.expected) return;
+      await f.record([next]);
+      await this.saved();
+    });
+  }
+
+  /**
+   * Links a virtual transaction to its real booking: it is no longer listed,
+   * and its manual category and follow-up go to the booking if that has none.
+   */
+  async linkVirtual(vid: string, tx: string): Promise<void> {
+    await this.guard(async () => {
+      const f = this.folder!;
+      const st = f.state;
+      const v = st.virtual.get(vid);
+      this.linkingVirtual = null;
+      this.picking = null;
+      if (!v) return;
+      const { id: _i, device: _d, seq: _s, ts: _t, action: _a, ...rest } = v;
+      const entries: NewEntry[] = [{ ...rest, linked: tx }];
+      const cat = st.tx.get(vid)?.category;
+      if (cat && !st.tx.get(tx)?.category) entries.push({ type: 'categorize', tx, category: cat, prev: st.tx.get(tx)?.by ?? null });
+      const note = st.followUps.get(vid);
+      if (note && !st.followUps.has(tx)) entries.push({ type: 'followup', tx, note, due: st.followUpDue.get(vid) ?? null });
+      await f.record(entries);
+      await this.saved();
+    });
+  }
+
+  /** Deletes transactions entered by hand (statement bookings can't be deleted). */
+  async deleteVirtual(ids: Set<string>): Promise<void> {
+    await this.guard(async () => {
+      const f = this.folder!;
+      const entries: NewEntry[] = [];
+      for (const id of ids) {
+        const v = f.state.virtual.get(id);
+        if (!v) continue;
+        const { id: _i, device: _d, seq: _s, ts: _t, action: _a, ...rest } = v;
+        entries.push({ ...rest, deleted: true });
+      }
+      this.selection = null;
+      if (!entries.length) return;
+      await f.record(entries);
       await this.saved();
     });
   }

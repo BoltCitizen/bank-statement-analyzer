@@ -8,6 +8,30 @@
   const tx = $derived(app.transactions.find((t) => t.id === app.picking));
   const cur = $derived(app.picking ? app.categories.get(app.picking) : undefined);
   let query = $state('');
+  // Follow-up: editing it inline in the transaction box.
+  let fuEditing = $state(false);
+  let fuNote = $state('');
+  let fuDue = $state('');
+  const fu = $derived(app.picking ? app.followUps.get(app.picking) : undefined);
+  function editFollowUp() {
+    fuNote = fu ?? '';
+    fuDue = (app.picking && app.followUpDue.get(app.picking)) || '';
+    fuEditing = true;
+  }
+  async function saveFollowUp() {
+    if (!tx || !fuNote.trim()) return;
+    fuEditing = false;
+    await app.setFollowUp(tx.id, fuNote, fuDue || null);
+  }
+  // Real bookings a virtual transaction may have become: same direction, closest amount and date.
+  const linkCandidates = $derived.by(() => {
+    if (!tx?.virtual || app.linkingVirtual !== tx.id) return [];
+    const day = (d: string) => Date.parse(d) / 86_400_000;
+    return app.transactions
+      .filter((t) => !t.virtual && Math.sign(t.amountCents) === Math.sign(tx.amountCents) && Math.abs(day(t.date) - day(tx.date)) <= 60)
+      .sort((a, b) => Math.abs(a.amountCents - tx.amountCents) - Math.abs(b.amountCents - tx.amountCents) || Math.abs(day(a.date) - day(tx.date)) - Math.abs(day(b.date) - day(tx.date)))
+      .slice(0, 10);
+  });
 
   // New categories only through their own row, which appears once "#" is typed.
   const isNew = $derived(query.trimStart().startsWith('#'));
@@ -35,7 +59,7 @@
 {#if tx}
   <div class="layer" role="dialog" aria-modal="true" aria-labelledby="pick-title">
     <header>
-      <button class="icon-btn" aria-label="Schließen" onclick={() => (app.picking = null)}>✕</button>
+      <button class="icon-btn" aria-label="Schließen" onclick={() => ((app.picking = null), (app.linkingVirtual = null))}>✕</button>
       <h1 id="pick-title">Kategorie</h1>
     </header>
     <div class="content">
@@ -45,6 +69,39 @@
           <span class="num">{tx.pending ? '≈ ' : ''}{formatCents(tx.amountCents)}</span>
         </div>
         <span class="muted">{formatDate(tx.date)} · {tx.purpose}</span>
+        {#if tx.virtual}<span class="muted small">Von Hand{tx.pending ? ' · erwartet' : ''}</span>{/if}
+        {#if fuEditing}
+          <div class="fu-edit">
+            <label class="field"><span>Nachverfolgen</span><input bind:value={fuNote} autocomplete="off" onkeydown={(e) => e.key === 'Enter' && saveFollowUp()} /></label>
+            <label class="field"><span>Bis</span><input type="date" bind:value={fuDue} /></label>
+            <button class="btn filled" disabled={!fuNote.trim() || app.busy} onclick={saveFollowUp}>Speichern</button>
+          </div>
+        {:else if fu !== undefined}
+          <p class="followup" data-testid="followup">⚑ {app.followUpDue.get(tx.id) ? `${formatDate(app.followUpDue.get(tx.id)!)} · ` : ''}{fu}</p>
+        {/if}
+        <div class="btns">
+          {#if !fuEditing}
+            <button class="btn" disabled={app.busy} onclick={editFollowUp}>{fu !== undefined ? 'Notiz ändern' : 'Nachverfolgen'}</button>
+            {#if fu !== undefined}<button class="btn" disabled={app.busy} onclick={() => app.doneFollowUp(tx.id)}>Erledigt</button>{/if}
+          {/if}
+          {#if tx.virtual}
+            <button class="btn" disabled={app.busy} onclick={() => (app.editingVirtual = tx.id)}>Ändern</button>
+            <button class="btn" disabled={app.busy} onclick={() => (app.linkingVirtual = app.linkingVirtual === tx.id ? null : tx.id)}>Mit Buchung verknüpfen</button>
+          {/if}
+        </div>
+        {#if tx.virtual && app.linkingVirtual === tx.id}
+          <ul class="links" aria-label="Buchungen">
+            {#each linkCandidates as c (c.id)}
+              <li>
+                <button class="item link" onclick={() => app.linkVirtual(tx.id, c.id)}>
+                  <span>{counterparty(c)} · {formatDate(c.date)}</span><span class="num">{formatCents(c.amountCents)}</span>
+                </button>
+              </li>
+            {:else}
+              <li class="muted empty">Keine Buchung in 60 Tagen um das Datum.</li>
+            {/each}
+          </ul>
+        {/if}
         {#if cur?.conflict}
           <p class="conflict" role="note">
             ⚠ Zwei Geräte haben das gleichzeitig geändert: {deviceName(cur.conflict.loser)} „{cur.conflict.loserCategory ?? 'ohne'}“,
@@ -159,6 +216,30 @@
   }
   .empty {
     padding: 16px;
+  }
+  .small {
+    font-size: 0.875rem;
+  }
+  .followup {
+    margin: 0;
+    color: var(--md-primary);
+  }
+  .fu-edit {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .links {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .link {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    align-items: center;
+    padding: 0;
   }
   .conflict {
     margin: 0;

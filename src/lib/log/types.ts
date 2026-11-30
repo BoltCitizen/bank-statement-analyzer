@@ -38,7 +38,12 @@ export interface CategorizeEntry extends Base {
 export interface FollowUpEntry extends Base {
   type: 'followup';
   tx: string;
+  /** null takes the follow-up away. */
   note: string | null;
+  /** Optional ISO date it is due. */
+  due?: string | null;
+  /** Marked done: no longer shown or matched by "f exists". */
+  done?: boolean;
   migrated?: boolean;
 }
 
@@ -48,6 +53,11 @@ export interface VirtualEntry extends Base {
   vid: string;
   cells: Record<string, string>;
   comment: string;
+  /** Expected rather than booked (shown with ≈ until linked to the real booking). */
+  expected?: boolean;
+  /** The real booking it turned into; it is then no longer listed itself. */
+  linked?: string | null;
+  deleted?: boolean;
   migrated?: boolean;
 }
 
