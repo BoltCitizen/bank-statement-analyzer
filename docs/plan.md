@@ -29,6 +29,18 @@ The first release is built in five stages. The phone is usable for daily categor
 
 **Fast categorizing ("Kategorisieren", Vincent, 2026-11-30):** the Python app's "Categorization" workflow as its own main view (nav: Umsätze, Kategorisieren, Statistik, Erstattungen, Regeln). Of the transactions without category and without open follow-up it shows one group at a time: a word of a party or the purpose, or a whole IBAN, Gläubiger-ID, Mandats- or Kundenreferenz, chosen like the Python app ("Zuerst": largest total, expenses or income, or the group around the newest or oldest transaction). For the group: "Kategorie · N" (one category for all, one step), "Regel" (the rule editor opens with the group's condition; with a selection, the most stable value the chosen ones share), "Überspringen" (until the app closes, never stored), "Nie gruppieren" (stored; listed and removable in Einstellungen). Long press selects some transactions of the group. Then the next group comes. In Umsätze, long press selects any transactions for one category ("Löschen" only when all selected are hand-entered).
 
+### Next stages (Vincent, 2026-11-30)
+
+Built in this order after the first release. Open points are listed under "Open questions"; a stage with an open point waits for Vincent's answer.
+
+6. **Statistik as a tree.** The category list becomes a tree, top to bottom and indented, like every multi-level hierarchy in App-Präferenzen (not left to right: that doesn't fit the phone's width; Claude, 2026-11-30). Each category with sub-categories has ▸ / ▾ to show or hide them; the state is remembered per device. Besides Monat, Jahr and Alles, a fourth choice "Zeitraum" takes exact dates Von–Bis; Davor / Danach then move by the length of that period.
+7. **Statistik export.** Exports the tree as it is shown (period, every category with its path, level, total, Ø per month, count). Format open.
+8. **Inflation.** How statistics account for inflation. Open.
+9. **Gruppen.** Seeing and managing groups and their totals. Today a group exists only in Kategorisieren: uncategorized transactions that share a word or a value, computed, never stored, gone once categorized; its total shows in its head. What Vincent means is open.
+10. **Regeln clearer.** The Regeln view is hard to understand. Changes open.
+11. **Bereinigen.** The app finds, by itself, (a) manual categorizations that a rule already gives the same category, (b) rules whose transactions an earlier rule with the same category already decides, and (c) rules with the same category that can become one ("A ODER B") without changing any transaction's category. They are listed and only removed or merged after an explicit action (App-Präferenzen: never remove automatically); the whole clean-up is one step for "Rückgängig". A manual categorization that differs from the rule is an exception and is never offered. Details open.
+12. **Remove the Python migration** (Vincent, 2026-11-30: the import from Python can go). Only after the Kategorisieren work in progress is merged, because it extends the migration ("Nie gruppieren"). Removes Einstellungen → "Python-App", the migration code and its tests; migration entries already in the logs keep working. Ships with the next bigger update, not on its own.
+
 Not in scope: other banks, multi-user, any server or cloud API.
 
 ## Architecture and file layout
@@ -133,5 +145,10 @@ All tests run on synthetic data only. Real bank data never enters the repo, Clau
 - [x] Read the Python app (Agent Scope) for the state file formats, the rule language and the re-link logic (2026-11-30).
 - [x] Tech stack: Svelte + TypeScript + Vite, tests with Vitest and Playwright (Vincent, 2026-11-26).
 - [ ] Python app after migration: read-only or retired?
+- [ ] Statistik export: CSV only, CSV + ODS, or CSV + XLSX? ("odb" is a LibreOffice database; probably ODS meant.)
+- [ ] Inflation: none, an optional real-value view with the Destatis consumer price index bundled in the app, or an index file imported by hand?
+- [ ] Gruppen: a list of all open Kategorisieren groups with totals, or stored groups of their own across categories?
+- [ ] Regeln: which changes make the view clear (column heads, rule number, help, a tap on the count lists the rule's transactions)?
+- [ ] Bereinigen: one "Alle übernehmen" or each item on its own?
 - [ ] Names of the views in the bottom bar. For now: "Umsätze" and "Regeln" (Claude, 2026-11-30); later stages add theirs.
 - [x] Does the Android document provider keep folder access after a phone restart without asking again? Yes (2026-11-27): the stored folder handle had permission without a prompt after a restart.
