@@ -8,6 +8,8 @@ import type { Transaction } from './transactions';
 import type { TxState } from './log/merge';
 import { canonicalCategory } from './names';
 import { planMigration, type MigrationPlan } from './migration';
+import { suggestRules, type RuleSuggestion } from './suggest';
+import { evaluate } from './rules/evaluate';
 import { compileRules, effectiveCategories, type CompiledRule, type Effective } from './rules/apply';
 
 /** Result line of the last import, shown in the import box. */
@@ -70,6 +72,10 @@ export class App {
   migrated = $state(false);
   /** Rule open in the editor: an id, or "" for a new rule. */
   editingRule = $state<string | null>(null);
+  /** Prefill for a new rule (from a suggestion). */
+  ruleDraft = $state.raw<{ when: string; category: string } | null>(null);
+  /** Rules the app proposes from manual categorizations; none counts before "Übernehmen". */
+  suggestions = $state.raw<RuleSuggestion[]>([]);
   /** Selected rules in selection mode (long press), or null outside it. */
   selection = $state.raw<Set<string> | null>(null);
   /** Transactions each rule decides (manual choices and earlier rules win). */
@@ -215,6 +221,9 @@ export class App {
     const counts = new Map<string, number>();
     for (const e of this.effective.values()) if (e.rule) counts.set(e.rule, (counts.get(e.rule) ?? 0) + 1);
     this.ruleCounts = counts;
+    const rules = this.rules;
+    const ruleCategory = (t: Transaction) => rules.find((r) => r.node && evaluate(r.node, { row: t.row }))?.entry.category ?? null;
+    this.suggestions = st ? suggestRules(this.transactions, st.tx, this.effective, ruleCategory, st.exclusions) : [];
     const cats = new Set<string>();
     for (const c of this.categories.values()) if (c.category) cats.add(c.category);
     for (const r of this.rules) cats.add(r.entry.category);
@@ -292,11 +301,35 @@ export class App {
       const f = this.folder!;
       const category = canonicalCategory(r.category, this.knownCategories);
       const cur = f.state.rules.find((x) => x.rule === r.rule);
-      this.editingRule = null;
+      this.closeRuleEditor();
       if (cur && cur.when === r.when && cur.category === category && cur.comment === r.comment) return;
       const pos = cur ? cur.pos : f.state.rules.reduce((m, x) => Math.max(m, x.pos + 1), 0);
       const rule = cur ? cur.rule : `r_${f.device}_${f.ownSeq + 1}`;
       await f.setRule({ rule, when: r.when, category, comment: r.comment, pos });
+      await this.saved();
+    });
+  }
+
+  closeRuleEditor(): void {
+    this.editingRule = null;
+    this.ruleDraft = null;
+  }
+
+  /** Opens the editor with a suggestion filled in; it counts only once saved. */
+  editSuggestion(s: RuleSuggestion): void {
+    this.ruleDraft = { when: s.when, category: s.category };
+    this.editingRule = '';
+  }
+
+  /** "Übernehmen": the suggestion becomes a rule at the end of the list. */
+  async acceptSuggestion(s: RuleSuggestion): Promise<void> {
+    await this.saveRule({ rule: '', when: s.when, category: s.category, comment: '' });
+  }
+
+  /** "Nie vorschlagen": the fragment is never suggested again (one step, undoable). */
+  async excludeSuggestion(s: RuleSuggestion): Promise<void> {
+    await this.guard(async () => {
+      await this.folder!.record([{ type: 'exclusion', field: s.field, value: s.value.toLocaleLowerCase('de-DE') }]);
       await this.saved();
     });
   }

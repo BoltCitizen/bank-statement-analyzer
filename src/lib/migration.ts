@@ -282,6 +282,13 @@ export async function planMigration(
   });
   summary.push(`${toml.length} Regeln übernommen.`);
 
+  // Fragments the Python app never suggested for rules.
+  if (texts.has('suggestion_exclusions.csv')) {
+    const ex = readTable(texts.get('suggestion_exclusions.csv')!).filter((r) => r['field'] && r['value']);
+    for (const r of ex) entries.push({ type: 'exclusion', field: r['field']!, value: r['value']!, migrated: true });
+    if (ex.length) summary.push(`${ex.length} Ausschlüsse für Regelvorschläge übernommen.`);
+  }
+
   // 7. The state files themselves, unchanged.
   const report = [...summary];
   entries.push({ type: 'migration', files: Object.fromEntries(texts), report });

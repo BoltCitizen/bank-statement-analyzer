@@ -28,13 +28,14 @@
   // The editor works on a copy taken when it opens.
   const id = untrack(() => app.editingRule ?? '');
   const existing = untrack(() => app.rules.find((r) => r.entry.rule === id)?.entry);
-  const initial = existing ? safeTokens(existing.when) : [];
+  const draft = untrack(() => app.ruleDraft);
+  const initial = existing ? safeTokens(existing.when) : draft ? safeTokens(draft.when) : [];
   let tokens = $state<Token[]>(initial);
   let cursor = $state(initial.length);
   let typed = $state('');
   let focused = $state(false);
   let openChip = $state<number | null>(null);
-  let catQuery = $state(existing?.category ?? '');
+  let catQuery = $state(existing?.category ?? draft?.category ?? '');
   let catFocused = $state(false);
   let newCats = $state<string[]>([]);
   let comment = $state(existing?.comment ?? '');
@@ -144,7 +145,7 @@
 
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="rule-title">
   <header>
-    <button class="icon-btn" aria-label="Schließen" onclick={() => (app.editingRule = null)}>✕</button>
+    <button class="icon-btn" aria-label="Schließen" onclick={() => app.closeRuleEditor()}>✕</button>
     <h1 id="rule-title">{existing ? 'Regel' : 'Neue Regel'}</h1>
   </header>
   <div class="content">

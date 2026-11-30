@@ -1,5 +1,6 @@
 import type { CategorizeEntry, ImportEntry, LogEntry, RuleEntry, VirtualEntry } from './types';
 import { buildTransactions, type Transaction } from '../transactions';
+import { exclusionKey } from '../suggest';
 
 export interface LogProblem {
   file: string;
@@ -59,6 +60,8 @@ export interface State {
   comments: Map<string, string>;
   virtual: Map<string, VirtualEntry>;
   migrated: boolean;
+  /** Fragments never suggested for rules, as exclusionKey(field, value). */
+  exclusions: Set<string>;
   /** Actions that are taken back. */
   undone: Set<string>;
 }
@@ -76,6 +79,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
   const comments = new Map<string, string>();
   const virtual = new Map<string, VirtualEntry>();
   let migrated = false;
+  const exclusions = new Set<string>();
   // The last categorization per tx, including undone ones, to judge "prev".
   for (const e of all) {
     if (e.type === 'device') {
@@ -91,6 +95,10 @@ export function mergeLogs(logs: LogEntry[][]): State {
       else followUps.set(e.tx, e.note);
     } else if (e.type === 'virtual') virtual.set(e.vid, e);
     else if (e.type === 'migration') migrated = true;
+    else if (e.type === 'exclusion') {
+      if (e.deleted) exclusions.delete(exclusionKey(e.field, e.value));
+      else exclusions.add(exclusionKey(e.field, e.value));
+    }
     if (e.type === 'categorize') {
       if (e.comment) comments.set(e.tx, e.comment);
     }
@@ -98,7 +106,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
   const ordered = [...rules.values()]
     .filter((r) => !r.deleted)
     .sort((a, b) => a.pos - b.pos || (a.rule < b.rule ? -1 : 1));
-  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), rules: ordered, followUps, comments, virtual, migrated };
+  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), rules: ordered, followUps, comments, virtual, migrated, exclusions };
 }
 
 function applyCategorize(tx: Map<string, TxState>, e: CategorizeEntry): void {
