@@ -8,7 +8,8 @@ import { virtualTransactions, type Transaction } from './transactions';
 import type { TxState } from './log/merge';
 import type { NewEntry } from './log/types';
 import { canonicalCategory } from './names';
-import { migrationFileKind, planMigration, type MigrationPlan } from './migration';
+import { planMigration, type MigrationFileKind, type MigrationPlan } from './migration';
+import { CSV_FOLDER_ERROR, findCsv } from './store/csvguard';
 import { caseOf, caseView, type CaseView } from './cases';
 import type { CaseEntry } from './log/types';
 import { suggestRules, type RuleSuggestion } from './suggest';
@@ -131,6 +132,9 @@ export class App {
   async pickFolder(): Promise<void> {
     try {
       const handle = await window.showDirectoryPicker({ id: 'bsa-data', mode: 'readwrite' });
+      // Refused before anything is remembered, so the current folder stays in use.
+      const csv = await findCsv(new FsAccessStore(handle));
+      if (csv) return void (this.errors = [...this.errors, CSV_FOLDER_ERROR(csv)]);
       await this.local.setFolder(handle);
       this.handle = handle;
       this.view = 'start';
@@ -157,6 +161,13 @@ export class App {
 
   private async useStore(store: FileStore, name: string): Promise<void> {
     this.phase = 'loading';
+    const csv = await findCsv(store);
+    if (csv) {
+      this.store = null;
+      this.errors = [...this.errors, CSV_FOLDER_ERROR(csv)];
+      this.phase = 'pick';
+      return;
+    }
     this.store = store;
     this.folderName = name;
     const ids = await DataFolder.devices(store);
@@ -300,15 +311,12 @@ export class App {
     });
   }
 
-  /** Reads the Python app's files and checks them against its category results. Writes nothing. */
-  async readMigration(files: File[]): Promise<void> {
+  /** Reads the Python app's files, each picked on its own, and checks them against its category results. Writes nothing. */
+  async readMigration(files: { file: File; kind: MigrationFileKind | 'unknown' }[]): Promise<void> {
     await this.guard(async () => {
       const f = this.folder;
       if (!f || !files.length) return;
-      // A picked folder: only the files the migration reads are opened.
-      const named = files.map((x) => ({ x, name: (x as File & { webkitRelativePath?: string }).webkitRelativePath || x.name }));
-      const wanted = named.filter((n) => !n.name.includes('/') || migrationFileKind(n.name) !== null);
-      const picked = await Promise.all(wanted.map(async (n) => ({ name: n.name, bytes: new Uint8Array(await n.x.arrayBuffer()) })));
+      const picked = await Promise.all(files.map(async (x) => ({ name: x.file.name, kind: x.kind, bytes: new Uint8Array(await x.file.arrayBuffer()) })));
       this.pendingMigration = await planMigration(picked, f.state, (e) => f.preview(e));
     });
   }

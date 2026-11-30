@@ -17,6 +17,7 @@ Bank Statement Analyzer: an offline web app for DKB bank statements. It replaces
 - Test data is generated or hand-written and obviously fake (e.g. `DE00 0000 …`, "Muster GmbH").
 - The app makes no network calls except loading itself. No analytics, no telemetry, no error reporting.
 - The Python app is read only in its own folder, read-only.
+- The app never asks for, opens or works in a folder that holds CSV files (bank data). Statements and Python state files come in only through the file picker, one file at a time; a data folder with any `.csv` in it is refused. Never add a folder picker (`webkitdirectory`, `showDirectoryPicker`) for anything but the data folder.
 
 ## Data folder
 

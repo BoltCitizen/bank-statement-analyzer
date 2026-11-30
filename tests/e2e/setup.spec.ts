@@ -60,3 +60,9 @@ test('touch targets are at least 48 px and buttons 56 px high', async ({ page })
     expect(box.width).toBeGreaterThanOrEqual(48);
   }
 });
+
+test('refuses a data folder that holds CSV files', async ({ page }) => {
+  await openWith(page, { 'log/laptop.jsonl': deviceLine('laptop', 'Laptop'), 'Auszüge/DKB.csv': 'x' }, 'laptop');
+  await expect(page.getByRole('alert')).toContainText('Dieser Ordner enthält CSV-Dateien (Auszüge/DKB.csv)');
+  await expect(page.getByRole('button', { name: 'Ordner wählen' })).toBeVisible();
+});
