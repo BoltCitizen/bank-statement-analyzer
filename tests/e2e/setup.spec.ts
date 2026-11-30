@@ -41,7 +41,8 @@ test('settings show device and version; back returns to the start view', async (
   await page.getByRole('button', { name: 'Einstellungen' }).click();
   await expect(page.getByRole('heading', { name: 'Einstellungen', level: 1 })).toBeVisible();
   await expect(page.getByText('log/handy.jsonl')).toBeVisible();
-  await expect(page.getByTestId('version')).toHaveText(/^\d+ · \d\d\.\d\d\.\d{4}, \d\d:\d\d$/);
+  await expect(page.getByTestId('version')).toHaveText(/^\d+$/);
+  await expect(page.getByTestId('built')).toHaveText(/^\d\d\.\d\d\.\d{4}, \d\d:\d\d$/);
   await page.goBack();
   await expect(page.getByRole('heading', { name: 'Umsätze' })).toBeVisible();
 });
