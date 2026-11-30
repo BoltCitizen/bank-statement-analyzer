@@ -73,7 +73,7 @@ describe('DataFolder', () => {
     const merged = await device(store, 'handy');
     const t = merged.state.tx.get('t1')!;
     expect(t.category).toBe('Drogerie');
-    expect(t.conflict).toEqual({ winner: 'laptop:2', loser: 'handy:2' });
+    expect(t.conflict).toEqual({ winner: 'laptop:2', loser: 'handy:2', loserCategory: 'Lebensmittel' });
   });
 
   it('a change after seeing the other device is no conflict and resolves an open one', async () => {

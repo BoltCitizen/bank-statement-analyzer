@@ -40,7 +40,7 @@ export interface TxState {
   /** The entry that set the current category. */
   by: string;
   /** Set when two devices changed this transaction without seeing each other's change. The later one won. */
-  conflict: { winner: string; loser: string } | null;
+  conflict: { winner: string; loser: string; loserCategory: string | null } | null;
 }
 
 export interface State {
@@ -82,7 +82,7 @@ function applyCategorize(tx: Map<string, TxState>, e: CategorizeEntry): void {
   if (cur && e.prev === cur.by) {
     conflict = null; // the writer saw the current state: a deliberate change, also resolves a conflict
   } else if (cur && deviceOf(cur.by) !== e.device) {
-    conflict = { winner: e.id, loser: cur.by };
+    conflict = { winner: e.id, loser: cur.by, loserCategory: cur.category };
   }
   tx.set(e.tx, { category: e.category, by: e.id, conflict });
 }
