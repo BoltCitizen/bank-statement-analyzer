@@ -39,27 +39,30 @@ test('Kategorisieren shows the largest group; "Von Hand" sets one category for a
 
 test('the group is a rule proposal: choose a category, see the hits, save the rule; the next group comes', async ({ page }) => {
   await nav(page, 'Kategorisieren').click();
-  const group = page.getByTestId('group');
+  const group = page.getByRole('region', { name: 'Regel' });
   await expect(page.getByTestId('group-label')).toHaveText(/usher/);
   // The rule starts with everything the group's transactions share, like the Python app.
   await expect(page.getByTestId('rule-when')).toHaveText(/usher.*UND.*Contract Nr\. 123\.456.*UND.*MREF-1010101/i);
-  await expect(page.getByTestId('rule-hits')).toHaveText('Regel trifft 4, davon 4 ohne Kategorie');
+  await expect(page.getByTestId('rule-hits')).toHaveText('Trifft 4, davon 4 ohne Kategorie');
   await expect(group.getByRole('button', { name: 'Regel speichern' })).toBeDisabled();
   await group.getByRole('button', { name: 'Treffer zeigen' }).click();
   await expect(group.getByRole('list', { name: 'Treffer der Regel' }).getByRole('listitem')).toHaveCount(4);
   const cat = group.getByRole('textbox', { name: 'Kategorie' });
   await cat.fill('#Miete');
   await cat.press('Enter');
+  await group.getByRole('textbox', { name: 'Kommentar' }).fill('Wohnung');
   await group.getByRole('button', { name: 'Regel speichern' }).click();
   await expect(page.getByTestId('open-count')).toHaveText('1');
   await expect(page.getByTestId('group-label')).not.toHaveText(/usher/);
   await nav(page, 'Regeln').click();
   await expect(page.getByTestId('rule')).toHaveText([/usher.*MREF-1010101.*4.*Miete/i]);
+  await page.getByTestId('rule').click();
+  await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Kommentar' })).toHaveValue('Wohnung');
 });
 
 test('"Bedingung ändern" opens the rule editor with the group condition and the chosen category', async ({ page }) => {
   await nav(page, 'Kategorisieren').click();
-  const cat = page.getByTestId('group').getByRole('textbox', { name: 'Kategorie' });
+  const cat = page.getByRole('region', { name: 'Regel' }).getByRole('textbox', { name: 'Kategorie' });
   await cat.fill('#Miete');
   await cat.press('Enter');
   await page.getByRole('button', { name: 'Bedingung ändern' }).click();

@@ -37,7 +37,7 @@
   let openChip = $state<number | null>(null);
   let catQuery = $state(existing?.category ?? draft?.category ?? '');
   let catExact = $state<string | null>(null);
-  let comment = $state(existing?.comment ?? '');
+  let comment = $state(existing?.comment ?? draft?.comment ?? '');
   let input = $state<HTMLInputElement>();
 
   function safeTokens(when: string): Token[] {
@@ -235,7 +235,7 @@
     <section class="box">
       <CategoryInput {app} bind:query={catQuery} bind:chosen={catExact} />
       <label class="field">
-        <span>Notiz</span>
+        <span>Kommentar</span>
         <input bind:value={comment} autocomplete="off" />
       </label>
     </section>

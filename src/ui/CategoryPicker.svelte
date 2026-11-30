@@ -106,7 +106,7 @@
     margin: 0 auto;
   }
   .small {
-    font-size: 0.875rem;
+    font-size: 1rem;
   }
   .followup {
     margin: 0;

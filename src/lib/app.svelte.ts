@@ -94,7 +94,7 @@ export class App {
   /** Rule open in the editor: an id, or "" for a new rule. */
   editingRule = $state<string | null>(null);
   /** Prefill for a new rule (from a suggestion). */
-  ruleDraft = $state.raw<{ when: string; category: string } | null>(null);
+  ruleDraft = $state.raw<{ when: string; category: string; comment?: string } | null>(null);
   /** Virtual transaction in the form: an id, or "" for a new one. */
   editingVirtual = $state<string | null>(null);
   /** Reimbursement cases, open ones first. */

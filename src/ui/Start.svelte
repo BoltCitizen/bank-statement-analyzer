@@ -344,7 +344,7 @@
     white-space: nowrap;
   }
   .small {
-    font-size: 0.875rem;
+    font-size: 1rem;
   }
   .amount {
     font-size: 1.125rem;
@@ -520,7 +520,7 @@
   }
   .td.note {
     white-space: pre-line;
-    font-size: 0.875rem;
+    font-size: 1rem;
     color: var(--md-on-surface-variant);
   }
   .tx.selected {

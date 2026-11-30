@@ -151,12 +151,6 @@ All tests run on synthetic data only. Real bank data never enters the repo, Clau
 - [ ] Gruppen: a list of all open Kategorisieren groups with totals, or stored groups of their own across categories?
 - [ ] Regeln: which changes make the view clear (column heads, rule number, help, a tap on the count lists the rule's transactions)?
 - [ ] Bereinigen: one "Alle übernehmen" or each item on its own?
-- [ ] Kategorisieren, Vincent's feedback (2026-11-30, collecting, not built yet):
-    - The whole app uses the full screen width on laptop and phone; today every view except Umsätze is capped at 720 px, so Kategorisieren is narrow on the laptop with wide empty margins.
-    - Headings are too small (section titles are title-medium, 16 px).
-    - The group's text is tiny and cramped (details at 14 px); no small text.
-    - The rule has no comment field.
-    - "Offen 831" is unclear: say what the number counts (transactions without category, without open follow-up, not skipped).
-    - Clearly separated sections: Gruppe (its criterion, its statistics) · Betroffene Umsätze · Regel (criterion prefilled, category, comment).
+- [x] Kategorisieren, Vincent's feedback (2026-11-30, built the same day): every view uses the full window width (no 720 px cap); section headings are headline-small (24 px); no text under 16 px; the count is labelled "Ohne Kategorie"; separate boxes Gruppe (criterion, Umsätze, Summe, Kleinster, Größter) · Betroffene Umsätze · Regel (criterion prefilled, category, comment). On windows from 1000 px Gruppe and Regel stand left, Betroffene Umsätze right.
 - [ ] Names of the views in the bottom bar. For now: "Umsätze" and "Regeln" (Claude, 2026-11-30); later stages add theirs.
 - [x] Does the Android document provider keep folder access after a phone restart without asking again? Yes (2026-11-27): the stored folder handle had permission without a prompt after a restart.
