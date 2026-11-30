@@ -32,6 +32,11 @@ test('filters per column, several sort levels, kept in the data folder and not u
   // Sort by purpose only.
   await table.getByRole('button', { name: 'Sortierung entfernen: Buchungsdatum' }).click();
   await table.getByRole('button', { name: 'Sortierung entfernen: Betrag' }).click();
+  await table.getByLabel('Sortieren nach').selectOption({ label: 'Betrag' });
+  await table.getByRole('button', { name: 'Absolut' }).click();
+  await table.getByRole('button', { name: 'Betrag: absteigend' }).click(); // smallest first
+  await expect(rows.first()).toContainText('2.000,00');
+  await table.getByRole('button', { name: 'Sortierung entfernen: Betrag' }).click();
   await table.getByLabel('Sortieren nach').selectOption({ label: 'Verwendungszweck' });
   await expect(table.getByTestId('sort-level')).toHaveText([/Verwendungszweck/]);
   await table.getByRole('button', { name: 'Schließen' }).click();
@@ -81,11 +86,26 @@ test('header click sorts, drag and drop moves a column, columns can be hidden', 
   await expect(headers).toHaveText(['Buchungsdatum', 'Name', 'Verwendungszweck', 'Betrag', 'Kategorie', 'Kommentar'].map((h) => new RegExp(`^${h}`)));
   await expect(page.getByTestId('th-date')).toHaveAttribute('aria-sort', 'descending');
 
+  // A click sorts by that column only; Shift-click adds a level.
   await page.getByTestId('th-purpose').getByRole('button', { name: 'Verwendungszweck', exact: true }).click();
   await expect(page.getByTestId('th-purpose')).toHaveAttribute('aria-sort', 'ascending');
+  await expect(page.getByTestId('sort-date')).toHaveCount(0);
+  await expect(page.getByTestId('tx').first()).toContainText('Apr 26');
+  await page.getByTestId('th-date').getByRole('button', { name: 'Buchungsdatum', exact: true }).click({ modifiers: ['Shift'] });
   await expect(page.getByTestId('sort-purpose')).toContainText('1');
   await expect(page.getByTestId('sort-date')).toContainText('2');
-  await expect(page.getByTestId('tx').first()).toContainText('Apr 26');
+
+  // Width: drag the edge, double-click fits the content, "Tabelle" resets.
+  const th = page.getByTestId('th-party');
+  const before = (await th.boundingBox())!.width;
+  const handle = (await page.getByTestId('resize-party').boundingBox())!;
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + 150, handle.y + handle.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await th.boundingBox())!.width).toBeGreaterThan(before + 100);
+  await page.getByTestId('resize-party').dblclick();
+  await expect.poll(async () => (await th.boundingBox())!.width).toBeLessThan(before + 100);
 
   await page.getByTestId('th-amount').dragTo(page.getByTestId('th-date'));
   await expect(headers.first()).toHaveText(/^Betrag/);
@@ -99,6 +119,10 @@ test('header click sorts, drag and drop moves a column, columns can be hidden', 
   await expect(headers.last()).toHaveText(/^Kategorie/);
   await expect(headers.nth(4)).toHaveText(/^IBAN/);
   await expect(page.getByTestId('tx').first()).toContainText('DE987');
+
+  await page.getByRole('button', { name: 'Tabelle' }).click();
+  await table.getByRole('button', { name: 'Spaltenbreiten zurücksetzen' }).click();
+  await expect(table.getByRole('button', { name: 'Spaltenbreiten zurücksetzen' })).toBeDisabled();
 });
 
 test('Herkunft filter shows only transactions entered by hand', async ({ page }) => {

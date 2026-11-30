@@ -38,8 +38,17 @@ export interface TableView {
   /** All columns, in display order. */
   columns: { key: ColumnKey; shown: boolean }[];
   /** Sort levels, first decides. */
-  sort: { key: ColumnKey; desc: boolean }[];
+  sort: SortLevel[];
   filters: Partial<Record<ColumnKey, Filter>>;
+  /** Widths set by hand, in rem; a missing column has its default width. */
+  widths: Partial<Record<ColumnKey, number>>;
+}
+
+export interface SortLevel {
+  key: ColumnKey;
+  desc: boolean;
+  /** Amount only: by the absolute value. */
+  abs?: boolean;
 }
 
 /** What a row shows beyond the bank columns. */
@@ -100,7 +109,11 @@ export const DEFAULT_VIEW: TableView = {
     { key: 'amount', desc: true },
   ],
   filters: {},
+  widths: {},
 };
+
+/** Smallest width a column can be dragged to, in rem. */
+export const MIN_WIDTH = 4;
 
 /** At most this many sort levels. */
 export const MAX_SORT = 3;
@@ -117,13 +130,20 @@ export function normalizeView(raw: unknown): TableView {
   }
   if (!columns.length) return structuredClone(DEFAULT_VIEW);
   for (const c of COLUMNS) if (!seen.has(c.key)) columns.push({ key: c.key, shown: false });
-  const sort = (Array.isArray(v.sort) ? v.sort : []).filter((s, i, all) => s && COLUMN.has(s.key) && all.findIndex((x) => x?.key === s.key) === i).slice(0, MAX_SORT).map((s) => ({ key: s.key, desc: !!s.desc }));
+  const sort = (Array.isArray(v.sort) ? v.sort : [])
+    .filter((s, i, all) => s && COLUMN.has(s.key) && all.findIndex((x) => x?.key === s.key) === i)
+    .slice(0, MAX_SORT)
+    .map((s): SortLevel => (s.key === 'amount' && s.abs ? { key: s.key, desc: !!s.desc, abs: true } : { key: s.key, desc: !!s.desc }));
   const filters: TableView['filters'] = {};
   for (const [key, f] of Object.entries(v.filters && typeof v.filters === 'object' ? v.filters : {})) {
     const def = COLUMN.get(key as ColumnKey);
     if (def && f && (f as Filter).kind === def.kind) filters[def.key] = f as Filter;
   }
-  return { columns, sort, filters };
+  const widths: TableView['widths'] = {};
+  for (const [key, w] of Object.entries(v.widths && typeof v.widths === 'object' ? v.widths : {})) {
+    if (COLUMN.has(key as ColumnKey) && typeof w === 'number' && Number.isFinite(w)) widths[key as ColumnKey] = Math.max(MIN_WIDTH, Math.round(w * 10) / 10);
+  }
+  return { columns, sort, filters, widths };
 }
 
 export function shownColumns(view: TableView): ColumnDef[] {
@@ -131,10 +151,18 @@ export function shownColumns(view: TableView): ColumnDef[] {
 }
 
 /** CSS grid columns for the shown columns, and the width below which the table scrolls sideways. */
-export function gridTemplate(cols: ColumnDef[]): { template: string; minRem: number } {
-  const template = cols.map((c) => (c.grow ? `minmax(${c.min}rem, ${c.grow}fr)` : `${c.min}rem`)).join(' ');
+export function gridTemplate(cols: ColumnDef[], widths: TableView['widths'] = {}): { template: string; minRem: number } {
+  const template = cols.map((c) => (widths[c.key] !== undefined ? `${widths[c.key]}rem` : c.grow ? `minmax(${c.min}rem, ${c.grow}fr)` : `${c.min}rem`)).join(' ');
   const gap = 1; // rem, matches the CSS gap
-  return { template, minRem: cols.reduce((s, c) => s + c.min, 0) + gap * Math.max(0, cols.length - 1) + 2 };
+  return { template, minRem: cols.reduce((s, c) => s + (widths[c.key] ?? c.min), 0) + gap * Math.max(0, cols.length - 1) + 2 };
+}
+
+/** Sets a column's width by hand (rem), or back to its default (null). */
+export function setWidth(view: TableView, key: ColumnKey, rem: number | null): TableView {
+  const widths = { ...view.widths };
+  if (rem === null) delete widths[key];
+  else widths[key] = Math.max(MIN_WIDTH, Math.round(rem * 10) / 10);
+  return { ...view, widths };
 }
 
 // ---------- Filters ----------
@@ -246,11 +274,15 @@ function compareValues(a: string | number, b: string | number): number {
 }
 
 export function rowComparator(view: TableView, ctx: RowContext): (a: Transaction, b: Transaction) => number {
-  const levels = (view.sort.length ? view.sort : DEFAULT_VIEW.sort).map((s) => ({ def: COLUMN.get(s.key)!, desc: s.desc }));
+  const levels = (view.sort.length ? view.sort : DEFAULT_VIEW.sort).map((s) => ({ def: COLUMN.get(s.key)!, desc: s.desc, abs: !!s.abs }));
+  const value = (def: ColumnDef, abs: boolean, t: Transaction) => {
+    const v = def.get(t, ctx);
+    return abs && typeof v === 'number' ? Math.abs(v) : v;
+  };
   return (a, b) => {
-    for (const { def, desc } of levels) {
-      const va = def.get(a, ctx);
-      const vb = def.get(b, ctx);
+    for (const { def, desc, abs } of levels) {
+      const va = value(def, abs, a);
+      const vb = value(def, abs, b);
       // Empty values always last, whatever the direction.
       const ea = va === '';
       const eb = vb === '';
@@ -269,14 +301,24 @@ export function applyView(rows: Transaction[], view: TableView, ctx: RowContext)
 }
 
 /**
- * A click on a column header: the column becomes the first sort level (the
- * others stay as tie-breakers); a click on the first level turns its direction.
+ * A click on a column header sorts by that column only; a click on the only
+ * sort column turns its direction (keeping "absolut" for the amount).
  */
 export function clickSort(view: TableView, key: ColumnKey): TableView {
   const first = view.sort[0];
-  if (first?.key === key) return { ...view, sort: [{ key, desc: !first.desc }, ...view.sort.slice(1)] };
-  const rest = view.sort.filter((s) => s.key !== key);
-  return { ...view, sort: [{ key, desc: defaultDesc(COLUMN.get(key)!) }, ...rest].slice(0, MAX_SORT) };
+  if (first?.key === key) return { ...view, sort: [view.sort.length === 1 ? { ...first, desc: !first.desc } : first] };
+  return { ...view, sort: [{ key, desc: defaultDesc(COLUMN.get(key)!) }] };
+}
+
+/**
+ * Shift-click: the column becomes the next sort level, or, if it already is
+ * one, turns that level's direction.
+ */
+export function addSort(view: TableView, key: ColumnKey): TableView {
+  const i = view.sort.findIndex((s) => s.key === key);
+  if (i >= 0) return { ...view, sort: view.sort.map((s, j) => (j === i ? { ...s, desc: !s.desc } : s)) };
+  if (view.sort.length >= MAX_SORT) return view;
+  return { ...view, sort: [...view.sort, { key, desc: defaultDesc(COLUMN.get(key)!) }] };
 }
 
 // ---------- Columns ----------

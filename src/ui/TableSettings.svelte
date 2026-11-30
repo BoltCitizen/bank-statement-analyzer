@@ -17,6 +17,9 @@
   function turn(i: number) {
     app.setTableView({ ...view, sort: view.sort.map((s, j) => (j === i ? { ...s, desc: !s.desc } : s)) });
   }
+  function toggleAbs(i: number) {
+    app.setTableView({ ...view, sort: view.sort.map((s, j) => (j === i ? (s.abs ? { key: s.key, desc: s.desc } : { ...s, abs: true }) : s)) });
+  }
   function removeSort(i: number) {
     app.setTableView({ ...view, sort: view.sort.filter((_, j) => j !== i) });
   }
@@ -35,6 +38,9 @@
           <li class="level" data-testid="sort-level">
             <span class="num n">{i + 1}.</span>
             <span class="grow label">{COLUMN.get(s.key)!.label}</span>
+            {#if s.key === 'amount'}
+              <button class="chip" class:selected={s.abs} aria-pressed={!!s.abs} onclick={() => toggleAbs(i)}>Absolut</button>
+            {/if}
             <button class="icon-btn" aria-label="{COLUMN.get(s.key)!.label}: {s.desc ? 'absteigend' : 'aufsteigend'}" title={s.desc ? 'Absteigend' : 'Aufsteigend'} onclick={() => turn(i)}>
               <Icon name={s.desc ? 'down' : 'up'} />
             </button>
@@ -77,6 +83,7 @@
     </section>
   </div>
   <footer>
+    <button class="btn" disabled={!Object.keys(view.widths).length} onclick={() => app.setTableView({ ...view, widths: {} })}>Spaltenbreiten zurücksetzen</button>
     <button class="btn" disabled={isDefault} onclick={() => app.setTableView(structuredClone(DEFAULT_VIEW))}>Auf Standard zurücksetzen</button>
   </footer>
 </div>
@@ -168,7 +175,25 @@
   select option {
     background: var(--md-surface-container-high);
   }
+  .chip {
+    min-height: 40px;
+    padding: 0 12px;
+    border-radius: var(--md-shape-chip);
+    border: 1px solid var(--md-outline);
+    background: transparent;
+    font: var(--md-label-large);
+    cursor: pointer;
+    flex: none;
+  }
+  .chip.selected {
+    background: var(--md-primary);
+    color: var(--md-on-primary);
+    border-color: transparent;
+  }
   footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
     padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
     max-width: 720px;
     width: 100%;
