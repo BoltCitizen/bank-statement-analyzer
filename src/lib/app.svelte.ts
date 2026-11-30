@@ -8,6 +8,7 @@ import { virtualTransactions, type Transaction } from './transactions';
 import type { TxState } from './log/merge';
 import type { NewEntry } from './log/types';
 import { canonicalCategory } from './names';
+import { planMigration, type MigrationPlan } from './migration';
 import { CSV_FOLDER_ERROR, findCsv } from './store/csvguard';
 import { caseOf, caseView, type CaseView } from './cases';
 import type { CaseEntry } from './log/types';
@@ -81,6 +82,9 @@ export class App {
   /** Category per transaction after manual choices and rules. */
   effective = $state.raw<Map<string, Effective>>(new Map());
   rules = $state.raw<CompiledRule[]>([]);
+  /** A planned migration from the Python app, shown with its report until taken over or closed. */
+  pendingMigration = $state.raw<MigrationPlan | null>(null);
+  migrated = $state(false);
   /** Notes per category, from the Python app (snapshot). */
   categoryNotes = $state.raw<Map<string, string>>(new Map());
   /** Rule open in the editor: an id, or "" for a new rule. */
@@ -271,6 +275,7 @@ export class App {
     this.followUps = st ? new Map(st.followUps) : new Map();
     this.followUpDue = st ? new Map(st.followUpDue) : new Map();
     this.rules = st ? compileRules(st.rules) : [];
+    this.migrated = st?.migrated ?? false;
     this.categoryNotes = st ? new Map(st.categoryNotes) : new Map();
     this.groupIgnored = st ? new Map(st.groupIgnored) : new Map();
     this.cpi = mergeCpi(st?.cpi ?? []);
@@ -388,6 +393,12 @@ export class App {
     });
   }
 
+  /** Opens the rule editor for a new rule with this condition; it counts only once saved. */
+  newRule(when: string): void {
+    this.ruleDraft = { when, category: '' };
+    this.editingRule = '';
+  }
+
   /**
    * Imports consumer price index values from a Bundesbank CSV picked by the user.
    * Only months that are new or changed are stored; nothing new is no step.
@@ -409,10 +420,25 @@ export class App {
     });
   }
 
-  /** Opens the rule editor for a new rule with this condition; it counts only once saved. */
-  newRule(when: string): void {
-    this.ruleDraft = { when, category: '' };
-    this.editingRule = '';
+  /** Reads the Python app's state files and plans the migration. Writes nothing. */
+  async readMigration(files: File[]): Promise<void> {
+    await this.guard(async () => {
+      const f = this.folder;
+      if (!f || !files.length) return;
+      const picked = await Promise.all(files.map(async (x) => ({ name: x.name, bytes: new Uint8Array(await x.arrayBuffer()) })));
+      this.pendingMigration = await planMigration(picked, f.state);
+    });
+  }
+
+  /** "Übernehmen": writes the migration as one undoable step. Only without differences. */
+  async finishMigration(): Promise<void> {
+    const m = this.pendingMigration;
+    if (!m || m.differences.length) return;
+    await this.guard(async () => {
+      await this.folder!.record(m.entries);
+      this.pendingMigration = null;
+      await this.saved();
+    });
   }
 
   /** Saves the rule from the editor (rule "" = new, added at the end). Saving without a change is no step. */
@@ -605,6 +631,10 @@ export class App {
       await f.record(entries);
       await this.saved();
     });
+  }
+
+  cancelMigration(): void {
+    this.pendingMigration = null;
   }
 
   cancelImport(): void {

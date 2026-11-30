@@ -6,6 +6,7 @@
   import Bottom from './ui/Bottom.svelte';
   import ImportMatch from './ui/ImportMatch.svelte';
   import CategoryPicker from './ui/CategoryPicker.svelte';
+  import Migration from './ui/Migration.svelte';
   import Rules from './ui/Rules.svelte';
   import Stats from './ui/Stats.svelte';
   import RuleEditor from './ui/RuleEditor.svelte';
@@ -36,6 +37,7 @@
       else if (app.pickingMany) app.pickingMany = null;
       else if (app.editingRule !== null) app.closeRuleEditor();
       else if (app.selection) app.selection = null;
+      else if (app.pendingMigration) app.cancelMigration();
       else if (app.pendingImport) app.cancelImport();
       else app.view = (history.state?.view as typeof app.view | undefined) ?? 'start';
     };
@@ -54,7 +56,7 @@
   let closingLayer = false;
   $effect(() => {
     // A full-screen layer gets a history entry, so the back gesture closes it.
-    const open = !!app.pendingImport || !!app.picking || !!app.pickingMany || app.editingRule !== null || !!app.selection || app.editingVirtual !== null || app.editingCase !== null || app.tableOpen || !!app.filtering;
+    const open = !!app.pendingImport || !!app.picking || !!app.pickingMany || !!app.pendingMigration || app.editingRule !== null || !!app.selection || app.editingVirtual !== null || app.editingCase !== null || app.tableOpen || !!app.filtering;
     if (open && !layerOpen) history.pushState({ layer: 'open' }, '');
     if (!open && layerOpen && history.state?.layer === 'open') {
       closingLayer = true;
@@ -101,6 +103,9 @@
   {/if}
   {#if app.editingRule !== null}
     <RuleEditor {app} />
+  {/if}
+  {#if app.pendingMigration}
+    <Migration {app} />
   {/if}
   {#if app.tableOpen}
     <TableSettings {app} />
