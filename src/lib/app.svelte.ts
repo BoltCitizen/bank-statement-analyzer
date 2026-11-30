@@ -9,6 +9,8 @@ import type { TxState } from './log/merge';
 import type { NewEntry } from './log/types';
 import { canonicalCategory } from './names';
 import { planMigration, type MigrationPlan } from './migration';
+import { caseOf, caseView, type CaseView } from './cases';
+import type { CaseEntry } from './log/types';
 import { suggestRules, type RuleSuggestion } from './suggest';
 import { evaluate } from './rules/evaluate';
 import { compileRules, effectiveCategories, type CompiledRule, type Effective } from './rules/apply';
@@ -24,7 +26,7 @@ export interface ImportResult {
 }
 
 export type Phase = 'loading' | 'unsupported' | 'pick' | 'permission' | 'device' | 'ready';
-export type View = 'start' | 'rules' | 'stats' | 'settings';
+export type View = 'start' | 'cases' | 'rules' | 'stats' | 'settings';
 
 /** Where the app keeps "who am I and which folder" between starts. Replaced by a test double in e2e builds. */
 export interface Local {
@@ -79,6 +81,12 @@ export class App {
   editingVirtual = $state<string | null>(null);
   /** Virtual transaction whose real booking is being chosen. */
   linkingVirtual = $state<string | null>(null);
+  /** Reimbursement cases, open ones first. */
+  cases = $state.raw<CaseView[]>([]);
+  /** Case per transaction id. */
+  caseByTx = $state.raw<Map<string, CaseEntry>>(new Map());
+  /** Case in the form: an id, or "" for a new one. */
+  editingCase = $state<string | null>(null);
   /** Open follow-ups and their due dates (snapshots). */
   followUps = $state.raw<Map<string, string>>(new Map());
   followUpDue = $state.raw<Map<string, string>>(new Map());
@@ -223,6 +231,11 @@ export class App {
       ? [...st.transactions.values(), ...virtualTransactions(st.virtual.values())].sort((a, b) => (a.date === b.date ? b.amountCents - a.amountCents : a.date < b.date ? 1 : -1))
       : [];
     this.categories = st ? new Map(st.tx) : new Map();
+    const byId = new Map(this.transactions.map((t) => [t.id, t]));
+    this.cases = st
+      ? [...st.cases.values()].map((c) => caseView(c, byId)).sort((a, b) => Number(a.done) - Number(b.done) || a.entry.name.localeCompare(b.entry.name, 'de'))
+      : [];
+    this.caseByTx = st ? caseOf(st.cases.values()) : new Map();
     this.followUps = st ? new Map(st.followUps) : new Map();
     this.followUpDue = st ? new Map(st.followUpDue) : new Map();
     this.rules = st ? compileRules(st.rules) : [];
@@ -397,6 +410,39 @@ export class App {
         const v = f.state.virtual.get(id);
         if (!v) continue;
         const { id: _i, device: _d, seq: _s, ts: _t, action: _a, ...rest } = v;
+        entries.push({ ...rest, deleted: true });
+      }
+      this.selection = null;
+      if (!entries.length) return;
+      await f.record(entries);
+      await this.saved();
+    });
+  }
+
+  /** Saves a reimbursement case from its form (cid "" = new); one step. */
+  async saveCase(c: { cid: string; name: string; expenses: string[]; reimbursements: string[]; expected: number | null; closed: boolean }): Promise<void> {
+    await this.guard(async () => {
+      const f = this.folder!;
+      const cur = c.cid ? f.state.cases.get(c.cid) : undefined;
+      this.editingCase = null;
+      const next = { type: 'case' as const, cid: cur ? cur.cid : `c_${f.device}_${f.ownSeq + 1}`, name: c.name.trim(), expenses: c.expenses, reimbursements: c.reimbursements, expected: c.expected, closed: c.closed };
+      if (cur) {
+        const { id: _i, device: _d, seq: _s, ts: _t, action: _a, ...old } = cur;
+        if (JSON.stringify(old) === JSON.stringify(next)) return;
+      }
+      await f.record([next]);
+      await this.saved();
+    });
+  }
+
+  async deleteCases(ids: Set<string>): Promise<void> {
+    await this.guard(async () => {
+      const f = this.folder!;
+      const entries: NewEntry[] = [];
+      for (const id of ids) {
+        const c = f.state.cases.get(id);
+        if (!c) continue;
+        const { id: _i, device: _d, seq: _s, ts: _t, action: _a, ...rest } = c;
         entries.push({ ...rest, deleted: true });
       }
       this.selection = null;
