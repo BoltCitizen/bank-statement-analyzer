@@ -34,8 +34,8 @@ The first release is built in five stages. The phone is usable for daily categor
 Built in this order after the first release. Open points are listed under "Open questions"; a stage with an open point waits for Vincent's answer.
 
 6. **Statistik as a tree.** The category list becomes a tree, top to bottom and indented, like every multi-level hierarchy in App-Präferenzen (not left to right: that doesn't fit the phone's width; Claude, 2026-11-30). Each category with sub-categories has ▸ / ▾ to show or hide them; the state is remembered per device. Besides Monat, Jahr and Alles, a fourth choice "Zeitraum" takes exact dates Von–Bis; Davor / Danach then move by the length of that period.
-7. **Statistik export.** Exports the tree as it is shown (period, every category with its path, level, total, Ø per month, count). Format open.
-8. **Inflation.** How statistics account for inflation. Open.
+7. **Statistik export.** Exports the tree as it is shown (period, every category with its path, level, total, Ø per month, count; real values too when that view is on) as CSV, ODS and XLSX (Vincent, 2026-11-30). CSV in UTF-8 with semicolons and decimal commas, so LibreOffice and Excel open it directly. ODS and XLSX are written by the app itself (a small store-only zip writer, no library). The file is saved through the browser's download.
+8. **Inflation.** An optional switch "Real" in Statistik shows amounts in prices of a reference month (default: the newest month of the index), using the Destatis consumer price index (VPI, monthly, table 61111-0002), bundled in the app (Vincent, 2026-11-30). The app never fetches it: the index file is refreshed with each app update, and Statistik names the newest month it covers. Months after that use the newest index and are marked "≈".
 9. **Gruppen.** Seeing and managing groups and their totals. Today a group exists only in Kategorisieren: uncategorized transactions that share a word or a value, computed, never stored, gone once categorized; its total shows in its head. What Vincent means is open.
 10. **Regeln clearer.** The Regeln view is hard to understand. Changes open.
 11. **Bereinigen.** The app finds, by itself, (a) manual categorizations that a rule already gives the same category, (b) rules whose transactions an earlier rule with the same category already decides, and (c) rules with the same category that can become one ("A ODER B") without changing any transaction's category. They are listed and only removed or merged after an explicit action (App-Präferenzen: never remove automatically); the whole clean-up is one step for "Rückgängig". A manual categorization that differs from the rule is an exception and is never offered. Details open.
@@ -145,8 +145,8 @@ All tests run on synthetic data only. Real bank data never enters the repo, Clau
 - [x] Read the Python app (Agent Scope) for the state file formats, the rule language and the re-link logic (2026-11-30).
 - [x] Tech stack: Svelte + TypeScript + Vite, tests with Vitest and Playwright (Vincent, 2026-11-26).
 - [ ] Python app after migration: read-only or retired?
-- [ ] Statistik export: CSV only, CSV + ODS, or CSV + XLSX? ("odb" is a LibreOffice database; probably ODS meant.)
-- [ ] Inflation: none, an optional real-value view with the Destatis consumer price index bundled in the app, or an index file imported by hand?
+- [x] Statistik export: CSV, ODS and XLSX (Vincent, 2026-11-30).
+- [x] Inflation: optional real-value view with the Destatis VPI bundled and refreshed with each app update (Vincent, 2026-11-30).
 - [ ] Gruppen: a list of all open Kategorisieren groups with totals, or stored groups of their own across categories?
 - [ ] Regeln: which changes make the view clear (column heads, rule number, help, a tap on the count lists the rule's transactions)?
 - [ ] Bereinigen: one "Alle übernehmen" or each item on its own?
