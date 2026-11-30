@@ -2,7 +2,7 @@ import type { TableView } from '../table';
 import type { CaseEntry, CategorizeEntry, ImportEntry, LogEntry, RuleEntry, VirtualEntry } from './types';
 import { buildTransactions, type Transaction } from '../transactions';
 import { exclusionKey } from '../suggest';
-import { ignoreKey } from '../group';
+import { DEFAULT_GROUP_SETTINGS, groupColumnsOf, ignoreKey, pythonGroupSettings, pythonIgnored, type GroupSettings } from '../group';
 
 export interface LogProblem {
   file: string;
@@ -72,6 +72,8 @@ export interface State {
   exclusions: Set<string>;
   /** Words and values never used for grouping, by ignoreKey(column, value). */
   groupIgnored: Map<string, { column: string; value: string }>;
+  /** How "Kategorisieren" groups: the Python app's settings.json, then "Gruppieren nach". */
+  groupSettings: GroupSettings;
   /** Imported consumer price index values, oldest import first. */
   cpi: Record<string, number>[];
   /** Newest stored layout of the transactions table, or null. */
@@ -99,6 +101,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
   const cases = new Map<string, CaseEntry>();
   const categoryNotes = new Map<string, string>();
   let view: TableView | null = null;
+  let groupSettings = DEFAULT_GROUP_SETTINGS;
   const cpi: Record<string, number>[] = [];
   // The last categorization per tx, including undone ones, to judge "prev".
   for (const e of all) {
@@ -118,7 +121,13 @@ export function mergeLogs(logs: LogEntry[][]): State {
         if (e.due) followUpDue.set(e.tx, e.due);
       }
     } else if (e.type === 'virtual') virtual.set(e.vid, e);
-    else if (e.type === 'migration') migrated = true;
+    else if (e.type === 'migration') {
+      migrated = true;
+      // The Python app's grouping state, also for migrations from before the app used it.
+      if (e.files['settings.json'] !== undefined) groupSettings = pythonGroupSettings(e.files['settings.json'], groupSettings);
+      const ignored = e.files['ignored_volume_entries.csv'];
+      if (ignored !== undefined) for (const g of pythonIgnored(ignored).known) groupIgnored.set(ignoreKey(g.column, g.value), g);
+    } else if (e.type === 'groupColumns') groupSettings = { ...groupSettings, columns: groupColumnsOf(e.columns) };
     else if (e.type === 'view') view = e.table;
     else if (e.type === 'cpi') cpi.push(e.values);
     else if (e.type === 'categoryNote') {
@@ -141,7 +150,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
   const ordered = [...rules.values()]
     .filter((r) => !r.deleted)
     .sort((a, b) => a.pos - b.pos || (a.rule < b.rule ? -1 : 1));
-  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), rules: ordered, followUps, followUpDue, comments, virtual, migrated, exclusions, groupIgnored, cases, categoryNotes, view, cpi };
+  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), rules: ordered, followUps, followUpDue, comments, virtual, migrated, exclusions, groupIgnored, groupSettings, cases, categoryNotes, view, cpi };
 }
 
 function applyCategorize(tx: Map<string, TxState>, e: CategorizeEntry): void {

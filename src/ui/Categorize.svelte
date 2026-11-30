@@ -13,7 +13,7 @@
   const open = $derived(app.transactions.filter((t) => !app.effective.get(t.id) && !app.followUps.has(t.id)));
   const candidates = $derived(open.filter((t) => !app.skipped.has(t.id)));
   const skippedOpen = $derived(open.length - candidates.length);
-  const group = $derived(topGroup(candidates, app.groupMode, new Set(app.groupIgnored.keys())));
+  const group = $derived(topGroup(candidates, app.groupMode, new Set(app.groupIgnored.keys()), app.groupSettings));
   // Without a group (nothing in common left), the rest is shown as it is.
   const members = $derived<Transaction[]>(group ? group.members : candidates);
   const groupKey = $derived(group ? `${group.column}\u001f${group.value}` : '');
@@ -33,7 +33,7 @@
 
   // A rule from chosen transactions starts with what they all share (Python: examples → suggested condition).
   function ruleFor(txs: Transaction[]) {
-    const when = suggestCondition(txs, app.folder?.state.exclusions ?? []) ?? group?.when ?? '';
+    const when = suggestCondition(txs, app.folder?.state.exclusions ?? [], app.groupSettings) ?? group?.when ?? '';
     app.selection = null;
     app.newRule(when);
   }

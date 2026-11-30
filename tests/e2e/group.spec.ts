@@ -131,3 +131,17 @@ test('Umsätze: long press selects any transactions for one category', async ({ 
   await dialog.getByLabel('Suche').press('Enter');
   await expect(page.getByText('Wohnen')).toHaveCount(2);
 });
+
+test('"Gruppieren nach" in Einstellungen limits the columns groups come from', async ({ page }) => {
+  await page.getByRole('button', { name: 'Einstellungen' }).click();
+  const box = page.getByRole('region', { name: 'Gruppieren nach' });
+  for (const c of ['Zahlungspflichtige*r', 'Zahlungsempfänger*in', 'Verwendungszweck', 'Gläubiger-ID', 'Mandatsreferenz', 'Kundenreferenz']) {
+    await box.getByRole('button', { name: c, exact: true }).click();
+    await expect(box.getByRole('button', { name: c, exact: true })).toHaveAttribute('aria-pressed', 'false');
+  }
+  // The last one stays on.
+  await expect(box.getByRole('button', { name: 'IBAN', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Zurück' }).click();
+  await nav(page, 'Kategorisieren').click();
+  await expect(page.getByTestId('group-label')).toHaveText(/DE987/);
+});

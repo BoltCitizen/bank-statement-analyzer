@@ -15,7 +15,7 @@ import type { CaseEntry } from './log/types';
 import { suggestRules, type RuleSuggestion } from './suggest';
 import { evaluate } from './rules/evaluate';
 import { compileRules, effectiveCategories, type CompiledRule, type Effective } from './rules/apply';
-import type { GroupMode } from './group';
+import { DEFAULT_GROUP_SETTINGS, type GroupColumn, type GroupMode, type GroupSettings } from './group';
 import { CpiFormatError, mergeCpi, parseCpiCsv, type Cpi } from './cpi';
 import { DEFAULT_VIEW, mergedComment, normalizeView, type ColumnKey, type TableView } from './table';
 
@@ -75,6 +75,10 @@ export class App {
   skipped = $state.raw<Set<string>>(new Set());
   /** "Kategorisieren": which group comes first. */
   groupMode = $state<GroupMode>('volume');
+  /** Columns, first group and word lengths for grouping (Python settings.json, "Gruppieren nach"). */
+  groupSettings = $state.raw<GroupSettings>(DEFAULT_GROUP_SETTINGS);
+  /** The stored first group last put into groupMode; a choice in "Zuerst" stays until it changes. */
+  private storedMode: GroupMode = 'volume';
   /** Words and values never used for grouping, by ignoreKey. */
   groupIgnored = $state.raw<Map<string, { column: string; value: string }>>(new Map());
   /** All categories in use, sorted. */
@@ -278,6 +282,8 @@ export class App {
     this.migrated = st?.migrated ?? false;
     this.categoryNotes = st ? new Map(st.categoryNotes) : new Map();
     this.groupIgnored = st ? new Map(st.groupIgnored) : new Map();
+    this.groupSettings = st?.groupSettings ?? DEFAULT_GROUP_SETTINGS;
+    if (this.groupSettings.mode !== this.storedMode) this.groupMode = this.storedMode = this.groupSettings.mode;
     this.cpi = mergeCpi(st?.cpi ?? []);
     this.effective = st ? effectiveCategories(this.transactions, st.tx, this.rules, { comments: st.comments, followUps: st.followUps }) : new Map();
     const ruleComment = new Map(this.rules.map((r) => [r.entry.rule, r.entry.comment]));
@@ -381,6 +387,14 @@ export class App {
   async ignoreGroup(column: string, value: string): Promise<void> {
     await this.guard(async () => {
       await this.folder!.record([{ type: 'groupIgnore', column, value }]);
+      await this.saved();
+    });
+  }
+
+  /** "Gruppieren nach": the columns groups come from (one step). */
+  async setGroupColumns(columns: GroupColumn[]): Promise<void> {
+    await this.guard(async () => {
+      await this.folder!.record([{ type: 'groupColumns', columns }]);
       await this.saved();
     });
   }

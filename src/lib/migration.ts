@@ -7,8 +7,7 @@ import type { ImportedRow, NewEntry } from './log/types';
 import { normalizeCategory } from './names';
 import { normalizeCondition } from './rules/parse';
 import { parseRulesToml, type TomlRule } from './rules/toml';
-import { GROUP_COLUMNS } from './group';
-import { casefold } from './rules/evaluate';
+import { pythonIgnored } from './group';
 
 /** A state file the user picked from the Python app's state/ folder. */
 export interface PickedFile {
@@ -262,24 +261,14 @@ export async function planMigration(
     }
     if (n) summary.push(`${n} Notizen zu Kategorien übernommen.`);
   }
-  // Words and values the Python app never used for grouping ("Kategorisieren").
+  // Words and values the Python app never used for grouping, and its grouping settings:
+  // the app reads both from the stored files (log/merge.ts), so nothing is written for them here.
   if (texts.has('ignored_volume_entries.csv')) {
-    let n = 0;
-    for (const r of readTable(texts.get('ignored_volume_entries.csv')!)) {
-      const column = r['column'] ?? '';
-      const value = (r['value'] ?? '').trim();
-      const col = GROUP_COLUMNS.find((c) => c.column === column);
-      if (!value) continue;
-      if (!col) {
-        skipped.push(`Nie gruppieren: ${column} „${value}“ (Spalte gibt es in der App nicht)`);
-        continue;
-      }
-      entries.push({ type: 'groupIgnore', column, value: col.word ? casefold(value) : value, migrated: true });
-      n++;
-    }
-    if (n) summary.push(`${n} Einträge „Nie gruppieren“ übernommen.`);
+    const { known, unknown } = pythonIgnored(texts.get('ignored_volume_entries.csv')!);
+    for (const u of unknown) skipped.push(`Nie gruppieren: ${u.column} „${u.value}“ (Spalte gibt es in der App nicht)`);
+    if (known.length) summary.push(`${known.length} Einträge „Nie gruppieren“ übernommen.`);
   }
-  if (texts.has('settings.json')) summary.push('settings.json: aufbewahrt, in der App ohne Wirkung (Anzeige der Konsole).');
+  if (texts.has('settings.json')) summary.push('settings.json: Spalten zum Gruppieren, erste Gruppe und Mindestlängen übernommen; die Anzeige der Konsole hat keine Wirkung.');
 
   // 6. The state files themselves, unchanged, with the report.
   entries.push({ type: 'migration', files: Object.fromEntries(texts), report: [...summary, ...skipped.map((x) => `Nicht übernommen: ${x}`)] });

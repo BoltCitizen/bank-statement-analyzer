@@ -4,7 +4,7 @@
  */
 import type { TableView } from '../table';
 
-export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CaseEntry | CategoryNoteEntry | ViewEntry | GroupIgnoreEntry | CpiEntry;
+export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CaseEntry | CategoryNoteEntry | ViewEntry | GroupIgnoreEntry | GroupColumnsEntry | CpiEntry;
 
 interface Base {
   /** Unique: "<device>:<seq>". */
@@ -118,6 +118,12 @@ export interface GroupIgnoreEntry extends Base {
   migrated?: boolean;
 }
 
+/** "Gruppieren nach": the columns groups come from in "Kategorisieren" (the Python app's active columns). The newest one wins. */
+export interface GroupColumnsEntry extends Base {
+  type: 'groupColumns';
+  columns: string[];
+}
+
 /** Consumer price index values from a file the user imported (Statistik → Inflation). A later import wins per month. */
 export interface CpiEntry extends Base {
   type: 'cpi';
@@ -194,6 +200,7 @@ export interface RuleEntry extends Base {
 }
 
 export type NewEntry =
+  | Omit<GroupColumnsEntry, keyof Base>
   | Omit<CpiEntry, keyof Base>
   | Omit<GroupIgnoreEntry, keyof Base>
   | Omit<ViewEntry, keyof Base>

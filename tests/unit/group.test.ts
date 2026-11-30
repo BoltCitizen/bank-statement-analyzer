@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DataFolder } from '../../src/lib/folder';
-import { groupWords, ignoreKey, suggestCondition, topGroup } from '../../src/lib/group';
+import { DEFAULT_GROUP_SETTINGS, groupWords, ignoreKey, suggestCondition, topGroup } from '../../src/lib/group';
 import { previewImport } from '../../src/lib/importer';
 import { MemoryStore } from '../../src/lib/store/memory';
 import { exclusionKey } from '../../src/lib/suggest';
@@ -52,6 +52,15 @@ describe('grouping for "Kategorisieren"', () => {
     const ignored = new Set(['Zahlungspflichtige*r', 'Zahlungsempfänger*in'].map((c) => ignoreKey(c, c === 'Zahlungspflichtige*r' ? 'usher' : 'landlord')));
     for (const w of ['contract', 'nr', '123', '456']) ignored.add(ignoreKey('Verwendungszweck', w));
     expect(topGroup(txs, 'volume', ignored)!.when).toBe('iban is "DE987"');
+  });
+
+  it('groups only by the active columns (Python "Active columns") and with its word lengths', async () => {
+    const { txs } = await transactions();
+    const only = (columns: string[], more = {}) => ({ ...DEFAULT_GROUP_SETTINGS, columns, ...more }) as typeof DEFAULT_GROUP_SETTINGS;
+    expect(topGroup(txs, 'volume', new Set(), only(['IBAN']))!.when).toBe('iban is "DE987"');
+    expect(topGroup(txs, 'oldest', new Set(), only(['Zahlungspflichtige*r', 'Zahlungsempfänger*in', 'Verwendungszweck']))!.when).toBe('zahlungsempfaenger contains "landlord"');
+    expect(topGroup(txs, 'volume', new Set([ignoreKey('Verwendungszweck', 'contract')]), only(['Verwendungszweck'], { groupMinDigits: 4 }))!.when).toBe('verwendungszweck contains "nr"');
+    expect(groupWords('ab 123 abc', { groupMinLetters: 3, groupMinDigits: 4 })).toEqual(['abc']);
   });
 
   it('a rule from examples: every fragment they share, joined with AND (Python suggest_condition)', async () => {
