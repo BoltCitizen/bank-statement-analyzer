@@ -1,0 +1,108 @@
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { deviceLine, openWith } from './helpers';
+
+const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
+const rule = (seq: number, id: string, when: string, category: string, pos: number) =>
+  JSON.stringify({ id: `handy:${seq}`, device: 'handy', seq, ts: `2026-01-01T10:00:0${seq}.000Z`, action: `handy:${seq}`, type: 'rule', rule: id, when, category, comment: '', pos }) + '\n';
+
+async function start(page: Page, log = '') {
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + log }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
+  await expect(page.getByTestId('tx')).toHaveCount(5);
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Regeln' }).click();
+  await expect(page.getByRole('heading', { name: 'Regeln', level: 1 })).toBeVisible();
+}
+
+test('builds a rule in the chip line and it categorizes', async ({ page }) => {
+  await start(page);
+  await page.getByRole('button', { name: 'Neue Regel' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Neue Regel' });
+  const save = dialog.getByRole('button', { name: 'Speichern' });
+  await expect(save).toBeDisabled();
+  const line = dialog.getByTestId('cond-input');
+  await line.fill('Contract');
+  await expect(dialog.getByRole('option').first()).toHaveText('Verwendungszweck enthält Contract');
+  await line.press('Enter');
+  await line.fill('und');
+  await line.press('Enter');
+  await line.fill('btrg');
+  await line.press('Tab');
+  // The new chip opens for its value; until then it is open (grey) and saving is blocked.
+  await expect(dialog.getByTestId('rule-problem')).toHaveText('Betrag: Wert fehlt.');
+  await dialog.getByRole('radio', { name: '<', exact: true }).click();
+  await dialog.getByLabel('Betrag in €').fill('0');
+  await dialog.getByRole('button', { name: 'Fertig' }).click();
+  await expect(dialog.getByTestId('cond-chip')).toHaveText(['Verwendungszweck enthält Contract', 'Betrag < 0']);
+  await expect(dialog.getByTestId('matches')).toHaveText('Trifft 4 Umsätze');
+  await expect(dialog.getByTestId('rule-problem')).toHaveText('Kategorie aus der Liste wählen, neu mit #.');
+  const cat = dialog.getByLabel('Kategorie', { exact: true });
+  await cat.fill('#wohnen');
+  await expect(dialog.getByRole('option', { name: 'Neu „Wohnen“ anlegen' })).toBeVisible();
+  await cat.press('Enter');
+  await save.click();
+  await expect(dialog).toBeHidden();
+  const row = page.getByTestId('rule');
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText('Verwendungszweck enthält Contract UND Betrag < 0');
+  await expect(row).toContainText('4');
+  await expect(row).toContainText('Wohnen');
+
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Umsätze' }).click();
+  await expect(page.getByTestId('tx').filter({ hasText: 'Wohnen' })).toHaveCount(4);
+});
+
+test('mixing UND and ODER is marked red and blocks saving', async ({ page }) => {
+  await start(page);
+  await page.getByRole('button', { name: 'Neue Regel' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Neue Regel' });
+  const line = dialog.getByTestId('cond-input');
+  for (const t of ['Contract', 'und', 'VISA', 'oder', 'Miete']) {
+    await line.fill(t);
+    await line.press('Enter');
+  }
+  await expect(dialog.getByTestId('rule-problem')).toHaveText('UND und ODER auf einer Ebene: Klammern setzen.');
+  await expect(dialog.getByTestId('word').nth(1)).toHaveClass(/bad/);
+  // Backspace deletes the token before the cursor.
+  await line.press('Backspace');
+  await line.press('Backspace');
+  await expect(dialog.getByTestId('cond-chip')).toHaveCount(2);
+  await expect(dialog.getByTestId('rule-problem')).not.toHaveText(/Klammern/);
+  // The back gesture closes the editor without saving.
+  await page.goBack();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('Noch keine Regeln.')).toBeVisible();
+});
+
+test('long press selects rules to move or delete; Rückgängig brings them back', async ({ page }) => {
+  await start(page, rule(2, 'r_a', 'verwendungszweck contains "Contract"', 'Wohnen', 0) + rule(3, 'r_b', 'betrag < 0', 'Sonstiges', 1));
+  const rows = page.getByTestId('rule');
+  await expect(rows).toHaveText([/Contract.*4.*Wohnen/, /Betrag < 0.*1.*Sonstiges/]);
+  const second = rows.nth(1).getByRole('button');
+  await second.hover();
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await page.mouse.up();
+  await expect(page.getByTestId('selected-count')).toHaveText('1');
+  await expect(page.getByRole('dialog')).toHaveCount(0); // a long press does not open the rule
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Nach oben' }).click();
+  await expect(rows).toHaveText([/Betrag < 0.*5.*Sonstiges/, /Contract.*0.*Wohnen/]);
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Löschen' }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(page.getByTestId('selected-count')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText('Betrag < 0');
+});
+
+test('a tap opens a stored rule with its chips', async ({ page }) => {
+  await start(page, rule(2, 'r_a', 'verwendungszweck contains ("Contract" OR "Miete") AND NOT betrag > 0', 'Wohnen', 0));
+  await page.getByTestId('rule').getByRole('button').click();
+  const dialog = page.getByRole('dialog', { name: 'Regel' });
+  await expect(dialog.getByTestId('cond-chip')).toHaveText(['Verwendungszweck enthält Contract oder Miete', 'Betrag > 0']);
+  await expect(dialog.getByTestId('word')).toHaveText(['UND', 'NICHT']);
+  await expect(dialog.getByLabel('Kategorie', { exact: true })).toHaveValue('Wohnen');
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Rückgängig' })).toBeEnabled(); // the import is still undoable; saving unchanged added no step
+});

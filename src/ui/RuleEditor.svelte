@@ -1,0 +1,475 @@
+<script lang="ts">
+  import { tick, untrack } from 'svelte';
+  import Icon from './Icon.svelte';
+  import type { App } from '../lib/app.svelte';
+  import {
+    FIELD_LABELS,
+    FIELDS,
+    WORD_LABELS,
+    check,
+    condLabel,
+    expectsOperandAt,
+    newCond,
+    opsFor,
+    suggest,
+    toTokens,
+    type Cond,
+    type Suggestion,
+    type Token,
+  } from '../lib/rules/chips';
+  import { fieldKind, type Field } from '../lib/rules/ast';
+  import { parseCondition } from '../lib/rules/parse';
+  import { evaluate } from '../lib/rules/evaluate';
+  import { categoryKey, normalizeCategory } from '../lib/names';
+  import { counterparty } from '../lib/transactions';
+  import { formatCents, formatDate } from '../lib/format';
+  let { app }: { app: App } = $props();
+
+  // The editor works on a copy taken when it opens.
+  const id = untrack(() => app.editingRule ?? '');
+  const existing = untrack(() => app.rules.find((r) => r.entry.rule === id)?.entry);
+  const initial = existing ? safeTokens(existing.when) : [];
+  let tokens = $state<Token[]>(initial);
+  let cursor = $state(initial.length);
+  let typed = $state('');
+  let focused = $state(false);
+  let openChip = $state<number | null>(null);
+  let catQuery = $state(existing?.category ?? '');
+  let catFocused = $state(false);
+  let newCats = $state<string[]>([]);
+  let comment = $state(existing?.comment ?? '');
+  let input = $state<HTMLInputElement>();
+
+  function safeTokens(when: string): Token[] {
+    try {
+      return toTokens(when);
+    } catch {
+      return [];
+    }
+  }
+
+  const checked = $derived(check(tokens));
+  const suggestions = $derived<Suggestion[]>(suggest(typed, expectsOperandAt(tokens, cursor)));
+
+  // Matches of the condition as it stands (ignoring other rules and manual choices).
+  const matches = $derived.by(() => {
+    if (!checked.when) return null;
+    const node = parseCondition(checked.when);
+    const st = app.folder?.state;
+    return app.transactions.filter((t) => evaluate(node, { row: t.row, comment: st?.comments.get(t.id), followUp: st?.followUps.get(t.id) ?? null }));
+  });
+
+  const allCats = $derived([...app.knownCategories, ...newCats]);
+  const catNew = $derived(catQuery.trimStart().startsWith('#'));
+  const catTyped = $derived(normalizeCategory(catQuery.replace(/^\s*#/, '')));
+  const catExact = $derived(allCats.find((c) => categoryKey(c) === categoryKey(catTyped)) ?? null);
+  const catMatches = $derived.by(() => {
+    const words = categoryKey(catTyped).split(/[\s·-]+/).filter(Boolean);
+    return allCats.filter((c) => words.every((w) => c.toLocaleLowerCase('de-DE').includes(w)));
+  });
+  const showCats = $derived(catFocused && !(catExact && categoryKey(catExact) === categoryKey(catQuery)));
+
+  const problem = $derived(checked.message ?? (!catExact ? 'Kategorie aus der Liste wählen, neu mit #.' : null));
+  const problemBad = $derived(checked.states.includes('bad'));
+
+  async function focusLine() {
+    await tick();
+    input?.focus();
+  }
+
+  function insert(s: Suggestion) {
+    const at = cursor;
+    tokens = [...tokens.slice(0, at), ...structuredClone($state.snapshot(s.tokens) as Token[]), ...tokens.slice(at)];
+    cursor = at + s.tokens.length;
+    typed = '';
+    if (s.edit) openChip = at;
+    else void focusLine();
+  }
+
+  function onKey(e: KeyboardEvent) {
+    if ((e.key === 'Tab' && typed.trim()) || (e.key === 'Enter' && suggestions.length)) {
+      e.preventDefault();
+      if (suggestions[0]) insert(suggestions[0]);
+    } else if (e.key === 'Backspace' && !typed && cursor > 0) {
+      e.preventDefault();
+      tokens = tokens.toSpliced(cursor - 1, 1);
+      cursor--;
+      openChip = null;
+    } else if (e.key === 'ArrowLeft' && !typed) {
+      e.preventDefault();
+      move(-1);
+    } else if (e.key === 'ArrowRight' && !typed) {
+      e.preventDefault();
+      move(1);
+    }
+  }
+
+  function move(d: number) {
+    cursor = Math.max(0, Math.min(tokens.length, cursor + d));
+    void focusLine();
+  }
+
+  function placeAt(e: MouseEvent, i: number) {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    cursor = e.clientX < r.left + r.width / 2 ? i : i + 1;
+    void focusLine();
+  }
+
+  function chip(i: number): Cond | null {
+    const t = tokens[i];
+    return t?.t === 'cond' ? t.c : null;
+  }
+
+  function setField(i: number, field: Field) {
+    const c = chip(i)!;
+    const same = fieldKind(field) === fieldKind(c.field);
+    const next = newCond(field);
+    tokens[i] = { t: 'cond', c: { field, op: opsFor(field).some(([o]) => o === c.op) ? c.op : next.op, values: same ? c.values : [] } };
+  }
+
+  function closeChip() {
+    if (openChip === null) return;
+    const c = chip(openChip);
+    if (c) c.values = c.values.filter((v) => v.trim() !== '');
+    cursor = openChip + 1;
+    openChip = null;
+    void focusLine();
+  }
+
+  async function save() {
+    if (!checked.when || !catExact) return;
+    await app.saveRule({ rule: id, when: checked.when, category: catExact, comment: comment.trim() });
+  }
+</script>
+
+<div class="layer" role="dialog" aria-modal="true" aria-labelledby="rule-title">
+  <header>
+    <button class="icon-btn" aria-label="Schließen" onclick={() => (app.editingRule = null)}>✕</button>
+    <h1 id="rule-title">{existing ? 'Regel' : 'Neue Regel'}</h1>
+  </header>
+  <div class="content">
+    <section class="box">
+      <h2 id="cond-label">Bedingung</h2>
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+      <div class="line" class:focus={focused} onclick={(e) => e.target === e.currentTarget && ((cursor = tokens.length), focusLine())}>
+        {#each tokens as tok, i (i)}
+          {#if i === cursor}{@render caretInput()}{/if}
+          {#if tok.t === 'cond'}
+            <button
+              class="chip {checked.states[i]}"
+              class:editing={openChip === i}
+              data-testid="cond-chip"
+              onclick={() => {
+                cursor = i + 1;
+                openChip = i;
+              }}>{condLabel(tok.c)}</button
+            >
+          {:else}
+            <button class="word {checked.states[i]}" data-testid="word" onclick={(e) => placeAt(e, i)}>{WORD_LABELS[tok.t]}</button>
+          {/if}
+        {/each}
+        {#if cursor === tokens.length}{@render caretInput()}{/if}
+      </div>
+      <div class="cursor-btns">
+        <button class="icon-btn" aria-label="Cursor nach links" disabled={cursor === 0} onclick={() => move(-1)}><Icon name="left" /></button>
+        <button class="icon-btn" aria-label="Cursor nach rechts" disabled={cursor === tokens.length} onclick={() => move(1)}><Icon name="right" /></button>
+      </div>
+      {#if focused && openChip === null && suggestions.length}
+        <ul class="suggest" role="listbox" aria-label="Vorschläge">
+          {#each suggestions as s, k (k)}
+            <li>
+              <button class="item" role="option" aria-selected={k === 0} onmousedown={(e) => e.preventDefault()} onclick={() => insert(s)}>{s.label}</button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      {#if openChip !== null && chip(openChip)}
+        {@const c = chip(openChip)!}
+        {@const kind = fieldKind(c.field)}
+        <div class="chip-edit" role="group" aria-label="Bedingung ändern">
+          <label class="field">
+            <span>Feld</span>
+            <select value={c.field} onchange={(e) => setField(openChip!, (e.currentTarget as HTMLSelectElement).value as Field)}>
+              {#each FIELDS as f (f)}<option value={f}>{FIELD_LABELS[f]}</option>{/each}
+            </select>
+          </label>
+          <div class="btns" role="radiogroup" aria-label="Vergleich">
+            {#each opsFor(c.field) as [op, label] (op)}
+              <button class="btn" class:filled={c.op === op} role="radio" aria-checked={c.op === op} onclick={() => (c.op = op)}>{label}</button>
+            {/each}
+          </div>
+          {#if c.op !== 'exists' && c.op !== '!exists'}
+            {#if kind === 'text'}
+              {#each [...c.values, ''] as v, k (k)}
+                <label class="field">
+                  <span>{k === 0 ? 'Wert' : 'oder'}</span>
+                  <input
+                    value={v}
+                    autocomplete="off"
+                    oninput={(e) => {
+                      const val = (e.currentTarget as HTMLInputElement).value;
+                      if (k < c.values.length) c.values[k] = val;
+                      else c.values.push(val);
+                    }}
+                    onkeydown={(e) => e.key === 'Enter' && closeChip()}
+                  />
+                </label>
+              {/each}
+            {:else if kind === 'num'}
+              <label class="field">
+                <span>Betrag in €</span>
+                <input class="num" inputmode="decimal" value={c.values[0] ?? ''} oninput={(e) => (c.values = [(e.currentTarget as HTMLInputElement).value])} onkeydown={(e) => e.key === 'Enter' && closeChip()} />
+              </label>
+            {:else}
+              <label class="field">
+                <span>Datum</span>
+                <input type="date" value={c.values[0] ?? ''} oninput={(e) => (c.values = [(e.currentTarget as HTMLInputElement).value])} />
+              </label>
+            {/if}
+          {/if}
+          <button class="btn" onclick={closeChip}>Fertig</button>
+        </div>
+      {/if}
+      <p class="muted" role="status" data-testid="matches">
+        {#if matches}Trifft {matches.length} {matches.length === 1 ? 'Umsatz' : 'Umsätze'}{/if}
+      </p>
+      {#if matches?.length}
+        <ul class="samples">
+          {#each matches.slice(0, 3) as t (t.id)}
+            <li><span>{counterparty(t)} · {formatDate(t.date)}</span><span class="num">{formatCents(t.amountCents)}</span></li>
+          {/each}
+        </ul>
+      {/if}
+    </section>
+
+    <section class="box">
+      <label class="field">
+        <span>Kategorie</span>
+        <input
+          bind:value={catQuery}
+          placeholder="Kategorie, neu mit #"
+          autocomplete="off"
+          onfocus={() => (catFocused = true)}
+          onblur={() => (catFocused = false)}
+          onkeydown={(e) => {
+            const first = catNew && catTyped && !catExact ? catTyped : catMatches[0];
+            if (((e.key === 'Tab' && catQuery.trim()) || e.key === 'Enter') && first) {
+              e.preventDefault();
+              if (!allCats.includes(first)) newCats = [...newCats, first];
+              catQuery = first;
+            }
+          }}
+        />
+      </label>
+      {#if showCats}
+        <ul class="suggest" role="listbox" aria-label="Kategorien">
+          {#if catNew && catTyped && !catExact}
+            <li>
+              <button class="item" role="option" aria-selected="false" onmousedown={(e) => e.preventDefault()} onclick={() => ((newCats = [...newCats, catTyped]), (catQuery = catTyped))}>Neu „{catTyped}“ anlegen</button>
+            </li>
+          {/if}
+          {#each catMatches as c (c)}
+            <li><button class="item" role="option" aria-selected="false" onmousedown={(e) => e.preventDefault()} onclick={() => (catQuery = c)}>{c}</button></li>
+          {/each}
+        </ul>
+      {/if}
+      <label class="field">
+        <span>Notiz</span>
+        <input bind:value={comment} autocomplete="off" />
+      </label>
+    </section>
+  </div>
+  <footer>
+    <p class="problem" class:bad={problemBad} role="status" data-testid="rule-problem">{problem ?? ''}</p>
+    <button class="btn filled" disabled={!!problem || app.busy} onclick={save}>Speichern</button>
+  </footer>
+</div>
+
+{#snippet caretInput()}
+  <input
+    bind:this={input}
+    bind:value={typed}
+    class="caret"
+    aria-labelledby="cond-label"
+    data-testid="cond-input"
+    autocomplete="off"
+    size={Math.max(2, typed.length + 1)}
+    onkeydown={onKey}
+    onfocus={() => (focused = true)}
+    onblur={() => (focused = false)}
+  />
+{/snippet}
+
+<style>
+  .layer {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    background: var(--md-surface);
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 64px;
+    padding: 0 16px 0 4px;
+  }
+  h1 {
+    margin: 0;
+    font: var(--md-title-large);
+  }
+  p {
+    margin: 0;
+  }
+  .content {
+    flex: 1;
+    overflow: auto;
+    padding: 0 16px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 720px;
+    width: 100%;
+    margin: 0 auto;
+  }
+  .line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-height: var(--md-button-height);
+    padding: 8px 12px;
+    border: 1px solid var(--md-outline);
+    border-radius: var(--md-shape-field);
+    cursor: text;
+  }
+  .line.focus {
+    outline: 2px solid var(--md-primary);
+    outline-offset: -1px;
+  }
+  .caret {
+    border: none;
+    outline: none;
+    background: transparent;
+    min-width: 2ch;
+    padding: 4px 0;
+    flex: 0 1 auto;
+  }
+  .line > .caret:last-child {
+    flex: 1 1 4ch;
+  }
+  .chip {
+    min-height: 40px;
+    padding: 0 12px;
+    border-radius: var(--md-shape-chip);
+    border: 1px solid var(--md-outline);
+    background: var(--md-surface-container-high);
+    cursor: pointer;
+    text-align: left;
+  }
+  .chip.editing {
+    border-color: var(--md-primary);
+    outline: 2px solid var(--md-primary);
+  }
+  .word {
+    border: none;
+    background: transparent;
+    font-weight: 700;
+    padding: 4px 2px;
+    min-height: 40px;
+    cursor: text;
+  }
+  .open {
+    color: var(--md-on-surface-variant);
+    border-style: dashed;
+  }
+  .word.open {
+    opacity: 0.6;
+  }
+  .bad {
+    color: var(--md-error);
+    border-color: var(--md-error);
+  }
+  .cursor-btns {
+    display: flex;
+    gap: 8px;
+  }
+  .suggest {
+    list-style: none;
+    margin: 0;
+    padding: 4px 0;
+    border-radius: var(--md-shape-card);
+    background: var(--md-surface-container-high);
+    max-height: 40vh;
+    overflow: auto;
+  }
+  .item {
+    width: 100%;
+    min-height: 48px;
+    padding: 0 16px;
+    border: none;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+  }
+  .suggest li:first-child .item {
+    background: var(--md-surface-container-highest);
+  }
+  .chip-edit {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-left: 12px;
+    border-left: 2px solid var(--md-primary);
+  }
+  select {
+    min-height: var(--md-button-height);
+    padding: 0 12px;
+    border: 1px solid var(--md-outline);
+    border-radius: var(--md-shape-field);
+    background: transparent;
+    font: inherit;
+    color: inherit;
+  }
+  .samples {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .samples li {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  footer {
+    padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
+    max-width: 720px;
+    width: 100%;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .problem {
+    min-height: 1.5rem;
+    color: var(--md-on-surface-variant);
+  }
+  .problem.bad {
+    color: var(--md-error);
+  }
+  @media (min-width: 600px) and (min-height: 480px) {
+    .layer {
+      inset: 5vh 50%;
+      transform: translateX(-50%);
+      width: min(720px, 90vw);
+      border-radius: var(--md-shape-dialog);
+      background: var(--md-surface-container-high);
+      box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.32);
+    }
+  }
+</style>

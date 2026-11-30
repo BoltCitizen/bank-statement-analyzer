@@ -7,6 +7,9 @@
   import ImportMatch from './ui/ImportMatch.svelte';
   import CategoryPicker from './ui/CategoryPicker.svelte';
   import Migration from './ui/Migration.svelte';
+  import Rules from './ui/Rules.svelte';
+  import RuleEditor from './ui/RuleEditor.svelte';
+  import Nav from './ui/Nav.svelte';
   import type { App } from './lib/app.svelte';
 
   let { app, testBuild = false }: { app: App; testBuild?: boolean } = $props();
@@ -16,9 +19,11 @@
     const onPop = () => {
       if (closingLayer) return void (closingLayer = false); // our own history.back() after a layer closed
       if (app.picking) app.picking = null;
+      else if (app.editingRule !== null) app.editingRule = null;
+      else if (app.selection) app.selection = null;
       else if (app.pendingMigration) app.cancelMigration();
       else if (app.pendingImport) app.cancelImport();
-      else app.view = 'start';
+      else app.view = (history.state?.view as typeof app.view | undefined) ?? 'start';
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -28,7 +33,7 @@
   let closingLayer = false;
   $effect(() => {
     // A full-screen layer gets a history entry, so the back gesture closes it.
-    const open = !!app.pendingImport || !!app.picking || !!app.pendingMigration;
+    const open = !!app.pendingImport || !!app.picking || !!app.pendingMigration || app.editingRule !== null || !!app.selection;
     if (open && !layerOpen) history.pushState({ layer: 'open' }, '');
     if (!open && layerOpen && history.state?.layer === 'open') {
       closingLayer = true;
@@ -40,9 +45,14 @@
 
 {#if app.phase === 'ready'}
   <Header {app} />
+  {#if app.view !== 'settings' && !app.selection}
+    <Nav {app} />
+  {/if}
   <main>
     {#if app.view === 'settings'}
       <Settings {app} {testBuild} />
+    {:else if app.view === 'rules'}
+      <Rules {app} />
     {:else}
       <Start {app} />
     {/if}
@@ -52,6 +62,9 @@
   {/if}
   {#if app.picking}
     <CategoryPicker {app} />
+  {/if}
+  {#if app.editingRule !== null}
+    <RuleEditor {app} />
   {/if}
   {#if app.pendingMigration}
     <Migration {app} />

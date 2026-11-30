@@ -104,7 +104,7 @@ The app is a static page on GitHub Pages. The biggest remaining risk is someone 
 App-Präferenzen applies in full, and the UI is German. The rules below shape this app the most. Where a rule had to be adapted to this app, that is marked as a proposal.
 
 - **Rückgängig:** a fixed button in the header, no confirmation messages, errors only at the bottom. Deleting works through selection mode (long press).
-- **Rules:** conditions are entered as a chip line with UND / ODER / NICHT, not as free text. Category names get the enforced spelling.
+- **Rules:** conditions are entered as a chip line with UND / ODER / NICHT, not as free text. Category names get the enforced spelling. Rules are listed in the order they apply (the first match decides) with the number of transactions each one decides; moving and deleting work through selection mode (long press).
 - **Explicit over automatic:** rules never overwrite a manual categorization, and the app never groups transactions into reimbursement cases by itself.
 - **Rule suggestions** (proposal): they follow the pattern for Claude's suggestions. They appear prefilled and editable and only count after "Übernehmen", even though the app, not Claude, makes them.
 - **Estimated values** (virtual or expected transactions, open reimbursements) are marked with "≈".
@@ -128,5 +128,5 @@ All tests run on synthetic data only. Real bank data never enters the repo, Clau
 - [x] Read the Python app (Agent Scope) for the state file formats, the rule language and the re-link logic (2026-11-30).
 - [x] Tech stack: Svelte + TypeScript + Vite, tests with Vitest and Playwright (Vincent, 2026-11-26).
 - [ ] Python app after migration: read-only or retired?
-- [ ] Names of the views in the bottom bar.
+- [ ] Names of the views in the bottom bar. For now: "Umsätze" and "Regeln" (Claude, 2026-11-30); later stages add theirs.
 - [x] Does the Android document provider keep folder access after a phone restart without asking again? Yes (2026-11-27): the stored folder handle had permission without a prompt after a restart.
