@@ -8,7 +8,7 @@ import { virtualTransactions, type Transaction } from './transactions';
 import type { TxState } from './log/merge';
 import type { NewEntry } from './log/types';
 import { canonicalCategory } from './names';
-import { planMigration, type MigrationFileKind, type MigrationPlan } from './migration';
+import { planMigration, type MigrationPlan } from './migration';
 import { CSV_FOLDER_ERROR, findCsv } from './store/csvguard';
 import { caseOf, caseView, type CaseView } from './cases';
 import type { CaseEntry } from './log/types';
@@ -311,13 +311,13 @@ export class App {
     });
   }
 
-  /** Reads the Python app's files, each picked on its own, and checks them against its category results. Writes nothing. */
-  async readMigration(files: { file: File; kind: MigrationFileKind | 'unknown' }[]): Promise<void> {
+  /** Reads the Python app's state files and plans the migration. Writes nothing. */
+  async readMigration(files: File[]): Promise<void> {
     await this.guard(async () => {
       const f = this.folder;
       if (!f || !files.length) return;
-      const picked = await Promise.all(files.map(async (x) => ({ name: x.file.name, kind: x.kind, bytes: new Uint8Array(await x.file.arrayBuffer()) })));
-      this.pendingMigration = await planMigration(picked, f.state, (e) => f.preview(e));
+      const picked = await Promise.all(files.map(async (x) => ({ name: x.name, bytes: new Uint8Array(await x.arrayBuffer()) })));
+      this.pendingMigration = await planMigration(picked, f.state);
     });
   }
 

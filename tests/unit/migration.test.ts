@@ -1,34 +1,33 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DataFolder } from '../../src/lib/folder';
-import { migrationFileKind, planMigration, type PickedFile } from '../../src/lib/migration';
+import { previewImport } from '../../src/lib/importer';
+import { isStateFile, planMigration, type PickedFile } from '../../src/lib/migration';
 import { MemoryStore } from '../../src/lib/store/memory';
 import { compileRules, effectiveCategories } from '../../src/lib/rules/apply';
 
 const DIR = new URL('../fixtures/agent-scope/', import.meta.url);
-const file = (path: string, name = path.split('/').pop()!): PickedFile => ({ name, bytes: new Uint8Array(readFileSync(new URL(path, DIR))) });
+const file = (path: string): PickedFile => ({ name: path.split('/').pop()!, bytes: new Uint8Array(readFileSync(new URL(path, DIR))) });
 const stateFiles = () => readdirSync(new URL('demo_run/state/', DIR)).map((n) => file(`demo_run/state/${n}`));
-const all = () => [file('synthetic_data/DKB.csv'), ...stateFiles(), file('demo_run/workspace/category_results.csv')];
 const edit = (f: PickedFile, fn: (s: string) => string): PickedFile => ({ name: f.name, bytes: new TextEncoder().encode(fn(new TextDecoder().decode(f.bytes))) });
 
-async function folder() {
+async function folder(imported = true) {
   const f = new DataFolder(new MemoryStore(), 'laptop', undefined, async () => {});
   await f.load();
   await f.register('Laptop');
+  if (imported) {
+    const st = file('synthetic_data/DKB.csv');
+    await f.import((await previewImport(st.bytes, 'DKB.csv', f.state.transactions, f.state.files)).plan);
+  }
   return f;
 }
 
-describe('migration from the Python app', () => {
-  it('matches the synthetic demo state and its category results exactly', async () => {
+describe('migration of the Python app state files', () => {
+  it('takes over everything after the statement was imported', async () => {
     const f = await folder();
-    const m = await planMigration(all(), f.state, (e) => f.preview(e));
+    const m = await planMigration(stateFiles(), f.state);
     expect(m.differences).toEqual([]);
-    expect(m.lines.map((l) => [l.label, l.python, l.ok])).toEqual([
-      ['Buchungen im Auszug', '5', true],
-      ['Kategorisierte Buchungen', '5', true],
-      ['Expenses · Card-Purchase', '1 · −28,29 €', true],
-      ['Expenses · Housing', '4 · −8.400,40 €', true],
-    ]);
+    expect(m.skipped).toEqual([]);
     await f.record(m.entries);
     const st = f.state;
     expect(st.migrated).toBe(true);
@@ -47,109 +46,68 @@ describe('migration from the Python app', () => {
     expect([...eff.values()].filter((e) => e.rule === 'r_0001')).toHaveLength(4);
   });
 
-  it('is one action that Rückgängig takes back', async () => {
+  it('does not need category_results.csv, and takes its notes when given', async () => {
     const f = await folder();
-    const m = await planMigration(all(), f.state, (e) => f.preview(e));
-    await f.record(m.entries);
-    await f.undo();
-    expect(f.state.migrated).toBe(false);
-    expect(f.state.transactions.size).toBe(0);
-    expect(f.state.rules).toEqual([]);
-  });
-
-  it('refuses a second migration', async () => {
-    const f = await folder();
-    await f.record((await planMigration(all(), f.state, (e) => f.preview(e))).entries);
-    const again = await planMigration(all(), f.state, (e) => f.preview(e));
-    expect(again.differences).toEqual(['Die Python-App wurde schon übernommen.']);
-  });
-
-  it('stops on a difference in the totals', async () => {
-    const f = await folder();
-    const files = all().map((x) => (x.name === 'category_results.csv' ? edit(x, (s) => s.replace('-8400.40', '-8400.41')) : x));
-    const m = await planMigration(files, f.state, (e) => f.preview(e));
-    expect(m.differences).toEqual(['Abweichung bei „Expenses · Housing“: Python 4 · −8.400,41 €, App 4 · −8.400,40 €.']);
-  });
-
-  it('stops when a file is missing or unknown', async () => {
-    const f = await folder();
-    const m = await planMigration([...all().filter((x) => x.name !== 'rules.toml'), { name: 'notes.txt', bytes: new Uint8Array() }], f.state, (e) => f.preview(e));
-    expect(m.differences).toEqual(['Unbekannte Datei: notes.txt', 'rules.toml fehlt.']);
-  });
-
-  it('uses the stored columns of a categorization whose booking is not in the statement', async () => {
-    const f = await folder();
-    const older = '15.12.25,15.12.25,Gebucht,Muster,Bäckerei,Brötchen,Ausgang,DE222,"-3,50",,,,' + 'a'.repeat(64) + ',Expenses · Food,\n';
-    const files = all().map((x) => {
-      if (x.name === 'manual_categories.csv') return edit(x, (s) => s + older);
-      if (x.name === 'category_results.csv') return x;
-      return x;
-    });
-    const m = await planMigration(files, f.state, (e) => f.preview(e));
-    // Not in the statement, so the Python app didn't count it either.
+    const m = await planMigration([...stateFiles(), file('demo_run/workspace/category_results.csv')], f.state);
     expect(m.differences).toEqual([]);
-    await f.record(m.entries);
-    const old = [...f.state.transactions.values()].find((t) => t.date === '2025-12-15')!;
-    expect(old.purpose).toBe('Brötchen');
-    expect(f.state.tx.get(old.id)?.category).toBe('Expenses · Food');
-  });
-
-  it('links to transactions the app imported before', async () => {
-    const f = await folder();
-    const { previewImport } = await import('../../src/lib/importer');
-    const st = file('synthetic_data/DKB.csv');
-    await f.import((await previewImport(st.bytes, 'DKB.csv', f.state.transactions, f.state.files)).plan);
-    const m = await planMigration(all(), f.state, (e) => f.preview(e));
-    expect(m.differences).toEqual([]);
-    await f.record(m.entries);
-    expect(f.state.transactions.size).toBe(5);
-  });
-
-  it('lists a legacy follow-up that matches no booking', async () => {
-    const f = await folder();
-    const files = all().map((x) => (x.name === 'follow_up.csv' ? edit(x, (s) => s + 'b'.repeat(64) + ',Lost note\n') : x));
-    const m = await planMigration(files, f.state, (e) => f.preview(e));
-    expect(m.differences).toEqual(['follow_up.csv: Eintrag bbbbbbbb… passt zu keiner Buchung und hat keine Buchungsdaten.']);
-  });
-});
-
-describe('migration from files picked one by one', () => {
-  it('tells state files from statements by name', () => {
-    expect(migrationFileKind('rules.toml')).toBe('state');
-    expect(migrationFileKind('category_results.csv')).toBe('state');
-    expect(migrationFileKind('DKB.csv')).toBe('input');
-    expect(migrationFileKind('notes.txt')).toBeNull();
-  });
-
-  it('migrates the category notes', async () => {
-    const f = await folder();
-    const m = await planMigration(all(), f.state, (e) => f.preview(e));
     expect(m.summary).toContain('3 Notizen zu Kategorien übernommen.');
     await f.record(m.entries);
     expect(f.state.categoryNotes.get('Expenses')).toBe('Synthetic category summary');
     expect(f.state.categoryNotes.get('Expenses · Card-Purchase')).toBe('Synthetic manual category');
   });
 
-  it('reports a file picked as state file that is none', async () => {
-    const f = await folder();
-    const m = await planMigration([...all(), { name: 'DKB_alt.csv', kind: 'unknown', bytes: new Uint8Array() }], f.state, (e) => f.preview(e));
-    expect(m.differences).toEqual(['Unbekannte Datei: DKB_alt.csv']);
+  it('works without any statement: categorizations bring their own columns, the rest is listed', async () => {
+    const f = await folder(false);
+    const m = await planMigration(stateFiles(), f.state);
+    expect(m.differences).toEqual([]);
+    expect(m.skipped).toEqual(['Nachverfolgung „Review synthetic April payment“: Buchung nicht gefunden. Den Auszug mit dieser Buchung zuerst importieren.']);
+    await f.record(m.entries);
+    const card = [...f.state.transactions.values()].find((t) => t.date === '2026-05-29')!;
+    expect(f.state.tx.get(card.id)?.category).toBe('Expenses · Card-Purchase');
+    expect(f.state.rules).toHaveLength(1);
   });
 
-  it('fills a follow-up without columns from an older statement', async () => {
-    const { legacyUid } = await import('../../src/lib/dkb/identity');
-    const { parseStatement, decodeStatement } = await import('../../src/lib/dkb/statement');
-    const head = new TextDecoder().decode(readFileSync(new URL('synthetic_data/DKB.csv', DIR))).split('\n').slice(0, 5).join('\n');
-    const bytes = new TextEncoder().encode(`${head}\n"15.12.25";"15.12.25";"Gebucht";"Muster";"Bäckerei";"Brötchen";"Ausgang";"DE222";"-3,50";"";"";""\n`);
-    const uid = await legacyUid(parseStatement(decodeStatement(bytes)).rows[0]!);
-    const files = all().map((x) => (x.name === 'follow_up.csv' ? edit(x, (s) => s + `${uid},Old bakery note\n`) : x));
-    files.push({ name: 'DKB_2025.csv', kind: 'previous', bytes });
+  it('matches stored columns to a transaction imported later in another format by key', async () => {
     const f = await folder();
-    const m = await planMigration(files, f.state, (e) => f.preview(e));
+    const older = '15.12.25,15.12.25,Gebucht,Muster,Bäckerei,Brötchen,Ausgang,DE222,"-3,50",,,,' + 'a'.repeat(64) + ',Expenses · Food,\n';
+    const m = await planMigration(stateFiles().map((x) => (x.name === 'manual_categories.csv' ? edit(x, (s) => s + older) : x)), f.state);
     expect(m.differences).toEqual([]);
     await f.record(m.entries);
     const old = [...f.state.transactions.values()].find((t) => t.date === '2025-12-15')!;
-    expect(f.state.followUps.get(old.id)).toBe('Old bakery note');
+    expect(old.purpose).toBe('Brötchen');
+    expect(f.state.tx.get(old.id)?.category).toBe('Expenses · Food');
+    expect(f.state.transactions.size).toBe(6);
+  });
+
+  it('is one action that Rückgängig takes back', async () => {
+    const f = await folder();
+    await f.record((await planMigration(stateFiles(), f.state)).entries);
+    await f.undo();
+    expect(f.state.migrated).toBe(false);
+    expect(f.state.transactions.size).toBe(5);
+    expect(f.state.rules).toEqual([]);
+  });
+
+  it('refuses a second migration', async () => {
+    const f = await folder();
+    await f.record((await planMigration(stateFiles(), f.state)).entries);
+    expect((await planMigration(stateFiles(), f.state)).differences).toEqual(['Die Python-App wurde schon übernommen.']);
+  });
+
+  it('stops when a required file is missing, and sends statements to Importieren', async () => {
+    const f = await folder();
+    const m = await planMigration([...stateFiles().filter((x) => x.name !== 'rules.toml'), file('synthetic_data/DKB.csv'), { name: 'notes.txt', bytes: new Uint8Array() }], f.state);
+    expect(m.differences).toEqual([
+      'DKB.csv ist keine Zustandsdatei. Auszüge bitte über „Importieren“ einlesen.',
+      'Unbekannte Datei: notes.txt',
+      'rules.toml fehlt.',
+    ]);
+  });
+
+  it('knows the state files by name', () => {
+    expect(isStateFile('rules.toml')).toBe(true);
+    expect(isStateFile('category_results.csv')).toBe(true);
+    expect(isStateFile('DKB.csv')).toBe(false);
   });
 });
 
