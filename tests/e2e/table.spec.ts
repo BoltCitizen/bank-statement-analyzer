@@ -1,0 +1,102 @@
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { deviceLine, openWith, storeFiles } from './helpers';
+
+const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
+const RULE = JSON.stringify({ id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r1', when: 'verwendungszweck contains "Contract"', category: 'Wohnen', comment: 'Miete', pos: 0 }) + '\n';
+
+async function start(page: Page, files: Record<string, string> = { 'log/handy.jsonl': deviceLine('handy', 'Handy') + RULE }) {
+  await openWith(page, files, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
+  await expect(page.getByTestId('tx')).toHaveCount(5);
+}
+
+test('filters per column, several sort levels, kept in the data folder and not undone', async ({ page, browser }) => {
+  await start(page);
+  const rows = page.getByTestId('tx');
+  // The rule's comment shows in the merged comment column.
+  await expect(rows.first()).toContainText('Firma/Ausland');
+  await expect(rows.nth(1)).toContainText('Regel: Miete');
+
+  await page.getByRole('button', { name: 'Tabelle' }).click();
+  const table = page.getByRole('dialog', { name: 'Tabelle' });
+  await table.getByRole('button', { name: 'Filter Betrag' }).click();
+  const filter = page.getByRole('dialog', { name: 'Filter · Betrag' });
+  await filter.getByLabel('Betrag ab in €').fill('2000');
+  await expect(rows).toHaveCount(4);
+  await filter.getByRole('radio', { name: 'Positiv' }).click();
+  await expect(page.getByText('Kein Umsatz passt zu den Filtern.')).toBeVisible();
+  await filter.getByRole('radio', { name: 'Alle' }).click();
+  await filter.getByRole('button', { name: 'Schließen' }).click();
+
+  // Sort by purpose only.
+  await table.getByRole('button', { name: 'Sortierung entfernen: Buchungsdatum' }).click();
+  await table.getByRole('button', { name: 'Sortierung entfernen: Betrag' }).click();
+  await table.getByLabel('Sortieren nach').selectOption({ label: 'Verwendungszweck' });
+  await expect(table.getByTestId('sort-level')).toHaveText([/Verwendungszweck/]);
+  await table.getByRole('button', { name: 'Schließen' }).click();
+  await expect(table).toBeHidden();
+
+  await expect(page.getByTestId('filter-chip')).toHaveText('Betrag: ab 2.000,00 €');
+  await expect(page.getByTestId('shown-count')).toHaveText('4 von 5');
+  await expect(rows.first()).toContainText('Apr 26');
+
+  // Category filter: a value, then only "Ohne".
+  await page.getByTestId('filter-chip').getByRole('button', { name: 'Filter entfernen: Betrag' }).click();
+  await expect(rows).toHaveCount(5);
+  await page.getByRole('button', { name: 'Tabelle' }).click();
+  await table.getByRole('button', { name: 'Filter Kategorie' }).click();
+  const cat = page.getByRole('dialog', { name: 'Filter · Kategorie' });
+  await cat.getByLabel('Suche').fill('woh');
+  await cat.getByLabel('Suche').press('Enter');
+  await expect(cat.getByTestId('value-chip')).toHaveText('Wohnen');
+  await expect(rows).toHaveCount(4);
+  await cat.getByRole('button', { name: 'Entfernen: Wohnen' }).click();
+  await cat.getByRole('button', { name: 'Ohne', exact: true }).click();
+  await expect(rows).toHaveCount(1);
+  await page.goBack(); // closes the filter, the table layer stays
+  await expect(cat).toBeHidden();
+  await expect(table).toBeVisible();
+  await table.getByRole('button', { name: 'Schließen' }).click();
+  await expect(page.getByTestId('filter-chip')).toHaveText('Kategorie: Ohne');
+
+  // Written to the data folder, not a step for "Rückgängig" (the import is still the last step).
+  await expect.poll(async () => (await storeFiles(page))['log/handy.jsonl']).toContain('"type":"view"');
+  const files = await storeFiles(page);
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(page.getByText('Noch keine Umsätze.')).toBeVisible();
+
+  // Another start of the app finds the same view.
+  const again = await browser.newPage({ viewport: page.viewportSize()! });
+  await openWith(again, files, 'handy');
+  await expect(again.getByTestId('filter-chip')).toHaveText('Kategorie: Ohne');
+  await expect(again.getByTestId('tx')).toHaveCount(1);
+  await again.close();
+});
+
+test('header click sorts, drag and drop moves a column, columns can be hidden', async ({ page }, info) => {
+  test.skip(info.project.name !== 'laptop', 'headers show on wide windows only');
+  await start(page);
+  const headers = page.getByRole('columnheader');
+  await expect(headers).toHaveText(['Buchungsdatum', 'Name', 'Verwendungszweck', 'Betrag', 'Kategorie', 'Kommentar'].map((h) => new RegExp(`^${h}`)));
+  await expect(page.getByTestId('th-date')).toHaveAttribute('aria-sort', 'descending');
+
+  await page.getByTestId('th-purpose').getByRole('button', { name: 'Verwendungszweck', exact: true }).click();
+  await expect(page.getByTestId('th-purpose')).toHaveAttribute('aria-sort', 'ascending');
+  await expect(page.getByTestId('sort-purpose')).toContainText('1');
+  await expect(page.getByTestId('sort-date')).toContainText('2');
+  await expect(page.getByTestId('tx').first()).toContainText('Apr 26');
+
+  await page.getByTestId('th-amount').dragTo(page.getByTestId('th-date'));
+  await expect(headers.first()).toHaveText(/^Betrag/);
+
+  await page.getByRole('button', { name: 'Tabelle' }).click();
+  const table = page.getByRole('dialog', { name: 'Tabelle' });
+  await table.getByLabel('Kommentar', { exact: true }).uncheck();
+  await table.getByLabel('IBAN', { exact: true }).check();
+  await table.getByRole('button', { name: 'IBAN nach oben' }).click();
+  await table.getByRole('button', { name: 'Schließen' }).click();
+  await expect(headers.last()).toHaveText(/^Kategorie/);
+  await expect(headers.nth(4)).toHaveText(/^IBAN/);
+  await expect(page.getByTestId('tx').first()).toContainText('DE987');
+});

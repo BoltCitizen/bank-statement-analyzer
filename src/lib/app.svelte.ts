@@ -15,6 +15,7 @@ import type { CaseEntry } from './log/types';
 import { suggestRules, type RuleSuggestion } from './suggest';
 import { evaluate } from './rules/evaluate';
 import { compileRules, effectiveCategories, type CompiledRule, type Effective } from './rules/apply';
+import { DEFAULT_VIEW, mergedComment, normalizeView, type ColumnKey, type TableView } from './table';
 
 /** Result line of the last import, shown in the import box. */
 export interface ImportResult {
@@ -99,6 +100,16 @@ export class App {
   selection = $state.raw<Set<string> | null>(null);
   /** Transactions each rule decides (manual choices and earlier rules win). */
   ruleCounts = $state.raw<Map<string, number>>(new Map());
+  /** All notes per transaction, merged into one text (column "Kommentar"). */
+  notes = $state.raw<Map<string, string>>(new Map());
+  /** Layout of the transactions table. Changes show at once and are written shortly after. */
+  tableView = $state.raw<TableView>(DEFAULT_VIEW);
+  /** Layer "Tabelle" (columns and sorting) is open. */
+  tableOpen = $state(false);
+  /** Column whose filter is being edited. */
+  filtering = $state<ColumnKey | null>(null);
+  private viewTimer: ReturnType<typeof setTimeout> | null = null;
+  private writtenView = '';
 
   private store: FileStore | null = null;
   private handle: FileSystemDirectoryHandle | null = null;
@@ -220,6 +231,8 @@ export class App {
     this.device = f.device;
     this.deviceName = f.state.devices.get(f.device) ?? f.device;
     this.errors = errors;
+    this.tableView = normalizeView(f.state.view);
+    this.writtenView = JSON.stringify(this.tableView);
     this.sync();
     this.phase = 'ready';
   }
@@ -255,6 +268,21 @@ export class App {
     this.migrated = st?.migrated ?? false;
     this.categoryNotes = st ? new Map(st.categoryNotes) : new Map();
     this.effective = st ? effectiveCategories(this.transactions, st.tx, this.rules, { comments: st.comments, followUps: st.followUps }) : new Map();
+    const ruleComment = new Map(this.rules.map((r) => [r.entry.rule, r.entry.comment]));
+    const notes = new Map<string, string>();
+    for (const t of this.transactions) {
+      const eff = this.effective.get(t.id);
+      const text = mergedComment({
+        virtual: t.virtual,
+        virtualComment: t.virtual ? st?.virtual.get(t.id)?.comment : undefined,
+        categoryComment: eff && !eff.rule ? st?.comments.get(t.id) : undefined,
+        ruleComment: eff?.rule ? ruleComment.get(eff.rule) : undefined,
+        followUp: st?.followUps.get(t.id),
+        followUpDue: st?.followUpDue.get(t.id),
+      });
+      if (text) notes.set(t.id, text);
+    }
+    this.notes = notes;
     const counts = new Map<string, number>();
     for (const e of this.effective.values()) if (e.rule) counts.set(e.rule, (counts.get(e.rule) ?? 0) + 1);
     this.ruleCounts = counts;
@@ -464,6 +492,30 @@ export class App {
       await f.record(entries);
       await this.saved();
     });
+  }
+
+  /** Changes the table layout: shown at once, written to the data folder after a short pause. Not a step for "Rückgängig". */
+  setTableView(v: TableView): void {
+    this.tableView = v;
+    if (this.viewTimer) clearTimeout(this.viewTimer);
+    this.viewTimer = setTimeout(() => void this.flushView(), 800);
+  }
+
+  /** Writes a changed table layout now (also when the page is hidden). */
+  async flushView(): Promise<void> {
+    if (this.viewTimer) clearTimeout(this.viewTimer);
+    this.viewTimer = null;
+    const f = this.folder;
+    const json = JSON.stringify(this.tableView);
+    if (!f || json === this.writtenView) return;
+    this.writtenView = json;
+    try {
+      await f.record([{ type: 'view', table: this.tableView }], { undoable: false });
+      await this.local.setSeq(f.ownSeq);
+    } catch (e) {
+      this.writtenView = '';
+      this.fail(e);
+    }
   }
 
   closeRuleEditor(): void {

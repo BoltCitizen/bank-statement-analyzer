@@ -2,7 +2,9 @@
  * One line of log/<device>.jsonl. Each device appends only to its own file.
  * Current state = all CSVs + all device logs merged by time (see merge.ts).
  */
-export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CaseEntry | CategoryNoteEntry;
+import type { TableView } from '../table';
+
+export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CaseEntry | CategoryNoteEntry | ViewEntry;
 
 interface Base {
   /** Unique: "<device>:<seq>". */
@@ -103,6 +105,12 @@ export interface CategoryNoteEntry extends Base {
   migrated?: boolean;
 }
 
+/** Layout of the "Umsätze" table (columns, sort, filters). The newest one wins on every device; never undone. */
+export interface ViewEntry extends Base {
+  type: 'view';
+  table: TableView;
+}
+
 /** Takes back one earlier action (all its entries). Never undone itself; log entries are never deleted. */
 export interface UndoEntry extends Base {
   type: 'undo';
@@ -164,6 +172,7 @@ export interface RuleEntry extends Base {
 }
 
 export type NewEntry =
+  | Omit<ViewEntry, keyof Base>
   | Omit<CategoryNoteEntry, keyof Base>
   | Omit<CaseEntry, keyof Base>
   | Omit<ExclusionEntry, keyof Base>
