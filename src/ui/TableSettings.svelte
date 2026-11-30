@@ -7,7 +7,8 @@
   // Changes apply at once; they are a view, not data, so "Rückgängig" does not take them back.
   const view = $derived(app.tableView);
   const unsorted = $derived(COLUMNS.filter((c) => !view.sort.some((s) => s.key === c.key)));
-  const isDefault = $derived(JSON.stringify(view) === JSON.stringify(DEFAULT_VIEW));
+  // Widths have their own button, so this reset leaves them alone.
+  const isDefault = $derived(JSON.stringify({ ...view, widths: {} }) === JSON.stringify(DEFAULT_VIEW));
 
   function addSort(key: string) {
     const def = COLUMN.get(key as ColumnKey);
@@ -84,7 +85,7 @@
   </div>
   <footer>
     <button class="btn" disabled={!Object.keys(view.widths).length} onclick={() => app.setTableView({ ...view, widths: {} })}>Spaltenbreiten zurücksetzen</button>
-    <button class="btn" disabled={isDefault} onclick={() => app.setTableView(structuredClone(DEFAULT_VIEW))}>Auf Standard zurücksetzen</button>
+    <button class="btn" disabled={isDefault} onclick={() => app.setTableView({ ...structuredClone(DEFAULT_VIEW), widths: view.widths })}>Spalten, Sortierung und Filter zurücksetzen</button>
   </footer>
 </div>
 

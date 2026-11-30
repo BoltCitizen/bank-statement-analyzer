@@ -16,6 +16,7 @@ import { suggestRules, type RuleSuggestion } from './suggest';
 import { evaluate } from './rules/evaluate';
 import { compileRules, effectiveCategories, type CompiledRule, type Effective } from './rules/apply';
 import type { GroupMode } from './group';
+import { CpiFormatError, mergeCpi, parseCpiCsv, type Cpi } from './cpi';
 import { DEFAULT_VIEW, mergedComment, normalizeView, type ColumnKey, type TableView } from './table';
 
 /** Result line of the last import, shown in the import box. */
@@ -109,6 +110,8 @@ export class App {
   ruleCounts = $state.raw<Map<string, number>>(new Map());
   /** All notes per transaction, merged into one text (column "Kommentar"). */
   notes = $state.raw<Map<string, string>>(new Map());
+  /** Consumer price index: bundled values with imported ones on top. */
+  cpi = $state.raw<Cpi>(mergeCpi([]));
   /** Layout of the transactions table. Changes show at once and are written shortly after. */
   tableView = $state.raw<TableView>(DEFAULT_VIEW);
   /** Layer "Tabelle" (columns and sorting) is open. */
@@ -275,6 +278,7 @@ export class App {
     this.migrated = st?.migrated ?? false;
     this.categoryNotes = st ? new Map(st.categoryNotes) : new Map();
     this.groupIgnored = st ? new Map(st.groupIgnored) : new Map();
+    this.cpi = mergeCpi(st?.cpi ?? []);
     this.effective = st ? effectiveCategories(this.transactions, st.tx, this.rules, { comments: st.comments, followUps: st.followUps }) : new Map();
     const ruleComment = new Map(this.rules.map((r) => [r.entry.rule, r.entry.comment]));
     const notes = new Map<string, string>();
@@ -393,6 +397,27 @@ export class App {
   newRule(when: string): void {
     this.ruleDraft = { when, category: '' };
     this.editingRule = '';
+  }
+
+  /**
+   * Imports consumer price index values from a Bundesbank CSV picked by the user.
+   * Only months that are new or changed are stored; nothing new is no step.
+   */
+  async importCpi(file: File): Promise<void> {
+    await this.guard(async () => {
+      let values: Map<string, number>;
+      try {
+        values = parseCpiCsv(new TextDecoder().decode(await file.arrayBuffer()));
+      } catch (e) {
+        if (e instanceof CpiFormatError) return void (this.errors = [...this.errors, `${file.name}: ${e.message}`]);
+        throw e;
+      }
+      const changed: Record<string, number> = {};
+      for (const [m, v] of values) if (this.cpi.get(m) !== v) changed[m] = v;
+      if (!Object.keys(changed).length) return;
+      await this.folder!.record([{ type: 'cpi', name: file.name, values: changed }]);
+      await this.saved();
+    });
   }
 
   /** Reads the Python app's state files and plans the migration. Writes nothing. */

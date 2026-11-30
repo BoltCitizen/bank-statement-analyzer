@@ -55,4 +55,5 @@ npm ci            # install (exact versions from package-lock.json)
 npm test          # unit tests
 npm run build     # type check + production build to dist/
 npm run test:e2e  # browser tests (Chromium) against a test build with an in-memory file layer
+node scripts/update-cpi.mjs <csv>  # rewrite the bundled price index from the Bundesbank CSV (monthly task)
 ```
