@@ -1,0 +1,4 @@
+exists,node_type,node,category,user_notes,user_window_start,user_window_end,actual_window_start,actual_window_end,months,transaction_count,total_sum,average_per_month
+x,parent,1,Expenses,Synthetic category summary,,,2026-01-01,2026-06-15,5.52,7,-8463.69,-1533.28
+x,leaf,1.1,Expenses · Card purchase,Synthetic manual category,,,2026-05-29,2026-05-29,1.00,1,-28.29,-28.29
+x,leaf,1.2,Expenses · Housing,Synthetic rule category,,,2026-01-01,2026-04-01,3.00,4,-8400.40,-2800.13

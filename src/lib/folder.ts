@@ -168,6 +168,11 @@ export class DataFolder {
     return action;
   }
 
+  /** Writes a planned import (see importer.ts) as one undoable action. */
+  async import(plan: NewEntry): Promise<void> {
+    await this.record([plan]);
+  }
+
   /** Manual categorization; null clears it. */
   async categorize(tx: string, category: string | null): Promise<void> {
     const prev = this.state.tx.get(tx)?.by ?? null;

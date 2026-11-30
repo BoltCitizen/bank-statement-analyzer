@@ -1,0 +1,9 @@
+version = 1
+
+[[rules]]
+id = "r_0001"
+rule_comment = "Synthetic housing payment"
+when = '''
+verwendungszweck contains "Contract" AND betrag < 0
+'''
+category = "Expenses · Housing"

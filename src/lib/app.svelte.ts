@@ -2,6 +2,20 @@ import { DataFolder, deviceIdFor } from './folder';
 import { FsAccessStore, folderAccessSupported } from './store/fsaccess';
 import type { FileStore } from './store/types';
 import { getLocal, setLocal } from './local';
+import { previewImport, resolveOpen, type ImportPreview } from './importer';
+import { FormatError } from './dkb/statement';
+import type { Transaction } from './transactions';
+import type { TxState } from './log/merge';
+
+/** Result line of the last import, shown in the import box. */
+export interface ImportResult {
+  name: string;
+  added: number;
+  known: number;
+  relinked: number;
+  missing: number;
+  duplicateFile: boolean;
+}
 
 export type Phase = 'loading' | 'unsupported' | 'pick' | 'permission' | 'device' | 'ready';
 export type View = 'start' | 'settings';
@@ -35,6 +49,12 @@ export class App {
   errors = $state<string[]>([]);
   canUndo = $state(false);
   busy = $state(false);
+  /** Snapshot for the views, newest first. Replaced (not mutated) after every change. */
+  transactions = $state.raw<Transaction[]>([]);
+  categories = $state.raw<Map<string, TxState>>(new Map());
+  /** An import waiting for the user to resolve unclear matches. */
+  pendingImport = $state.raw<ImportPreview | null>(null);
+  lastImport = $state.raw<ImportResult | null>(null);
 
   private store: FileStore | null = null;
   private handle: FileSystemDirectoryHandle | null = null;
@@ -165,6 +185,63 @@ export class App {
 
   private sync(): void {
     this.canUndo = this.folder?.canUndo ?? false;
+    const st = this.folder?.state;
+    this.transactions = st
+      ? [...st.transactions.values()].sort((a, b) => (a.date === b.date ? b.amountCents - a.amountCents : a.date < b.date ? 1 : -1))
+      : [];
+    this.categories = st ? new Map(st.tx) : new Map();
+  }
+
+  /** Reads a picked statement. Writes at once unless some rows need the user's choice. */
+  async importFile(file: File): Promise<void> {
+    await this.guard(async () => {
+      const f = this.folder;
+      if (!f) return;
+      let preview: ImportPreview;
+      try {
+        preview = await previewImport(new Uint8Array(await file.arrayBuffer()), file.name, f.state.transactions, f.state.files);
+      } catch (e) {
+        if (e instanceof FormatError) return void (this.errors = [...this.errors, `${file.name}: ${e.message}`]);
+        throw e;
+      }
+      if (preview.duplicateFile) {
+        this.lastImport = { name: file.name, added: 0, known: preview.known, relinked: 0, missing: 0, duplicateFile: true };
+        return;
+      }
+      if (preview.open.length) return void (this.pendingImport = preview);
+      await this.commit(preview, []);
+    });
+  }
+
+  /** Finishes a pending import with the user's choices (a transaction id, or null for "new"). */
+  async finishImport(choices: (string | null)[]): Promise<void> {
+    const p = this.pendingImport;
+    if (!p) return;
+    await this.guard(async () => {
+      await this.commit(p, choices);
+      this.pendingImport = null;
+    });
+  }
+
+  cancelImport(): void {
+    this.pendingImport = null;
+  }
+
+  private async commit(p: ImportPreview, choices: (string | null)[]): Promise<void> {
+    const plan = resolveOpen(p.plan, p.open, choices);
+    const nothing = !plan.rows.length && !plan.relinked.length && !plan.booked.length;
+    if (!nothing) {
+      await this.folder!.import(plan);
+      await this.saved();
+    }
+    this.lastImport = {
+      name: plan.name,
+      added: plan.rows.length,
+      known: p.known,
+      relinked: plan.relinked.length,
+      missing: p.missing.filter((t) => !plan.relinked.some((r) => r.id === t.id)).length,
+      duplicateFile: false,
+    };
   }
 
   private async guard(run: () => Promise<void>): Promise<void> {

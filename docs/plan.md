@@ -15,7 +15,7 @@ The frozen Python console app gets rebuilt as an offline web app. It runs from a
 | UI | German; App-Präferenzen applies in full |
 | Python app | Frozen: only blocking fixes until the migration is done |
 | Stack | Svelte + TypeScript + Vite; Vitest and Playwright; fonts and all code bundled |
-| Implementation | A Claude Code project with a coordinator (beta), working in a new GitHub repo; cloud threads build, Vincent merges |
+| Implementation | A Claude Code project with a coordinator (beta), working in a new GitHub repo; cloud threads build and merge their own PRs once tests pass |
 
 ## Scope and stages
 
@@ -39,35 +39,37 @@ Data flow: GitHub Pages (app code only) → phone (Vanadium) and laptop (Brave),
 
 | Path | Written by | Content |
 | --- | --- | --- |
-| `import/<hash>.csv` | Device that imported it | DKB CSV exactly as downloaded; the name is the content hash, so the same file imported on both devices is one file |
 | `log/<device>.jsonl` | That device only | Append-only list of changes: categorization, rule edit, follow-up, virtual transaction, reimbursement link, undo |
 | `migration/` | Laptop, once | Python state files as copied, plus the import report |
 
 - **Device names:** the first entry of each device's log holds its name. There is no shared `devices.json`, so no file is written by two devices. The browser remembers which log is its own.
 - **Current state = all CSVs + all logs merged by time.** Nothing derived is stored, which follows App-Präferenzen (keep external data in the original, compute derived values).
 - **Two devices change the same transaction before syncing:** the later change wins, and the transaction is marked so the conflict is visible. It is never resolved silently. Each change records which change it replaced, so a conflict is only marked when the writer had not seen the other device's change. A new entry's time is never earlier than the newest entry its device has read, so a clock that is behind can't reorder a deliberate change.
-- **Size:** at about 200 transactions a month, the logs grow by a few hundred KB a year (estimate). No compaction is needed in the first release.
+- **Import (Vincent, 2026-11-30):** statements are imported only by picking a file in the app; there is no import folder, so a changed or deleted file in the vault can't change the data. The import copies each new row, raw cells unchanged, into the importing device's log, with the file's hash, its format and its header. From then on the source file doesn't matter. The same file again is recognized by its hash.
+- **Size:** at about 200 transactions a month, the logs grow by roughly 1 MB a year including the copied rows (estimate). No compaction is needed in the first release.
 - **Sync conflict copies** that Cryptomator or pCloud create anyway get detected and reported with an error; they are not merged automatically.
 - **Undo** (fixed "Rückgängig" button) appends an undo entry to the log; nothing is deleted from it.
-- **Fallback if folder access fails on the phone:** one file per device (phone and laptop), each picked once on both devices. Imported CSVs are stored inside the importing device's file. Each device still writes only its own file.
+- **Fallback if folder access fails on the phone:** one file per device (phone and laptop), each picked once on both devices. Each device still writes only its own file.
 
 ## Data model
 
 A transaction gets its ID once, at first import, and keeps it. Everything else refers to that ID, never to the bank's fields. That way a field DKB reformats can't break categorizations again.
 
+**Formats:** the format is recognized from the header line. Each known DKB format has its own entry (current format; the format before 2023 from public descriptions, not yet checked against a real file). An unknown header, a wrong column count, an unreadable date or amount, or a file that isn't text is refused as a whole, with the reason and the header shown; nothing is imported from it. Files are read as UTF-8, or as Windows-1252 if they aren't valid UTF-8.
+
 **Identity on import:**
 
-1. Normalize each row (whitespace, case, number and date format) and build a fingerprint from it. Rows that are identical on the same day get an occurrence number, so two identical coffees stay two transactions.
-2. The fingerprint matches an existing transaction → same ID.
-3. No exact match, but date, amount and counterparty IBAN match one transaction → re-link to its ID and record the old and new values.
-4. Several candidates, or only a weak match → the user picks; the app never guesses.
-5. No match → new ID.
+1. Map the row onto the current DKB columns, normalize it (date, amount, whitespace and case) and build a fingerprint from date, amount, counterparty (payee of an expense, payer of an income) and purpose. Status, value date, references and the other party are left out, because they change or not every format has them. Rows that are identical on the same day get an occurrence number, so two identical coffees stay two transactions. So the same booking from two overlapping files, or from two formats, is one transaction.
+2. The fingerprint matches an existing transaction → known, nothing is stored. A pending booking that is now booked is marked booked.
+3. No match, but an existing transaction in the file's period with the same date and amount is no longer in the file, and its IBAN or purpose agree (several: narrowed by IBAN, then Kundenreferenz, like the Python app) → re-link to its ID and store the new row with the old key.
+4. Several candidates, or only a weak match → the user picks ("Zuordnen"); the app never guesses.
+5. No match → new transaction. Its ID is derived from its first key, so two devices importing the same file before syncing produce the same IDs.
 
-The Python app's re-link fix should be ported as it is. Its exact matching rules are still unread (see Migration).
+The result line says how many rows are new, already known, re-linked, and how many transactions of the period the file no longer lists.
 
 | Entity | Stored as | Rule |
 | --- | --- | --- |
-| Transaction | CSV row + ID entry in the log | The bank data stays unchanged; corrections are separate log entries |
+| Transaction | Imported row (raw cells) in the importing device's log | The bank data stays unchanged; corrections are separate log entries |
 | Category | Name in log entries | Normalized spelling per App-Präferenzen (e.g. "Lebensmittel", "Öpnv-Abo") |
 | Rule | Log entry: condition chips → category | A manual categorization always beats a rule; a rule never overwrites it |
 | Follow-up | Log entry on a transaction: note + optional date | Shown until it is marked done |
@@ -83,7 +85,7 @@ The migration is one-time and runs in the web app. Afterwards the Python app is 
 3. An import report compares the number of transactions, the number of categorized transactions and the total per category against the Python app. It stops on any difference.
 4. Rehearse first with synthetic CSVs and state files that the Python app itself produced, then run it once on the real vault.
 
-Still open: the state file formats, the rule language (TOML) and the exact re-link logic. They are in AGENTS.md, PROJECT_MEMORY.md and the code of the Python app (local folder "Agent Scope", not on GitHub so far).
+The state file formats, the rule language and the re-link logic are described in the Agent Scope findings (read 2026-11-30). Old transactions are matched by recomputing the Python uid (sha256 over all 12 columns as `name\0value\x1f`, NaN-like cells as empty) for every imported row of the current format.
 
 ## Hosting and safe updates
 
@@ -115,13 +117,13 @@ All tests run on synthetic data only. Real bank data never enters the repo, Clau
 - **Synthetic DKB CSVs:** a generator covers the formats the Python parser accepts, plus the known traps: a reformatted field, identical rows on the same day, umlauts and encoding, and header changes.
 - **Unit tests:** identity and re-link, merging the device logs (including a conflict), rules, undo, and migration against the import report.
 - **Browser tests:** run in Chromium with the file layer replaced by a test double. The real phone is checked by Vincent as he goes, so there are no "check on the phone" todos.
-- **Workflow:** a coordinator project in Claude Code splits each stage into threads. Every thread opens a pull request, and Vincent merges. A merge to the app repo deploys to the phone, so it stays his step. In the test repo, threads may merge themselves.
+- **Workflow:** a coordinator project in Claude Code splits each stage into threads. Every thread opens a pull request and merges it once tests pass (Vincent, 2026-11-26: as hands-off as possible).
 - **Todos carry no version numbers;** the build assigns the version.
 
 ## Open questions
 
 - [x] Does folder access work in Vanadium with the Cryptomator vault? Yes (folder test in `lab/folder-test/`, 2026-11-27): listing, creating, writing, overwriting without "(1)" copies and subfolders all work, and the laptop (Brave, mounted vault) sees the phone's files after pCloud sync. Catch: in the vault, a read right after a write returns an error, an empty file or the old content for up to about 5 s. So the app never reads back its own writes; it keeps what it wrote in memory.
-- [ ] Read the Python app (Agent Scope) for the state file formats, the rule language and the re-link logic.
+- [x] Read the Python app (Agent Scope) for the state file formats, the rule language and the re-link logic (2026-11-30).
 - [x] Tech stack: Svelte + TypeScript + Vite, tests with Vitest and Playwright (Vincent, 2026-11-26).
 - [ ] Python app after migration: read-only or retired?
 - [ ] Names of the views in the bottom bar.

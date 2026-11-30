@@ -1,0 +1,10 @@
+"Girokonto";"DE123"
+"Zeitraum:";"01.01.2024 – 31.12.2026";
+"Kontostand vom 29.05.2026:";"9.999,99 €"
+""
+"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"
+"01.01.26";"01.01.26";"Gebucht";"Usher";"LANDLORD";"Contract Nr. 123.456, Jan 26";"Ausgang";"DE987";"-2000";"DE876";"MREF-1010101";"ZL112233"
+"01.02.26";"01.02.26";"Gebucht";"USHER";"landlord";"Contract Nr. 123.456, Feb 26";"Ausgang";"DE987";"-2000";"DE876";"MREF-1010101";"ZL136987"
+"01.03.26";"01.03.26";"Gebucht";"usher";"LaNdLoRd";"Contract Nr. 123.456, Mar 26";"Ausgang";"DE987";"-2200,20";"DE876";"MREF-1010101";"ZL346234"
+"01.04.26";"01.03.26";"Gebucht";"uShEr";"Landlord";"Contract Nr. 123.456, Apr 26";"Ausgang";"DE987";"-2200,20";"DE876";"MREF-1010101";"ZL262456"
+"29.05.26";"29.05.26";"Gebucht";"ISSUER";"Firma/Ausland";"VISA Debitkartenumsatz vom 29.05.2026";"Ausgang";"DE111";"-28,29";"";"";"2345736573567"

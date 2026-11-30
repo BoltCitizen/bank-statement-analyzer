@@ -1,0 +1,2 @@
+uid,Buchungsdatum,Wertstellung,Status,Zahlungspflichtige*r,Zahlungsempfänger*in,Verwendungszweck,Umsatztyp,IBAN,Betrag (€),Gläubiger-ID,Mandatsreferenz,Kundenreferenz,vta_comment
+V1,15.06.26,,,,,Synthetic cash adjustment,,,"-15,00",,,,Synthetic virtual transaction

@@ -1,0 +1,26 @@
+{
+  "max_output_width": 120,
+  "visible_columns": [
+    "Betrag (€)",
+    "Buchungsdatum",
+    "Verwendungszweck",
+    "Zahlungsempfänger*in",
+    "Zahlungspflichtige*r"
+  ],
+  "minimum_column_gap_chars": 4,
+  "use_regex_suggestions": false,
+  "default_transactions_view": {
+    "filter": "all",
+    "category": null,
+    "grouped": false,
+    "shown_group": "highest_abs_volume",
+    "transaction_order": "date_newest",
+    "display_limit": 9
+  },
+  "suggestion_thresholds": {
+    "rule_min_letters": 2,
+    "rule_min_digits": 3,
+    "group_min_letters": 2,
+    "group_min_digits": 3
+  }
+}
