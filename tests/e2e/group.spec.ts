@@ -19,12 +19,12 @@ async function longPress(page: Page, target: ReturnType<Page['getByRole']>) {
 
 const nav = (page: Page, name: string) => page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name });
 
-test('Kategorisieren shows the largest group; one category for all of it, then the next group comes', async ({ page }) => {
+test('Kategorisieren shows the largest group; "Von Hand" sets one category for all of it, then the next group comes', async ({ page }) => {
   await nav(page, 'Kategorisieren').click();
   await expect(page.getByTestId('open-count')).toHaveText('5');
   await expect(page.getByTestId('group-label')).toHaveText(/usher/);
   await expect(page.getByTestId('group-tx')).toHaveCount(4);
-  await page.getByRole('button', { name: 'Kategorie · 4' }).click();
+  await page.getByRole('button', { name: 'Von Hand · 4' }).click();
   const dialog = page.getByRole('dialog', { name: /Kategorie · 4 Umsätze/ });
   await dialog.getByLabel('Suche').fill('#Wohnen');
   await dialog.getByLabel('Suche').press('Enter');
@@ -37,20 +37,46 @@ test('Kategorisieren shows the largest group; one category for all of it, then t
   await expect(page.getByTestId('open-count')).toHaveText('5');
 });
 
-test('"Regel" opens the rule editor with the group condition; saving it categorizes the group', async ({ page }) => {
+test('the group is a rule proposal: choose a category, see the hits, save the rule; the next group comes', async ({ page }) => {
   await nav(page, 'Kategorisieren').click();
-  await page.getByTestId('group').getByRole('button', { name: 'Regel', exact: true }).click();
+  const group = page.getByTestId('group');
+  await expect(page.getByTestId('group-label')).toHaveText(/usher/);
+  await expect(page.getByTestId('rule-hits')).toHaveText('Regel trifft 4, davon 4 ohne Kategorie');
+  await expect(group.getByRole('button', { name: 'Regel speichern' })).toBeDisabled();
+  await group.getByRole('button', { name: 'Treffer zeigen' }).click();
+  await expect(group.getByRole('list', { name: 'Treffer der Regel' }).getByRole('listitem')).toHaveCount(4);
+  const cat = group.getByRole('textbox', { name: 'Kategorie' });
+  await cat.fill('#Miete');
+  await cat.press('Enter');
+  await group.getByRole('button', { name: 'Regel speichern' }).click();
+  await expect(page.getByTestId('open-count')).toHaveText('1');
+  await expect(page.getByTestId('group-label')).not.toHaveText(/usher/);
+  await nav(page, 'Regeln').click();
+  await expect(page.getByTestId('rule')).toHaveText([/usher.*4.*Miete/]);
+});
+
+test('"Bedingung ändern" opens the rule editor with the group condition and the chosen category', async ({ page }) => {
+  await nav(page, 'Kategorisieren').click();
+  const cat = page.getByTestId('group').getByRole('textbox', { name: 'Kategorie' });
+  await cat.fill('#Miete');
+  await cat.press('Enter');
+  await page.getByRole('button', { name: 'Bedingung ändern' }).click();
   const editor = page.getByRole('dialog', { name: 'Neue Regel' });
   await expect(editor.getByTestId('cond-chip')).toHaveText(/usher/);
   await expect(editor.getByTestId('matches')).toHaveText('Trifft 4 Umsätze');
-  const cat = editor.getByRole('textbox', { name: 'Kategorie' });
-  await cat.fill('#Miete');
-  await cat.press('Enter');
+  await expect(editor.getByRole('textbox', { name: 'Kategorie' })).toHaveValue('Miete');
   await editor.getByRole('button', { name: 'Speichern' }).click();
-  await expect(editor).toBeHidden();
   await expect(page.getByTestId('open-count')).toHaveText('1');
-  await nav(page, 'Regeln').click();
-  await expect(page.getByTestId('rule')).toHaveText([/usher.*4.*Miete/]);
+});
+
+test('a rule from chosen transactions starts with everything they share', async ({ page }) => {
+  await nav(page, 'Kategorisieren').click();
+  await longPress(page, page.getByTestId('group-tx').first().getByRole('button'));
+  await page.getByTestId('group-tx').nth(1).getByRole('button').click();
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Regel' }).click();
+  const editor = page.getByRole('dialog', { name: 'Neue Regel' });
+  await expect(editor.getByTestId('cond-chip')).toHaveCount(7);
+  await expect(editor.getByTestId('cond-chip').first()).toHaveText(/usher/i);
 });
 
 test('"Überspringen" hides a group for the session, "Nie gruppieren" for good (listed in Einstellungen)', async ({ page }) => {
