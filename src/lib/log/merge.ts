@@ -1,4 +1,4 @@
-import type { CategorizeEntry, ImportEntry, LogEntry } from './types';
+import type { CategorizeEntry, ImportEntry, LogEntry, RuleEntry } from './types';
 import { buildTransactions, type Transaction } from '../transactions';
 
 export interface LogProblem {
@@ -51,6 +51,8 @@ export interface State {
   transactions: Map<string, Transaction>;
   /** Hashes of imported files. */
   files: Set<string>;
+  /** Current rules in order (deleted ones left out). */
+  rules: RuleEntry[];
   /** Actions that are taken back. */
   undone: Set<string>;
 }
@@ -63,6 +65,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
   const devices = new Map<string, string>();
   const tx = new Map<string, TxState>();
   const imports: ImportEntry[] = [];
+  const rules = new Map<string, RuleEntry>();
   // The last categorization per tx, including undone ones, to judge "prev".
   for (const e of all) {
     if (e.type === 'device') {
@@ -72,8 +75,12 @@ export function mergeLogs(logs: LogEntry[][]): State {
     if (undone.has(e.action)) continue;
     if (e.type === 'import') imports.push(e);
     else if (e.type === 'categorize') applyCategorize(tx, e);
+    else if (e.type === 'rule') rules.set(e.rule, e);
   }
-  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)) };
+  const ordered = [...rules.values()]
+    .filter((r) => !r.deleted)
+    .sort((a, b) => a.pos - b.pos || (a.rule < b.rule ? -1 : 1));
+  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), rules: ordered };
 }
 
 function applyCategorize(tx: Map<string, TxState>, e: CategorizeEntry): void {

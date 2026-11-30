@@ -7,6 +7,7 @@ import { FormatError } from './dkb/statement';
 import type { Transaction } from './transactions';
 import type { TxState } from './log/merge';
 import { canonicalCategory } from './names';
+import { compileRules, effectiveCategories, type CompiledRule, type Effective } from './rules/apply';
 
 /** Result line of the last import, shown in the import box. */
 export interface ImportResult {
@@ -60,6 +61,9 @@ export class App {
   picking = $state<string | null>(null);
   /** All categories in use, sorted. */
   knownCategories = $state.raw<string[]>([]);
+  /** Category per transaction after manual choices and rules. */
+  effective = $state.raw<Map<string, Effective>>(new Map());
+  rules = $state.raw<CompiledRule[]>([]);
 
   private store: FileStore | null = null;
   private handle: FileSystemDirectoryHandle | null = null;
@@ -195,8 +199,11 @@ export class App {
       ? [...st.transactions.values()].sort((a, b) => (a.date === b.date ? b.amountCents - a.amountCents : a.date < b.date ? 1 : -1))
       : [];
     this.categories = st ? new Map(st.tx) : new Map();
+    this.rules = st ? compileRules(st.rules) : [];
+    this.effective = st ? effectiveCategories(st.transactions.values(), st.tx, this.rules) : new Map();
     const cats = new Set<string>();
     for (const c of this.categories.values()) if (c.category) cats.add(c.category);
+    for (const r of this.rules) cats.add(r.entry.category);
     this.knownCategories = [...cats].sort((a, b) => a.localeCompare(b, 'de'));
   }
 

@@ -43,6 +43,7 @@
     <ul>
       {#each app.transactions as t (t.id)}
         {@const cat = app.categories.get(t.id)}
+        {@const eff = app.effective.get(t.id)}
         <li data-testid="tx">
           <button class="tx" onclick={() => (app.picking = t.id)} aria-label="Kategorie für {counterparty(t)}">
           <div class="name">
@@ -50,7 +51,7 @@
             <span class="muted small">{formatDate(t.date)} · {t.purpose}</span>
           </div>
           <span class="num amount" class:income={t.amountCents > 0}>{t.pending ? '≈ ' : ''}{formatCents(t.amountCents)}</span>
-          <span class="status" class:conflict={cat?.conflict}>{cat?.category ?? ''}{cat?.conflict ? ' ⚠' : ''}</span>
+          <span class="status" class:conflict={cat?.conflict} class:muted={eff?.rule}>{eff?.category ?? ''}{cat?.conflict ? ' ⚠' : ''}</span>
           </button>
         </li>
       {/each}

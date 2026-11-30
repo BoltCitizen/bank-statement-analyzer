@@ -173,6 +173,11 @@ export class DataFolder {
     await this.record([plan]);
   }
 
+  /** Adds or changes a rule (when must already be canonical). */
+  async setRule(r: { rule: string; when: string; category: string; comment: string; pos: number; deleted?: boolean }): Promise<void> {
+    await this.record([{ type: 'rule', ...r }]);
+  }
+
   /** Manual categorization; null clears it. */
   async categorize(tx: string, category: string | null): Promise<void> {
     const prev = this.state.tx.get(tx)?.by ?? null;
