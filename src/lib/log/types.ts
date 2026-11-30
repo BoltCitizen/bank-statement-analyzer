@@ -2,7 +2,7 @@
  * One line of log/<device>.jsonl. Each device appends only to its own file.
  * Current state = all CSVs + all device logs merged by time (see merge.ts).
  */
-export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry;
+export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry;
 
 interface Base {
   /** Unique: "<device>:<seq>". */
@@ -29,6 +29,33 @@ export interface CategorizeEntry extends Base {
   category: string | null;
   /** Id of the categorization of this tx the writer saw as current, or null. Used to see conflicts. */
   prev: string | null;
+  /** Note with the categorization (the Python app's mc_comment). */
+  comment?: string;
+  migrated?: boolean;
+}
+
+/** Follow-up note on a transaction (stage 4 shows them; migrated ones are kept from the start). */
+export interface FollowUpEntry extends Base {
+  type: 'followup';
+  tx: string;
+  note: string | null;
+  migrated?: boolean;
+}
+
+/** A transaction that is not on a statement (stage 4). Cells use the current DKB columns. */
+export interface VirtualEntry extends Base {
+  type: 'virtual';
+  vid: string;
+  cells: Record<string, string>;
+  comment: string;
+  migrated?: boolean;
+}
+
+/** The Python app's state files, kept unchanged with the migration so nothing is lost. */
+export interface MigrationEntry extends Base {
+  type: 'migration';
+  files: Record<string, string>;
+  report: string[];
 }
 
 /** Takes back one earlier action (all its entries). Never undone itself; log entries are never deleted. */
@@ -88,9 +115,13 @@ export interface RuleEntry extends Base {
   comment: string;
   pos: number;
   deleted?: boolean;
+  migrated?: boolean;
 }
 
 export type NewEntry =
+  | Omit<FollowUpEntry, keyof Base>
+  | Omit<VirtualEntry, keyof Base>
+  | Omit<MigrationEntry, keyof Base>
   | Omit<RuleEntry, keyof Base>
   | Omit<ImportEntry, keyof Base>
   | Omit<DeviceEntry, keyof Base>

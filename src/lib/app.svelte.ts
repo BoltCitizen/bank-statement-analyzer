@@ -7,6 +7,7 @@ import { FormatError } from './dkb/statement';
 import type { Transaction } from './transactions';
 import type { TxState } from './log/merge';
 import { canonicalCategory } from './names';
+import { planMigration, type MigrationPlan } from './migration';
 import { compileRules, effectiveCategories, type CompiledRule, type Effective } from './rules/apply';
 
 /** Result line of the last import, shown in the import box. */
@@ -64,6 +65,9 @@ export class App {
   /** Category per transaction after manual choices and rules. */
   effective = $state.raw<Map<string, Effective>>(new Map());
   rules = $state.raw<CompiledRule[]>([]);
+  /** A planned migration from the Python app, shown with its report until taken over or closed. */
+  pendingMigration = $state.raw<MigrationPlan | null>(null);
+  migrated = $state(false);
 
   private store: FileStore | null = null;
   private handle: FileSystemDirectoryHandle | null = null;
@@ -200,7 +204,8 @@ export class App {
       : [];
     this.categories = st ? new Map(st.tx) : new Map();
     this.rules = st ? compileRules(st.rules) : [];
-    this.effective = st ? effectiveCategories(st.transactions.values(), st.tx, this.rules) : new Map();
+    this.migrated = st?.migrated ?? false;
+    this.effective = st ? effectiveCategories(st.transactions.values(), st.tx, this.rules, { comments: st.comments, followUps: st.followUps }) : new Map();
     const cats = new Set<string>();
     for (const c of this.categories.values()) if (c.category) cats.add(c.category);
     for (const r of this.rules) cats.add(r.entry.category);
@@ -249,6 +254,31 @@ export class App {
       await this.folder!.categorize(tx, name);
       await this.saved();
     });
+  }
+
+  /** Reads the Python app's files and checks them against its category results. Writes nothing. */
+  async readMigration(files: File[]): Promise<void> {
+    await this.guard(async () => {
+      const f = this.folder;
+      if (!f || !files.length) return;
+      const picked = await Promise.all(files.map(async (x) => ({ name: x.name, bytes: new Uint8Array(await x.arrayBuffer()) })));
+      this.pendingMigration = await planMigration(picked, f.state, (e) => f.preview(e));
+    });
+  }
+
+  /** "Übernehmen": writes the migration as one undoable step. Only without differences. */
+  async finishMigration(): Promise<void> {
+    const m = this.pendingMigration;
+    if (!m || m.differences.length) return;
+    await this.guard(async () => {
+      await this.folder!.record(m.entries);
+      this.pendingMigration = null;
+      await this.saved();
+    });
+  }
+
+  cancelMigration(): void {
+    this.pendingMigration = null;
   }
 
   cancelImport(): void {

@@ -131,7 +131,7 @@ export class DataFolder {
   }
 
   /** Writes one user action (one or more entries) to this device's log. */
-  async record(newEntries: NewEntry[], opts: { undoable?: boolean } = {}): Promise<string> {
+  private build(newEntries: NewEntry[]): { written: LogEntry[]; seq: number; action: string } {
     // Never earlier than anything this device has seen, so a change made after
     // seeing another device's change also sorts after it, even with a clock behind.
     const latest = this.entries.flat().reduce((m, e) => Math.max(m, Date.parse(e.ts)), 0);
@@ -142,6 +142,18 @@ export class DataFolder {
       seq += 1;
       return { ...n, id: `${this.device}:${seq}`, device: this.device, seq, ts, action } as LogEntry;
     });
+    return { written, seq, action };
+  }
+
+  /** The state as it would be after these entries, without writing anything. */
+  preview(newEntries: NewEntry[]): State {
+    const { written } = this.build(newEntries);
+    const others = this.entries.filter((l) => l !== this.own);
+    return mergeLogs([...others, [...this.own, ...written]]);
+  }
+
+  async record(newEntries: NewEntry[], opts: { undoable?: boolean } = {}): Promise<string> {
+    const { written, seq, action } = this.build(newEntries);
     const next = [...this.own, ...written];
     // Whole file from memory: no append, no read-back of our own file.
     await this.store.write(this.logPath, next.map((e) => JSON.stringify(e) + '\n').join(''));
