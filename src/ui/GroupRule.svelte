@@ -71,10 +71,11 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
+    font-size: 1.125rem;
   }
   /* A full rule can be long: body size, not a title. */
   .cond {
-    font: var(--md-body-large);
+    font-weight: 500;
     overflow-wrap: anywhere;
   }
   .hits {

@@ -24,7 +24,10 @@ test('Kategorisieren shows the largest group; "Manuell kategorisieren" sets one 
   await expect(page.getByTestId('open-count')).toHaveText('5');
   await expect(page.getByTestId('group-label')).toHaveText(/usher/);
   await expect(page.getByTestId('group-tx')).toHaveCount(4);
-  await page.getByRole('button', { name: 'Manuell kategorisieren · 4' }).click();
+  // Like the Python app: first pick the transactions (all preselected), then the category.
+  await page.getByRole('button', { name: 'Manuell kategorisieren', exact: true }).click();
+  await expect(page.getByTestId('selected-count')).toHaveText('4');
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
   const dialog = page.getByRole('dialog', { name: /Kategorie · 4 Umsätze/ });
   await dialog.getByLabel('Suche').fill('#Wohnen');
   await dialog.getByLabel('Suche').press('Enter');
@@ -101,13 +104,13 @@ test('"Überspringen" hides a group for the session, "Nie gruppieren" for good (
   await expect(page.getByTestId('ignored')).toHaveCount(0);
 });
 
-test('"Zuerst" picks the first group: income, expenses, absolute total or most transactions', async ({ page }) => {
+test('"Modus" picks the group: income, expenses, absolute total or most transactions', async ({ page }) => {
   await nav(page, 'Kategorisieren').click();
-  await page.getByRole('combobox', { name: 'Zuerst' }).selectOption({ label: 'Größte Einnahmen' });
+  await page.getByRole('combobox', { name: 'Modus' }).selectOption({ label: 'Größte Einnahmen' });
   // No income at all: no group, the rest is shown as it is.
   await expect(page.getByTestId('group-label')).toHaveText('Ohne gemeinsames Merkmal');
   await expect(page.getByTestId('group-tx')).toHaveCount(5);
-  await page.getByRole('combobox', { name: 'Zuerst' }).selectOption({ label: 'Meiste Umsätze' });
+  await page.getByRole('combobox', { name: 'Modus' }).selectOption({ label: 'Meiste Umsätze' });
   await expect(page.getByTestId('group-tx')).toHaveCount(4);
 });
 
