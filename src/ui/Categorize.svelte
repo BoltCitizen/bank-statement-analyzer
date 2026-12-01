@@ -6,7 +6,7 @@
   import { whenLabel } from '../lib/rules/chips';
   import type { Transaction } from '../lib/transactions';
   import Figures from './Figures.svelte';
-  import { rowComparator, type RowContext } from '../lib/table';
+  import { MIN_SPLIT, rowComparator, type RowContext } from '../lib/table';
   import TxTable from './TxTable.svelte';
   import Help from './Help.svelte';
   let { app }: { app: App } = $props();
@@ -43,6 +43,32 @@
     if (sel && !members.some((t) => sel.has(t.id))) app.selection = null;
   });
 
+  // The border between the left column and the table, dragged like a column edge in Umsätze; stored with the table layout.
+  let layoutEl = $state<HTMLElement | null>(null);
+  const remPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  function startSplit(e: PointerEvent) {
+    e.preventDefault();
+    const handle = e.currentTarget as HTMLElement;
+    const left = layoutEl?.getBoundingClientRect().left ?? 0;
+    const width = layoutEl?.getBoundingClientRect().width ?? 0;
+    handle.setPointerCapture(e.pointerId);
+    let rem = app.tableView.split ?? 0;
+    const move = (ev: PointerEvent) => {
+      const px = Math.min(Math.max(ev.clientX - left, MIN_SPLIT * remPx()), width - MIN_SPLIT * remPx());
+      rem = px / remPx();
+      app.tableView = { ...app.tableView, split: rem }; // shown at once, written on release
+    };
+    const up = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', up);
+      handle.removeEventListener('pointercancel', up);
+      app.setTableView({ ...app.tableView, split: Math.round(rem * 10) / 10 });
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+    handle.addEventListener('pointercancel', up);
+  }
+
   // A rule from chosen transactions starts with what they all share (Python: examples → suggested condition).
   function ruleFor(txs: Transaction[]) {
     const when = suggestCondition(txs, app.folder?.state.exclusions ?? [], app.groupSettings) ?? group?.when ?? '';
@@ -59,7 +85,11 @@
   </div>
 {/if}
 
-<div class="layout" class:empty={!members.length}>
+<div class="layout" class:empty={!members.length} bind:this={layoutEl} style:--split={app.tableView.split ? `${app.tableView.split}rem` : undefined} style:--cols={app.tableView.split ? `${app.tableView.split}rem minmax(0, 1fr)` : undefined}>
+  {#if members.length}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <span class="split" title="Breite ziehen · Doppelklick: zurücksetzen" data-testid="split" onpointerdown={startSplit} ondblclick={() => app.setTableView({ ...app.tableView, split: undefined })}></span>
+  {/if}
   <section class="box open" aria-label="Info">
     <div class="row">
       <h2>Info</h2>
@@ -153,10 +183,39 @@
     .layout:not(.empty) {
       display: grid;
       /* The table is where the work happens: it gets the larger part. */
-      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      grid-template-columns: var(--cols, minmax(0, 2fr) minmax(0, 3fr));
       grid-template-rows: auto auto 1fr;
       grid-template-areas: 'open list' 'group list' 'rule list';
       align-items: start;
+      position: relative;
+    }
+    /* In the 16 px gap after the left column (default 2/5 of the row). */
+    .layout:not(.empty) .split {
+      display: block;
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: calc(var(--split) + 2px);
+      width: 12px;
+      cursor: col-resize;
+      touch-action: none;
+      z-index: 1;
+    }
+    .layout:not(.empty):not([style*='--split']) .split {
+      left: calc(40% - 4.4px);
+    }
+    .split::after {
+      content: '';
+      position: absolute;
+      left: 5px;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      border-radius: 1px;
+      background: var(--md-outline-variant);
+    }
+    .split:hover::after {
+      background: var(--md-primary);
     }
     .open {
       grid-area: open;
@@ -219,8 +278,14 @@
   }
   @media (min-width: 1400px) {
     .layout:not(.empty) {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+      grid-template-columns: var(--cols, minmax(0, 1fr) minmax(0, 2fr));
     }
+    .layout:not(.empty):not([style*='--split']) .split {
+      left: calc(33.333% - 3.3px);
+    }
+  }
+  .split {
+    display: none;
   }
   .selbar {
     position: fixed;

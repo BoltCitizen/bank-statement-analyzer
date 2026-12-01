@@ -42,6 +42,8 @@ export interface TableView {
   filters: Partial<Record<ColumnKey, Filter>>;
   /** Widths set by hand, in rem; a missing column has its default width. */
   widths: Partial<Record<ColumnKey, number>>;
+  /** Kategorisieren on a wide window: width of the left column (Info, Gruppe, Regel) in rem, dragged by hand. */
+  split?: number;
 }
 
 export interface SortLevel {
@@ -143,8 +145,13 @@ export function normalizeView(raw: unknown): TableView {
   for (const [key, w] of Object.entries(v.widths && typeof v.widths === 'object' ? v.widths : {})) {
     if (COLUMN.has(key as ColumnKey) && typeof w === 'number' && Number.isFinite(w)) widths[key as ColumnKey] = Math.max(MIN_WIDTH, Math.round(w * 10) / 10);
   }
-  return { columns, sort, filters, widths };
+  const out: TableView = { columns, sort, filters, widths };
+  if (typeof v.split === 'number' && Number.isFinite(v.split)) out.split = Math.max(MIN_SPLIT, Math.round(v.split * 10) / 10);
+  return out;
 }
+
+/** Narrowest left column in Kategorisieren, in rem. */
+export const MIN_SPLIT = 16;
 
 export function shownColumns(view: TableView): ColumnDef[] {
   return view.columns.filter((c) => c.shown).map((c) => COLUMN.get(c.key)!);
