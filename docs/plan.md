@@ -154,5 +154,6 @@ All tests run on synthetic data only. Real bank data never enters the repo, Clau
 - [ ] Regeln: which changes make the view clear (column heads, rule number, help, a tap on the count lists the rule's transactions)?
 - [ ] Bereinigen: one "Alle übernehmen" or each item on its own?
 - [x] Kategorisieren, Vincent's feedback (2026-11-30, built the same day): every view uses the full window width (no 720 px cap); section headings are headline-small (24 px); no text under 16 px; the count sits in an "Info" box with the figures; separate boxes Gruppe (criterion, Umsätze, Summe, Kleinster, Größter) · Betroffene Umsätze · Regel (criterion prefilled, category, comment). On windows from 1000 px Gruppe and Regel stand left, Betroffene Umsätze right.
+- [ ] Todo (Vincent, 2026-12-01): check the whole app for Material 3 conformance (type hierarchy, labels vs. values). Not done yet; bundle with a bigger update.
 - [ ] Names of the views in the bottom bar. For now: "Umsätze" and "Regeln" (Claude, 2026-11-30); later stages add theirs.
 - [x] Does the Android document provider keep folder access after a phone restart without asking again? Yes (2026-11-27): the stored folder handle had permission without a prompt after a restart.
