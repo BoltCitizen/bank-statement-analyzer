@@ -4,9 +4,11 @@
   import { GROUP_MODES, suggestCondition, topGroup } from '../lib/group';
   import GroupRule from './GroupRule.svelte';
   import { whenLabel } from '../lib/rules/chips';
-  import { counterparty, type Transaction } from '../lib/transactions';
-  import { formatCents, formatDate } from '../lib/format';
-  import { longpress } from '../lib/longpress';
+  import type { Transaction } from '../lib/transactions';
+  import { formatCents } from '../lib/format';
+  import { rowComparator, type RowContext } from '../lib/table';
+  import TxTable from './TxTable.svelte';
+  import Help from './Help.svelte';
   let { app }: { app: App } = $props();
 
   // Open: no category (manual or rule), no open follow-up, not skipped in this session.
@@ -17,13 +19,19 @@
   // Without a group (nothing in common left), the rest is shown as it is.
   const members = $derived<Transaction[]>(group ? group.members : candidates);
   const groupKey = $derived(group ? `${group.column}\u001f${group.value}` : '');
+  // The members in the table's stored order (its filters belong to Umsätze and don't apply here).
+  const ctx: RowContext = {
+    category: (t) => app.effective.get(t.id)?.category ?? '',
+    comment: (t) => app.notes.get(t.id) ?? '',
+  };
+  const rows = $derived([...members].sort(rowComparator(app.tableView, ctx)));
   // Without category but with an open follow-up: not offered here (Python: "f !exists").
   const followUpOpen = $derived(app.transactions.filter((t) => !app.effective.get(t.id) && app.followUps.has(t.id)).length);
   const amounts = $derived(members.map((t) => t.amountCents));
   const sum = $derived(amounts.reduce((a, b) => a + b, 0));
   const min = $derived(Math.min(...amounts));
   const max = $derived(Math.max(...amounts));
-  // With a rule proposal, saving the rule is the main way; without one, "Von Hand".
+  // With a rule proposal, saving the rule is the main way; without one, manual categorizing.
   const hasRule = $derived(!!(suggestCondition(members, app.folder?.state.exclusions ?? [], app.groupSettings) ?? group?.when));
 
   const sel = $derived(app.selection);
@@ -74,6 +82,7 @@
           {#each GROUP_MODES as [mode, label] (mode)}<option value={mode}>{label}</option>{/each}
         </select>
       </label>
+      <Help term="Zuerst" text="Welche Gruppe zuerst kommt: die mit der größten Summe aller Beträge ohne Vorzeichen, der größten Summe der Einnahmen, der größten Summe der Ausgaben oder den meisten Umsätzen." />
       {#if skippedOpen}
         <button class="btn" onclick={() => (app.skipped = new Set())}>Übersprungene zurückholen</button>
       {/if}
@@ -83,49 +92,42 @@
   {#if members.length}
     <section class="box group" aria-label="Gruppe" data-testid="group">
       <h2>Gruppe</h2>
-      <div class="part">
-        <span class="muted">Kriterium</span>
-        <span class="cond" data-testid="group-label">{group ? whenLabel(group.when) : 'Ohne gemeinsames Merkmal'}</span>
-      </div>
-      <dl class="stats">
-        <div class="row"><dt>Umsätze</dt><dd class="num">{members.length}</dd></div>
-        <div class="row"><dt>Summe</dt><dd class="num" class:income={sum > 0}>{formatCents(sum)}</dd></div>
+      <dl class="facts">
+        <div class="fact">
+          <dt>Kriterium <Help term="Kriterium" text="Was diese Umsätze gemeinsam haben: ein Wort eines Namens oder des Verwendungszwecks oder ein ganzer Wert. Nach dem Wert mit der größten Summe gebildet, einstellbar unter „Zuerst“." /></dt>
+          <dd data-testid="group-label">{group ? whenLabel(group.when) : 'Ohne gemeinsames Merkmal'}</dd>
+        </div>
+        <div class="fact"><dt>Umsätze</dt><dd class="num">{members.length}</dd></div>
+        <div class="fact">
+          <dt>Summe <Help term="Summe" text="Mit Vorzeichen: Einnahmen plus, Ausgaben minus. Nicht absolut." /></dt>
+          <dd class="num" class:income={sum > 0}>{formatCents(sum)}</dd>
+        </div>
         {#if members.length > 1}
-          <div class="row"><dt>Kleinster</dt><dd class="num" class:income={min > 0}>{formatCents(min)}</dd></div>
-          <div class="row"><dt>Größter</dt><dd class="num" class:income={max > 0}>{formatCents(max)}</dd></div>
+          <div class="fact"><dt>Kleinster Betrag</dt><dd class="num" class:income={min > 0}>{formatCents(min)}</dd></div>
+          <div class="fact"><dt>Größter Betrag</dt><dd class="num" class:income={max > 0}>{formatCents(max)}</dd></div>
         {/if}
       </dl>
-      <div class="btns">
-        <button class="btn" class:filled={!hasRule} disabled={app.busy} onclick={() => (app.pickingMany = members.map((t) => t.id))}>Von Hand · <span class="num">{members.length}</span></button>
-        <button class="btn" onclick={() => app.skip(members.map((t) => t.id))}>Überspringen</button>
+      <div class="acts">
+        <div class="act">
+          <button class="btn" class:filled={!hasRule} disabled={app.busy} onclick={() => (app.pickingMany = members.map((t) => t.id))}>Manuell kategorisieren · <span class="num">{members.length}</span></button>
+          <Help term="Manuell kategorisieren" text="Gibt diesen Umsätzen direkt eine Kategorie, ohne Regel. Spätere Umsätze dieser Art sind nicht erfasst; dafür eine Regel speichern." />
+        </div>
+        <div class="act">
+          <button class="btn" onclick={() => app.skip(members.map((t) => t.id))}>Überspringen</button>
+          <Help term="Überspringen" text="Legt diese Gruppe bis zum Schließen der App beiseite und zeigt die nächste. Nichts wird gespeichert; „Übersprungene zurückholen“ holt sie wieder." />
+        </div>
         {#if group}
-          <button class="btn" disabled={app.busy} onclick={() => app.ignoreGroup(group.column, group.value)}>Nie gruppieren</button>
+          <div class="act">
+            <button class="btn" disabled={app.busy} onclick={() => app.ignoreGroup(group.column, group.value)}>Nie gruppieren</button>
+            <Help term="Nie gruppieren" text="Dieses Kriterium bildet nie wieder eine Gruppe, zum Beispiel ein Allerweltswort wie „GmbH“. Gespeichert; in den Einstellungen wieder zu entfernen. Die Umsätze bleiben offen." />
+          </div>
         {/if}
       </div>
     </section>
 
     <section class="box list" aria-label="Betroffene Umsätze">
       <h2>Betroffene Umsätze</h2>
-      <ul>
-        {#each members as t (t.id)}
-          <li data-testid="group-tx">
-            <button
-              class="tx"
-              class:selected={sel?.has(t.id)}
-              use:longpress={() => toggle(t.id)}
-              onclick={() => (sel ? toggle(t.id) : (app.picking = t.id))}
-              aria-pressed={sel ? sel.has(t.id) : undefined}
-              aria-label="Kategorie für {counterparty(t)}"
-            >
-              <div class="name">
-                <span class="party">{counterparty(t)}</span>
-                <span class="muted">{formatDate(t.date)} · {t.purpose}</span>
-              </div>
-              <span class="num amount" class:income={t.amountCents > 0}>{t.pending ? '≈ ' : ''}{formatCents(t.amountCents)}</span>
-            </button>
-          </li>
-        {/each}
-      </ul>
+      <TxTable {app} rows={rows} {ctx} {sel} {toggle} onpick={(id) => (app.picking = id)} testid="group-tx" filters={false} />
     </section>
 
     <div class="rule">
@@ -162,7 +164,8 @@
   @media (min-width: 1000px) {
     .layout:not(.empty) {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      /* The table is where the work happens: it gets the larger part. */
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
       grid-template-rows: auto auto 1fr;
       grid-template-areas: 'open list' 'group list' 'rule list';
       align-items: start;
@@ -189,27 +192,45 @@
     justify-content: flex-start;
     align-items: flex-end;
   }
-  .part {
+  /* One size for term and value; the value is the stronger one. */
+  .facts {
+    margin: 0;
     display: flex;
     flex-direction: column;
     gap: 4px;
   }
-  .cond {
-    font: var(--md-title-large);
-    overflow-wrap: anywhere;
-  }
-  .stats {
-    margin: 0;
+  .fact {
     display: flex;
-    flex-direction: column;
-  }
-  .stats .row {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 4px 16px;
     min-height: 40px;
   }
-  .stats dd {
+  /* The term's parts are items of the row, so an opened ⓘ note lands under the whole row. */
+  .fact dt {
+    display: contents;
+    color: var(--md-on-surface-variant);
+  }
+  .fact dd {
+    margin-left: auto;
+  }
+  .fact dd {
     margin: 0;
-    font-size: 1.125rem;
     font-weight: 500;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  .acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+  }
+  .act {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
   }
   .list {
     padding: 16px 0 8px;
@@ -217,48 +238,10 @@
   .list h2 {
     padding: 0 16px;
   }
-  ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  li + li {
-    border-top: 1px solid var(--md-outline-variant);
-  }
-  .tx {
-    width: 100%;
-    border: none;
-    background: transparent;
-    text-align: left;
-    cursor: pointer;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 12px;
-    align-items: center;
-    padding: 8px 16px;
-    min-height: 56px;
-    user-select: none;
-    -webkit-touch-callout: none;
-  }
-  .tx.selected {
-    background: var(--md-secondary-container);
-    color: var(--md-on-secondary-container);
-  }
-  .name {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-  .tx .name > span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .amount {
-    font-size: 1.125rem;
-    font-weight: 500;
-    text-align: right;
-    white-space: nowrap;
+  @media (min-width: 1400px) {
+    .layout:not(.empty) {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    }
   }
   .selbar {
     position: fixed;

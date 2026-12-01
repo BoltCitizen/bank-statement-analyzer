@@ -23,7 +23,7 @@ test('a suggestion becomes a rule only after Übernehmen', async ({ page }) => {
   const s = page.getByTestId('suggestion');
   await expect(s).toHaveCount(1);
   await expect(s).toContainText('Mandatsreferenz ist MREF-1010101');
-  await expect(s).toContainText('2 von Hand, 2 neu');
+  await expect(s).toContainText('2 manuell, 2 neu');
   await expect(page.getByTestId('rule')).toHaveCount(0);
   await s.getByRole('button', { name: 'Übernehmen' }).click();
   await expect(page.getByTestId('rule')).toHaveCount(1);

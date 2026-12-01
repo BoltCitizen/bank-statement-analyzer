@@ -19,12 +19,12 @@ async function longPress(page: Page, target: ReturnType<Page['getByRole']>) {
 
 const nav = (page: Page, name: string) => page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name });
 
-test('Kategorisieren shows the largest group; "Von Hand" sets one category for all of it, then the next group comes', async ({ page }) => {
+test('Kategorisieren shows the largest group; "Manuell kategorisieren" sets one category for all of it, then the next group comes', async ({ page }) => {
   await nav(page, 'Kategorisieren').click();
   await expect(page.getByTestId('open-count')).toHaveText('5');
   await expect(page.getByTestId('group-label')).toHaveText(/usher/);
   await expect(page.getByTestId('group-tx')).toHaveCount(4);
-  await page.getByRole('button', { name: 'Von Hand · 4' }).click();
+  await page.getByRole('button', { name: 'Manuell kategorisieren · 4' }).click();
   const dialog = page.getByRole('dialog', { name: /Kategorie · 4 Umsätze/ });
   await dialog.getByLabel('Suche').fill('#Wohnen');
   await dialog.getByLabel('Suche').press('Enter');
@@ -87,12 +87,12 @@ test('a rule from chosen transactions starts with everything they share', async 
 
 test('"Überspringen" hides a group for the session, "Nie gruppieren" for good (listed in Einstellungen)', async ({ page }) => {
   await nav(page, 'Kategorisieren').click();
-  await page.getByRole('button', { name: 'Überspringen' }).click();
+  await page.getByRole('button', { name: 'Überspringen', exact: true }).click();
   await expect(page.getByTestId('open-count')).toHaveText('1');
   await page.getByRole('button', { name: 'Zurückholen' }).click();
   await expect(page.getByTestId('open-count')).toHaveText('5');
 
-  await page.getByRole('button', { name: 'Nie gruppieren' }).click();
+  await page.getByRole('button', { name: 'Nie gruppieren', exact: true }).click();
   await expect(page.getByTestId('group-label')).toHaveText(/landlord/);
   await expect(page.getByTestId('open-count')).toHaveText('5');
   await page.getByRole('button', { name: 'Einstellungen' }).click();
@@ -101,11 +101,14 @@ test('"Überspringen" hides a group for the session, "Nie gruppieren" for good (
   await expect(page.getByTestId('ignored')).toHaveCount(0);
 });
 
-test('newest first: the group around the newest transaction', async ({ page }) => {
+test('"Zuerst" picks the first group: income, expenses, absolute total or most transactions', async ({ page }) => {
   await nav(page, 'Kategorisieren').click();
-  await page.getByLabel('Zuerst').selectOption({ label: 'Neuester Umsatz' });
-  await expect(page.getByTestId('group-label')).toHaveText(/debitkartenumsatz/i);
-  await expect(page.getByTestId('group-tx')).toHaveCount(1);
+  await page.getByRole('combobox', { name: 'Zuerst' }).selectOption({ label: 'Größte Einnahmen' });
+  // No income at all: no group, the rest is shown as it is.
+  await expect(page.getByTestId('group-label')).toHaveText('Ohne gemeinsames Merkmal');
+  await expect(page.getByTestId('group-tx')).toHaveCount(5);
+  await page.getByRole('combobox', { name: 'Zuerst' }).selectOption({ label: 'Meiste Umsätze' });
+  await expect(page.getByTestId('group-tx')).toHaveCount(4);
 });
 
 test('long press picks some transactions of the group for a category', async ({ page }) => {

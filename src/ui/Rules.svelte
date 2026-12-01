@@ -41,7 +41,7 @@
           <button class="rule" onclick={() => app.editSuggestion(s)} aria-label="Vorschlag ändern: {whenLabel(s.when)}">
             <div class="name">
               <span>{whenLabel(s.when)}</span>
-              <span class="muted small">{s.covers} von Hand{s.adds ? `, ${s.adds} neu` : ''}</span>
+              <span class="muted small">{s.covers} manuell{s.adds ? `, ${s.adds} neu` : ''}</span>
             </div>
             <span class="num amount">{s.covers + s.adds}</span>
             <span class="status">{s.category}</span>

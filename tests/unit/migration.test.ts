@@ -74,7 +74,7 @@ describe('migration of the Python app state files', () => {
     const settings = edit(stateFiles().find((x) => x.name === 'settings.json')!, (s) => {
       const j = JSON.parse(s);
       j.visible_columns = [];
-      j.default_transactions_view.shown_group = 'newest_transaction';
+      j.default_transactions_view.shown_group = 'highest_positive_volume';
       j.suggestion_thresholds = { rule_min_letters: 3, rule_min_digits: 4, group_min_letters: 4, group_min_digits: 5 };
       return JSON.stringify(j);
     });
@@ -82,7 +82,7 @@ describe('migration of the Python app state files', () => {
     await f.record(m.entries);
     expect(f.state.groupSettings).toEqual({
       columns: ['Zahlungspflichtige*r', 'Zahlungsempfänger*in', 'Verwendungszweck', 'IBAN', 'Gläubiger-ID', 'Mandatsreferenz', 'Kundenreferenz'],
-      mode: 'newest',
+      mode: 'income',
       groupMinLetters: 4,
       groupMinDigits: 5,
       ruleMinLetters: 3,

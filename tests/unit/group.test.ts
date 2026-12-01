@@ -41,10 +41,11 @@ describe('grouping for "Kategorisieren"', () => {
     expect(topGroup(txs, 'expenses')!.members).toHaveLength(4);
   });
 
-  it('newest / oldest: the largest, then most specific group around that transaction', async () => {
+  it('most transactions: the group with the most members (candidates are sorted by total, so ties go to the larger total)', async () => {
     const { txs } = await transactions();
-    expect(topGroup(txs, 'newest')!.when).toBe('verwendungszweck contains "debitkartenumsatz"');
-    expect(topGroup(txs, 'oldest')!.when).toBe('mandatsreferenz is "MREF-1010101"');
+    const g = topGroup(txs, 'count')!;
+    expect(g.members).toHaveLength(4);
+    expect(g.when).toBe('zahlungspflichtiger contains "usher"');
   });
 
   it('a whole reference value groups with "is"', async () => {
@@ -58,7 +59,7 @@ describe('grouping for "Kategorisieren"', () => {
     const { txs } = await transactions();
     const only = (columns: string[], more = {}) => ({ ...DEFAULT_GROUP_SETTINGS, columns, ...more }) as typeof DEFAULT_GROUP_SETTINGS;
     expect(topGroup(txs, 'volume', new Set(), only(['IBAN']))!.when).toBe('iban is "DE987"');
-    expect(topGroup(txs, 'oldest', new Set(), only(['Zahlungspflichtige*r', 'Zahlungsempfänger*in', 'Verwendungszweck']))!.when).toBe('zahlungsempfaenger contains "landlord"');
+    expect(topGroup(txs, 'count', new Set(), only(['Zahlungsempfänger*in', 'Verwendungszweck']))!.when).toBe('zahlungsempfaenger contains "landlord"');
     expect(topGroup(txs, 'volume', new Set([ignoreKey('Verwendungszweck', 'contract')]), only(['Verwendungszweck'], { groupMinDigits: 4 }))!.when).toBe('verwendungszweck contains "nr"');
     expect(groupWords('ab 123 abc', { groupMinLetters: 3, groupMinDigits: 4 })).toEqual(['abc']);
   });
