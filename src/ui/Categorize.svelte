@@ -82,6 +82,7 @@
           {#each GROUP_MODES as [mode, label] (mode)}<option value={mode}>{label}</option>{/each}
         </select>
       </label>
+      <Help term="Zuerst" text="Welche Gruppe zuerst kommt: die mit der größten Summe aller Beträge ohne Vorzeichen, der größten Summe der Einnahmen, der größten Summe der Ausgaben oder den meisten Umsätzen." />
       {#if skippedOpen}
         <button class="btn" onclick={() => (app.skipped = new Set())}>Übersprungene zurückholen</button>
       {/if}

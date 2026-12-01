@@ -2,7 +2,7 @@
  * "Kategorisieren": the Python app's categorization workflow. Of the transactions
  * without category and without open follow-up, it shows one group at a time:
  * a word of a party or the purpose, or a whole reference value, with the largest
- * total (or the newest / oldest transaction). Ported from Agent Scope
+ * total (absolute, income or expenses) or the most transactions. Ported from Agent Scope
  * (main_menu.get_shown_group_view, volume_analysis).
  */
 import { parseCsv } from './dkb/csv';
@@ -26,14 +26,14 @@ export const GROUP_COLUMNS = [
 export type GroupColumn = (typeof GROUP_COLUMNS)[number]['column'];
 
 /** Which group is shown first (the Python app's "Shown group"). */
-export type GroupMode = 'volume' | 'expenses' | 'income' | 'newest' | 'oldest';
+export type GroupMode = 'volume' | 'income' | 'expenses' | 'count';
 
+/** "Zuerst": which group comes first (Vincent, 2026-12-01). */
 export const GROUP_MODES: [GroupMode, string][] = [
   ['volume', 'Größte Summe'],
-  ['expenses', 'Größte Ausgaben'],
   ['income', 'Größte Einnahmen'],
-  ['newest', 'Neuester Umsatz'],
-  ['oldest', 'Ältester Umsatz'],
+  ['expenses', 'Größte Ausgaben'],
+  ['count', 'Meiste Umsätze'],
 ];
 
 /**
@@ -72,8 +72,6 @@ const PYTHON_MODES: Record<string, GroupMode> = {
   highest_abs_volume: 'volume',
   highest_positive_volume: 'income',
   highest_negative_volume: 'expenses',
-  newest_transaction: 'newest',
-  oldest_transaction: 'oldest',
 };
 
 /** What the Python app's settings.json changes about grouping; anything unreadable keeps the default. */
@@ -193,26 +191,13 @@ export function groupCondition(column: GroupColumn, value: string): string {
 
 /**
  * The group to show for these transactions, or null if none has one (all
- * fields empty or ignored, or no income / expenses for that mode).
+ * fields empty or ignored, or no income / expenses for that mode). Ties go
+ * to the earlier column, then the larger total.
  */
 export function topGroup(txs: Transaction[], mode: GroupMode, ignored: Set<string> = new Set(), settings: GroupSettings = DEFAULT_GROUP_SETTINGS): Group | null {
   if (!txs.length) return null;
   const cols = candidates(txs, ignored, settings);
-  if (mode === 'newest' || mode === 'oldest') {
-    // The transaction first, then the group around it that is largest, most specific, biggest.
-    let target = txs[0]!;
-    for (const t of txs) if (mode === 'newest' ? t.date > target.date : t.date < target.date) target = t;
-    let best: Candidate | null = null;
-    const key = (c: Candidate) => [c.members.length, c.value.length, c.volume];
-    for (const col of cols) {
-      for (const c of col) {
-        if (!c.members.includes(target)) continue;
-        if (!best || greater(key(c), key(best))) best = c;
-      }
-    }
-    return best ? toGroup(best) : null;
-  }
-  const metric = (c: Candidate) => (mode === 'income' ? c.income : mode === 'expenses' ? c.expenses : c.volume);
+  const metric = (c: Candidate) => (mode === 'income' ? c.income : mode === 'expenses' ? c.expenses : mode === 'count' ? c.members.length : c.volume);
   let best: Candidate | null = null;
   for (const col of cols) {
     // Within a column the first with the largest metric; across columns only a larger one wins.

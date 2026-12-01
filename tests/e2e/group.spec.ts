@@ -101,11 +101,14 @@ test('"Überspringen" hides a group for the session, "Nie gruppieren" for good (
   await expect(page.getByTestId('ignored')).toHaveCount(0);
 });
 
-test('newest first: the group around the newest transaction', async ({ page }) => {
+test('"Zuerst" picks the first group: income, expenses, absolute total or most transactions', async ({ page }) => {
   await nav(page, 'Kategorisieren').click();
-  await page.getByLabel('Zuerst').selectOption({ label: 'Neuester Umsatz' });
-  await expect(page.getByTestId('group-label')).toHaveText(/debitkartenumsatz/i);
-  await expect(page.getByTestId('group-tx')).toHaveCount(1);
+  await page.getByRole('combobox', { name: 'Zuerst' }).selectOption({ label: 'Größte Einnahmen' });
+  // No income at all: no group, the rest is shown as it is.
+  await expect(page.getByTestId('group-label')).toHaveText('Ohne gemeinsames Merkmal');
+  await expect(page.getByTestId('group-tx')).toHaveCount(5);
+  await page.getByRole('combobox', { name: 'Zuerst' }).selectOption({ label: 'Meiste Umsätze' });
+  await expect(page.getByTestId('group-tx')).toHaveCount(4);
 });
 
 test('long press picks some transactions of the group for a category', async ({ page }) => {
