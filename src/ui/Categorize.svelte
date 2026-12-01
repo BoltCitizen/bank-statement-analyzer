@@ -12,6 +12,7 @@
   let { app }: { app: App } = $props();
 
   // Open: no category (manual or rule), no open follow-up, not skipped in this session.
+  const infoClosed = $derived(app.tableView.infoClosed === true);
   const open = $derived(app.transactions.filter((t) => !app.effective.get(t.id) && !app.followUps.has(t.id)));
   const candidates = $derived(open.filter((t) => !app.skipped.has(t.id)));
   const skippedOpen = $derived(open.length - candidates.length);
@@ -90,21 +91,28 @@
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <span class="split" title="Breite ziehen · Doppelklick: zurücksetzen" data-testid="split" onpointerdown={startSplit} ondblclick={() => app.setTableView({ ...app.tableView, split: undefined })}></span>
   {/if}
-  <section class="box open" aria-label="Info">
-    <div class="row">
+  <section class="box open" class:closed={infoClosed} aria-label="Info">
+    <div class="row head">
       <h2>Info</h2>
-      <span class="muted">Ohne Kategorie</span>
+      <span class="muted">{#if infoClosed}<span class="num">{candidates.length}</span> ohne Kategorie{:else}Ohne Kategorie{/if}</span>
+      <button
+        class="icon-btn fold"
+        aria-label={infoClosed ? 'Info ausklappen' : 'Info einklappen'}
+        aria-expanded={!infoClosed}
+        onclick={() => app.setTableView({ ...app.tableView, infoClosed: infoClosed ? undefined : true })}><Icon name="expand" /></button>
     </div>
-    <Figures txs={candidates} testid="open-figures" />
     <span hidden data-testid="open-count">{candidates.length}</span>
-    {#if followUpOpen || skippedOpen}
-      <p class="muted">
-        {#if followUpOpen}Dazu <span class="num">{followUpOpen}</span> mit offener Nachverfolgung.{/if}
-        {#if skippedOpen}<span class="num">{skippedOpen}</span> übersprungen.{/if}
-      </p>
-    {/if}
-    {#if skippedOpen}
-      <button class="btn" onclick={() => (app.skipped = new Set())}>Übersprungene zurückholen</button>
+    {#if !infoClosed}
+      <Figures txs={candidates} testid="open-figures" />
+      {#if followUpOpen || skippedOpen}
+        <p class="muted">
+          {#if followUpOpen}Dazu <span class="num">{followUpOpen}</span> mit offener Nachverfolgung.{/if}
+          {#if skippedOpen}<span class="num">{skippedOpen}</span> übersprungen.{/if}
+        </p>
+      {/if}
+      {#if skippedOpen}
+        <button class="btn" onclick={() => (app.skipped = new Set())}>Übersprungene zurückholen</button>
+      {/if}
     {/if}
   </section>
 
@@ -233,6 +241,15 @@
   .rule {
     display: flex;
     flex-direction: column;
+  }
+  .open .head .muted {
+    margin-right: auto;
+  }
+  .fold :global(svg) {
+    transition: transform 0.15s;
+  }
+  .fold[aria-expanded='true'] :global(svg) {
+    transform: rotate(180deg);
   }
   /* The ⓘ sits beside the select, at its height. */
   .row.wrap {

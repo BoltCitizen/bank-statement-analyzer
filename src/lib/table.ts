@@ -44,6 +44,8 @@ export interface TableView {
   widths: Partial<Record<ColumnKey, number>>;
   /** Kategorisieren on a wide window: width of the left column (Info, Gruppe, Regel) in rem, dragged by hand. */
   split?: number;
+  /** Kategorisieren: the Info box is folded to its head line. */
+  infoClosed?: boolean;
 }
 
 export interface SortLevel {
@@ -147,6 +149,7 @@ export function normalizeView(raw: unknown): TableView {
   }
   const out: TableView = { columns, sort, filters, widths };
   if (typeof v.split === 'number' && Number.isFinite(v.split)) out.split = Math.max(MIN_SPLIT, Math.round(v.split * 10) / 10);
+  if (v.infoClosed === true) out.infoClosed = true;
   return out;
 }
 

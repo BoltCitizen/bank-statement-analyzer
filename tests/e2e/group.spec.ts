@@ -171,3 +171,15 @@ test('"Gruppieren nach" in Einstellungen limits the columns groups come from', a
   await nav(page, 'Kategorisieren').click();
   await expect(page.getByTestId('group-label')).toHaveText(/DE987/);
 });
+
+test('the Info box folds to its head line and stays folded', async ({ page }) => {
+  await nav(page, 'Kategorisieren').click();
+  await expect(page.getByTestId('open-figures')).toBeVisible();
+  await page.getByRole('button', { name: 'Info einklappen' }).click();
+  await expect(page.getByTestId('open-figures')).toHaveCount(0);
+  const info = page.getByRole('region', { name: 'Info' });
+  await expect(info).toContainText('5 ohne Kategorie');
+  await expect.poll(async () => (await storeFiles(page))['log/handy.jsonl']).toContain('"infoClosed":true');
+  await page.getByRole('button', { name: 'Info ausklappen' }).click();
+  await expect(page.getByTestId('open-figures')).toBeVisible();
+});
