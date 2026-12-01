@@ -5,7 +5,7 @@
   import GroupRule from './GroupRule.svelte';
   import { whenLabel } from '../lib/rules/chips';
   import type { Transaction } from '../lib/transactions';
-  import { formatCents } from '../lib/format';
+  import Figures from './Figures.svelte';
   import { rowComparator, type RowContext } from '../lib/table';
   import TxTable from './TxTable.svelte';
   import Help from './Help.svelte';
@@ -27,10 +27,6 @@
   const rows = $derived([...members].sort(rowComparator(app.tableView, ctx)));
   // Without category but with an open follow-up: not offered here (Python: "f !exists").
   const followUpOpen = $derived(app.transactions.filter((t) => !app.effective.get(t.id) && app.followUps.has(t.id)).length);
-  const amounts = $derived(members.map((t) => t.amountCents));
-  const sum = $derived(amounts.reduce((a, b) => a + b, 0));
-  const min = $derived(Math.min(...amounts));
-  const max = $derived(Math.max(...amounts));
   // With a rule proposal, saving the rule is the main way; without one, manual categorizing.
   const hasRule = $derived(!!(suggestCondition(members, app.folder?.state.exclusions ?? [], app.groupSettings) ?? group?.when));
 
@@ -64,69 +60,64 @@
 {/if}
 
 <div class="layout" class:empty={!members.length}>
-  <section class="box open" aria-label="Ohne Kategorie">
+  <section class="box open" aria-label="Info">
     <div class="row">
-      <h2>Ohne Kategorie</h2>
-      <span class="num big" data-testid="open-count" aria-label="{candidates.length} Umsätze ohne Kategorie">{candidates.length}</span>
+      <h2>Info</h2>
+      <span class="muted">Ohne Kategorie</span>
     </div>
+    <Figures txs={candidates} testid="open-figures" />
+    <span hidden data-testid="open-count">{candidates.length}</span>
     {#if followUpOpen || skippedOpen}
       <p class="muted">
         {#if followUpOpen}Dazu <span class="num">{followUpOpen}</span> mit offener Nachverfolgung.{/if}
         {#if skippedOpen}<span class="num">{skippedOpen}</span> übersprungen.{/if}
       </p>
     {/if}
-    <div class="row wrap">
-      <label class="field">
-        <span>Zuerst</span>
-        <select bind:value={app.groupMode}>
-          {#each GROUP_MODES as [mode, label] (mode)}<option value={mode}>{label}</option>{/each}
-        </select>
-      </label>
-      <Help term="Zuerst" text="Welche Gruppe zuerst kommt: die mit der größten Summe aller Beträge ohne Vorzeichen, der größten Summe der Einnahmen, der größten Summe der Ausgaben oder den meisten Umsätzen." />
-      {#if skippedOpen}
-        <button class="btn" onclick={() => (app.skipped = new Set())}>Übersprungene zurückholen</button>
-      {/if}
-    </div>
+    {#if skippedOpen}
+      <button class="btn" onclick={() => (app.skipped = new Set())}>Übersprungene zurückholen</button>
+    {/if}
   </section>
 
   {#if members.length}
     <section class="box group" aria-label="Gruppe" data-testid="group">
       <h2>Gruppe</h2>
-      <dl class="facts">
-        <div class="fact">
-          <dt>Kriterium <Help term="Kriterium" text="Was diese Umsätze gemeinsam haben: ein Wort eines Namens oder des Verwendungszwecks oder ein ganzer Wert. Nach dem Wert mit der größten Summe gebildet, einstellbar unter „Zuerst“." /></dt>
-          <dd data-testid="group-label">{group ? whenLabel(group.when) : 'Ohne gemeinsames Merkmal'}</dd>
-        </div>
-        <div class="fact"><dt>Umsätze</dt><dd class="num">{members.length}</dd></div>
-        <div class="fact">
-          <dt>Summe <Help term="Summe" text="Mit Vorzeichen: Einnahmen plus, Ausgaben minus. Nicht absolut." /></dt>
-          <dd class="num" class:income={sum > 0}>{formatCents(sum)}</dd>
-        </div>
-        {#if members.length > 1}
-          <div class="fact"><dt>Kleinster Betrag</dt><dd class="num" class:income={min > 0}>{formatCents(min)}</dd></div>
-          <div class="fact"><dt>Größter Betrag</dt><dd class="num" class:income={max > 0}>{formatCents(max)}</dd></div>
-        {/if}
-      </dl>
+      <div class="row wrap">
+        <label class="field">
+          <span>Modus</span>
+          <select bind:value={app.groupMode}>
+            {#each GROUP_MODES as [mode, label] (mode)}<option value={mode}>{label}</option>{/each}
+          </select>
+        </label>
+        <Help term="Modus" text="Welche Gruppe gezeigt wird: die mit der größten Summe aller Beträge ohne Vorzeichen, der größten Summe der Einnahmen, der größten Summe der Ausgaben oder den meisten Umsätzen." />
+      </div>
+      <div class="crit">
+        <span class="term">Kriterium<Help term="Kriterium" text="Was diese Umsätze gemeinsam haben: ein Wort eines Namens oder des Verwendungszwecks oder ein ganzer Wert wie eine IBAN." /></span>
+        <span class="cond" data-testid="group-label">{group ? whenLabel(group.when) : 'Ohne gemeinsames Merkmal'}</span>
+      </div>
+      <Figures txs={members} testid="group-figures" />
       <div class="acts">
-        <div class="act">
-          <button class="btn" class:filled={!hasRule} disabled={app.busy} onclick={() => (app.pickingMany = members.map((t) => t.id))}>Manuell kategorisieren · <span class="num">{members.length}</span></button>
-          <Help term="Manuell kategorisieren" text="Gibt diesen Umsätzen direkt eine Kategorie, ohne Regel. Spätere Umsätze dieser Art sind nicht erfasst; dafür eine Regel speichern." />
-        </div>
-        <div class="act">
+        <span class="act">
+          <button class="btn" class:filled={!hasRule} disabled={app.busy} onclick={() => (app.selection = new Set(members.map((t) => t.id)))}>Manuell kategorisieren</button>
+          <Help term="Manuell kategorisieren" text="Wie in der Python-App: erst die Umsätze wählen (alle sind vorgewählt, antippen nimmt einen heraus), dann unten „Kategorie“. Ohne Regel; spätere Umsätze dieser Art sind nicht erfasst." />
+        </span>
+        <span class="act">
           <button class="btn" onclick={() => app.skip(members.map((t) => t.id))}>Überspringen</button>
           <Help term="Überspringen" text="Legt diese Gruppe bis zum Schließen der App beiseite und zeigt die nächste. Nichts wird gespeichert; „Übersprungene zurückholen“ holt sie wieder." />
-        </div>
+        </span>
         {#if group}
-          <div class="act">
+          <span class="act">
             <button class="btn" disabled={app.busy} onclick={() => app.ignoreGroup(group.column, group.value)}>Nie gruppieren</button>
             <Help term="Nie gruppieren" text="Dieses Kriterium bildet nie wieder eine Gruppe, zum Beispiel ein Allerweltswort wie „GmbH“. Gespeichert; in den Einstellungen wieder zu entfernen. Die Umsätze bleiben offen." />
-          </div>
+          </span>
         {/if}
       </div>
     </section>
 
     <section class="box list" aria-label="Betroffene Umsätze">
-      <h2>Betroffene Umsätze</h2>
+      <div class="row head">
+        <h2>Betroffene Umsätze</h2>
+        <button class="icon-btn" aria-label="Tabelle" title="Spalten und Sortierung" onclick={() => (app.tableOpen = true)}><Icon name="columns" /></button>
+      </div>
       <TxTable {app} rows={rows} {ctx} {sel} {toggle} onpick={(id) => (app.picking = id)} testid="group-tx" filters={false} />
     </section>
 
@@ -151,9 +142,6 @@
 <style>
   p {
     margin: 0;
-  }
-  .big {
-    font: var(--md-headline-small);
   }
   .layout {
     display: flex;
@@ -187,38 +175,29 @@
     display: flex;
     flex-direction: column;
   }
+  /* The ⓘ sits beside the select, at its height. */
   .row.wrap {
     flex-wrap: wrap;
     justify-content: flex-start;
     align-items: flex-end;
+    gap: 4px;
   }
-  /* One size for term and value; the value is the stronger one. */
-  .facts {
-    margin: 0;
+  .row.wrap > :global(.help) {
+    margin-bottom: 12px;
+  }
+  .crit {
     display: flex;
     flex-direction: column;
     gap: 4px;
+    font-size: 1.125rem;
   }
-  .fact {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-start;
+  .term {
+    display: inline-flex;
     align-items: center;
-    gap: 4px 16px;
-    min-height: 40px;
-  }
-  /* The term's parts are items of the row, so an opened ⓘ note lands under the whole row. */
-  .fact dt {
-    display: contents;
     color: var(--md-on-surface-variant);
   }
-  .fact dd {
-    margin-left: auto;
-  }
-  .fact dd {
-    margin: 0;
+  .cond {
     font-weight: 500;
-    text-align: right;
     overflow-wrap: anywhere;
   }
   .acts {
@@ -227,16 +206,16 @@
     gap: 8px 16px;
   }
   .act {
-    display: flex;
+    display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px;
+    gap: 0;
   }
   .list {
     padding: 16px 0 8px;
   }
-  .list h2 {
-    padding: 0 16px;
+  .list .head {
+    padding: 0 8px 0 16px;
   }
   @media (min-width: 1400px) {
     .layout:not(.empty) {

@@ -16,26 +16,33 @@
 {/if}
 
 <style>
+  /* Small and close to its term; the tap target stays 48 px through the padding. */
   .help {
-    width: var(--md-touch);
-    height: var(--md-touch);
-    margin: -12px 0;
+    width: 32px;
+    height: 32px;
+    margin: -8px 0;
+    padding: 0;
     border: none;
     background: transparent;
     color: var(--md-on-surface-variant);
+    opacity: 0.7;
     display: inline-grid;
     place-items: center;
     cursor: pointer;
     vertical-align: middle;
     flex: none;
   }
+  .help:hover {
+    opacity: 1;
+  }
   .help svg {
-    width: 22px;
-    height: 22px;
+    width: 18px;
+    height: 18px;
     fill: currentColor;
   }
   .help[aria-expanded='true'] {
     color: var(--md-primary);
+    opacity: 1;
   }
   /* In a flex row the note takes a full line of its own at the end (order after the row's items). */
   .note {
