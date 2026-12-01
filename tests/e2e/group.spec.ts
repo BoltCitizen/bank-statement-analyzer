@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { deviceLine, openWith } from './helpers';
+import { deviceLine, openWith, storeFiles } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 
@@ -139,6 +139,23 @@ test('Umsätze: long press selects any transactions for one category', async ({ 
   await dialog.getByLabel('Suche').fill('#Wohnen');
   await dialog.getByLabel('Suche').press('Enter');
   await expect(page.getByText('Wohnen')).toHaveCount(2);
+});
+
+test('laptop: the border between the left column and the table can be dragged and is remembered', async ({ page }, info) => {
+  test.skip(info.project.name !== 'laptop', 'wide layout only');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await nav(page, 'Kategorisieren').click();
+  const table = page.getByRole('region', { name: 'Betroffene Umsätze' });
+  const before = (await table.boundingBox())!.x;
+  const handle = page.getByTestId('split');
+  const box = (await handle.boundingBox())!;
+  await page.mouse.move(box.x + 6, box.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 206, box.y + 100, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await table.boundingBox())!.x).toBeGreaterThan(before + 150);
+  // Stored with the table layout (written after a short pause), so it comes back next time.
+  await expect.poll(async () => (await storeFiles(page))['log/handy.jsonl']).toMatch(/"split":\d+/);
 });
 
 test('"Gruppieren nach" in Einstellungen limits the columns groups come from', async ({ page }) => {
