@@ -6,6 +6,8 @@
   import { formatCents, formatDate } from '../lib/format';
   import { parseAmountInput } from '../lib/rules/chips';
   import { counterparty, type Transaction } from '../lib/transactions';
+  import TxTable from './TxTable.svelte';
+  import { rowComparator, type RowContext } from '../lib/table';
   let { app }: { app: App } = $props();
 
   // The form works on a copy taken when it opens; "Speichern" writes it as one step.
@@ -47,6 +49,26 @@
   }
   const expMatches = $derived(focus === 'exp' ? matches(qExp, -1) : []);
   const refMatches = $derived(focus === 'ref' ? matches(qRef, 1) : []);
+
+  // The case's transactions in the shared table; a tap selects, "Entfernen" takes the selected out of the case.
+  const ctx: RowContext = {
+    category: (t) => app.effective.get(t.id)?.category ?? '',
+    comment: (t) => app.notes.get(t.id) ?? '',
+  };
+  let chosen = $state<Set<string> | null>(null);
+  const listed = (ids: string[]) => ids.map((id) => byId.get(id)).filter((t): t is Transaction => !!t).sort(rowComparator(app.tableView, ctx));
+  function toggleChosen(id: string) {
+    const next = new Set(chosen ?? []);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    chosen = next;
+  }
+  function removeChosen(kind: 'exp' | 'ref') {
+    const c = chosen ?? new Set<string>();
+    if (kind === 'exp') expenses = expenses.filter((x) => !c.has(x));
+    else reimbursements = reimbursements.filter((x) => !c.has(x));
+    chosen = null;
+  }
 
   function add(kind: 'exp' | 'ref', t: Transaction) {
     if (kind === 'exp') {
@@ -92,19 +114,16 @@
     {#each [['exp', 'Ausgaben', expenses, expMatches], ['ref', 'Erstattungen', reimbursements, refMatches]] as const as [kind, title, ids, list] (kind)}
       <section class="box" aria-label={title}>
         <h2>{title}</h2>
-        {#each ids as id (id)}
-          {@const t = byId.get(id)}
-          <div class="chip" data-testid="{kind}-chip">
-            <span class="chip-text">{t ? `${counterparty(t)} · ${formatDate(t.date)}` : 'Nicht mehr vorhanden'}</span>
-            <span class="num" class:income={!!t && t.amountCents > 0}>{t ? formatCents(t.amountCents) : ''}</span>
-            <button
-              class="icon-btn"
-              aria-label="Entfernen"
-              onclick={() => (kind === 'exp' ? (expenses = expenses.filter((x) => x !== id)) : (reimbursements = reimbursements.filter((x) => x !== id)))}
-              ><Icon name="delete" /></button
-            >
+        {#if ids.length}
+          {@const missing = ids.filter((id) => !byId.has(id)).length}
+          <div class="txs" data-testid="{kind}-list">
+            <TxTable {app} rows={listed(ids)} {ctx} sel={chosen} toggle={toggleChosen} testid="{kind}-tx" filters={false} />
           </div>
-        {/each}
+          {#if missing}<p class="muted">{missing} nicht mehr vorhanden.</p>{/if}
+          <div class="row">
+            <button class="btn" disabled={!ids.some((id) => chosen?.has(id))} onclick={() => removeChosen(kind)}><Icon name="delete" />Entfernen</button>
+          </div>
+        {/if}
         <label class="field">
           <span>{kind === 'exp' ? 'Ausgabe hinzufügen' : 'Erstattung hinzufügen'}</span>
           {#if kind === 'exp'}
@@ -179,18 +198,8 @@
     width: 24px;
     height: 24px;
   }
-  .chip {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding-left: 12px;
-    border-radius: var(--md-shape-chip);
-    border: 1px solid var(--md-outline-variant);
-  }
-  .chip-text {
-    flex: 1;
-    min-width: 0;
-    overflow-wrap: anywhere;
+  .txs {
+    margin: 0 -16px;
   }
   .suggest {
     list-style: none;

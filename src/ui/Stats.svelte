@@ -4,8 +4,9 @@
   import { computeStats, period, rangePeriod, type Period, type PeriodKind, type StatRow } from '../lib/stats';
   import { CPI_SERIES, deflator, latestMonth, monthLabel } from '../lib/cpi';
   import { EXPORT_FORMATS, exportFile, statsSheet, type ExportFormat } from '../lib/export';
-  import { counterparty } from '../lib/transactions';
   import SelectionBar from './SelectionBar.svelte';
+  import TxTable from './TxTable.svelte';
+  import { rowComparator, type RowContext } from '../lib/table';
   import { formatCents, formatDate } from '../lib/format';
   let { app }: { app: App } = $props();
 
@@ -110,6 +111,13 @@
     ['range', 'Zeitraum'],
     ['all', 'Alles'],
   ];
+
+  // The bookings of an opened category in the shared table, in the stored order.
+  const ctx: RowContext = {
+    category: (t) => app.effective.get(t.id)?.category ?? '',
+    comment: (t) => app.notes.get(t.id) ?? '',
+  };
+  const sortedTxs = (txs: StatRow['transactions']) => [...txs].sort(rowComparator(app.tableView, ctx));
 </script>
 
 <SelectionBar {app} />
@@ -187,16 +195,9 @@
             {/if}
             <div class="detail muted small">{r.count} {r.count === 1 ? 'Umsatz' : 'Umsätze'}{r.children.length ? `, davon ${r.transactions.length} direkt` : ''}</div>
             {#if r.transactions.length}
-              <ul class="txs">
-                {#each r.transactions as t (t.id)}
-                  <li>
-                    <button class="tx" class:selected={app.selection?.has(t.id)} aria-pressed={app.selection ? app.selection.has(t.id) : undefined} onclick={() => app.toggleSelected(t.id)} aria-label="Auswählen: {counterparty(t)}">
-                      <span class="name"><span>{counterparty(t)}</span><span class="muted small">{formatDate(t.date)}</span></span>
-                      <span class="num" class:income={t.amountCents > 0}>{t.pending ? '≈ ' : ''}{formatCents(t.amountCents)}</span>
-                    </button>
-                  </li>
-                {/each}
-              </ul>
+              <div class="txs">
+                <TxTable {app} rows={sortedTxs(r.transactions)} {ctx} sel={app.selection} toggle={(id) => app.toggleSelected(id)} testid="stat-tx" filters={false} />
+              </div>
             {/if}
           {/if}
         </li>
@@ -329,24 +330,7 @@
     padding: 0 16px 4px 32px;
   }
   .txs {
-    padding-left: 32px;
-  }
-  .tx.selected {
-    background: var(--md-secondary-container);
-    color: var(--md-on-secondary-container);
-  }
-  .tx {
-    width: 100%;
-    display: flex;
-    justify-content: space-between;
-    gap: 16px;
-    align-items: center;
-    min-height: 48px;
-    padding: 4px 16px 4px 0;
-    border: none;
-    background: transparent;
-    text-align: left;
-    cursor: pointer;
+    margin: 0 -16px;
   }
   /* Phone: Ø/Monat goes under the name, so names keep their width. Last, so it wins. */
   @media (max-width: 599px) {
