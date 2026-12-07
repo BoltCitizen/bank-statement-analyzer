@@ -20,7 +20,7 @@
   import { fieldKind, type Field } from '../lib/rules/ast';
   import { parseCondition } from '../lib/rules/parse';
   import { evaluate } from '../lib/rules/evaluate';
-  import CategoryInput from './CategoryInput.svelte';
+  import CategorySearch from './CategorySearch.svelte';
   import TxTable from './TxTable.svelte';
   import { rowComparator, type RowContext } from '../lib/table';
   let { app }: { app: App } = $props();
@@ -71,7 +71,7 @@
   };
   const matchRows = $derived([...(matches ?? [])].sort(rowComparator(app.tableView, ctx)));
 
-  const problem = $derived(checked.message ?? (!catExact ? 'Kategorie aus der Liste wählen, neu mit #.' : null));
+  const problem = $derived(checked.message ?? (!catExact ? 'Kategorie aus der Liste wählen oder neu anlegen.' : null));
   const problemBad = $derived(checked.states.includes('bad'));
 
   async function focusLine() {
@@ -97,6 +97,7 @@
     tokens = tokens.toSpliced(cursor - 1, 1);
     cursor--;
     openChip = null;
+    input?.focus(); // the field stays the same element, so the phone keyboard stays open (Vincent, 2026-12-07)
   }
   function onInput(e: Event) {
     const el = e.currentTarget as HTMLInputElement;
@@ -128,10 +129,35 @@
     void focusLine();
   }
 
-  function placeAt(e: MouseEvent, i: number) {
+  // A tap on a token's left half puts the cursor before it, on its right half after it.
+  function cursorAt(e: MouseEvent, i: number) {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     cursor = e.clientX < r.left + r.width / 2 ? i : i + 1;
+  }
+  function placeAt(e: MouseEvent, i: number) {
+    cursorAt(e, i);
     void focusLine();
+  }
+  // A tap on the line's free space: the cursor goes to the nearest gap in that row (Vincent, 2026-12-07: placeable anywhere).
+  function lineClick(e: MouseEvent) {
+    if (e.target !== e.currentTarget) return;
+    const els = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[data-idx]')].map((el) => ({ i: Number(el.dataset.idx), r: el.getBoundingClientRect() }));
+    if (!els.length) cursor = 0;
+    else {
+      const dist = (r: DOMRect) => (e.clientY < r.top ? r.top - e.clientY : e.clientY > r.bottom ? e.clientY - r.bottom : 0);
+      const min = Math.min(...els.map(({ r }) => dist(r)));
+      const row = els.filter(({ r }) => dist(r) === min);
+      const after = row.find(({ r }) => e.clientX < r.left + r.width / 2);
+      cursor = after ? after.i : row[row.length - 1]!.i + 1;
+    }
+    void focusLine();
+  }
+  // Typing in the line leaves the chip editor; the cursor stays where it was placed.
+  function leaveChip() {
+    if (openChip === null) return;
+    const c = chip(openChip);
+    if (c) c.values = c.values.filter((v) => v.trim() !== '');
+    openChip = null;
   }
 
   function chip(i: number): Cond | null {
@@ -147,11 +173,7 @@
   }
 
   function closeChip() {
-    if (openChip === null) return;
-    const c = chip(openChip);
-    if (c) c.values = c.values.filter((v) => v.trim() !== '');
-    cursor = openChip + 1;
-    openChip = null;
+    leaveChip();
     void focusLine();
   }
 
@@ -171,24 +193,26 @@
     <section class="box">
       <h2 id="cond-label">Bedingung</h2>
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <div class="line" class:focus={focused} onclick={(e) => e.target === e.currentTarget && ((cursor = tokens.length), focusLine())}>
+      <!-- One input element for the whole line, placed between the tokens with flex "order": moving the cursor or deleting a chip never recreates it, so the phone keyboard stays open. -->
+      <div class="line" class:focus={focused} onclick={lineClick}>
         {#each tokens as tok, i (i)}
-          {#if i === cursor}{@render caretInput()}{/if}
           {#if tok.t === 'cond'}
             <button
               class="chip {checked.states[i]}"
               class:editing={openChip === i}
               data-testid="cond-chip"
-              onclick={() => {
-                cursor = i + 1;
+              data-idx={i}
+              style:order={i * 2 + 1}
+              onclick={(e) => {
+                cursorAt(e, i);
                 openChip = i;
               }}>{condLabel(tok.c)}</button
             >
           {:else}
-            <button class="word {checked.states[i]}" data-testid="word" onclick={(e) => placeAt(e, i)}>{WORD_LABELS[tok.t]}</button>
+            <button class="word {checked.states[i]}" data-testid="word" data-idx={i} style:order={i * 2 + 1} onclick={(e) => placeAt(e, i)}>{WORD_LABELS[tok.t]}</button>
           {/if}
         {/each}
-        {#if cursor === tokens.length}{@render caretInput()}{/if}
+        {@render caretInput()}
       </div>
       <div class="cursor-btns">
         <button class="icon-btn" aria-label="Cursor nach links" disabled={cursor === 0} onclick={() => move(-1)}><Icon name="left" /></button>
@@ -268,7 +292,7 @@
     </section>
 
     <section class="box">
-      <CategoryInput {app} bind:query={catQuery} bind:chosen={catExact} />
+      <CategorySearch {app} mode="inline" bind:query={catQuery} onchange={(c) => (catExact = c)} />
       <label class="field">
         <span>Kommentar</span>
         <input bind:value={comment} autocomplete="off" />
@@ -291,12 +315,17 @@
     value={SENTINEL + typed}
     oninput={onInput}
     class="caret"
+    class:end={cursor === tokens.length}
+    style:order={cursor * 2}
     aria-labelledby="cond-label"
     data-testid="cond-input"
     autocomplete="off"
     size={Math.max(2, typed.length + 1)}
     onkeydown={onKey}
-    onfocus={() => (focused = true)}
+    onfocus={() => {
+      focused = true;
+      leaveChip();
+    }}
     onblur={() => (focused = false)}
   />
 {/snippet}
@@ -358,7 +387,7 @@
     padding: 4px 0;
     flex: 0 1 auto;
   }
-  .line > .caret:last-child {
+  .caret.end {
     flex: 1 1 4ch;
   }
   .chip {

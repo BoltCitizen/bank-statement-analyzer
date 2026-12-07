@@ -209,6 +209,33 @@
   .head .muted {
     margin-right: auto;
   }
+  /* Folded, a box is one 48 px line (Vincent, 2026-12-07: vertical room on the phone matters most). */
+  .closed {
+    padding: 0 0 0 16px;
+    gap: 0;
+  }
+  .closed .head {
+    min-height: 48px;
+    gap: 8px;
+  }
+  .closed h2 {
+    font: var(--md-title-medium);
+  }
+  .closed .crit {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    padding: 0 16px 8px 0;
+    font-size: inherit;
+  }
+  .closed .acts {
+    padding: 0 16px 8px 0;
+  }
+  @media (max-width: 599px) {
+    .layout {
+      gap: 8px;
+    }
+  }
   .fold :global(svg) {
     transition: transform 0.15s;
   }

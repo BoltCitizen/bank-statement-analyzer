@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { App } from '../lib/app.svelte';
-  import CategoryList from './CategoryList.svelte';
+  import CategorySearch from './CategorySearch.svelte';
   import { formatCents } from '../lib/format';
   let { app }: { app: App } = $props();
 
@@ -45,7 +45,7 @@
         <input bind:value={followUp} autocomplete="off" placeholder="Notiz, falls nötig" />
       </label>
     </section>
-    <CategoryList {app} {current} onpick={pick} />
+    <CategorySearch {app} mode="dialog" {current} onpick={pick} />
   </div>
 </div>
 

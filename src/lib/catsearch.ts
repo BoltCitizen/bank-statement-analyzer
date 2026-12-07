@@ -1,0 +1,186 @@
+/**
+ * Search or create a category (Vincent, 2026-12-07): one field for both. The query names a path, levels
+ * separated by ">" (or "·"); each level is matched tolerantly (case, umlauts, small typos) against the
+ * existing categories. A new category is offered only where nothing matches exactly, and a near miss is
+ * shown as "Meintest du …?" first, so a typo never creates a second category.
+ */
+import { CATEGORY_SEP, categoryKey, normalizeCategory } from './names';
+
+/** Lower case, no diacritics, ß → ss; the form everything is compared in. */
+export function fold(s: string): string {
+  return s
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replaceAll('ß', 'ss')
+    .toLowerCase()
+    .trim();
+}
+
+/** The query's levels, trimmed; a trailing ">" leaves an empty last level ("one level deeper"). */
+export function splitQuery(query: string): string[] {
+  const parts = query.replace(/^\s*#/, '').split(/[>·]/).map((p) => p.trim());
+  while (parts.length > 1 && parts[parts.length - 1] === '' && parts[parts.length - 2] === '') parts.pop();
+  return parts;
+}
+
+/** The category the query names once spelled out, or null for an empty query. */
+export function typedPath(query: string): string | null {
+  const name = normalizeCategory(splitQuery(query).filter(Boolean).join(CATEGORY_SEP));
+  return name || null;
+}
+
+/** Levenshtein distance, capped (stops early above max). */
+export function editDistance(a: string, b: string, max = 2): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let best = cur[0]!;
+    for (let j = 1; j <= b.length; j++) {
+      const v = Math.min(prev[j]! + 1, cur[j - 1]! + 1, prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+      cur.push(v);
+      if (v < best) best = v;
+    }
+    if (best > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length]!;
+}
+
+/** Typos allowed for a word: none under 4 letters, one up to 7, two beyond. */
+const slack = (w: string) => (w.length < 4 ? 0 : w.length < 8 ? 1 : 2);
+
+/**
+ * How well one typed level matches one category level: 4 exact, 3 starts with it, 2 contains it,
+ * 1 a typo away (per word), 0 no match. Several words in the typed level must all match.
+ */
+export function levelScore(typed: string, level: string): number {
+  const t = fold(typed);
+  const l = fold(level);
+  if (!t) return 1;
+  if (t === l) return 4;
+  if (l.startsWith(t)) return 3;
+  const words = t.split(/[\s-]+/).filter(Boolean);
+  const lwords = l.split(/[\s-]+/).filter(Boolean);
+  let min = 4;
+  for (const w of words) {
+    let s = 0;
+    if (l.includes(w)) s = 2;
+    else if (lwords.some((lw) => editDistance(w, lw, slack(w)) <= slack(w))) s = 1;
+    else if (lwords.some((lw) => lw.startsWith(w.slice(0, -1)) && w.length >= 4)) s = 1;
+    if (!s) return 0;
+    min = Math.min(min, s);
+  }
+  return min;
+}
+
+export interface Match {
+  category: string;
+  score: number;
+}
+
+/**
+ * Categories matching the query, best first. One level typed: its words may match anywhere in the path.
+ * Several levels: they must match levels of the category in order (not necessarily adjacent), and the
+ * category must have at least as many levels.
+ */
+export function searchCategories(query: string, known: readonly string[]): Match[] {
+  const parts = splitQuery(query);
+  const typedLevels = parts.filter(Boolean);
+  const out: Match[] = [];
+  for (const category of known) {
+    const levels = category.split(CATEGORY_SEP);
+    let score = 0;
+    if (!typedLevels.length) score = 1;
+    else if (parts.length === 1) {
+      // Words anywhere: "wohnen strom" finds "Ausgaben · Wohnen · Strom".
+      const whole = levelScore(typedLevels[0]!, levels.join(' '));
+      const last = levelScore(typedLevels[0]!, levels[levels.length - 1]!);
+      score = Math.max(whole, last * 1.5);
+    } else {
+      if (levels.length < typedLevels.length) continue;
+      let li = 0;
+      let sum = 0;
+      for (const t of typedLevels) {
+        let s = 0;
+        while (li < levels.length) {
+          s = levelScore(t, levels[li++]!);
+          if (s) break;
+        }
+        if (!s) {
+          sum = 0;
+          break;
+        }
+        sum += s;
+      }
+      score = sum ? sum / typedLevels.length + (levels.length === typedLevels.length ? 0.5 : 0) : 0;
+    }
+    if (score) out.push({ category, score: score - levels.length * 0.01 });
+  }
+  return out.sort((a, b) => b.score - a.score || a.category.localeCompare(b.category, 'de'));
+}
+
+/** The known category spelled like the query (case and spelling rules aside), or null. */
+export function exactCategory(query: string, known: readonly string[]): string | null {
+  const t = typedPath(query);
+  if (!t) return null;
+  const key = categoryKey(t);
+  return known.find((c) => categoryKey(c) === key) ?? null;
+}
+
+/** Known categories a typo away from the whole typed path (not the exact one): "Meintest du …?". */
+export function similarCategories(query: string, known: readonly string[]): string[] {
+  const t = typedPath(query);
+  if (!t) return [];
+  const ft = fold(t);
+  const out: { c: string; d: number }[] = [];
+  for (const c of known) {
+    const fc = fold(c);
+    if (fc === ft) continue;
+    const d = editDistance(ft, fc, 2);
+    if (d <= 2) out.push({ c, d });
+    else {
+      // Same path but the last level is a typo away ("Wohnen · Strom" vs "Wohnen · Strohm").
+      const a = ft.split(CATEGORY_SEP);
+      const b = fc.split(CATEGORY_SEP);
+      if (a.length === b.length && a.slice(0, -1).join('|') === b.slice(0, -1).join('|')) {
+        const dl = editDistance(a[a.length - 1]!, b[b.length - 1]!, 2);
+        if (dl <= 2) out.push({ c, d: dl + 0.5 });
+      }
+    }
+  }
+  return out.sort((x, y) => x.d - y.d).map((x) => x.c);
+}
+
+/** The path's levels, each with whether that prefix is new (no known category has it). */
+export function pathParts(path: string, known: readonly string[]): { name: string; isNew: boolean }[] {
+  const prefixes = new Set<string>();
+  for (const c of known) {
+    const l = c.split(CATEGORY_SEP);
+    for (let i = 1; i <= l.length; i++) prefixes.add(categoryKey(l.slice(0, i).join(CATEGORY_SEP)));
+  }
+  const levels = path.split(CATEGORY_SEP);
+  return levels.map((name, i) => ({ name, isNew: !prefixes.has(categoryKey(levels.slice(0, i + 1).join(CATEGORY_SEP))) }));
+}
+
+/**
+ * Children to go one level deeper from the query: the next level of every known category under the
+ * typed prefix (the levels before the last one), filtered by the last level as typed. Each is returned
+ * with the query that selects it and opens the level below.
+ */
+export function deeperOptions(query: string, known: readonly string[]): { name: string; query: string }[] {
+  const parts = splitQuery(query);
+  const prefix = parts.slice(0, -1).filter(Boolean);
+  const last = parts[parts.length - 1] ?? '';
+  const seen = new Map<string, string>();
+  for (const c of known) {
+    const levels = c.split(CATEGORY_SEP);
+    if (levels.length <= prefix.length) continue;
+    if (!prefix.every((p, i) => categoryKey(p) === categoryKey(levels[i]!))) continue;
+    const child = levels[prefix.length]!;
+    if (last && !levelScore(last, child)) continue;
+    const path = levels.slice(0, prefix.length + 1);
+    if (!seen.has(categoryKey(child))) seen.set(categoryKey(child), path.join(' > ') + ' > ');
+  }
+  return [...seen.entries()].map(([, q]) => ({ name: q.slice(0, -3).split(' > ').pop()!, query: q })).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+}

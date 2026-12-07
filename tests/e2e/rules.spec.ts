@@ -35,10 +35,10 @@ test('builds a rule in the chip line and it categorizes', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Fertig' }).click();
   await expect(dialog.getByTestId('cond-chip')).toHaveText(['Verwendungszweck enthält Contract', 'Betrag < 0']);
   await expect(dialog.getByTestId('matches')).toHaveText('4');
-  await expect(dialog.getByTestId('rule-problem')).toHaveText('Kategorie aus der Liste wählen, neu mit #.');
+  await expect(dialog.getByTestId('rule-problem')).toHaveText('Kategorie aus der Liste wählen oder neu anlegen.');
   const cat = dialog.getByLabel('Kategorie', { exact: true });
-  await cat.fill('#wohnen');
-  await expect(dialog.getByRole('option', { name: 'Neu „Wohnen“ anlegen' })).toBeVisible();
+  await cat.fill('wohnen');
+  await expect(dialog.getByRole('button', { name: 'Neu anlegen: Wohnen' })).toBeVisible();
   await cat.press('Enter');
   await save.click();
   await expect(dialog).toBeHidden();
@@ -135,7 +135,33 @@ test('phone keyboards: deleting in the empty line removes the chip before the cu
   });
   await expect(dialog.getByTestId('cond-chip')).toHaveCount(1);
   await expect(dialog.getByTestId('word')).toHaveCount(1);
+  await expect(line).toBeFocused(); // the same field stays, so the keyboard stays open
   // Typed text is kept clean of the sentinel.
   await line.fill('Miete');
   await expect(dialog.getByRole('option').first()).toContainText('Miete');
+});
+
+test('the cursor goes where the finger lands: left half of a chip = before it, free space = nearest gap', async ({ page }) => {
+  await start(page);
+  await page.getByRole('button', { name: 'Neue Regel' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Neue Regel' });
+  const line = dialog.getByTestId('cond-input');
+  await line.fill('Contract');
+  await line.press('Enter');
+  const chip = dialog.getByTestId('cond-chip').first();
+  const box = (await chip.boundingBox())!;
+  await chip.click({ position: { x: 4, y: box.height / 2 } });
+  await expect(dialog.getByRole('group', { name: 'Bedingung ändern' })).toBeVisible();
+  await line.fill('nicht'); // typing in the line closes the chip editor, the cursor stays before the chip
+  await line.press('Enter');
+  await expect(dialog.getByRole('group', { name: 'Bedingung ändern' })).toHaveCount(0);
+  const texts = await dialog.locator('[data-idx]').evaluateAll((els) => els.sort((a, b) => Number((a as HTMLElement).style.order) - Number((b as HTMLElement).style.order)).map((e) => e.textContent?.trim()));
+  expect(texts[0]).toBe('NICHT');
+  // Free space right of the last row: the cursor goes to the end.
+  const lineBox = (await dialog.locator('.line').boundingBox())!;
+  await dialog.locator('.line').click({ position: { x: lineBox.width - 6, y: lineBox.height - 12 } });
+  await expect(line).toBeFocused();
+  await line.fill('und');
+  await line.press('Enter');
+  await expect(dialog.getByTestId('word').last()).toHaveText('UND');
 });
