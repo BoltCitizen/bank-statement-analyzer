@@ -104,7 +104,7 @@
   .layer {
     position: fixed;
     inset: 0;
-    z-index: 10;
+    z-index: 12;
     background: var(--md-surface);
     display: flex;
     flex-direction: column;

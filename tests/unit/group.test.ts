@@ -71,6 +71,11 @@ describe('grouping for "Kategorisieren"', () => {
     );
     // Different IBANs become alternatives; nothing else is shared.
     expect(suggestCondition(txs)).toBe('umsatztyp is "Ausgang" AND (iban is "DE111" OR iban is "DE987")');
+    // A shared word run stays one condition; where one example writes it differently, the longest runs with the same text are used.
+    const plate = (purpose: string) =>
+      ({ ...txs[1]!, id: purpose, purpose, row: { ...txs[1]!.row, Verwendungszweck: purpose } }) as (typeof txs)[number];
+    expect(suggestCondition([plate('Parken AB CD 1234 Garage'), plate('AB CD 1234 Tankstelle')])).toContain('verwendungszweck contains "AB CD 1234"');
+    expect(suggestCondition([plate('Parken AB-CD 1234 Garage'), plate('AB CD 1234 Tankstelle')])).toContain('verwendungszweck contains "AB" AND verwendungszweck contains "CD 1234"');
     // "Nie vorschlagen" fragments are left out.
     expect(suggestCondition(txs.slice(1, 3), [exclusionKey('verwendungszweck', 'contract'), exclusionKey('umsatztyp', 'ausgang')])).toBe(
       'zahlungspflichtiger is "usher" AND zahlungsempfaenger is "LaNdLoRd" AND verwendungszweck contains "Nr. 123.456" AND iban is "DE987" AND glaeubiger_id is "DE876" AND mandatsreferenz is "MREF-1010101"',

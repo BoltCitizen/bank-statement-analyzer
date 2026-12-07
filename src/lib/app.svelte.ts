@@ -69,6 +69,8 @@ export class App {
   picking = $state<string | null>(null);
   /** Several transactions whose category is being chosen at once. */
   pickingMany = $state.raw<string[] | null>(null);
+  /** The category search as its own screen for a form (rule editor): what is set now and who takes the pick. */
+  pickCategory = $state.raw<{ current: string | null; onpick: (category: string) => void } | null>(null);
   /** Transactions a follow-up is being set for (the "Nachverfolgen" layer from the selection). */
   followingUp = $state.raw<string[] | null>(null);
   /** "Kategorisieren": transactions skipped for this session (never stored, no effect on statistics). */
@@ -285,7 +287,7 @@ export class App {
     if (this.groupSettings.mode !== this.storedMode) this.groupMode = this.storedMode = this.groupSettings.mode;
     this.cpi = mergeCpi(st?.cpi ?? []);
     this.effective = st ? effectiveCategories(this.transactions, st.tx, this.rules, { comments: st.comments, followUps: st.followUps }) : new Map();
-    const ruleComment = new Map(this.rules.map((r) => [r.entry.rule, r.entry.comment]));
+    const ruleComment = new Map(this.rules.map((r) => [r.entry.rule, r.entry.note || r.entry.comment]));
     const notes = new Map<string, string>();
     for (const t of this.transactions) {
       const eff = this.effective.get(t.id);
@@ -479,7 +481,7 @@ export class App {
   }
 
   /** Saves the rule from the editor (rule "" = new, added at the end). Saving without a change is no step. */
-  async saveRule(r: { rule: string; when: string; category: string; comment: string; followUp?: { ids: string[]; note: string } }): Promise<void> {
+  async saveRule(r: { rule: string; when: string; category: string; comment: string; note: string; followUp?: { ids: string[]; note: string } }): Promise<void> {
     await this.guard(async () => {
       const f = this.folder!;
       const category = canonicalCategory(r.category, this.knownCategories);
@@ -490,11 +492,11 @@ export class App {
       const follow: NewEntry[] = note
         ? (r.followUp?.ids ?? []).filter((tx) => f.state.followUps.get(tx) !== note).map((tx) => ({ type: 'followup', tx, note, due: f.state.followUpDue.get(tx) ?? null }))
         : [];
-      const same = cur && cur.when === r.when && cur.category === category && cur.comment === r.comment;
+      const same = cur && cur.when === r.when && cur.category === category && cur.comment === r.comment && (cur.note ?? '') === r.note;
       if (same && !follow.length) return;
       const pos = cur ? cur.pos : f.state.rules.reduce((m, x) => Math.max(m, x.pos + 1), 0);
       const rule = cur ? cur.rule : `r_${f.device}_${f.ownSeq + 1}`;
-      await f.record([...(same ? [] : [{ type: 'rule' as const, rule, when: r.when, category, comment: r.comment, pos }]), ...follow]);
+      await f.record([...(same ? [] : [{ type: 'rule' as const, rule, when: r.when, category, comment: r.comment, ...(r.note ? { note: r.note } : {}), pos }]), ...follow]);
       await this.saved();
     });
   }
@@ -660,7 +662,7 @@ export class App {
   async deleteRules(ids: Set<string>): Promise<void> {
     await this.guard(async () => {
       const f = this.folder!;
-      const entries = f.state.rules.filter((r) => ids.has(r.rule)).map(({ rule, when, category, comment, pos }) => ({ type: 'rule' as const, rule, when, category, comment, pos, deleted: true }));
+      const entries = f.state.rules.filter((r) => ids.has(r.rule)).map(({ rule, when, category, comment, note, pos }) => ({ type: 'rule' as const, rule, when, category, comment, ...(note ? { note } : {}), pos, deleted: true }));
       this.selection = null;
       if (!entries.length) return;
       await f.record(entries);
@@ -682,7 +684,7 @@ export class App {
       const entries = list
         .map((r, pos) => ({ r, pos }))
         .filter(({ r, pos }) => r.pos !== pos)
-        .map(({ r, pos }) => ({ type: 'rule' as const, rule: r.rule, when: r.when, category: r.category, comment: r.comment, pos }));
+        .map(({ r, pos }) => ({ type: 'rule' as const, rule: r.rule, when: r.when, category: r.category, comment: r.comment, ...(r.note ? { note: r.note } : {}), pos }));
       if (!entries.length) return;
       await f.record(entries);
       await this.saved();

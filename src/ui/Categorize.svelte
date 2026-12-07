@@ -136,9 +136,8 @@
     <section class="box list" aria-label="Umsätze der Gruppe">
       <div class="row head">
         <h2>Umsätze der Gruppe</h2>
-        <button class="icon-btn" aria-label="Tabelle" title="Spalten und Sortierung" onclick={() => (app.tableOpen = true)}><Icon name="columns" /></button>
       </div>
-      <TxTable {app} rows={rows} {ctx} {sel} toggle={(id) => app.toggleSelected(id)} setSel={(n) => (app.selection = n)} testid="group-tx" filters={false} />
+      <TxTable {app} rows={rows} {ctx} {sel} toggle={(id) => app.toggleSelected(id)} setSel={(n) => (app.selection = n)} testid="group-tx" filters={false} settings />
     </section>
 
   {:else}
@@ -270,8 +269,8 @@
     gap: 4px 8px;
   }
   .acts .btn {
-    min-height: 40px;
-    padding: 0 14px;
+    min-height: var(--md-chip-height);
+    padding: 0 12px;
   }
   .act {
     display: inline-flex;

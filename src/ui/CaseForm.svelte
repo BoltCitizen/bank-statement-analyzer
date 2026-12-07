@@ -117,7 +117,7 @@
         {#if ids.length}
           {@const missing = ids.filter((id) => !byId.has(id)).length}
           <div class="txs" data-testid="{kind}-list">
-            <TxTable {app} rows={listed(ids)} {ctx} sel={chosen} toggle={toggleChosen} setSel={(n) => (chosen = n)} testid="{kind}-tx" filters={false} onopen={() => {}} />
+            <TxTable {app} rows={listed(ids)} {ctx} sel={chosen} toggle={toggleChosen} setSel={(n) => (chosen = n)} testid="{kind}-tx" filters={false} />
           </div>
           {#if missing}<p class="muted">{missing} nicht mehr vorhanden.</p>{/if}
           <div class="row">

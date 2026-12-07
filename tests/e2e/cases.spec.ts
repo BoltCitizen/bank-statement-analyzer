@@ -79,8 +79,9 @@ test('the case form lists its transactions in the shared table; a long press sel
   await addExp.press('Enter');
   await expect(form.getByTestId('exp-tx')).toHaveCount(1);
   await expect(form.getByRole('button', { name: 'Entfernen' })).toBeDisabled();
-  await form.getByTestId('exp-tx').getByRole('button').click();
-  await expect(page.getByRole('dialog', { name: 'Umsatz' })).toHaveCount(0); // inside a dialog a tap opens nothing
+  await form.getByTestId('exp-tx').getByRole('button').click(); // a tap opens the details above the form
+  await expect(page.getByRole('dialog', { name: 'Umsatz' })).toBeVisible();
+  await page.getByRole('dialog', { name: 'Umsatz' }).getByRole('button', { name: 'Schließen' }).click();
   await longPress(page, form.getByTestId('exp-tx').getByRole('button'));
   await expect(form.getByTestId('exp-tx').getByRole('button')).toHaveAttribute('aria-pressed', 'true');
   await form.getByRole('button', { name: 'Entfernen' }).click();

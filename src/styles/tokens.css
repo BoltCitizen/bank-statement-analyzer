@@ -41,7 +41,9 @@
   --md-shape-card: 12px;
   --md-shape-dialog: 28px;
 
-  --md-button-height: 56px;
+  --md-button-height: 40px;
+  --md-chip-height: 32px;
+  --md-field-height: 56px;
   --md-touch: 48px;
   --md-motion: 250ms cubic-bezier(0.2, 0, 0, 1);
 }

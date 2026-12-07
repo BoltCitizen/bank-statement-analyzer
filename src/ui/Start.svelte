@@ -60,7 +60,6 @@
     <!-- Table settings sit in the status line, where they cost little height. -->
     <div class="right">
       {#if shown.length !== app.transactions.length}<span class="muted num" data-testid="shown-count">{shown.length} von {app.transactions.length}</span>{/if}
-      <button class="icon-btn" aria-label="Tabelle" title="Spalten und Sortierung" onclick={() => (app.tableOpen = true)}><Icon name="columns" /></button>
     </div>
   </div>
 </section>
@@ -86,7 +85,7 @@
   {#if app.transactions.length === 0}
     <p class="muted">Noch keine Umsätze.</p>
   {:else}
-    <TxTable {app} rows={shown} {ctx} {sel} toggle={(id) => app.toggleSelected(id)} setSel={(n) => (app.selection = n)} empty="Kein Umsatz passt zu den Filtern." />
+    <TxTable {app} rows={shown} {ctx} {sel} toggle={(id) => app.toggleSelected(id)} setSel={(n) => (app.selection = n)} empty="Kein Umsatz passt zu den Filtern." settings />
   {/if}
 </section>
 

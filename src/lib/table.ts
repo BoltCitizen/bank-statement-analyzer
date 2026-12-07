@@ -35,8 +35,10 @@ export type Filter =
   | { kind: 'choice'; values: string[]; none: boolean };
 
 export interface TableView {
-  /** All columns, in display order. */
+  /** All columns, in display order (wide windows). */
   columns: { key: ColumnKey; shown: boolean }[];
+  /** Columns for compact windows (phones, under 600 px), their own choice and order (Vincent, 2026-12-07); unset = default. */
+  compactColumns?: { key: ColumnKey; shown: boolean }[];
   /** Sort levels, first decides. */
   sort: SortLevel[];
   filters: Partial<Record<ColumnKey, Filter>>;
@@ -108,6 +110,12 @@ export const COLUMN = new Map(COLUMNS.map((c) => [c.key, c]));
 
 const DEFAULT_SHOWN: ColumnKey[] = ['date', 'party', 'purpose', 'amount', 'category', 'comment'];
 
+const DEFAULT_COMPACT_SHOWN: ColumnKey[] = ['date', 'party', 'purpose', 'amount', 'category', 'comment'];
+export const DEFAULT_COMPACT_COLUMNS: TableView['columns'] = [...DEFAULT_COMPACT_SHOWN.map((key) => ({ key, shown: true })), ...COLUMNS.filter((c) => !DEFAULT_COMPACT_SHOWN.includes(c.key)).map((c) => ({ key: c.key, shown: false }))];
+
+/** Window size class: compact is the phone (App-Präferenzen: below 600 × 480 px). */
+export const WIDE_QUERY = '(min-width: 600px) and (min-height: 480px)';
+
 export const DEFAULT_VIEW: TableView = {
   columns: [...DEFAULT_SHOWN.map((key) => ({ key, shown: true })), ...COLUMNS.filter((c) => !DEFAULT_SHOWN.includes(c.key)).map((c) => ({ key: c.key, shown: false }))],
   sort: [
@@ -127,15 +135,20 @@ export const MAX_SORT = 3;
 /** Reads a stored view; anything unknown or broken falls back to the default. New columns join at the end, hidden. */
 export function normalizeView(raw: unknown): TableView {
   const v = (raw && typeof raw === 'object' ? raw : {}) as Partial<TableView>;
-  const seen = new Set<ColumnKey>();
-  const columns: TableView['columns'] = [];
-  for (const c of Array.isArray(v.columns) ? v.columns : []) {
-    if (!c || !COLUMN.has(c.key) || seen.has(c.key)) continue;
-    seen.add(c.key);
-    columns.push({ key: c.key, shown: !!c.shown });
-  }
+  const readColumns = (raw: unknown): TableView['columns'] => {
+    const seen = new Set<ColumnKey>();
+    const columns: TableView['columns'] = [];
+    for (const c of Array.isArray(raw) ? raw : []) {
+      if (!c || !COLUMN.has(c.key) || seen.has(c.key)) continue;
+      seen.add(c.key);
+      columns.push({ key: c.key, shown: !!c.shown });
+    }
+    if (columns.length) for (const c of COLUMNS) if (!seen.has(c.key)) columns.push({ key: c.key, shown: false });
+    return columns;
+  };
+  const columns = readColumns(v.columns);
   if (!columns.length) return structuredClone(DEFAULT_VIEW);
-  for (const c of COLUMNS) if (!seen.has(c.key)) columns.push({ key: c.key, shown: false });
+  const compactColumns = readColumns(v.compactColumns);
   const sort = (Array.isArray(v.sort) ? v.sort : [])
     .filter((s, i, all) => s && COLUMN.has(s.key) && all.findIndex((x) => x?.key === s.key) === i)
     .slice(0, MAX_SORT)
@@ -150,6 +163,7 @@ export function normalizeView(raw: unknown): TableView {
     if (COLUMN.has(key as ColumnKey) && typeof w === 'number' && Number.isFinite(w)) widths[key as ColumnKey] = Math.max(MIN_WIDTH, Math.round(w * 10) / 10);
   }
   const out: TableView = { columns, sort, filters, widths };
+  if (compactColumns.length) out.compactColumns = compactColumns;
   if (typeof v.split === 'number' && Number.isFinite(v.split)) out.split = Math.max(MIN_SPLIT, Math.round(v.split * 10) / 10);
   if (v.infoClosed === true) out.infoClosed = true;
   if (v.groupClosed === true) out.groupClosed = true;
@@ -159,8 +173,18 @@ export function normalizeView(raw: unknown): TableView {
 /** Narrowest left column in Kategorisieren, in rem. */
 export const MIN_SPLIT = 16;
 
-export function shownColumns(view: TableView): ColumnDef[] {
-  return view.columns.filter((c) => c.shown).map((c) => COLUMN.get(c.key)!);
+/** The column list of a size class. */
+export function columnsOf(view: TableView, compact = false): TableView['columns'] {
+  return compact ? (view.compactColumns ?? DEFAULT_COMPACT_COLUMNS) : view.columns;
+}
+function withColumns(view: TableView, compact: boolean, columns: TableView['columns']): TableView {
+  return compact ? { ...view, compactColumns: columns } : { ...view, columns };
+}
+
+export function shownColumns(view: TableView, compact = false): ColumnDef[] {
+  return columnsOf(view, compact)
+    .filter((c) => c.shown)
+    .map((c) => COLUMN.get(c.key)!);
 }
 
 /** CSS grid columns for the shown columns, and the width below which the table scrolls sideways. */
@@ -347,32 +371,32 @@ export function addSort(view: TableView, key: ColumnKey): TableView {
 // ---------- Columns ----------
 
 /** Moves a column to the place of another (drag and drop). */
-export function moveColumn(view: TableView, key: ColumnKey, to: ColumnKey): TableView {
+export function moveColumn(view: TableView, key: ColumnKey, to: ColumnKey, compact = false): TableView {
   if (key === to) return view;
-  const cols = [...view.columns];
+  const cols = [...columnsOf(view, compact)];
   const from = cols.findIndex((c) => c.key === key);
   const target = cols.findIndex((c) => c.key === to);
   if (from < 0 || target < 0) return view;
   const [moved] = cols.splice(from, 1);
   cols.splice(target, 0, moved!);
-  return { ...view, columns: cols };
+  return withColumns(view, compact, cols);
 }
 
 /** Moves a column one place among the shown columns (or among all, when it is hidden). */
-export function stepColumn(view: TableView, key: ColumnKey, dir: -1 | 1): TableView {
-  const cols = view.columns;
+export function stepColumn(view: TableView, key: ColumnKey, dir: -1 | 1, compact = false): TableView {
+  const cols = columnsOf(view, compact);
   const i = cols.findIndex((c) => c.key === key);
   if (i < 0) return view;
   let j = i + dir;
   while (j >= 0 && j < cols.length && cols[i]!.shown && !cols[j]!.shown) j += dir;
   if (j < 0 || j >= cols.length) return view;
-  return moveColumn(view, key, cols[j]!.key);
+  return moveColumn(view, key, cols[j]!.key, compact);
 }
 
-export function toggleColumn(view: TableView, key: ColumnKey): TableView {
-  const columns = view.columns.map((c) => (c.key === key ? { ...c, shown: !c.shown } : c));
+export function toggleColumn(view: TableView, key: ColumnKey, compact = false): TableView {
+  const columns = columnsOf(view, compact).map((c) => (c.key === key ? { ...c, shown: !c.shown } : c));
   if (!columns.some((c) => c.shown)) return view; // at least one column stays
-  return { ...view, columns };
+  return withColumns(view, compact, columns);
 }
 
 export function setFilter(view: TableView, key: ColumnKey, f: Filter | null): TableView {

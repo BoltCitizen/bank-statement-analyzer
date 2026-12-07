@@ -24,9 +24,11 @@ test('a new category is created with "#", then offered for the next one; undo go
   await longPress(page, rows.nth(2).getByRole('button'));
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
   // Levels: "Ausgaben >" offers the next level from the existing children; a typo finds the category anyway.
+  await expect(dialog.getByLabel('Suche')).toBeFocused(); // keyboard up when the screen opens
   await dialog.getByLabel('Suche').fill('ausgaben >');
   await dialog.getByRole('group', { name: 'Ebene' }).getByRole('button', { name: 'Wohnen ›' }).click();
   await expect(dialog.getByLabel('Suche')).toHaveValue('Ausgaben > Wohnen > ');
+  await expect(dialog.getByLabel('Suche')).not.toBeFocused(); // a tap on a level puts the keyboard away
   await expect(dialog.getByRole('button', { name: 'Ausgaben · Wohnen', exact: true })).toBeVisible();
   await dialog.getByLabel('Suche').fill('wohnem');
   await dialog.getByLabel('Suche').press('Tab');

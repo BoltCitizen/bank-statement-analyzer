@@ -1,14 +1,23 @@
 <script lang="ts">
   import type { App } from '../lib/app.svelte';
-  import { COLUMN, COLUMNS, DEFAULT_VIEW, MAX_SORT, defaultDesc, isActive, stepColumn, toggleColumn, type ColumnKey } from '../lib/table';
+  import { COLUMN, COLUMNS, DEFAULT_VIEW, MAX_SORT, WIDE_QUERY, columnsOf, defaultDesc, isActive, stepColumn, toggleColumn, type ColumnKey } from '../lib/table';
   import Icon from './Icon.svelte';
   let { app }: { app: App } = $props();
 
   // Changes apply at once; they are a view, not data, so "Rückgängig" does not take them back.
   const view = $derived(app.tableView);
+  // Columns are kept per window size: the phone has its own choice (Vincent, 2026-12-07).
+  const wideQuery = window.matchMedia(WIDE_QUERY);
+  let compact = $state(!wideQuery.matches);
+  $effect(() => {
+    const on = () => (compact = !wideQuery.matches);
+    wideQuery.addEventListener('change', on);
+    return () => wideQuery.removeEventListener('change', on);
+  });
+  const columns = $derived(columnsOf(view, compact));
   const unsorted = $derived(COLUMNS.filter((c) => !view.sort.some((s) => s.key === c.key)));
   // Widths have their own button, so this reset leaves them alone.
-  const isDefault = $derived(JSON.stringify({ ...view, widths: {} }) === JSON.stringify(DEFAULT_VIEW));
+  const isDefault = $derived(JSON.stringify({ ...view, widths: {}, compactColumns: undefined }) === JSON.stringify(DEFAULT_VIEW));
 
   function addSort(key: string) {
     const def = COLUMN.get(key as ColumnKey);
@@ -70,14 +79,15 @@
 
     <section class="box" aria-labelledby="cols-title">
       <h2 id="cols-title">Spalten</h2>
+      <p class="muted">{compact ? 'Für schmale Fenster (Handy), getrennt vom großen Fenster. Passen sie nicht nebeneinander, wischt die Tabelle seitwärts.' : 'Für große Fenster, getrennt vom Handy.'}</p>
       <ul class="cols">
-        {#each view.columns as c, i (c.key)}
+        {#each columns as c, i (c.key)}
           {@const def = COLUMN.get(c.key)!}
           <li class="col" data-testid="col-{c.key}">
-            <label class="check grow"><input type="checkbox" checked={c.shown} onchange={() => app.setTableView(toggleColumn(view, c.key))} />{def.label}</label>
+            <label class="check grow"><input type="checkbox" checked={c.shown} onchange={() => app.setTableView(toggleColumn(view, c.key, compact))} />{def.label}</label>
             <button class="icon-btn fbtn" class:active={isActive(view.filters[c.key])} aria-label="Filter {def.label}" onclick={() => (app.filtering = c.key)}><Icon name="filter" /></button>
-            <button class="icon-btn" aria-label="{def.label} nach oben" disabled={i === 0} onclick={() => app.setTableView(stepColumn(view, c.key, -1))}><Icon name="up" /></button>
-            <button class="icon-btn" aria-label="{def.label} nach unten" disabled={i === view.columns.length - 1} onclick={() => app.setTableView(stepColumn(view, c.key, 1))}><Icon name="down" /></button>
+            <button class="icon-btn" aria-label="{def.label} nach oben" disabled={i === 0} onclick={() => app.setTableView(stepColumn(view, c.key, -1, compact))}><Icon name="up" /></button>
+            <button class="icon-btn" aria-label="{def.label} nach unten" disabled={i === columns.length - 1} onclick={() => app.setTableView(stepColumn(view, c.key, 1, compact))}><Icon name="down" /></button>
           </li>
         {/each}
       </ul>
@@ -126,6 +136,9 @@
     margin: 0;
     padding: 0;
   }
+  p {
+    margin: 0;
+  }
   .level,
   .col {
     display: flex;
@@ -165,7 +178,7 @@
     color: var(--md-on-primary);
   }
   select {
-    min-height: var(--md-button-height);
+    min-height: var(--md-field-height);
     padding: 0 16px;
     border: 1px solid var(--md-outline);
     border-radius: var(--md-shape-field);
@@ -177,13 +190,6 @@
     background: var(--md-surface-container-high);
   }
   .chip {
-    min-height: 40px;
-    padding: 0 12px;
-    border-radius: var(--md-shape-chip);
-    border: 1px solid var(--md-outline);
-    background: transparent;
-    font: var(--md-label-large);
-    cursor: pointer;
     flex: none;
   }
   .chip.selected {

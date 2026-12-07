@@ -1,37 +1,32 @@
 <script lang="ts">
   import type { App } from '../lib/app.svelte';
-  import { CATEGORY_SEP, categoryKey } from '../lib/names';
+  import { CATEGORY_SEP } from '../lib/names';
   import { deeperOptions, exactCategory, pathParts, searchCategories, similarCategories, typedPath } from '../lib/catsearch';
-  import { untrack } from 'svelte';
+  import { onMount } from 'svelte';
   /**
    * Search or create a category, in one field (Vincent, 2026-12-07). Levels are typed with ">", each
    * level is offered from the existing ones, matching is tolerant of typos; "Neu anlegen" appears only
    * without an exact match and after a "Meintest du …?" for a near miss. New levels are marked.
-   *
-   * mode "dialog": the list is always shown, a pick is final (onpick). "Ohne" clears the category.
-   * mode "inline": a field with the list under it while focused; the field keeps the chosen category,
-   * onchange tells the exact category it names (null while it names none).
+   * Always its own screen (Material search view): the field has the keyboard when it opens; a tap on a
+   * level or a category puts the keyboard away until the field is tapped again (Vincent, 2026-12-07).
    */
   let {
     app,
-    mode,
     current = undefined,
-    query = $bindable(''),
-    onpick = () => {},
-    onchange = () => {},
+    allowNone = true,
+    onpick,
   }: {
     app: App;
-    mode: 'dialog' | 'inline';
-    /** dialog: the category now set, null = none, undefined = several. */
+    /** The category now set, null = none, undefined = several. */
     current?: string | null | undefined;
-    query?: string;
-    onpick?: (category: string | null) => void;
-    onchange?: (category: string | null) => void;
+    /** Offer "Ohne" (clears the category). */
+    allowNone?: boolean;
+    onpick: (category: string | null) => void;
   } = $props();
-  let focused = $state(false);
-  // Categories created in this editor count as known until saved (inline); one handed over already chosen too.
-  let created = $state<string[]>(untrack(() => (mode === 'inline' && query.trim() && !app.knownCategories.some((c) => categoryKey(c) === categoryKey(query)) ? [typedPath(query) ?? ''] : [])).filter(Boolean));
-  const known = $derived([...app.knownCategories, ...created]);
+  let query = $state('');
+  let input = $state<HTMLInputElement>();
+  onMount(() => input?.focus());
+  const known = $derived(app.knownCategories);
 
   const typed = $derived(typedPath(query));
   const exact = $derived(exactCategory(query, known));
@@ -39,18 +34,13 @@
   const similar = $derived(exact ? [] : similarCategories(query, known).slice(0, 2));
   const deeper = $derived(deeperOptions(query, known));
   const parts = $derived(typed && !exact ? pathParts(typed, known) : []);
-  const show = $derived(mode === 'dialog' || (focused && !(exact && categoryKey(exact) === categoryKey(query))));
-
-  $effect(() => {
-    if (mode === 'inline') onchange(exact);
-  });
-
   function pick(c: string | null) {
-    if (mode === 'dialog') onpick(c);
-    else if (c) {
-      if (!known.includes(c)) created = [...created, c];
-      query = c;
-    }
+    input?.blur();
+    onpick(c);
+  }
+  function deeperTo(q: string) {
+    query = q;
+    input?.blur();
   }
   // Enter or Tab takes the best match; without one a new category only when no known one is a typo away.
   function onKey(e: KeyboardEvent) {
@@ -65,26 +55,18 @@
 
 <div class="search">
   <label class="field grow">
-    <span>{mode === 'dialog' ? 'Suche' : 'Kategorie'}</span>
-    <input
-      bind:value={query}
-      placeholder="Suchen oder neu, Ebenen mit >"
-      autocomplete="off"
-      onfocus={() => (focused = true)}
-      onblur={() => (focused = false)}
-      onkeydown={onKey}
-    />
+    <span>Suche</span>
+    <input bind:this={input} bind:value={query} placeholder="Suchen oder neu, Ebenen mit >" autocomplete="off" onkeydown={onKey} />
   </label>
-  {#if mode === 'dialog'}
+  {#if allowNone}
     <button class="chip" class:selected={current === null} onclick={() => pick(null)}>Ohne</button>
   {/if}
 </div>
-{#if show}
-  <div class="box list" class:float={mode === 'inline'}>
+<div class="box list">
     {#if deeper.length}
       <div class="deeper" role="group" aria-label="Ebene">
         {#each deeper as d (d.name)}
-          <button class="lvl" onmousedown={noSel} onclick={() => (query = d.query)}>{d.name} ›</button>
+          <button class="lvl" onmousedown={noSel} onclick={() => deeperTo(d.query)}>{d.name} ›</button>
         {/each}
       </div>
     {/if}
@@ -113,7 +95,7 @@
       {/if}
     </ul>
   </div>
-{/if}
+
 
 <style>
   .search {
@@ -124,15 +106,6 @@
   .grow {
     flex: 1;
   }
-  .chip {
-    min-height: var(--md-button-height);
-    padding: 0 16px;
-    border-radius: var(--md-shape-chip);
-    border: 1px solid var(--md-outline);
-    background: transparent;
-    font: var(--md-label-large);
-    cursor: pointer;
-  }
   .chip.selected,
   .item.selected {
     background: var(--md-primary);
@@ -142,11 +115,6 @@
   .list {
     padding: 8px 0;
     gap: 0;
-  }
-  .float {
-    background: var(--md-surface-container-high);
-    max-height: 40vh;
-    overflow: auto;
   }
   ul {
     list-style: none;
@@ -160,7 +128,7 @@
     padding: 0 16px 8px;
   }
   .lvl {
-    min-height: 40px;
+    min-height: var(--md-chip-height);
     padding: 0 12px;
     border-radius: var(--md-shape-chip);
     border: 1px solid var(--md-outline);
