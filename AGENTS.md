@@ -22,6 +22,7 @@ Bank Statement Analyzer: an offline web app for DKB bank statements. It replaces
 ## Data folder
 
 - Each device writes only its own `log/<device>.jsonl`, always as a whole file from memory (no append).
+- **Log format (Vincent, 2026-12-07):** every written line gets `v: LOG_FORMAT` (`src/lib/log/types.ts`). Adding an optional field needs no new format; when the meaning of an existing field or line changes, raise `LOG_FORMAT` and add the step from the old format to `UPGRADES` in `src/lib/log/format.ts`, with a unit test. Never rewrite old lines in the files. Discuss any persistence change with Vincent first, with the exact lines (synthetic data).
 - Never read your own writes back. In the Cryptomator vault on Android a read right after a write can fail, be empty or show old content for about 5 s (folder test, 2026-11-27). The browser remembers the last seq it wrote; a re-read of the own log that is behind it is stale and must not be written over.
 
 ## UI

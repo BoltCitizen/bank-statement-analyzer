@@ -63,6 +63,7 @@ Data flow: GitHub Pages (app code only) → phone (Vanadium) and laptop (Brave),
 - **Size:** at about 200 transactions a month, the logs grow by roughly 1 MB a year including the copied rows (estimate). No compaction is needed in the first release.
 - **Sync conflict copies** that Cryptomator or pCloud create anyway get detected and reported with an error; they are not merged automatically.
 - **Undo** (fixed "Rückgängig" button) appends an undo entry to the log; nothing is deleted from it.
+- **Format version (Vincent, 2026-12-07: changes of the app's own format must stay unproblematic):** every line the app writes carries its format, `"v":1` at the end (`{"type":"followup","tx":"…","note":"Beleg suchen","due":null,"id":"handy:12","device":"handy","seq":12,"ts":"…","action":"handy:12","v":1}`); lines without it are format 1. When the meaning of a line changes, the format goes up and the app reads older lines through an upgrade step (`src/lib/log/format.ts`); nothing in the files is rewritten. A device that finds lines of a newer format (another device already runs a newer version) keeps them out, says so, and writes nothing until it is updated, so they are never lost or contradicted.
 - **Fallback if folder access fails on the phone:** one file per device (phone and laptop), each picked once on both devices. Each device still writes only its own file.
 
 ## Data model
