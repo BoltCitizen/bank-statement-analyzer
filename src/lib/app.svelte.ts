@@ -69,6 +69,8 @@ export class App {
   picking = $state<string | null>(null);
   /** Several transactions whose category is being chosen at once. */
   pickingMany = $state.raw<string[] | null>(null);
+  /** Transactions a follow-up is being set for (the "Nachverfolgen" layer from the selection). */
+  followingUp = $state.raw<string[] | null>(null);
   /** "Kategorisieren": transactions skipped for this session (never stored, no effect on statistics). */
   skipped = $state.raw<Set<string>>(new Set());
   /** "Kategorisieren": which group comes first. */
@@ -488,6 +490,38 @@ export class App {
       if (!clean) return;
       if (st.followUps.get(tx) === clean && (st.followUpDue.get(tx) ?? null) === due) return;
       await this.folder!.record([{ type: 'followup', tx, note: clean, due }]);
+      await this.saved();
+    });
+  }
+
+  /** One follow-up note (and due date) for several transactions: one undoable step; closes the layer and ends the selection. */
+  async setFollowUpMany(ids: string[], note: string, due: string | null): Promise<void> {
+    await this.guard(async () => {
+      const st = this.folder!.state;
+      const clean = note.trim();
+      this.followingUp = null;
+      this.selection = null;
+      if (!clean) return;
+      const entries: NewEntry[] = ids
+        .filter((tx) => st.followUps.get(tx) !== clean || (st.followUpDue.get(tx) ?? null) !== due)
+        .map((tx) => ({ type: 'followup', tx, note: clean, due }));
+      if (!entries.length) return;
+      await this.folder!.record(entries);
+      await this.saved();
+    });
+  }
+
+  /** "Erledigt" for several: every open follow-up among them is closed in one step. */
+  async doneFollowUpMany(ids: string[]): Promise<void> {
+    await this.guard(async () => {
+      const st = this.folder!.state;
+      this.followingUp = null;
+      this.selection = null;
+      const entries: NewEntry[] = ids
+        .filter((tx) => st.followUps.has(tx))
+        .map((tx) => ({ type: 'followup', tx, note: st.followUps.get(tx)!, due: st.followUpDue.get(tx) ?? null, done: true }));
+      if (!entries.length) return;
+      await this.folder!.record(entries);
       await this.saved();
     });
   }

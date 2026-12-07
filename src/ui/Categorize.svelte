@@ -251,10 +251,15 @@
     font-weight: 500;
     overflow-wrap: anywhere;
   }
+  /* The group's actions: smaller chips side by side, wrapping (Vincent, 2026-12-07). */
   .acts {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px 16px;
+    gap: 4px 8px;
+  }
+  .acts .btn {
+    min-height: 40px;
+    padding: 0 14px;
   }
   .act {
     display: inline-flex;

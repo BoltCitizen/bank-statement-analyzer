@@ -41,7 +41,8 @@
   <div class="actions" role="toolbar" aria-label="Aktionen für die Auswahl">
     <button disabled={app.busy || !ids.length} onclick={() => (app.pickingMany = ids)}><Icon name="category" /><span>Kategorie</span></button>
     <button disabled={app.busy || !ids.length} onclick={() => onrule(ids)}><Icon name="filter" /><span>Regel erstellen</span></button>
-    <button disabled={app.busy || ids.length !== 1} title="Nachverfolgen, Kommentar, virtuellen Umsatz ändern" onclick={() => ((app.picking = ids[0] ?? null), (app.selection = null))}><Icon name="list" /><span>Details</span></button>
+    <button disabled={app.busy || !ids.length} onclick={() => (app.followingUp = ids)}><Icon name="flag" /><span>Nachverfolgen</span></button>
+    <button disabled={app.busy || ids.length !== 1} title="Kommentar, virtuellen Umsatz ändern" onclick={() => ((app.picking = ids[0] ?? null), (app.selection = null))}><Icon name="list" /><span>Details</span></button>
     {#if skip}<button disabled={!ids.length} onclick={() => app.skip(ids)}><Icon name="skip" /><span>Überspringen</span></button>{/if}
     {#if del && allVirtual}<button disabled={app.busy} onclick={() => app.deleteVirtual(sel)}><Icon name="delete" /><span>Löschen</span></button>{/if}
   </div>
@@ -92,7 +93,7 @@
     background: var(--md-surface-container);
   }
   .actions button {
-    flex: 0 1 120px;
+    flex: 0 1 104px;
     display: flex;
     flex-direction: column;
     align-items: center;
