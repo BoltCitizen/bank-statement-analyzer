@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DialogFooter from './DialogFooter.svelte';
   import { untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { COLUMN, COLUMNS, DEFAULT_VIEW, MAX_SORT, WIDE_QUERY, columnsOf, defaultDesc, isActive, resetWidths, stepColumn, toggleColumn, widthsOf, type ColumnKey } from '../lib/table';
@@ -104,10 +105,10 @@
       </ul>
     </section>
   </div>
-  <footer>
+  <DialogFooter>
     <button class="btn" disabled={!Object.keys(widthsOf(view, compact)).length} onclick={() => app.setTableView(resetWidths(view, compact))}>Spaltenbreiten zurücksetzen</button>
     <button class="btn" disabled={isDefault} onclick={reset}>Spalten, Sortierung und Filter zurücksetzen</button>
-  </footer>
+  </DialogFooter>
 </div>
 
 <style>
@@ -207,15 +208,6 @@
     background: var(--md-primary);
     color: var(--md-on-primary);
     border-color: transparent;
-  }
-  footer {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
-    max-width: 720px;
-    width: 100%;
-    margin: 0 auto;
   }
   @media (min-width: 600px) and (min-height: 480px) {
     .layer {

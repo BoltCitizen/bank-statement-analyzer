@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DialogFooter from './DialogFooter.svelte';
   import { KEY, primary } from '../lib/shortcuts';
   import SplitHandle from './SplitHandle.svelte';
   import CategoryFields from './CategoryFields.svelte';
@@ -274,10 +275,11 @@
         {@const kind = fieldKind(c.field)}
         <div class="layer sub" role="dialog" aria-modal="true" aria-label="Bedingung ändern">
           <header>
-            <button class="icon-btn" aria-label="Zurück" onclick={closeChip}>←</button>
+            <button class="icon-btn" aria-label="Zurück" onclick={closeChip}><Icon name="back" /></button>
             <h1>Bedingung</h1>
           </header>
-          <div class="content chip-edit">
+          <div class="content">
+          <section class="box chip-edit">
           <label class="field">
             <span>Feld</span>
             <select value={c.field} onchange={(e) => setField(openChip!, (e.currentTarget as HTMLSelectElement).value as Field)}>
@@ -321,8 +323,11 @@
               </label>
             {/if}
           {/if}
-          <button class="btn filled" aria-keyshortcuts={primary(KEY.finish)} title="Strg+Enter" onclick={closeChip}><Mn text="Fertig" k={KEY.finish} /></button>
+          </section>
           </div>
+          <DialogFooter>
+            <button class="btn filled" aria-keyshortcuts={primary(KEY.finish)} title="Strg+Enter" onclick={closeChip}><Mn text="Fertig" k={KEY.finish} /></button>
+          </DialogFooter>
         </div>
       {/if}
     </section>
@@ -357,10 +362,9 @@
     <div class="catbox"><CategoryFields {app} bind:category={catExact} bind:comment={note} bind:followUp followUpHint="Für jeden Umsatz, den die Regel neu kategorisiert, auch künftige" /></div>
     </div>
   </div>
-  <footer>
-    <p class="problem" class:bad={problemBad} role="status" data-testid="rule-problem">{problem ?? ''}</p>
+  <DialogFooter full status={problem ?? ''} bad={problemBad} testid="rule-problem">
     <button class="btn filled" aria-keyshortcuts={primary(KEY.save)} title="Strg+Enter" disabled={!!problem || app.busy} onclick={save}><Mn text="Speichern" k={KEY.save} /></button>
-  </footer>
+  </DialogFooter>
 </div>
 
 {#snippet caretInput()}
@@ -609,28 +613,10 @@
   .btn.text {
     border: none;
   }
-  /* Like the "Kategorie" dialog: what is missing on the left, "Speichern" on the right. */
-  footer {
-    padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
-    width: 100%;
-    display: flex;
-    align-items: center;
-    gap: 8px 16px;
-  }
-  .problem {
-    flex: 1;
-    min-width: 0;
-    min-height: 1.5rem;
-    overflow-wrap: anywhere;
-    color: var(--md-on-surface-variant);
-  }
-  .problem.bad {
-    color: var(--md-error);
-  }
+  /* The editor fills the window: wider margins. "Bedingung ändern" is a dialog like all others (16 px). */
   @media (min-width: 600px) and (min-height: 480px) {
-    .content,
-    header,
-    footer {
+    .layer:not(.sub) > .content,
+    .layer:not(.sub) > header {
       padding-left: 24px;
       padding-right: 24px;
     }

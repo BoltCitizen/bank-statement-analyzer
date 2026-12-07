@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DialogFooter from './DialogFooter.svelte';
   import { KEY, primary } from '../lib/shortcuts';
   import Mn from './Mn.svelte';
   import { untrack } from 'svelte';
@@ -93,7 +94,7 @@
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="case-title">
   <header>
     <button class="icon-btn" aria-label="Schließen" onclick={() => (app.editingCase = null)}><Icon name="close" /></button>
-    <h1 id="case-title">{cid ? 'Erstattung' : 'Neue Erstattung'}</h1>
+    <h1 id="case-title">{cid ? 'Fall' : 'Neuer Fall'}</h1>
   </header>
   <div class="content">
     <section class="box">
@@ -145,10 +146,9 @@
       </section>
     {/each}
   </div>
-  <footer>
-    <p class="problem" role="status">{problem ?? ''}</p>
+  <DialogFooter status={problem ?? ''}>
     <button class="btn filled" aria-keyshortcuts={primary(KEY.save)} title="Strg+Enter" disabled={!!problem || app.busy} onclick={save}><Mn text="Speichern" k={KEY.save} /></button>
-  </footer>
+  </DialogFooter>
 </div>
 
 <style>
@@ -223,20 +223,6 @@
   }
   .empty {
     padding: 12px 16px;
-  }
-  footer {
-    padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
-    max-width: 720px;
-    width: 100%;
-    margin: 0 auto;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .problem {
-    margin: 0;
-    min-height: 1.5rem;
-    color: var(--md-on-surface-variant);
   }
   @media (min-width: 600px) and (min-height: 480px) {
     .layer {

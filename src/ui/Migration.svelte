@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DialogFooter from './DialogFooter.svelte';
   import { KEY, primary } from '../lib/shortcuts';
   import Mn from './Mn.svelte';
   import Icon from './Icon.svelte';
@@ -41,9 +42,9 @@
       </section>
     {/if}
   </div>
-  <footer>
+  <DialogFooter>
     <button class="btn filled" aria-keyshortcuts={primary(KEY.adopt)} title="Strg+Enter" disabled={m.differences.length > 0 || app.busy} onclick={() => app.finishMigration()}><Mn text="Übernehmen" k={KEY.adopt} /></button>
-  </footer>
+  </DialogFooter>
 </div>
 
 <style>
@@ -90,12 +91,6 @@
   ul {
     margin: 0;
     padding-left: 20px;
-  }
-  footer {
-    padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
-    max-width: 720px;
-    width: 100%;
-    margin: 0 auto;
   }
   @media (min-width: 600px) and (min-height: 480px) {
     .layer {

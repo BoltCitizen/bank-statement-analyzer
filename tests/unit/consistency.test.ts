@@ -1,0 +1,30 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+// "Same purpose, same component" (Vincent, 2026-12-07): checks that stay cheap to keep.
+const dir = new URL('../../src/ui/', import.meta.url);
+const files = readdirSync(dir)
+  .filter((n) => n.endsWith('.svelte'))
+  .map((n) => ({ name: n, src: readFileSync(new URL(n, dir), 'utf8') }));
+
+describe('consistency', () => {
+  it('every dialog ends with the shared footer: what is missing left, the buttons right', () => {
+    for (const f of files) {
+      if (f.name === 'DialogFooter.svelte') continue;
+      expect(f.src, f.name).not.toMatch(/<footer[\s>]/);
+      if (/primary\(KEY\./.test(f.src)) expect(f.src, f.name).toContain('<DialogFooter');
+    }
+  });
+
+  it('Kategorie with Kommentar and Nachverfolgen is one component, in both dialogs that set a category', () => {
+    expect(files.filter((f) => f.src.includes('<CategoryFields')).map((f) => f.name).sort()).toEqual(['BulkCategory.svelte', 'RuleEditor.svelte']);
+  });
+
+  it('every transaction list uses the app\'s one row context (same Kategorie, Regel, Kommentar everywhere)', () => {
+    for (const f of files.filter((x) => x.src.includes('<TxTable'))) expect(f.src, f.name).toContain('ctx={app.rowContext}');
+  });
+
+  it('back arrows and close icons are icons, never characters', () => {
+    for (const f of files) expect(f.src, f.name).not.toMatch(/aria-label="(Zurück|Schließen)"[^>]*>[←×✕]/);
+  });
+});

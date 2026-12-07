@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DialogFooter from './DialogFooter.svelte';
   import { untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { COLUMN, choiceValues, emptyFilter, isActive, type Filter } from '../lib/table';
@@ -140,9 +141,9 @@
       {/if}
     </section>
   </div>
-  <footer>
+  <DialogFooter>
     <button class="btn" disabled={!isActive(app.filtersOf(list)[key])} onclick={() => (app.setListFilter(list, key, null), close())}><Icon name="delete" />Filter entfernen</button>
-  </footer>
+  </DialogFooter>
 </div>
 
 <style>
@@ -234,12 +235,6 @@
   }
   .empty {
     padding: 16px;
-  }
-  footer {
-    padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
-    max-width: 720px;
-    width: 100%;
-    margin: 0 auto;
   }
   @media (min-width: 600px) and (min-height: 480px) {
     .layer {
