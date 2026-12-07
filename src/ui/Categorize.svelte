@@ -133,8 +133,8 @@
       <Figures txs={members} testid="group-figures" />
       <div class="acts">
         <span class="act">
-          <button class="btn" class:filled={hasRule} disabled={app.busy} onclick={() => ruleFor(members)}>Neue Regel</button>
-          <Help term="Neue Regel" text="Öffnet den Regel-Editor mit allem, was die Umsätze der Gruppe gemeinsam haben. Dort: Vorschau der betroffenen Umsätze, Bedingung ändern, Kategorie und Kommentar. Nur einige Umsätze heranziehen: lange drücken, auswählen, dann „Regel erstellen“." />
+          <button class="btn" class:filled={hasRule} disabled={app.busy} onclick={() => (app.selection = new Set(members.map((t) => t.id)))}>Neue Regel</button>
+          <Help term="Neue Regel" text="Wie in der Python-App: erst die Umsätze wählen, die die Regel herleiten (alle sind vorgewählt, antippen nimmt einen heraus), dann unten „Regel erstellen“. Der Editor zeigt die betroffenen Umsätze, die Bedingung zum Ändern, Kategorie und Kommentar." />
         </span>
         <span class="act">
           <button class="btn" class:filled={!hasRule} disabled={app.busy} onclick={() => (app.selection = new Set(members.map((t) => t.id)))}>Manuell kategorisieren</button>

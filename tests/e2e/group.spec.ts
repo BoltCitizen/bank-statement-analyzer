@@ -44,7 +44,10 @@ test('"Neue Regel" opens the editor with everything the group shares; preview, c
   await nav(page, 'Kategorisieren').click();
   await expect(page.getByTestId('group-label')).toHaveText(/usher/);
   await expect(page.getByRole('region', { name: 'Regel' })).toHaveCount(0); // no rule preview on the start screen
+  // "Neue Regel" first opens the selection with the whole group chosen; "Regel erstellen" then opens the editor.
   await page.getByRole('button', { name: 'Neue Regel', exact: true }).click();
+  await expect(page.getByTestId('selected-count')).toHaveText('4');
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Regel erstellen' }).click();
   const editor = page.getByRole('dialog', { name: 'Neue Regel' });
   // The rule starts with everything the group's transactions share, like the Python app.
   await expect(editor.getByTestId('cond-chip')).toHaveCount(7);
