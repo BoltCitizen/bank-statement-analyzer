@@ -138,7 +138,7 @@ test('laptop: the border between the left column and the table can be dragged an
   test.skip(info.project.name !== 'laptop', 'wide layout only');
   await page.setViewportSize({ width: 1440, height: 900 });
   await nav(page, 'Kategorisieren').click();
-  const table = page.getByRole('region', { name: 'Betroffene Umsätze' });
+  const table = page.getByRole('region', { name: 'Umsätze der Gruppe' });
   const before = (await table.boundingBox())!.x;
   const handle = page.getByTestId('split');
   const box = (await handle.boundingBox())!;

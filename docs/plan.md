@@ -122,6 +122,7 @@ App-Präferenzen applies in full, and the UI is German. The rules below shape th
 - **Rückgängig:** a fixed button in the header, no confirmation messages, errors only at the bottom. Deleting works through selection mode (long press).
 - **Rules:** conditions are entered as a chip line with UND / ODER / NICHT, not as free text. Category names get the enforced spelling. Rules are listed in the order they apply (the first match decides) with the number of transactions each one decides; moving and deleting work through selection mode (long press).
 - **Explicit over automatic:** rules never overwrite a manual categorization, and the app never groups transactions into reimbursement cases by itself.
+- **"Betroffene Umsätze"** means only the transactions a rule matches, shown in the rule editor; the group's list in Kategorisieren is "Umsätze der Gruppe" (Vincent, 2026-12-07).
 - **Regeln list:** every rule has a trash icon on its right that deletes just that rule (Vincent, 2026-12-01); selection mode deletes or moves several. Both are one step for "Rückgängig".
 - **Estimated values** (pending bookings, open reimbursements) are marked with "≈".
 - **Lists:** name, the key number (amount, in the middle and large) and the status, in three columns. Dates show the year only when it isn't the current one.
@@ -153,7 +154,7 @@ All tests run on synthetic data only. Real bank data never enters the repo, Clau
 - [ ] Gruppen: a list of all open Kategorisieren groups with totals, or stored groups of their own across categories?
 - [ ] Regeln: which changes make the view clear (column heads, rule number, help, a tap on the count lists the rule's transactions)?
 - [ ] Bereinigen: one "Alle übernehmen" or each item on its own?
-- [x] Kategorisieren, Vincent's feedback (2026-11-30, built the same day): every view uses the full window width (no 720 px cap); section headings are headline-small (24 px); no text under 16 px; the count sits in an "Info" box with the figures; separate boxes Gruppe (criterion, Umsätze, Summe, Kleinster, Größter) · Betroffene Umsätze · Regel (criterion prefilled, category, comment). On windows from 1000 px Gruppe and Regel stand left, Betroffene Umsätze right.
+- [x] Kategorisieren, Vincent's feedback (2026-11-30, built the same day): every view uses the full window width (no 720 px cap); section headings are headline-small (24 px); no text under 16 px; the count sits in an "Info" box with the figures; separate boxes Gruppe (criterion, Umsätze, Summe, Kleinster, Größter) · Umsätze der Gruppe · Regel (criterion prefilled, category, comment). On windows from 1000 px Gruppe and Regel stand left, Betroffene Umsätze right.
 - [ ] Todo (Vincent, 2026-12-01): check the whole app for Material 3 conformance (type hierarchy, labels vs. values). Not done yet; bundle with a bigger update.
 - [ ] Names of the views in the bottom bar. For now: "Umsätze" and "Regeln" (Claude, 2026-11-30); later stages add theirs.
 - [x] Does the Android document provider keep folder access after a phone restart without asking again? Yes (2026-11-27): the stored folder handle had permission without a prompt after a restart.
