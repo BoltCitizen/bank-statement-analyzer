@@ -198,6 +198,9 @@ test('a tap opens the details, a long press selects; the "Alle markieren" box se
   await rows.first().getByRole('button').click();
   const details = page.getByRole('dialog', { name: 'Umsatz' });
   await expect(details.getByTestId('tx-category')).toHaveText('Kategorie: ohne');
+  // Every statement field is there (empty ones left out).
+  const fields = details.getByTestId('tx-fields');
+  for (const f of ['Buchungsdatum', 'Wertstellung', 'Status', 'Zahlungsempfänger*in', 'Umsatztyp', 'IBAN', 'Mandatsreferenz']) await expect(fields).toContainText(f);
   await expect(details.getByLabel('Suche')).toHaveCount(0); // no category from the details (Vincent, 2026-12-07)
   await details.getByRole('button', { name: 'Schließen' }).click();
   await expect(page.getByTestId('selected-count')).toHaveCount(0);
