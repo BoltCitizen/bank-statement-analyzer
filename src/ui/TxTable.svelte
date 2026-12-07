@@ -11,6 +11,7 @@
   import Icon from './Icon.svelte';
   import { WIDE_QUERY, addSort, clickSort, setWidth, gridTemplate, isActive, moveColumn, shownColumns, type ColumnDef, type ColumnKey, type RowContext } from '../lib/table';
   import type { Transaction } from '../lib/transactions';
+  import type { Snippet } from 'svelte';
   let {
     app,
     rows,
@@ -23,6 +24,7 @@
     setSel,
     onopen = (id) => (app.picking = id),
     settings = false,
+    tools,
   }: {
     app: App;
     /** Already filtered and sorted. */
@@ -40,6 +42,8 @@
     onopen?: (id: string) => void;
     /** The "Tabelle" button (columns, sorting) at the list's head. */
     settings?: boolean;
+    /** The list's own chips (filters), in the same row as "Alle" and "Tabelle" (Vincent, 2026-12-07: one row, no stacking). */
+    tools?: Snippet;
   } = $props();
 
   // Material list pattern (Vincent, 2026-12-07): tap opens, long press (or "Alle markieren") starts selection, then a tap toggles.
@@ -130,7 +134,7 @@
   }
 </script>
 
-{#if (setSel && rows.length) || settings}
+{#if (setSel && rows.length) || settings || tools}
   <div class="tools">
     {#if setSel && rows.length}
       <label class="all" title={allChosen ? 'Keine markieren' : 'Alle markieren'}>
@@ -138,6 +142,7 @@
         <span class="muted">Alle</span>
       </label>
     {/if}
+    {#if tools}<div class="chips">{@render tools()}</div>{/if}
     {#if settings}
       <button class="icon-btn settings" aria-label="Tabelle" title="Spalten und Sortierung" onclick={() => (app.tableOpen = true)}><Icon name="columns" /></button>
     {/if}
@@ -253,8 +258,27 @@
     background: transparent;
     text-align: left;
     cursor: pointer;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 0.7fr);
+  }
+  /* One head row: "Alle", the list's chips, "Tabelle" (Vincent, 2026-12-07: nothing stacks). */
+  .tools {
+    display: flex;
+    align-items: center;
+    gap: 4px 8px;
+    min-height: 48px;
+    padding: 0 8px 0 16px;
+  }
+  .tools .all {
+    padding-left: 0;
+  }
+  .tools .settings {
+    margin-left: auto;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    min-width: 0;
   }
   li {
     display: block;

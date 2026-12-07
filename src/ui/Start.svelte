@@ -66,26 +66,26 @@
 
 <SelectionBar {app} del />
 
-<section class="box list" aria-label="Umsätze">
-  {#if followUps.length || filters.length}
-    <div class="filters">
-      {#if followUps.length}
-        <button class="chip" class:selected={onlyFollowUp} aria-pressed={onlyFollowUp} onclick={() => (onlyFollowUp = !onlyFollowUp)}>
-          Nachverfolgen · <span class="num">{followUps.length}</span>
-        </button>
-      {/if}
-      {#each filters as f (f.def.key)}
-        <span class="chip fchip" data-testid="filter-chip">
-          <button class="flabel" onclick={() => (app.filtering = f.def.key)}>{filterLabel(f.def, f.filter)}</button>
-          <button class="ficon" aria-label="Filter entfernen: {f.def.label}" onclick={() => app.setTableView(setFilter(view, f.def.key, null))}><Icon name="delete" /></button>
-        </span>
-      {/each}
-    </div>
+{#snippet chips()}
+  {#if followUps.length}
+    <button class="chip" class:selected={onlyFollowUp} aria-pressed={onlyFollowUp} onclick={() => (onlyFollowUp = !onlyFollowUp)}>
+      Nachverfolgen · <span class="num">{followUps.length}</span>
+    </button>
   {/if}
+  {#each filters as f (f.def.key)}
+    <span class="chip fchip" data-testid="filter-chip">
+      <button class="flabel" onclick={() => (app.filtering = f.def.key)}>{filterLabel(f.def, f.filter)}</button>
+      <button class="ficon" aria-label="Filter entfernen: {f.def.label}" onclick={() => app.setTableView(setFilter(view, f.def.key, null))}><Icon name="delete" /></button>
+    </span>
+  {/each}
+{/snippet}
+
+<section class="box list" aria-label="Umsätze">
   {#if app.transactions.length === 0}
     <p class="muted">Noch keine Umsätze.</p>
   {:else}
-    <TxTable {app} rows={shown} {ctx} {sel} toggle={(id) => app.toggleSelected(id)} setSel={(n) => (app.selection = n)} empty="Kein Umsatz passt zu den Filtern." settings />
+    <!-- Filter chips share one row with "Alle" and "Tabelle" (Vincent, 2026-12-07). -->
+    <TxTable {app} rows={shown} {ctx} {sel} toggle={(id) => app.toggleSelected(id)} setSel={(n) => (app.selection = n)} empty="Kein Umsatz passt zu den Filtern." settings tools={followUps.length || filters.length ? chips : undefined} />
   {/if}
 </section>
 
@@ -123,7 +123,7 @@
     background: transparent;
     font: inherit;
     cursor: pointer;
-    min-height: 38px;
+    min-height: 30px;
   }
   .flabel {
     padding: 0 4px 0 12px;
@@ -137,12 +137,6 @@
     width: 18px;
     height: 18px;
     fill: currentColor;
-  }
-  .filters {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    padding: 0 16px 8px;
   }
   .chip {
     min-height: 40px;
