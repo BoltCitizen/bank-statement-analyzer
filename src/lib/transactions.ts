@@ -75,7 +75,7 @@ function addOnce(list: string[], v: string): void {
 }
 
 /** The party shown for a transaction: whoever got the money for an expense, whoever paid for income. */
-export function counterparty(t: Transaction): string {
+export function counterparty(t: Pick<Transaction, 'amountCents' | 'payer' | 'payee' | 'purpose'>): string {
   return (t.amountCents < 0 ? t.payee : t.payer) || t.purpose;
 }
 

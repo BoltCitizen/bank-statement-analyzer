@@ -66,10 +66,25 @@ describe('chip line', () => {
 
 describe('suggested rule name', () => {
   it('is what the rule looks for in Empfänger*in, Zahlungspflichtige*r or Partei', () => {
-    expect(suggestedName(toTokens('zahlungsempfaenger is "Søstrene Grene"'))).toBe('Søstrene Grene');
-    expect(suggestedName(toTokens('verwendungszweck contains "Abo" AND zahlungspartei contains ("Netflix" OR "Spotify")'))).toBe('Netflix / Spotify');
-    expect(suggestedName(toTokens('NOT zahlungspflichtiger is "Bank" AND zahlungsempfaenger contains "Rewe"'))).toBe('Rewe');
-    expect(suggestedName(toTokens('verwendungszweck contains "Miete"'))).toBeNull();
+    // Synthetic: "Max Muster" is the account holder; on an expense he is the Zahlungspflichtige*r, on income the Empfänger*in.
+    const out = (payee: string) => ({ amountCents: -1500, payer: 'Max Muster', payee, purpose: 'Einkauf' });
+    const inc = (payer: string) => ({ amountCents: 250000, payer, payee: 'Max Muster', purpose: 'Lohn' });
+    const shop = [out('Søstrene Grene'), out('Søstrene Grene')];
+    // Never the holder: the shared Name (other party) wins over a payer condition (Vincent, 2026-12-07).
+    expect(suggestedName(toTokens('zahlungspflichtiger is "Max Muster" AND zahlungsempfaenger is "Søstrene Grene"'), shop)).toBe('Søstrene Grene');
+    expect(suggestedName(toTokens('zahlungspflichtiger is "Max Muster"'), shop)).toBe('Søstrene Grene');
+    // Names differ: expenses take what the Empfänger*in condition looks for, income the Zahlungspflichtige*r one.
+    const shops = [out('Søstrene Grene Berlin'), out('Søstrene Grene Hamburg')];
+    expect(suggestedName(toTokens('zahlungspflichtiger is "Max Muster" AND zahlungsempfaenger contains "Grene"'), shops)).toBe('Grene');
+    expect(suggestedName(toTokens('zahlungspflichtiger is "Max Muster"'), shops)).toBeNull();
+    const pay = [inc('Muster GmbH Lohn'), inc('Muster GmbH Bonus')];
+    expect(suggestedName(toTokens('zahlungsempfaenger is "Max Muster" AND zahlungspflichtiger contains "Muster GmbH"'), pay)).toBe('Muster GmbH');
+    // Mixed directions with different names: no guess.
+    expect(suggestedName(toTokens('zahlungsempfaenger contains "Grene"'), [out('Grene A'), inc('Grene B')])).toBeNull();
+    // A "Partei" condition names the other party in either direction.
+    expect(suggestedName(toTokens('verwendungszweck contains "Abo" AND zahlungspartei contains ("Netflix" OR "Spotify")'), [])).toBe('Netflix / Spotify');
+    expect(suggestedName(toTokens('NOT zahlungspartei is "Bank" AND zahlungsempfaenger contains "Rewe"'), [out('Rewe Markt 1'), out('Rewe Markt 2')])).toBe('Rewe');
+    expect(suggestedName(toTokens('verwendungszweck contains "Miete"'), [])).toBeNull();
     // The group's Kriterium as fallback: only its value.
     expect(firstValue('verwendungszweck contains "eutin"')).toBe('eutin');
   });

@@ -48,11 +48,14 @@
   const chooseCategory = () => (app.pickCategory = { current: catExact, onpick: (c) => (catExact = c) });
   // The rule's own Name (stored as "comment", the Python app's rule_comment) and its Kommentar (Vincent, 2026-12-07: two fields).
   let comment = $state(existing?.comment ?? draft?.comment ?? '');
-  // A new rule suggests its Name from the payee, payer or party it looks for, else the group's Kriterium; it follows
-  // the condition until the Name is edited by hand (Vincent, 2026-12-07).
+  // A new rule suggests its Name from the other party (never the account holder), else the group's Kriterium; it
+  // follows the condition until the Name is edited by hand (Vincent, 2026-12-07). It looks at the transactions the
+  // rule was made from, else at the ones it matches.
   let nameTouched = $state(!!existing);
   $effect(() => {
-    const name = suggestedName(tokens) ?? draft?.comment ?? '';
+    const ids = draft?.ids ? new Set(draft.ids) : null;
+    const txs = ids ? app.transactions.filter((t) => ids.has(t.id)) : (matches ?? []);
+    const name = suggestedName(tokens, txs) ?? draft?.comment ?? '';
     if (!untrack(() => nameTouched)) comment = name;
   });
   let note = $state(existing?.note ?? '');

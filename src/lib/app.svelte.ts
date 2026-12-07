@@ -98,7 +98,7 @@ export class App {
   /** Rule open in the editor: an id, or "" for a new rule. */
   editingRule = $state<string | null>(null);
   /** Prefill for a new rule (from a suggestion). */
-  ruleDraft = $state.raw<{ when: string; category: string; comment?: string } | null>(null);
+  ruleDraft = $state.raw<{ when: string; category: string; comment?: string; ids?: string[] } | null>(null);
   /** Virtual transaction in the form: an id, or "" for a new one. */
   editingVirtual = $state<string | null>(null);
   /** Reimbursement cases, open ones first. */
@@ -432,8 +432,8 @@ export class App {
   }
 
   /** Opens the rule editor for a new rule with this condition; it counts only once saved. */
-  newRule(when: string, name = ''): void {
-    this.ruleDraft = name ? { when, category: '', comment: name } : { when, category: '' };
+  newRule(when: string, name = '', ids?: string[]): void {
+    this.ruleDraft = { when, category: '', ...(name ? { comment: name } : {}), ...(ids ? { ids } : {}) };
     this.editingRule = '';
   }
 
@@ -445,7 +445,7 @@ export class App {
     const txs = this.transactions.filter((t) => ids.includes(t.id));
     const when = suggestCondition(txs, this.folder?.state.exclusions ?? [], this.groupSettings) ?? fallback;
     this.selection = null;
-    this.newRule(when, name);
+    this.newRule(when, name, ids);
   }
 
   /** A tap in selection mode: in or out of the selection. Taking the last one out ends the mode (Material; Vincent, 2026-12-07). */
