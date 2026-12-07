@@ -37,7 +37,9 @@
       if (app.editingVirtual !== null) app.editingVirtual = null;
       else if (app.picking) app.picking = null;
       else if (app.editingChip) app.editingChip = false;
-      else if (app.pickCategory) app.pickCategory = null;
+      else if (app.pickCategory) {
+        if (!app.categoryUp?.()) app.pickCategory = null; // the back gesture goes up one level first
+      }
       else if (app.filtering) app.filtering = null;
       else if (app.tableOpen) app.tableOpen = null;
       else if (app.editingCase !== null) app.editingCase = null;
@@ -156,7 +158,11 @@
       }
       if (active && active !== document.body && scope.contains(active)) return;
       const to = back instanceof HTMLElement && back.isConnected && scope.contains(back) && usable(back) ? back : startRow(scope);
-      to?.focus({ preventScroll: true });
+      if (to) to.focus({ preventScroll: true });
+      else if (scope !== document.body) {
+        scope.tabIndex = -1;
+        scope.focus({ preventScroll: true });
+      }
     });
   });
 

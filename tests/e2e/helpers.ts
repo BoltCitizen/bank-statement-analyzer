@@ -34,3 +34,8 @@ export async function longPress(page: Page, target: Locator): Promise<void> {
   await page.waitForTimeout(700);
   await page.mouse.up();
 }
+
+/** "Kategorie wählen", the category's own screen above the Kategorie dialog or the rule editor. */
+export const picker = (page: Page): Locator => page.getByRole('dialog', { name: 'Kategorie wählen' });
+/** The "Kategorie" dialog for the selection. */
+export const categoryDialog = (page: Page): Locator => page.getByRole('dialog', { name: /^Kategorie · / });

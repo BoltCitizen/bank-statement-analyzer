@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { deviceLine, longPress, openWith, storeFiles } from './helpers';
+import { deviceLine, longPress, openWith, picker, storeFiles } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 
@@ -22,8 +22,8 @@ test('Kategorisieren shows the largest group; "Manuell kategorisieren" sets one 
   await expect(page.getByTestId('selected-count')).toHaveText('4');
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
   const dialog = page.getByRole('dialog', { name: /Kategorie · 4 Umsätze/ });
-  await dialog.getByLabel('Suche').fill('#Wohnen');
-  await dialog.getByLabel('Suche').press('Enter');
+  await picker(page).getByLabel('Suche').fill('#Wohnen');
+  await picker(page).getByLabel('Suche').press('Enter');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId('open-count')).toHaveText('1');
@@ -63,13 +63,13 @@ test('"Neue Regel" opens the editor with everything the group shares; preview, c
   await expect(editor).toBeVisible();
   await expect(editor.getByRole('button', { name: 'Speichern' })).toBeDisabled();
   // The category is chosen on its own screen; the search field has the keyboard, a level tap puts it away.
-  await editor.getByTestId('rule-category').click();
-  const pick = page.getByRole('dialog', { name: 'Kategorie' });
+  await editor.getByTestId('category-field').click();
+  const pick = picker(page);
   await expect(pick.getByLabel('Suche')).toBeFocused();
   await pick.getByLabel('Suche').fill('Miete');
   await pick.getByLabel('Suche').press('Enter');
   await expect(pick).toBeHidden();
-  await expect(editor.getByTestId('rule-category')).toHaveText('Miete');
+  await expect(editor.getByTestId('category-value')).toHaveText('Miete');
   await editor.getByRole('textbox', { name: 'Name' }).fill('Wohnung');
   await editor.getByRole('textbox', { name: 'Nachverfolgen' }).fill('Mietvertrag prüfen');
   await editor.getByRole('button', { name: 'Speichern' }).click();
@@ -158,8 +158,8 @@ test('long press picks some transactions of the group for a category', async ({ 
   await expect(page.getByTestId('selected-count')).toHaveText('2');
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
   const dialog = page.getByRole('dialog', { name: /Kategorie · 2 Umsätze/ });
-  await dialog.getByLabel('Suche').fill('#Wohnen');
-  await dialog.getByLabel('Suche').press('Enter');
+  await picker(page).getByLabel('Suche').fill('#Wohnen');
+  await picker(page).getByLabel('Suche').press('Enter');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByTestId('open-count')).toHaveText('3');
   await expect(page.getByTestId('selected-count')).toHaveCount(0);
@@ -176,8 +176,8 @@ test('Umsätze: long press selects any transactions for one category', async ({ 
   await page.getByRole('button', { name: 'Menü schließen' }).click();
   await bar.getByRole('button', { name: 'Kategorie' }).click();
   const dialog = page.getByRole('dialog', { name: /Kategorie · 2 Umsätze/ });
-  await dialog.getByLabel('Suche').fill('#Wohnen');
-  await dialog.getByLabel('Suche').press('Enter');
+  await picker(page).getByLabel('Suche').fill('#Wohnen');
+  await picker(page).getByLabel('Suche').press('Enter');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByText('Wohnen')).toHaveCount(2);
 });

@@ -2,11 +2,14 @@
   import type { App } from '../lib/app.svelte';
   import { CATEGORY_SEP } from '../lib/names';
   import { deeperOptions, exactCategory, pathParts, searchCategories, similarCategories, typedPath } from '../lib/catsearch';
+  import Icon from './Icon.svelte';
   import { onMount } from 'svelte';
   /**
-   * Search or create a category, in one field (Vincent, 2026-12-07). Levels are typed with ">", each
-   * level is offered from the existing ones, matching is tolerant of typos; "Neu anlegen" appears only
-   * without an exact match and after a "Meintest du …?" for a near miss. New levels are marked.
+   * Search or create a category, in one field (Vincent, 2026-12-07). Levels are typed with ">" or opened
+   * with the "Ebene" chips; a leaf is chosen at once, a node opens its level. The path above the field
+   * goes back to any level; the back arrow and the back gesture go up one level (app.categoryUp).
+   * Matching is tolerant of typos; "Neue Kategorie" creates what is typed under the open level, shown
+   * with its new levels marked, and a near miss is offered first as "Meintest du …?".
    * Always its own screen (Material search view): the field has the keyboard when it opens; a tap on a
    * level or a category puts the keyboard away until the field is tapped again (Vincent, 2026-12-07).
    */
@@ -23,28 +26,45 @@
     allowNone?: boolean;
     onpick: (category: string | null) => void;
   } = $props();
-  let query = $state('');
+  // The open level (its names) and what is typed below it.
+  let node = $state<string[]>([]);
+  let text = $state('');
+  const query = $derived(node.length ? `${node.join(' > ')} > ${text}` : text);
   let input = $state<HTMLInputElement>();
-  onMount(() => input?.focus());
+  onMount(() => {
+    input?.focus();
+    app.categoryUp = () => {
+      if (!node.length) return false;
+      open(node.slice(0, -1));
+      return true;
+    };
+    return () => (app.categoryUp = null);
+  });
   const known = $derived(app.knownCategories);
 
   const typed = $derived(typedPath(query));
   const exact = $derived(exactCategory(query, known));
   const matches = $derived(searchCategories(query, known).slice(0, 60).map((m) => m.category));
-  const similar = $derived(exact ? [] : similarCategories(query, known).slice(0, 2));
+  const similar = $derived(typed && !exact && text.trim() ? similarCategories(query, known).slice(0, 2) : []);
   const deeper = $derived(deeperOptions(query, known));
-  const parts = $derived(typed && !exact ? pathParts(typed, known) : []);
+  // "Neue Kategorie": what is typed, under the open level, unless it exists.
+  const fresh = $derived(text.trim() && typed && !exact ? typed : null);
+  const parts = $derived(fresh ? pathParts(fresh, known) : []);
   function pick(c: string | null) {
     input?.blur();
     onpick(c);
   }
-  function deeperTo(q: string) {
-    query = q;
+  function open(levels: string[]) {
+    node = levels;
+    text = '';
+  }
+  function level(d: { path: string; leaf: boolean }) {
     input?.blur();
+    if (d.leaf) pick(d.path);
+    else open(d.path.split(CATEGORY_SEP));
   }
   // ↑/↓ go through the offers (Vincent, 2026-12-07: by keyboard); Enter takes the marked one.
-  const shownSimilar = $derived(typed && !exact ? similar : []);
-  const options = $derived<string[]>([...matches, ...shownSimilar, ...(typed && !exact ? [typed] : [])]);
+  const options = $derived<string[]>([...matches, ...similar]);
   let active = $state(-1);
   $effect(() => {
     void query;
@@ -60,12 +80,17 @@
       if (options.length) active = e.key === 'ArrowDown' ? Math.min(active + 1, options.length - 1) : Math.max(active - 1, 0);
       return;
     }
+    if (e.key === 'Backspace' && !text && node.length) {
+      e.preventDefault();
+      open(node.slice(0, -1));
+      return;
+    }
     if (e.key === 'Enter' && active >= 0 && options[active] !== undefined) {
       e.preventDefault();
       pick(options[active]!);
       return;
     }
-    if (!((e.key === 'Tab' && query.trim()) || e.key === 'Enter')) return;
+    if (!((e.key === 'Tab' && text.trim()) || e.key === 'Enter')) return;
     const first = exact ?? matches[0] ?? (typed && !similar.length ? typed : null);
     if (!first) return;
     e.preventDefault();
@@ -74,69 +99,105 @@
   const noSel = (e: Event) => e.preventDefault();
 </script>
 
-<div class="search">
-  <label class="field grow">
-    <span>Suche</span>
-    <input
-      bind:this={input}
-      bind:value={query}
-      placeholder="Suchen oder neu, Ebenen mit >"
-      autocomplete="off"
-      data-search
-      role="combobox"
-      aria-expanded="true"
-      aria-controls="cs-options"
-      aria-activedescendant={active >= 0 ? `cs-opt-${active}` : undefined}
-      onkeydown={onKey}
-    />
-  </label>
+{#if node.length}
+  <nav class="path" aria-label="Pfad" data-testid="category-path">
+    <button class="crumb" onmousedown={noSel} onclick={() => open([])}>Alle</button>
+    {#each node as name, i (i)}
+      <span class="sep" aria-hidden="true">›</span>
+      {#if i < node.length - 1}
+        <button class="crumb" onmousedown={noSel} onclick={() => open(node.slice(0, i + 1))}>{name}</button>
+      {:else}
+        <span class="crumb here" aria-current="location">{name}</span>
+      {/if}
+    {/each}
+  </nav>
+{/if}
+<label class="field">
+  <span>Suche</span>
+  <input
+    bind:this={input}
+    bind:value={text}
+    placeholder={node.length ? `In ${node.at(-1)} suchen oder neu` : 'Suchen oder neu, Ebenen mit >'}
+    autocomplete="off"
+    data-search
+    role="combobox"
+    aria-expanded="true"
+    aria-controls="cs-options"
+    aria-activedescendant={active >= 0 ? `cs-opt-${active}` : undefined}
+    onkeydown={onKey}
+  />
+</label>
+<div class="acts">
   {#if allowNone}
     <button class="chip" class:selected={current === null} onclick={() => pick(null)}>Ohne</button>
   {/if}
+  <button class="btn" disabled={!fresh} onmousedown={noSel} onclick={() => fresh && pick(fresh)}><Icon name="add" />Neue Kategorie</button>
+  {#if fresh}
+    <span class="fresh" data-testid="new-category">{#each parts as p, i (i)}{#if i}{CATEGORY_SEP}{/if}<span class:new={p.isNew}>{p.name}</span>{/each}</span>
+  {/if}
 </div>
 <div class="box list">
-    {#if deeper.length}
-      <div class="deeper" role="group" aria-label="Ebene">
-        {#each deeper as d (d.name)}
-          <button class="lvl" onmousedown={noSel} onclick={() => deeperTo(d.query)}>{d.name} ›</button>
-        {/each}
-      </div>
-    {/if}
-    <ul id="cs-options" aria-label="Kategorien">
-      {#each matches as c, i (c)}
-        <li><button id="cs-opt-{i}" class="item" class:selected={current === c} class:active={active === i} onmousedown={noSel} onclick={() => pick(c)}>{c}</button></li>
+  {#if deeper.length}
+    <div class="deeper" role="group" aria-label="Ebene">
+      {#each deeper as d (d.name)}
+        <button class="lvl" onmousedown={noSel} onclick={() => level(d)}>{d.leaf ? d.name : `${d.name} ›`}</button>
       {/each}
-      {#if typed && !exact}
-        {#if similar.length}
-          <li class="hint" data-testid="meintest-du">
-            <span class="muted">Meintest du</span>
-            {#each shownSimilar as c, j (c)}
-              <button id="cs-opt-{matches.length + j}" class="lvl" class:active={active === matches.length + j} onmousedown={noSel} onclick={() => pick(c)}>{c}</button>
-            {/each}
-            <span class="muted">?</span>
-          </li>
-        {/if}
-        <li>
-          <button id="cs-opt-{options.length - 1}" class="item create" class:active={active === options.length - 1} onmousedown={noSel} onclick={() => pick(typed)}>
-            <span class="muted">Neu anlegen: </span>
-            {#each parts as p, i (i)}{#if i}{CATEGORY_SEP}{/if}<span class:new={p.isNew}>{p.name}</span>{/each}
-          </button>
-        </li>
-      {:else if !matches.length}
-        <li class="muted empty">Keine Kategorie passt.</li>
-      {/if}
-    </ul>
-  </div>
-
+    </div>
+  {/if}
+  <ul id="cs-options" aria-label="Kategorien">
+    {#each matches as c, i (c)}
+      <li><button id="cs-opt-{i}" class="item" class:selected={current === c} class:active={active === i} onmousedown={noSel} onclick={() => pick(c)}>{c}</button></li>
+    {/each}
+    {#if similar.length}
+      <li class="hint" data-testid="meintest-du">
+        <span class="muted">Meintest du</span>
+        {#each similar as c, j (c)}
+          <button id="cs-opt-{matches.length + j}" class="lvl" class:active={active === matches.length + j} onmousedown={noSel} onclick={() => pick(c)}>{c}</button>
+        {/each}
+        <span class="muted">?</span>
+      </li>
+    {/if}
+    {#if !matches.length && !similar.length}
+      <li class="muted empty">Keine Kategorie passt.</li>
+    {/if}
+  </ul>
+</div>
 
 <style>
-  .search {
+  .path {
     display: flex;
-    align-items: flex-end;
-    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 4px;
+    min-height: 40px;
   }
-  .grow {
-    flex: 1;
+  .crumb {
+    min-height: var(--md-chip-height);
+    padding: 0 8px;
+    border: none;
+    border-radius: var(--md-shape-chip);
+    background: transparent;
+    color: var(--md-primary);
+    font: var(--md-label-large);
+    cursor: pointer;
+  }
+  .crumb.here {
+    display: inline-flex;
+    align-items: center;
+    color: inherit;
+    cursor: default;
+  }
+  .sep {
+    color: var(--md-on-surface-variant);
+  }
+  .acts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+  .fresh {
+    overflow-wrap: anywhere;
   }
   .chip.selected,
   .item.selected {
@@ -180,7 +241,7 @@
     outline: 2px solid var(--md-primary);
     outline-offset: -2px;
   }
-  .create .new {
+  .fresh .new {
     color: var(--md-primary);
     font-weight: 500;
     text-decoration: underline dashed;

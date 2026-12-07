@@ -43,8 +43,10 @@ describe('category search', () => {
 
   it('offers the next level under the typed prefix', () => {
     expect(deeperOptions('ausgaben >', known).map((d) => d.name)).toEqual(['Lebensmittel', 'Öpnv-Abo', 'Wohnen']);
-    expect(deeperOptions('ausgaben > wo', known)).toEqual([{ name: 'Wohnen', query: 'Ausgaben > Wohnen > ' }]);
+    expect(deeperOptions('ausgaben > wo', known)).toEqual([{ name: 'Wohnen', query: 'Ausgaben > Wohnen > ', path: 'Ausgaben · Wohnen', leaf: false }]);
     expect(deeperOptions('', known).map((d) => d.name)).toEqual(['Ausgaben', 'Einnahmen']);
+    // A leaf is chosen at once, a node opens its level (Vincent, 2026-12-07).
+    expect(deeperOptions('ausgaben >', known).map((d) => `${d.name}:${d.leaf}`)).toEqual(['Lebensmittel:true', 'Öpnv-Abo:true', 'Wohnen:false']);
   });
 
   it('edit distance stops early', () => {

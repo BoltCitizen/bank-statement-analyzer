@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CategoryFields from './CategoryFields.svelte';
   import Mn from './Mn.svelte';
   import { tick, untrack } from 'svelte';
   import Icon from './Icon.svelte';
@@ -45,8 +46,8 @@
     if (!app.editingChip && openChip !== null) leaveChip();
   });
   // The category is chosen on its own screen (Vincent, 2026-12-07: sub-steps are full screens, not inline).
-  let catExact = $state<string | null>(existing?.category ?? (draft?.category ? typedPath(draft.category) : null) ?? null);
-  const chooseCategory = () => (app.pickCategory = { current: catExact, onpick: (c) => (catExact = c) });
+  // Kategorie, Kommentar, Nachverfolgen: the same fields in the same order as the "Kategorie" dialog (CategoryFields, Vincent, 2026-12-07).
+  let catExact = $state<string | null | undefined>(existing?.category ?? (draft?.category ? typedPath(draft.category) : null) ?? undefined);
   // The rule's own Name (stored as "comment", the Python app's rule_comment) and its Kommentar (Vincent, 2026-12-07: two fields).
   let comment = $state(existing?.comment ?? draft?.comment ?? '');
   // A new rule suggests its Name from the other party (never the account holder), else the group's Kriterium; it
@@ -325,10 +326,6 @@
       <p class="muted" role="status" data-testid="matches-note">
         {#if !matches}Bedingung noch unvollständig.{:else if fresh}<span class="num">{fresh.length}</span> davon ohne Kategorie.{/if}
       </p>
-      <label class="field">
-        <span>Nachverfolgen</span>
-        <input bind:value={followUp} autocomplete="off" placeholder="Notiz für diese Umsätze, falls nötig" />
-      </label>
       {#if showMatches && matches?.length}
         <div class="matches" id="rule-matches">
           <TxTable {app} rows={matches ?? []} {ctx} sel={null} toggle={() => {}} testid="rule-tx" />
@@ -338,19 +335,13 @@
 
     <section class="box" aria-label="Regel">
       <h2>Regel</h2>
-      <div class="row">
-        <span class="muted">Kategorie</span>
-        <button class="btn" class:filled={!catExact} data-testid="rule-category" onclick={chooseCategory}>{catExact ?? 'Kategorie wählen'}</button>
-      </div>
       <label class="field">
         <span>Name</span>
         <input bind:value={comment} oninput={() => (nameTouched = true)} autocomplete="off" placeholder="Name der Regel, falls nötig" />
       </label>
-      <label class="field">
-        <span>Kommentar</span>
-        <input bind:value={note} autocomplete="off" placeholder="Zur Regel, falls nötig" />
-      </label>
     </section>
+
+    <CategoryFields {app} bind:category={catExact} bind:comment={note} bind:followUp />
   </div>
   <footer>
     <p class="problem" class:bad={problemBad} role="status" data-testid="rule-problem">{problem ?? ''}</p>

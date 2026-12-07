@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { deviceLine, longPress, openWith } from './helpers';
+import { deviceLine, longPress, openWith, picker } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 
@@ -67,8 +67,8 @@ test('a transaction entered by hand is marked "Virtuell", without ≈, and takes
   await longPress(page, v.getByRole('button'));
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
   const dialog = page.getByRole('dialog', { name: /Kategorie · 1/ });
-  await dialog.getByLabel('Suche').fill('#Einkauf');
-  await dialog.getByLabel('Suche').press('Enter');
+  await picker(page).getByLabel('Suche').fill('#Einkauf');
+  await picker(page).getByLabel('Suche').press('Enter');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(dialog).toBeHidden();
   await expect(v).toContainText('Einkauf');

@@ -1,0 +1,92 @@
+<script lang="ts">
+  import type { App } from '../lib/app.svelte';
+  import Icon from './Icon.svelte';
+  import Mn from './Mn.svelte';
+  import { onMount } from 'svelte';
+  /**
+   * Kategorie, Kommentar and Nachverfolgen, in this order, the same in the "Kategorie" dialog and the rule
+   * editor (Vincent, 2026-12-07: "Bei Regel sind Kommentare unten, bei manuellem Kategorisieren oben. Das
+   * verwirrt."). The category is chosen on its own screen ("Kategorie wählen"); choosing only fills the
+   * field, "Speichern" of the dialog saves everything as one step.
+   */
+  let {
+    app,
+    category = $bindable(),
+    comment = $bindable(''),
+    followUp = $bindable(''),
+    allowNone = false,
+    autoOpen = false,
+  }: {
+    app: App;
+    /** undefined: not chosen yet; null: "Ohne". */
+    category?: string | null;
+    comment?: string;
+    followUp?: string;
+    /** Offer "Ohne" (clears the category). */
+    allowNone?: boolean;
+    /** Open "Kategorie wählen" at once (the dialog is there to choose one). */
+    autoOpen?: boolean;
+  } = $props();
+  const choose = () => (app.pickCategory = { current: category, allowNone, onpick: (c) => (category = c) });
+  onMount(() => {
+    if (autoOpen) choose();
+  });
+</script>
+
+<section class="box" aria-label="Kategorie">
+  <button class="pick" aria-keyshortcuts="K" data-testid="category-field" onclick={choose}>
+    <span class="label"><Mn text="Kategorie" k="K" /></span>
+    <span class="value" class:none={category === undefined} data-testid="category-value">{category === undefined ? 'Kategorie wählen' : (category ?? 'Ohne')}<Icon name="right" /></span>
+  </button>
+  <label class="field">
+    <span>Kommentar</span>
+    <input bind:value={comment} autocomplete="off" placeholder="Falls nötig" />
+  </label>
+  <label class="field">
+    <span>Nachverfolgen</span>
+    <input bind:value={followUp} autocomplete="off" placeholder="Notiz, falls nötig" />
+  </label>
+</section>
+
+<style>
+  /* Looks like the text fields below it: label above, the value in an outlined box. */
+  .pick {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .value {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: var(--md-field-height);
+    padding: 0 8px 0 16px;
+    border: 1px solid var(--md-outline);
+    border-radius: var(--md-shape-field);
+    overflow-wrap: anywhere;
+  }
+  .value.none {
+    color: var(--md-on-surface-variant);
+  }
+  .value :global(svg) {
+    width: 24px;
+    height: 24px;
+    fill: currentColor;
+    flex: none;
+  }
+  .pick:focus-visible {
+    outline: none;
+  }
+  .pick:focus-visible .value {
+    outline: 2px solid var(--md-primary);
+    outline-offset: -1px;
+  }
+</style>

@@ -70,7 +70,9 @@ export class App {
   /** Several transactions whose category is being chosen at once. */
   pickingMany = $state.raw<string[] | null>(null);
   /** The category search as its own screen for a form (rule editor): what is set now and who takes the pick. */
-  pickCategory = $state.raw<{ current: string | null; onpick: (category: string) => void } | null>(null);
+  pickCategory = $state.raw<{ current: string | null | undefined; allowNone?: boolean; onpick: (category: string | null) => void } | null>(null);
+  /** Set by the open category search: goes up one level, false at the top (the back gesture then closes it). */
+  categoryUp: (() => boolean) | null = null;
   /** The rule editor's "Bedingung ändern" is open as its own screen (for the back gesture). */
   editingChip = $state(false);
   /** Transactions a follow-up is being set for (the "Nachverfolgen" layer from the selection). */

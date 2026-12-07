@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { deviceLine, openWith } from './helpers';
+import { deviceLine, openWith, picker } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 const rule = (seq: number, id: string, when: string, category: string, pos: number) =>
@@ -38,14 +38,14 @@ test('builds a rule in the chip line and it categorizes', async ({ page }) => {
   await expect(dialog.getByTestId('cond-chip')).toHaveText(['Verwendungszweck enthält "Contract"', 'Betrag < 0']);
   await expect(dialog.getByTestId('matches')).toHaveText('4');
   await expect(dialog.getByTestId('rule-problem')).toHaveText('Kategorie wählen.');
-  await dialog.getByTestId('rule-category').click();
-  const pick = page.getByRole('dialog', { name: 'Kategorie' });
+  await dialog.getByTestId('category-field').click();
+  const pick = picker(page);
   await pick.getByLabel('Suche').fill('wohnen');
-  await pick.getByRole('button', { name: 'Neu anlegen: Wohnen' }).click();
+  await pick.getByRole('button', { name: 'Neue Kategorie' }).click();
   // Choosing only fills the field; only "Speichern" saves (Vincent, 2026-12-07).
   await expect(pick).toBeHidden();
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByTestId('rule-category')).toHaveText('Wohnen');
+  await expect(dialog.getByTestId('category-value')).toHaveText('Wohnen');
   await expect(dialog.getByTestId('rule-problem')).toHaveText('');
   await save.click();
   await expect(dialog).toBeHidden();
@@ -108,7 +108,7 @@ test('a tap opens a stored rule with its chips', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Regel' });
   await expect(dialog.getByTestId('cond-chip')).toHaveText(['Verwendungszweck enthält "Contract" oder "Miete"', 'Betrag > 0']);
   await expect(dialog.getByTestId('word')).toHaveText(['UND', 'NICHT']);
-  await expect(dialog.getByTestId('rule-category')).toHaveText('Wohnen');
+  await expect(dialog.getByTestId('category-value')).toHaveText('Wohnen');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('button', { name: 'Rückgängig' })).toBeEnabled(); // the import is still undoable; saving unchanged added no step

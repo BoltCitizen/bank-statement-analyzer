@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { deviceLine, longPress, openWith } from './helpers';
+import { categoryDialog, deviceLine, longPress, openWith, picker } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 const rule = JSON.stringify({ id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r_a', when: 'verwendungszweck contains "Contract"', category: 'Ausgaben · Wohnen', comment: '', pos: 0 }) + '\n';
@@ -32,8 +32,8 @@ test('totals per category and period, derived from the bookings', async ({ page 
   await rows.nth(1).getByRole('button').first().click();
   await longPress(page, page.getByTestId('stat-tx').first().getByRole('button'));
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
-  await page.getByRole('dialog', { name: 'Kategorie' }).getByRole('button', { name: 'Ausgaben · Wohnen' }).click();
-  await page.getByRole('dialog', { name: 'Kategorie' }).getByRole('button', { name: 'Speichern' }).click();
+  await picker(page).getByRole('button', { name: 'Ausgaben · Wohnen' }).click();
+  await categoryDialog(page).getByRole('button', { name: 'Speichern' }).click();
   await expect(rows.nth(1)).toContainText('−8.400,40 €');
 });
 

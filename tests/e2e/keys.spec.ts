@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { deviceLine, openWith } from './helpers';
+import { deviceLine, openWith, picker } from './helpers';
 
 // Keyboard work on the PC (Vincent, 2026-12-07): arrows, Space, Ctrl+A, letters underlined in the label, Ctrl+Enter, Escape.
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
@@ -68,10 +68,10 @@ test('arrows, Space and Ctrl+A select; K, a typed category, ↓ and Ctrl+Enter c
   unique(await letters(page));
   await page.keyboard.press('k');
   const dialog = page.getByRole('dialog', { name: /Kategorie · 1/ });
-  await expect(dialog.getByLabel('Suche')).toBeFocused();
+  await expect(picker(page).getByLabel('Suche')).toBeFocused();
   await page.keyboard.type('#Wohnen');
   await page.keyboard.press('Enter');
-  await expect(dialog.getByTestId('bulk-chosen')).toHaveText('Kategorie: Wohnen');
+  await expect(dialog.getByTestId('category-value')).toHaveText('Wohnen');
   await page.keyboard.press('Control+Enter');
   await expect(dialog).toBeHidden();
   await expect(rows.nth(1)).toContainText('Wohnen');
@@ -83,7 +83,7 @@ test('arrows, Space and Ctrl+A select; K, a typed category, ↓ and Ctrl+Enter c
   await page.keyboard.press('k');
   await page.keyboard.type('woh');
   await page.keyboard.press('ArrowDown');
-  await expect(page.getByRole('dialog', { name: /Kategorie · 5/ }).getByRole('button', { name: 'Wohnen', exact: true })).toHaveClass(/active/);
+  await expect(picker(page).getByRole('list', { name: 'Kategorien' }).getByRole('button', { name: 'Wohnen', exact: true })).toHaveClass(/active/);
   await page.keyboard.press('Enter');
   await page.keyboard.press('Control+Enter');
   await expect(page.getByRole('dialog')).toHaveCount(0);

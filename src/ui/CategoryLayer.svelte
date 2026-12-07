@@ -1,23 +1,28 @@
 <script lang="ts">
   import type { App } from '../lib/app.svelte';
   import CategorySearch from './CategorySearch.svelte';
-  /** "Kategorie" as its own screen for a form (the rule editor), see app.pickCategory. */
+  import Icon from './Icon.svelte';
+  /**
+   * "Kategorie wählen", its own screen above the form that asked (the Kategorie dialog, the rule editor),
+   * see app.pickCategory. The back arrow goes up one level first, like the back gesture (Vincent, 2026-12-07).
+   */
   let { app }: { app: App } = $props();
   const req = $derived(app.pickCategory!);
   function pick(c: string | null) {
     const r = app.pickCategory;
     app.pickCategory = null;
-    if (c && r) r.onpick(c);
+    if (r && (c || r.allowNone)) r.onpick(c);
   }
+  const back = () => app.categoryUp?.() || (app.pickCategory = null);
 </script>
 
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="catpick-title">
   <header>
-    <button class="icon-btn" aria-label="Zurück" onclick={() => (app.pickCategory = null)}>←</button>
-    <h1 id="catpick-title">Kategorie</h1>
+    <button class="icon-btn" aria-label="Zurück" onclick={back}><Icon name="back" /></button>
+    <h1 id="catpick-title">Kategorie wählen</h1>
   </header>
   <div class="content">
-    <CategorySearch {app} current={req.current} allowNone={false} onpick={pick} />
+    <CategorySearch {app} current={req.current} allowNone={!!req.allowNone} onpick={pick} />
   </div>
 </div>
 
