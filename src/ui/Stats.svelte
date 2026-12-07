@@ -6,7 +6,7 @@
   import { EXPORT_FORMATS, exportFile, statsSheet, type ExportFormat } from '../lib/export';
   import SelectionBar from './SelectionBar.svelte';
   import TxTable from './TxTable.svelte';
-  import { rowComparator, type RowContext } from '../lib/table';
+  import type { RowContext } from '../lib/table';
   import { formatCents, formatDate } from '../lib/format';
   let { app }: { app: App } = $props();
 
@@ -117,7 +117,6 @@
     category: (t) => app.effective.get(t.id)?.category ?? '',
     comment: (t) => app.notes.get(t.id) ?? '',
   };
-  const sortedTxs = (txs: StatRow['transactions']) => [...txs].sort(rowComparator(app.tableView, ctx));
 </script>
 
 <SelectionBar {app} />
@@ -196,7 +195,7 @@
             <div class="detail muted small">{r.count} {r.count === 1 ? 'Umsatz' : 'Umsätze'}{r.children.length ? `, davon ${r.transactions.length} direkt` : ''}</div>
             {#if r.transactions.length}
               <div class="txs">
-                <TxTable {app} rows={sortedTxs(r.transactions)} {ctx} sel={app.selection} toggle={(id) => app.toggleSelected(id)} setSel={(n) => (app.selection = n)} testid="stat-tx" filters={false} />
+                <TxTable {app} rows={r.transactions} {ctx} sel={app.selection} toggle={(id) => app.toggleSelected(id)} setSel={(n) => (app.selection = n)} testid="stat-tx" />
               </div>
             {/if}
           {/if}

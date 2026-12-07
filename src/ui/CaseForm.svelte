@@ -7,7 +7,7 @@
   import { parseAmountInput } from '../lib/rules/chips';
   import { counterparty, type Transaction } from '../lib/transactions';
   import TxTable from './TxTable.svelte';
-  import { rowComparator, type RowContext } from '../lib/table';
+  import type { RowContext } from '../lib/table';
   let { app }: { app: App } = $props();
 
   // The form works on a copy taken when it opens; "Speichern" writes it as one step.
@@ -56,12 +56,12 @@
     comment: (t) => app.notes.get(t.id) ?? '',
   };
   let chosen = $state<Set<string> | null>(null);
-  const listed = (ids: string[]) => ids.map((id) => byId.get(id)).filter((t): t is Transaction => !!t).sort(rowComparator(app.tableView, ctx));
+  const listed = (ids: string[]) => ids.map((id) => byId.get(id)).filter((t): t is Transaction => !!t);
   function toggleChosen(id: string) {
     const next = new Set(chosen ?? []);
     if (next.has(id)) next.delete(id);
     else next.add(id);
-    chosen = next;
+    chosen = next.size ? next : null; // the last one out ends the selection
   }
   function removeChosen(kind: 'exp' | 'ref') {
     const c = chosen ?? new Set<string>();
@@ -95,7 +95,7 @@
 
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="case-title">
   <header>
-    <button class="icon-btn" aria-label="Schließen" onclick={() => (app.editingCase = null)}>✕</button>
+    <button class="icon-btn" aria-label="Schließen" onclick={() => (app.editingCase = null)}><Icon name="close" /></button>
     <h1 id="case-title">{cid ? 'Erstattung' : 'Neue Erstattung'}</h1>
   </header>
   <div class="content">
@@ -117,7 +117,7 @@
         {#if ids.length}
           {@const missing = ids.filter((id) => !byId.has(id)).length}
           <div class="txs" data-testid="{kind}-list">
-            <TxTable {app} rows={listed(ids)} {ctx} sel={chosen} toggle={toggleChosen} setSel={(n) => (chosen = n)} testid="{kind}-tx" filters={false} />
+            <TxTable {app} rows={listed(ids)} {ctx} sel={chosen} toggle={toggleChosen} setSel={(n) => (chosen = n)} testid="{kind}-tx" />
           </div>
           {#if missing}<p class="muted">{missing} nicht mehr vorhanden.</p>{/if}
           <div class="row">

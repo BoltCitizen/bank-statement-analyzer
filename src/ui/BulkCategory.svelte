@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
   import CategorySearch from './CategorySearch.svelte';
   import { formatCents } from '../lib/format';
@@ -27,7 +28,7 @@
 
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="bulk-title">
   <header>
-    <button class="icon-btn" aria-label="Schließen" onclick={() => (app.pickingMany = null)}>✕</button>
+    <button class="icon-btn" aria-label="Schließen" onclick={() => (app.pickingMany = null)}><Icon name="close" /></button>
     <h1 id="bulk-title">Kategorie · <span class="num">{ids.length}</span> Umsätze</h1>
   </header>
   <div class="content">

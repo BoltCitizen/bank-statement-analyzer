@@ -2,8 +2,8 @@
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
   /**
-   * The selection: a bar on top (count, ✕) and the actions below. A tap on a transaction
-   * only selects it (Vincent, 2026-12-07); everything else starts from here.
+   * The selection: a bar on top (count, ✕) and the actions below. Every action on transactions
+   * starts from here; a tap outside selection mode only shows the details (Vincent, 2026-12-07).
    * "Alle markieren" sits on the list itself (TxTable). onrule: how a rule starts from the chosen ones.
    */
   let {
@@ -19,13 +19,13 @@
   $effect(() => {
     if (!sel) menu = false;
   });
-  // Only transactions entered by hand can be deleted.
+  // Only transactions entered by hand can be changed or deleted.
   const allVirtual = $derived(!!sel && app.transactions.every((t) => !sel.has(t.id) || t.virtual));
 </script>
 
 {#if sel}
   <div class="selbar" role="toolbar" aria-label="Auswahl">
-    <button class="icon-btn" aria-label="Auswahl beenden" onclick={() => (app.selection = null)}>✕</button>
+    <button class="icon-btn" aria-label="Auswahl beenden" onclick={() => (app.selection = null)}><Icon name="close" /></button>
     <span class="count num" data-testid="selected-count">{sel.size}</span>
   </div>
   <div class="actions" role="toolbar" aria-label="Aktionen für die Auswahl">
@@ -39,6 +39,7 @@
         <ul class="menu" role="menu" aria-label="Weitere Aktionen">
           <li><button role="menuitem" disabled={app.busy || ids.length !== 1} onclick={() => ((menu = false), (app.picking = ids[0] ?? null), (app.selection = null))}><Icon name="list" /><span>Details</span></button></li>
           {#if skip}<li><button role="menuitem" disabled={!ids.length} onclick={() => ((menu = false), app.skip(ids))}><Icon name="skip" /><span>Überspringen</span></button></li>{/if}
+          {#if allVirtual && ids.length === 1}<li><button role="menuitem" disabled={app.busy} onclick={() => ((menu = false), (app.editingVirtual = ids[0]!), (app.selection = null))}><Icon name="edit" /><span>Ändern</span></button></li>{/if}
           {#if del && allVirtual}<li><button role="menuitem" disabled={app.busy} onclick={() => ((menu = false), app.deleteVirtual(sel))}><Icon name="delete" /><span>Löschen</span></button></li>{/if}
         </ul>
       {/if}

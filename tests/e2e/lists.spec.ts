@@ -1,0 +1,107 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { deviceLine, openWith } from './helpers';
+
+// "Alle Listen gleich" (Vincent, 2026-12-07): every transaction list is the same table with the same head row and functions.
+const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
+const nav = (page: Page, name: string) => page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name });
+
+async function sameTable(list: Locator) {
+  await expect(list.getByRole('button', { name: 'Tabelle' })).toHaveCount(1);
+  await expect(list.getByRole('columnheader')).toHaveText(['Buchungsdatum', 'Name', 'Verwendungszweck', 'Betrag', 'Kategorie', 'Kommentar'].map((h) => new RegExp(`^${h}`)));
+  for (const key of ['date', 'party', 'purpose', 'amount', 'category', 'comment']) await expect(list.getByTestId(`resize-${key}`)).toHaveCount(1);
+  await expect(list.getByRole('button', { name: 'Filter Betrag' })).toHaveCount(1);
+}
+
+test('every list has the same table; each list filters its own rows', async ({ page }) => {
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
+  await expect(page.getByTestId('tx')).toHaveCount(5);
+  await sameTable(page.getByTestId('tx-list'));
+
+  // Kategorisieren: a filter here leaves Umsätze alone.
+  await nav(page, 'Kategorisieren').click();
+  const group = page.getByTestId('group-tx-list');
+  await sameTable(group);
+  await expect(group.getByRole('checkbox', { name: 'Alle markieren' })).toHaveCount(1);
+  await group.getByRole('button', { name: 'Filter Betrag' }).click();
+  const filter = page.getByRole('dialog', { name: 'Filter · Betrag' });
+  await filter.getByLabel('Betrag ab in €').fill('100000');
+  await filter.getByRole('button', { name: 'Schließen' }).click();
+  await expect(group.getByTestId('filter-chip')).toHaveText('Betrag: ab 100.000,00 €');
+  await expect(group.getByTestId('shown-count')).toHaveText('0 von 4');
+  await expect(group.getByText('Kein Umsatz passt zu den Filtern.')).toBeVisible();
+  await nav(page, 'Umsätze').click();
+  await expect(page.getByTestId('tx')).toHaveCount(5);
+  await expect(page.getByTestId('filter-chip')).toHaveCount(0);
+
+  // Regel-Editor: "Betroffene Umsätze".
+  await nav(page, 'Kategorisieren').click();
+  await group.getByTestId('filter-chip').getByRole('button', { name: 'Filter entfernen: Betrag' }).click();
+  await page.getByRole('checkbox', { name: 'Alle markieren' }).click();
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Regel erstellen' }).click();
+  const editor = page.getByRole('dialog', { name: 'Neue Regel' });
+  await editor.getByRole('button', { name: /Betroffene Umsätze/ }).click();
+  await sameTable(editor.getByTestId('rule-tx-list'));
+  // "Tabelle" opens above the editor, back closes only it.
+  await editor.getByTestId('rule-tx-list').getByRole('button', { name: 'Tabelle' }).click();
+  await expect(page.getByRole('dialog', { name: 'Tabelle' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('dialog', { name: 'Tabelle' })).toBeHidden();
+  await expect(editor).toBeVisible();
+  await editor.getByRole('button', { name: 'Schließen' }).click();
+
+  // Statistik.
+  await nav(page, 'Statistik').click();
+  await page.getByRole('radio', { name: 'Alles' }).click();
+  await page.getByTestId('stat-row').first().getByRole('button').first().click(); // Ohne Kategorie
+  await page.getByTestId('stat-row').nth(1).getByRole('button').first().click(); // · Ausgaben, with its transactions
+  await sameTable(page.getByTestId('stat-tx-list').first());
+
+  // Erstattungen: the form's list.
+  await nav(page, 'Erstattungen').click();
+  await page.getByRole('button', { name: 'Neuer Fall' }).click();
+  const form = page.getByRole('dialog', { name: 'Neue Erstattung' });
+  await form.getByLabel('Ausgabe hinzufügen').fill('firma');
+  await form.getByLabel('Ausgabe hinzufügen').press('Enter');
+  await sameTable(form.getByTestId('exp-tx-list'));
+});
+
+test('widening a column keeps the other columns; the table grows and scrolls sideways', async ({ page }, info) => {
+  test.skip(info.project.name !== 'laptop', 'drags the column edge with the mouse');
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
+  await expect(page.getByTestId('tx')).toHaveCount(5);
+  const list = page.getByTestId('tx-list');
+  const width = async (key: string) => (await list.getByTestId(`th-${key}`).boundingBox())!.width;
+  const scroll = list.locator('.scroll');
+  const overflow = () => scroll.evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(await overflow()).toBeLessThanOrEqual(0);
+  const others = { date: await width('date'), purpose: await width('purpose'), comment: await width('comment') };
+
+  const drag = async (dx: number) => {
+    const h = (await list.getByTestId('resize-party').boundingBox())!;
+    await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(h.x + h.width / 2 + dx, h.y + h.height / 2, { steps: 5 });
+    await page.mouse.up();
+  };
+  const partyBefore = await width('party');
+  await drag(300);
+  await expect.poll(() => width('party')).toBeGreaterThan(partyBefore + 250);
+  for (const [key, w] of Object.entries(others)) expect(Math.abs((await width(key)) - w)).toBeLessThan(2);
+  await expect.poll(overflow).toBeGreaterThan(200);
+
+  // Narrower again: the others still keep theirs, the table fills the window without scrolling.
+  await drag(-300);
+  await expect.poll(() => width('party')).toBeLessThan(partyBefore + 50);
+  for (const [key, w] of Object.entries(others)) expect(Math.abs((await width(key)) - w)).toBeLessThan(2);
+  await expect.poll(overflow).toBeLessThanOrEqual(0);
+
+  // Kategorisieren has the same widths: the layout is shared.
+  const party = await width('party');
+  await nav(page, 'Kategorisieren').click();
+  const group = page.getByTestId('group-tx-list');
+  await expect(group.getByTestId('th-party')).toBeVisible();
+  expect(Math.abs((await group.getByTestId('th-party').boundingBox())!.width - party)).toBeLessThan(2);
+});

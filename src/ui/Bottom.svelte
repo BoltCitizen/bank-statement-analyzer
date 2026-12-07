@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
   import { updates } from '../lib/update.svelte';
   let { app }: { app: App } = $props();
@@ -22,7 +23,7 @@
   {#each app.errors as err, i (i)}
     <div class="error" role="alert">
       <span>{err}</span>
-      <button class="icon-btn" aria-label="Schließen" onclick={() => app.dismissError(i)}>✕</button>
+      <button class="icon-btn" aria-label="Schließen" onclick={() => app.dismissError(i)}><Icon name="close" /></button>
     </div>
   {/each}
 </div>

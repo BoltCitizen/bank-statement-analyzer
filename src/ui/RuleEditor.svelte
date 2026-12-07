@@ -21,7 +21,7 @@
   import { parseCondition } from '../lib/rules/parse';
   import { evaluate } from '../lib/rules/evaluate';
   import TxTable from './TxTable.svelte';
-  import { rowComparator, type RowContext } from '../lib/table';
+  import type { RowContext } from '../lib/table';
   import { typedPath } from '../lib/catsearch';
   let { app }: { app: App } = $props();
 
@@ -79,7 +79,6 @@
     category: (t) => app.effective.get(t.id)?.category ?? '',
     comment: (t) => app.notes.get(t.id) ?? '',
   };
-  const matchRows = $derived([...(matches ?? [])].sort(rowComparator(app.tableView, ctx)));
 
   const problem = $derived(checked.message ?? (!catExact ? 'Kategorie wählen.' : null));
   const problemBad = $derived(checked.states.includes('bad'));
@@ -172,6 +171,13 @@
     openChip = null;
   }
 
+  // "Oder anderer Text": one more field, focused, for a text the condition may match instead.
+  async function addValue(c: Cond) {
+    c.values.push('');
+    await tick();
+    [...document.querySelectorAll<HTMLInputElement>('.chip-edit input.value')].at(-1)?.focus();
+  }
+
   function chip(i: number): Cond | null {
     const t = tokens[i];
     return t?.t === 'cond' ? t.c : null;
@@ -198,7 +204,7 @@
 
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="rule-title">
   <header>
-    <button class="icon-btn" aria-label="Schließen" onclick={() => app.closeRuleEditor()}>✕</button>
+    <button class="icon-btn" aria-label="Schließen" onclick={() => app.closeRuleEditor()}><Icon name="close" /></button>
     <h1 id="rule-title">{existing ? 'Regel' : 'Neue Regel'}</h1>
   </header>
   <div class="content">
@@ -263,10 +269,12 @@
           </div>
           {#if c.op !== 'exists' && c.op !== '!exists'}
             {#if kind === 'text'}
-              {#each [...c.values, ''] as v, k (k)}
+              <!-- One text; more only on a tap (Vincent, 2026-12-07: no empty "oder" field standing there). -->
+              {#each c.values.length ? c.values : [''] as v, k (k)}
                 <label class="field">
-                  <span>{k === 0 ? 'Wert' : 'oder'}</span>
+                  <span>{k === 0 ? 'Text' : 'oder'}</span>
                   <input
+                    class="value"
                     value={v}
                     autocomplete="off"
                     oninput={(e) => {
@@ -278,6 +286,7 @@
                   />
                 </label>
               {/each}
+              <button class="btn add-value" disabled={!c.values.length || c.values.at(-1)!.trim() === ''} onclick={() => addValue(c)}><Icon name="add" />Oder anderer Text</button>
             {:else if kind === 'num'}
               <label class="field">
                 <span>Betrag in €</span>
@@ -310,7 +319,7 @@
       </label>
       {#if showMatches && matches?.length}
         <div class="matches" id="rule-matches">
-          <TxTable {app} rows={matchRows} {ctx} sel={null} toggle={() => {}} testid="rule-tx" filters={false} />
+          <TxTable {app} rows={matches ?? []} {ctx} sel={null} toggle={() => {}} testid="rule-tx" />
         </div>
       {/if}
     </section>
@@ -491,6 +500,9 @@
   }
   .chip-edit {
     gap: 12px;
+  }
+  .add-value {
+    align-self: flex-start;
   }
   .layer.sub {
     z-index: 11;

@@ -10,6 +10,9 @@ import {
   nextSort,
   gridTemplate,
   setWidth,
+  freezeWidths,
+  resetWidths,
+  widthsOf,
   filterLabel,
   COLUMN,
   mergedComment,
@@ -159,6 +162,19 @@ describe('widths', () => {
     expect(setWidth(v, 'date', 1).widths.date).toBe(4); // never thinner than 4 rem
     v = setWidth(v, 'purpose', null);
     expect(gridTemplate(cols, v.widths).template).toBe('12rem minmax(10rem, 3fr)');
+  });
+
+  it('the first change fixes the other columns at their width; phone and laptop keep their own widths', () => {
+    let v = freezeWidths(DEFAULT_VIEW, { date: 7.04, purpose: 30.29 });
+    expect(v.widths).toEqual({ date: 7, purpose: 30.2 }); // rounded down, so the fixed columns never overflow the window
+    v = setWidth(v, 'purpose', 40);
+    expect(freezeWidths(v, { purpose: 12 }).widths.purpose).toBe(40); // a set width stays
+    const phone = setWidth(v, 'date', 9, true);
+    expect(phone.compactWidths).toEqual({ date: 9 });
+    expect(widthsOf(phone)).toEqual(v.widths);
+    expect(normalizeView(JSON.parse(JSON.stringify(phone))).compactWidths).toEqual({ date: 9 });
+    expect(resetWidths(phone, true).compactWidths).toBeUndefined();
+    expect(resetWidths(phone).widths).toEqual({});
   });
 });
 

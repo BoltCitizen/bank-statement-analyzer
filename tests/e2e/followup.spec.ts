@@ -10,26 +10,30 @@ async function start(page: Page) {
   await expect(page.getByTestId('tx')).toHaveCount(5);
 }
 
-test('follow-up with a due date; the filter shows open ones until Erledigt', async ({ page }) => {
+test('follow-up from the selection; the details only show it; the filter shows open ones until Erledigt', async ({ page }) => {
   await start(page);
-  await page.getByTestId('tx').filter({ hasText: 'Firma/Ausland' }).getByRole('button').click(); // a tap opens the details
+  const row = page.getByTestId('tx').filter({ hasText: 'Firma/Ausland' });
+  const bar = page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' });
+  await longPress(page, row.getByRole('button'));
+  await bar.getByRole('button', { name: 'Nachverfolgen' }).click();
+  const form = page.getByRole('dialog', { name: /Nachverfolgen · 1/ });
+  await form.getByLabel('Notiz').fill('Beleg suchen');
+  await form.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByTestId('tx').filter({ hasText: '⚑' })).toContainText('Beleg suchen');
+
+  // A tap shows the details, read only (Vincent, 2026-12-07: every action from the selection).
+  await row.getByRole('button').click();
   const layer = page.getByRole('dialog', { name: 'Umsatz' });
-  await layer.getByRole('button', { name: 'Nachverfolgen' }).click();
-  await layer.getByLabel('Nachverfolgen').fill('Beleg suchen');
-  await layer.getByLabel('Bis').fill('2026-12-15');
-  await layer.getByRole('button', { name: 'Speichern' }).click();
   await expect(layer.getByTestId('followup')).toContainText('Beleg suchen');
+  await expect(layer.getByRole('button')).toHaveText(['']); // only "Schließen"
+  await expect(layer.getByRole('textbox')).toHaveCount(0);
   await layer.getByRole('button', { name: 'Schließen' }).click();
 
-  await expect(page.getByTestId('tx').filter({ hasText: '⚑' })).toContainText('Di 15.12. · Beleg suchen');
   await page.getByRole('button', { name: /Nachverfolgen · 1/ }).click();
   await expect(page.getByTestId('tx')).toHaveCount(1);
-
   await longPress(page, page.getByTestId('tx').getByRole('button'));
-  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Mehr' }).click();
-  await page.getByRole('menuitem', { name: 'Details' }).click(); // "Details" under "Mehr" opens the same dialog
-  await layer.getByRole('button', { name: 'Erledigt' }).click();
-  await layer.getByRole('button', { name: 'Schließen' }).click();
+  await bar.getByRole('button', { name: 'Nachverfolgen' }).click();
+  await form.getByRole('button', { name: 'Erledigt' }).click();
   await expect(page.getByTestId('tx')).toHaveCount(5);
   await expect(page.getByRole('button', { name: /Nachverfolgen ·/ })).toHaveCount(0);
 });
@@ -51,9 +55,15 @@ test('a transaction entered by hand is marked "Virtuell", without ≈, and takes
 
   await v.getByRole('button').click();
   const layer = page.getByRole('dialog', { name: 'Umsatz' });
-  await expect(layer.getByRole('button', { name: 'Mit Buchung verknüpfen' })).toHaveCount(0);
-  await expect(layer.getByRole('button', { name: 'Ändern' })).toBeVisible();
+  await expect(layer.getByRole('button', { name: 'Ändern' })).toHaveCount(0); // details only
   await layer.getByRole('button', { name: 'Schließen' }).click();
+  // "Ändern" is in the selection's "Mehr" menu, for one transaction entered by hand.
+  await longPress(page, v.getByRole('button'));
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Mehr' }).click();
+  await page.getByRole('menuitem', { name: 'Ändern' }).click();
+  const edit = page.getByRole('dialog', { name: /virtuell/i });
+  await expect(edit.getByLabel('An')).toHaveValue('Online-Shop');
+  await edit.getByRole('button', { name: 'Schließen' }).click();
   await longPress(page, v.getByRole('button'));
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
   const dialog = page.getByRole('dialog', { name: /Kategorie · 1/ });

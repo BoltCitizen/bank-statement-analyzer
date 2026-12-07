@@ -44,6 +44,8 @@ export interface TableView {
   filters: Partial<Record<ColumnKey, Filter>>;
   /** Widths set by hand, in rem; a missing column has its default width. */
   widths: Partial<Record<ColumnKey, number>>;
+  /** Widths for compact windows (phones), their own like the columns; unset = none set. */
+  compactWidths?: Partial<Record<ColumnKey, number>>;
   /** Kategorisieren on a wide window: width of the left column (Info, Gruppe, Regel) in rem, dragged by hand. */
   split?: number;
   /** Kategorisieren: the Info box is folded to its head line. */
@@ -113,6 +115,15 @@ const DEFAULT_SHOWN: ColumnKey[] = ['date', 'party', 'purpose', 'amount', 'categ
 const DEFAULT_COMPACT_SHOWN: ColumnKey[] = ['date', 'party', 'purpose', 'amount', 'category', 'comment'];
 export const DEFAULT_COMPACT_COLUMNS: TableView['columns'] = [...DEFAULT_COMPACT_SHOWN.map((key) => ({ key, shown: true })), ...COLUMNS.filter((c) => !DEFAULT_COMPACT_SHOWN.includes(c.key)).map((c) => ({ key: c.key, shown: false }))];
 
+/** The list "Umsätze": its filters are kept in the stored view; every other list filters for the session. */
+export const MAIN_LIST = 'tx';
+
+/** A transaction list that opened "Tabelle" or a column filter: its name and its rows (for the filter's choices). */
+export interface TableList {
+  list: string;
+  rows: Transaction[];
+}
+
 /** Window size class: compact is the phone (App-Präferenzen: below 600 × 480 px). */
 export const WIDE_QUERY = '(min-width: 600px) and (min-height: 480px)';
 
@@ -158,12 +169,17 @@ export function normalizeView(raw: unknown): TableView {
     const def = COLUMN.get(key as ColumnKey);
     if (def && f && (f as Filter).kind === def.kind) filters[def.key] = f as Filter;
   }
-  const widths: TableView['widths'] = {};
-  for (const [key, w] of Object.entries(v.widths && typeof v.widths === 'object' ? v.widths : {})) {
-    if (COLUMN.has(key as ColumnKey) && typeof w === 'number' && Number.isFinite(w)) widths[key as ColumnKey] = Math.max(MIN_WIDTH, Math.round(w * 10) / 10);
-  }
-  const out: TableView = { columns, sort, filters, widths };
+  const readWidths = (raw: unknown): TableView['widths'] => {
+    const widths: TableView['widths'] = {};
+    for (const [key, w] of Object.entries(raw && typeof raw === 'object' ? raw : {})) {
+      if (COLUMN.has(key as ColumnKey) && typeof w === 'number' && Number.isFinite(w)) widths[key as ColumnKey] = Math.max(MIN_WIDTH, Math.round(w * 10) / 10);
+    }
+    return widths;
+  };
+  const out: TableView = { columns, sort, filters, widths: readWidths(v.widths) };
   if (compactColumns.length) out.compactColumns = compactColumns;
+  const compactWidths = readWidths(v.compactWidths);
+  if (Object.keys(compactWidths).length) out.compactWidths = compactWidths;
   if (typeof v.split === 'number' && Number.isFinite(v.split)) out.split = Math.max(MIN_SPLIT, Math.round(v.split * 10) / 10);
   if (v.infoClosed === true) out.infoClosed = true;
   if (v.groupClosed === true) out.groupClosed = true;
@@ -187,19 +203,49 @@ export function shownColumns(view: TableView, compact = false): ColumnDef[] {
     .map((c) => COLUMN.get(c.key)!);
 }
 
-/** CSS grid columns for the shown columns, and the width below which the table scrolls sideways. */
+/**
+ * CSS grid columns for the shown columns, and the width below which the table scrolls sideways.
+ * A fixed width is exact: when every column has one, the rest of a wide window stays empty
+ * (Vincent, 2026-12-07: widening one column never shrinks the others).
+ */
 export function gridTemplate(cols: ColumnDef[], widths: TableView['widths'] = {}): { template: string; minRem: number } {
   const template = cols.map((c) => (widths[c.key] !== undefined ? `${widths[c.key]}rem` : c.grow ? `minmax(${c.min}rem, ${c.grow}fr)` : `${c.min}rem`)).join(' ');
   const gap = 1; // rem, matches the CSS gap
   return { template, minRem: cols.reduce((s, c) => s + (widths[c.key] ?? c.min), 0) + gap * Math.max(0, cols.length - 1) + 2 };
 }
 
+/** The hand-set widths of a size class. */
+export function widthsOf(view: TableView, compact = false): TableView['widths'] {
+  return (compact ? view.compactWidths : view.widths) ?? {};
+}
+function withWidths(view: TableView, compact: boolean, widths: TableView['widths']): TableView {
+  return compact ? { ...view, compactWidths: widths } : { ...view, widths };
+}
+const toWidth = (rem: number) => Math.max(MIN_WIDTH, Math.round(rem * 10) / 10);
+
 /** Sets a column's width by hand (rem), or back to its default (null). */
-export function setWidth(view: TableView, key: ColumnKey, rem: number | null): TableView {
-  const widths = { ...view.widths };
+export function setWidth(view: TableView, key: ColumnKey, rem: number | null, compact = false): TableView {
+  const widths = { ...widthsOf(view, compact) };
   if (rem === null) delete widths[key];
-  else widths[key] = Math.max(MIN_WIDTH, Math.round(rem * 10) / 10);
-  return { ...view, widths };
+  else widths[key] = toWidth(rem);
+  return withWidths(view, compact, widths);
+}
+
+/**
+ * Fixes every shown column without a width at its current width (rem), so that changing one
+ * column leaves the others as they are; the table then grows and scrolls sideways.
+ */
+export function freezeWidths(view: TableView, current: Partial<Record<ColumnKey, number>>, compact = false): TableView {
+  const widths = { ...widthsOf(view, compact) };
+  for (const [key, rem] of Object.entries(current) as [ColumnKey, number][]) if (widths[key] === undefined && rem > 0) widths[key] = toWidth(Math.floor(rem * 10) / 10);
+  return withWidths(view, compact, widths);
+}
+
+/** Resets the hand-set widths of a size class. */
+export function resetWidths(view: TableView, compact = false): TableView {
+  if (!compact) return { ...view, widths: {} };
+  const { compactWidths: _, ...rest } = view;
+  return rest;
 }
 
 // ---------- Filters ----------
@@ -255,8 +301,8 @@ export function passes(def: ColumnDef, f: Filter, t: Transaction, ctx: RowContex
 }
 
 /** Active filters with their column, in column order. */
-export function activeFilters(view: TableView): { def: ColumnDef; filter: Filter }[] {
-  return view.columns.map((c) => ({ def: COLUMN.get(c.key)!, filter: view.filters[c.key] })).filter((x): x is { def: ColumnDef; filter: Filter } => isActive(x.filter));
+export function activeFilters(view: TableView, filters: TableView['filters'] = view.filters): { def: ColumnDef; filter: Filter }[] {
+  return view.columns.map((c) => ({ def: COLUMN.get(c.key)!, filter: filters[c.key] })).filter((x): x is { def: ColumnDef; filter: Filter } => isActive(x.filter));
 }
 
 const isoToDe = (iso: string) => formatDate(iso);
@@ -332,8 +378,8 @@ export function rowComparator(view: TableView, ctx: RowContext): (a: Transaction
 }
 
 /** Rows that pass every active filter, sorted by the view. */
-export function applyView(rows: Transaction[], view: TableView, ctx: RowContext): Transaction[] {
-  const active = activeFilters(view);
+export function applyView(rows: Transaction[], view: TableView, ctx: RowContext, filters: TableView['filters'] = view.filters): Transaction[] {
+  const active = activeFilters(view, filters);
   return rows.filter((t) => active.every(({ def, filter }) => passes(def, filter, t, ctx))).sort(rowComparator(view, ctx));
 }
 

@@ -1,11 +1,15 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
-  import { COLUMN, COLUMNS, DEFAULT_VIEW, MAX_SORT, WIDE_QUERY, columnsOf, defaultDesc, isActive, stepColumn, toggleColumn, type ColumnKey } from '../lib/table';
+  import { COLUMN, COLUMNS, DEFAULT_VIEW, MAX_SORT, WIDE_QUERY, columnsOf, defaultDesc, isActive, resetWidths, stepColumn, toggleColumn, widthsOf, type ColumnKey } from '../lib/table';
   import Icon from './Icon.svelte';
   let { app }: { app: App } = $props();
 
   // Changes apply at once; they are a view, not data, so "Rückgängig" does not take them back.
   const view = $derived(app.tableView);
+  // The list that opened it: the filters here are that list's own (see App.listFilters).
+  const { list, rows } = untrack(() => app.tableOpen!);
+  const filters = $derived(app.filtersOf(list));
   // Columns are kept per window size: the phone has its own choice (Vincent, 2026-12-07).
   const wideQuery = window.matchMedia(WIDE_QUERY);
   let compact = $state(!wideQuery.matches);
@@ -17,7 +21,14 @@
   const columns = $derived(columnsOf(view, compact));
   const unsorted = $derived(COLUMNS.filter((c) => !view.sort.some((s) => s.key === c.key)));
   // Widths have their own button, so this reset leaves them alone.
-  const isDefault = $derived(JSON.stringify({ ...view, widths: {}, compactColumns: undefined }) === JSON.stringify(DEFAULT_VIEW));
+  const isDefault = $derived(
+    JSON.stringify([view.columns, view.sort]) === JSON.stringify([DEFAULT_VIEW.columns, DEFAULT_VIEW.sort]) && !view.compactColumns && !Object.keys(filters).length,
+  );
+  function reset() {
+    const { compactColumns: _, ...rest } = view;
+    app.setTableView({ ...rest, columns: structuredClone(DEFAULT_VIEW.columns), sort: structuredClone(DEFAULT_VIEW.sort) });
+    app.clearListFilters(list);
+  }
 
   function addSort(key: string) {
     const def = COLUMN.get(key as ColumnKey);
@@ -37,7 +48,7 @@
 
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="table-title">
   <header>
-    <button class="icon-btn" aria-label="Schließen" onclick={() => (app.tableOpen = false)}>✕</button>
+    <button class="icon-btn" aria-label="Schließen" onclick={() => (app.tableOpen = null)}><Icon name="close" /></button>
     <h1 id="table-title">Tabelle</h1>
   </header>
   <div class="content">
@@ -85,7 +96,7 @@
           {@const def = COLUMN.get(c.key)!}
           <li class="col" data-testid="col-{c.key}">
             <label class="check grow"><input type="checkbox" checked={c.shown} onchange={() => app.setTableView(toggleColumn(view, c.key, compact))} />{def.label}</label>
-            <button class="icon-btn fbtn" class:active={isActive(view.filters[c.key])} aria-label="Filter {def.label}" onclick={() => (app.filtering = c.key)}><Icon name="filter" /></button>
+            <button class="icon-btn fbtn" class:active={isActive(filters[c.key])} aria-label="Filter {def.label}" onclick={() => (app.filtering = { list, rows, key: c.key })}><Icon name="filter" /></button>
             <button class="icon-btn" aria-label="{def.label} nach oben" disabled={i === 0} onclick={() => app.setTableView(stepColumn(view, c.key, -1, compact))}><Icon name="up" /></button>
             <button class="icon-btn" aria-label="{def.label} nach unten" disabled={i === columns.length - 1} onclick={() => app.setTableView(stepColumn(view, c.key, 1, compact))}><Icon name="down" /></button>
           </li>
@@ -94,8 +105,8 @@
     </section>
   </div>
   <footer>
-    <button class="btn" disabled={!Object.keys(view.widths).length} onclick={() => app.setTableView({ ...view, widths: {} })}>Spaltenbreiten zurücksetzen</button>
-    <button class="btn" disabled={isDefault} onclick={() => app.setTableView({ ...structuredClone(DEFAULT_VIEW), widths: view.widths })}>Spalten, Sortierung und Filter zurücksetzen</button>
+    <button class="btn" disabled={!Object.keys(widthsOf(view, compact)).length} onclick={() => app.setTableView(resetWidths(view, compact))}>Spaltenbreiten zurücksetzen</button>
+    <button class="btn" disabled={isDefault} onclick={reset}>Spalten, Sortierung und Filter zurücksetzen</button>
   </footer>
 </div>
 

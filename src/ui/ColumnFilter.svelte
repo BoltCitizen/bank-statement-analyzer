@@ -1,18 +1,19 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
-  import { COLUMN, choiceValues, emptyFilter, isActive, setFilter, type Filter } from '../lib/table';
+  import { COLUMN, choiceValues, emptyFilter, isActive, type Filter } from '../lib/table';
   import { parseAmountInput } from '../lib/rules/chips';
   import Icon from './Icon.svelte';
   let { app }: { app: App } = $props();
 
   // Changes apply at once, like sorting and columns.
-  const key = untrack(() => app.filtering!);
+  // Each list filters its own rows (see App.listFilters).
+  const { key, list, rows } = untrack(() => app.filtering!);
   const def = COLUMN.get(key)!;
-  const start = untrack(() => app.tableView.filters[key]);
+  const start = untrack(() => app.filtersOf(list)[key]);
   let f = $state<Filter>(start ? structuredClone(start) : emptyFilter(def.kind));
   function apply() {
-    app.setTableView(setFilter(app.tableView, key, $state.snapshot(f) as Filter));
+    app.setListFilter(list, key, $state.snapshot(f) as Filter);
   }
   function close() {
     app.filtering = null;
@@ -42,7 +43,7 @@
     category: (t: { id: string }) => app.effective.get(t.id)?.category ?? '',
     comment: (t: { id: string }) => app.notes.get(t.id) ?? '',
   };
-  const values = $derived(def.kind === 'choice' ? choiceValues(def, app.transactions, ctx) : []);
+  const values = $derived(def.kind === 'choice' ? choiceValues(def, rows, ctx) : []);
   const offered = $derived.by(() => {
     if (f.kind !== 'choice') return [];
     const chosen = f.values;
@@ -64,7 +65,7 @@
 
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="filter-title">
   <header>
-    <button class="icon-btn" aria-label="Schließen" onclick={close}>✕</button>
+    <button class="icon-btn" aria-label="Schließen" onclick={close}><Icon name="close" /></button>
     <h1 id="filter-title">Filter · {def.label}</h1>
   </header>
   <div class="content">
@@ -144,7 +145,7 @@
     </section>
   </div>
   <footer>
-    <button class="btn" disabled={!isActive(app.tableView.filters[key])} onclick={() => (app.setTableView(setFilter(app.tableView, key, null)), close())}><Icon name="delete" />Filter entfernen</button>
+    <button class="btn" disabled={!isActive(app.filtersOf(list)[key])} onclick={() => (app.setListFilter(list, key, null), close())}><Icon name="delete" />Filter entfernen</button>
   </footer>
 </div>
 

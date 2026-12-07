@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
   /** "Nachverfolgen" for the selected transactions: one note for all of them. */
   let { app }: { app: App } = $props();
@@ -20,7 +21,7 @@
 
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="fu-title">
   <header>
-    <button class="icon-btn" aria-label="Schließen" onclick={() => (app.followingUp = null)}>✕</button>
+    <button class="icon-btn" aria-label="Schließen" onclick={() => (app.followingUp = null)}><Icon name="close" /></button>
     <h1 id="fu-title">Nachverfolgen · <span class="num">{ids.length}</span> {ids.length === 1 ? 'Umsatz' : 'Umsätze'}</h1>
   </header>
   <div class="content">

@@ -26,7 +26,7 @@
 
   // Every full-screen layer; sub-screens (Umsatz details, Kategorie for a form, a column's filter) sit above the one they came from.
   const isOpen = () =>
-    !!app.pendingImport || !!app.picking || !!app.pickingMany || !!app.pickCategory || app.editingChip || !!app.followingUp || !!app.pendingMigration || app.editingRule !== null || !!app.selection || app.editingVirtual !== null || app.editingCase !== null || app.tableOpen || !!app.filtering;
+    !!app.pendingImport || !!app.picking || !!app.pickingMany || !!app.pickCategory || app.editingChip || !!app.followingUp || !!app.pendingMigration || app.editingRule !== null || !!app.selection || app.editingVirtual !== null || app.editingCase !== null || !!app.tableOpen || !!app.filtering;
 
   $effect(() => {
     // The back gesture closes the topmost layer instead of leaving the app.
@@ -37,7 +37,7 @@
       else if (app.editingChip) app.editingChip = false;
       else if (app.pickCategory) app.pickCategory = null;
       else if (app.filtering) app.filtering = null;
-      else if (app.tableOpen) app.tableOpen = false;
+      else if (app.tableOpen) app.tableOpen = null;
       else if (app.editingCase !== null) app.editingCase = null;
       else if (app.pickingMany) app.pickingMany = null;
       else if (app.followingUp) app.followingUp = null;
@@ -58,6 +58,15 @@
     const onHide = () => document.visibilityState === 'hidden' && void app.flushView();
     document.addEventListener('visibilitychange', onHide);
     return () => document.removeEventListener('visibilitychange', onHide);
+  });
+
+  $effect(() => {
+    // Escape does what the back gesture does: it closes the topmost layer or ends the selection.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented && isOpen() && history.state?.layer === 'open') history.back();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   });
 
   let layerOpen = false;
