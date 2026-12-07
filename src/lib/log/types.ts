@@ -4,7 +4,7 @@
  */
 import type { TableView } from '../table';
 
-export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CaseEntry | CategoryNoteEntry | ViewEntry | GroupIgnoreEntry | GroupColumnsEntry | CpiEntry;
+export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CaseEntry | CategoryNoteEntry | ViewEntry | GroupIgnoreEntry | GroupColumnsEntry | RuleSettingsEntry | CpiEntry;
 
 interface Base {
   /** Unique: "<device>:<seq>". */
@@ -124,6 +124,12 @@ export interface GroupColumnsEntry extends Base {
   columns: string[];
 }
 
+/** Einstellungen → "Regel erstellen": whether proposals include the Umsatztyp. The newest one wins. */
+export interface RuleSettingsEntry extends Base {
+  type: 'ruleSettings';
+  umsatztyp: boolean;
+}
+
 /** Consumer price index values from a file the user imported (Statistik → Inflation). A later import wins per month. */
 export interface CpiEntry extends Base {
   type: 'cpi';
@@ -204,6 +210,7 @@ export interface RuleEntry extends Base {
 
 export type NewEntry =
   | Omit<GroupColumnsEntry, keyof Base>
+  | Omit<RuleSettingsEntry, keyof Base>
   | Omit<CpiEntry, keyof Base>
   | Omit<GroupIgnoreEntry, keyof Base>
   | Omit<ViewEntry, keyof Base>

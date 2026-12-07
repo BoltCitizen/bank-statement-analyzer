@@ -61,7 +61,11 @@ describe('migration of the Python app state files', () => {
       groupMinDigits: 3,
       ruleMinLetters: 2,
       ruleMinDigits: 3,
+      ruleUmsatztyp: false,
     });
+    // Einstellungen → "Regel erstellen": the newest choice wins.
+    await f.record([{ type: 'ruleSettings', umsatztyp: true }]);
+    expect(f.state.groupSettings.ruleUmsatztyp).toBe(true);
     // Taken back into grouping by hand, and "Gruppieren nach" changed: both stay.
     await f.record([{ type: 'groupIgnore', column: 'Zahlungspflichtige*r', value: 'usher', deleted: true }]);
     await f.record([{ type: 'groupColumns', columns: ['IBAN', 'Verwendungszweck', 'Unbekannt'] }]);
@@ -87,6 +91,7 @@ describe('migration of the Python app state files', () => {
       groupMinDigits: 5,
       ruleMinLetters: 3,
       ruleMinDigits: 4,
+      ruleUmsatztyp: false,
     });
   });
 

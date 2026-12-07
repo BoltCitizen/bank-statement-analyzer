@@ -2,7 +2,7 @@
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
   import { GROUP_MODES, topGroup } from '../lib/group';
-  import { whenLabel } from '../lib/rules/chips';
+  import { firstValue } from '../lib/rules/chips';
   import CondText from './CondText.svelte';
   import type { Transaction } from '../lib/transactions';
   import Figures from './Figures.svelte';
@@ -62,7 +62,7 @@
 
 </script>
 
-<SelectionBar {app} skip onrule={(ids) => app.newRuleFrom(ids, group?.when ?? '', group ? whenLabel(group.when) : '')} />
+<SelectionBar {app} skip onrule={(ids) => app.newRuleFrom(ids, group?.when ?? '', group ? firstValue(group.when) : '')} />
 
 <div class="layout" class:empty={!members.length} bind:this={layoutEl} style:--split={app.tableView.split ? `${app.tableView.split}rem` : undefined} style:--cols={app.tableView.split ? `${app.tableView.split}rem minmax(0, 1fr)` : undefined}>
   {#if members.length}

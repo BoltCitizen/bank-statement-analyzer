@@ -2,9 +2,11 @@
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
   /**
-   * The selection: a bar on top (count, ✕) and the actions below. Every action on transactions
-   * starts from here; a tap outside selection mode only shows the details (Vincent, 2026-12-07).
-   * "Alle markieren" sits on the list itself (TxTable). onrule: how a rule starts from the chosen ones.
+   * The selection's actions, in a bar at the bottom that lies over the page, so nothing moves (Vincent,
+   * 2026-12-07: no bar on top; the count and "Alle" sit at the head of the list, see SelectAll).
+   * Every action on transactions starts from here; a tap outside selection mode only shows the details.
+   * The selection ends when its last row is taken out, with "Alle" unchecked, the back gesture or Escape.
+   * onrule: how a rule starts from the chosen ones.
    */
   let {
     app,
@@ -24,10 +26,6 @@
 </script>
 
 {#if sel}
-  <div class="selbar" role="toolbar" aria-label="Auswahl">
-    <button class="icon-btn" aria-label="Auswahl beenden" onclick={() => (app.selection = null)}><Icon name="close" /></button>
-    <span class="count num" data-testid="selected-count">{sel.size}</span>
-  </div>
   <div class="actions" role="toolbar" aria-label="Aktionen für die Auswahl">
     <button disabled={app.busy || !ids.length} onclick={() => (app.pickingMany = ids)}><Icon name="category" /><span>Kategorie</span></button>
     <button aria-label="Regel erstellen" disabled={app.busy || !ids.length} onclick={() => onrule(ids)}><Icon name="filter" /><span>Regel</span></button>
@@ -48,23 +46,6 @@
 {/if}
 
 <style>
-  .selbar {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    z-index: 3;
-    min-height: 64px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 0 16px 0 4px;
-    background: var(--md-surface-container);
-  }
-  .count {
-    flex: 1;
-    font: var(--md-title-large);
-  }
   /* Material 3 bottom app bar: icon with a one-word label, wrapping; the rare actions behind "Mehr" (Vincent, 2026-12-07). */
   .actions {
     position: fixed;
@@ -78,6 +59,13 @@
     gap: 0 4px;
     padding: 8px 8px calc(12px + env(safe-area-inset-bottom));
     background: var(--md-surface-container);
+  }
+  /* On the phone it takes exactly the place of the navigation bar, so nothing moves. */
+  @media (max-width: 599px) {
+    .actions {
+      min-height: calc(var(--nav-height) + env(safe-area-inset-bottom));
+      align-content: center;
+    }
   }
   .actions > button,
   .more > button {

@@ -128,6 +128,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
       const ignored = e.files['ignored_volume_entries.csv'];
       if (ignored !== undefined) for (const g of pythonIgnored(ignored).known) groupIgnored.set(ignoreKey(g.column, g.value), g);
     } else if (e.type === 'groupColumns') groupSettings = { ...groupSettings, columns: groupColumnsOf(e.columns) };
+    else if (e.type === 'ruleSettings') groupSettings = { ...groupSettings, ruleUmsatztyp: e.umsatztyp === true };
     else if (e.type === 'view') view = e.table;
     else if (e.type === 'cpi') cpi.push(e.values);
     else if (e.type === 'categoryNote') {

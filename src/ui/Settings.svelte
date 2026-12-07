@@ -48,6 +48,21 @@
     {/each}
   </div>
 </section>
+<section class="box" aria-label="Regel erstellen">
+  <h2>Regel erstellen</h2>
+  <div class="switchrow">
+    <span id="rule-umsatztyp">Umsatztyp vorschlagen</span>
+    <button
+      class="switch"
+      role="switch"
+      aria-checked={app.groupSettings.ruleUmsatztyp}
+      aria-labelledby="rule-umsatztyp"
+      disabled={app.busy}
+      onclick={() => app.setRuleUmsatztyp(!app.groupSettings.ruleUmsatztyp)}><span class="handle"></span></button
+    >
+  </div>
+  <p class="muted">Aus: Der Vorschlag lässt den Umsatztyp weg. In die Regel nehmen kannst du ihn immer selbst.</p>
+</section>
 {#if app.groupIgnored.size}
   <section class="box" aria-label="Nie gruppieren">
     <h2>Nie gruppieren</h2>
@@ -96,6 +111,51 @@
     border-radius: var(--md-shape-chip);
     border: 1px solid var(--md-outline);
     font: var(--md-label-large);
+  }
+  /* Material 3 switch: 52 × 32 track, handle 16 px off, 24 px on. */
+  .switchrow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 48px;
+  }
+  .switch {
+    position: relative;
+    flex: none;
+    width: 52px;
+    height: 32px;
+    padding: 0;
+    border: 2px solid var(--md-outline);
+    border-radius: var(--md-shape-full);
+    background: var(--md-surface-container-highest);
+    cursor: pointer;
+  }
+  .switch .handle {
+    position: absolute;
+    top: 50%;
+    left: 6px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--md-outline);
+    transform: translateY(-50%);
+    transition: left 0.15s, width 0.15s, height 0.15s;
+  }
+  .switch[aria-checked='true'] {
+    border-color: var(--md-primary);
+    background: var(--md-primary);
+  }
+  .switch[aria-checked='true'] .handle {
+    left: 22px;
+    width: 24px;
+    height: 24px;
+    background: var(--md-on-primary);
+  }
+  .switch::after {
+    content: '';
+    position: absolute;
+    inset: -8px;
   }
   .toggle {
     min-height: 32px;

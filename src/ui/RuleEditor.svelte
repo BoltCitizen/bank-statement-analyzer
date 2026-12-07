@@ -12,6 +12,7 @@
     newCond,
     opsFor,
     suggest,
+    suggestedName,
     toTokens,
     type Cond,
     type Suggestion,
@@ -47,6 +48,13 @@
   const chooseCategory = () => (app.pickCategory = { current: catExact, onpick: (c) => (catExact = c) });
   // The rule's own Name (stored as "comment", the Python app's rule_comment) and its Kommentar (Vincent, 2026-12-07: two fields).
   let comment = $state(existing?.comment ?? draft?.comment ?? '');
+  // A new rule suggests its Name from the payee, payer or party it looks for, else the group's Kriterium; it follows
+  // the condition until the Name is edited by hand (Vincent, 2026-12-07).
+  let nameTouched = $state(!!existing);
+  $effect(() => {
+    const name = suggestedName(tokens) ?? draft?.comment ?? '';
+    if (!untrack(() => nameTouched)) comment = name;
+  });
   let note = $state(existing?.note ?? '');
   // Nachverfolgen for the transactions the rule takes out of Kategorisieren, saved with the rule (Vincent, 2026-12-07).
   let followUp = $state('');
@@ -332,7 +340,7 @@
       </div>
       <label class="field">
         <span>Name</span>
-        <input bind:value={comment} autocomplete="off" placeholder="Name der Regel, falls nötig" />
+        <input bind:value={comment} oninput={() => (nameTouched = true)} autocomplete="off" placeholder="Name der Regel, falls nötig" />
       </label>
       <label class="field">
         <span>Kommentar</span>

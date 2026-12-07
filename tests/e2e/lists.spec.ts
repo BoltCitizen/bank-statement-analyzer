@@ -105,3 +105,25 @@ test('widening a column keeps the other columns; the table grows and scrolls sid
   await expect(group.getByTestId('th-party')).toBeVisible();
   expect(Math.abs((await group.getByTestId('th-party').boundingBox())!.width - party)).toBeLessThan(2);
 });
+
+test('nothing moves when a selection starts or ends (Vincent, 2026-12-07)', async ({ page }) => {
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
+  await expect(page.getByTestId('tx')).toHaveCount(5);
+  for (const [view, testid] of [['Umsätze', 'tx'], ['Kategorisieren', 'group-tx']] as const) {
+    await nav(page, view).click();
+    const row = page.getByTestId(testid).first();
+    await expect(row).toBeVisible();
+    const at = async () => {
+      const b = (await row.boundingBox())!;
+      return [Math.round(b.x), Math.round(b.y + (await page.evaluate(() => scrollY)))];
+    };
+    const before = await at();
+    await page.getByTestId(`${testid}-list`).getByRole('checkbox', { name: 'Alle markieren' }).click();
+    await expect(page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' })).toBeVisible();
+    expect(await at()).toEqual(before);
+    await page.getByTestId(`${testid}-list`).getByRole('checkbox', { name: 'Keine markieren' }).click();
+    await expect(page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' })).toHaveCount(0);
+    expect(await at()).toEqual(before);
+  }
+});
