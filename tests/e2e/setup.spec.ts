@@ -47,11 +47,11 @@ test('settings show device and version; back returns to the start view', async (
   await expect(page.getByRole('heading', { name: 'Umsätze' })).toBeVisible();
 });
 
-test('touch targets are at least 48 px and buttons 56 px high', async ({ page }) => {
+test('touch targets are at least 48 px and buttons 40 px high', async ({ page }) => {
   await openWith(page);
   for (const b of await page.getByRole('button').all()) {
     const box = (await b.boundingBox())!;
-    expect(box.height).toBeGreaterThanOrEqual(56);
+    expect(box.height).toBeGreaterThanOrEqual(40);
   }
   await page.getByLabel('Gerätename').fill('Handy');
   await page.getByRole('button', { name: 'Weiter' }).click();

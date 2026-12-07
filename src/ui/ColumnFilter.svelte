@@ -200,7 +200,7 @@
     min-width: 0;
   }
   .chip {
-    min-height: var(--md-button-height);
+    min-height: var(--md-field-height);
     padding: 0 16px;
     border-radius: var(--md-shape-chip);
     border: 1px solid var(--md-outline);

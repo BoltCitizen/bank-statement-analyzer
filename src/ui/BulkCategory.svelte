@@ -45,7 +45,7 @@
         <input bind:value={followUp} autocomplete="off" placeholder="Notiz, falls nötig" />
       </label>
     </section>
-    <CategorySearch {app} mode="dialog" {current} onpick={pick} />
+    <CategorySearch {app} {current} onpick={pick} />
   </div>
 </div>
 

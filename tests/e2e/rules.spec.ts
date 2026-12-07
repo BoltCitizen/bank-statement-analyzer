@@ -35,11 +35,12 @@ test('builds a rule in the chip line and it categorizes', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Fertig' }).click();
   await expect(dialog.getByTestId('cond-chip')).toHaveText(['Verwendungszweck enthält Contract', 'Betrag < 0']);
   await expect(dialog.getByTestId('matches')).toHaveText('4');
-  await expect(dialog.getByTestId('rule-problem')).toHaveText('Kategorie aus der Liste wählen oder neu anlegen.');
-  const cat = dialog.getByLabel('Kategorie', { exact: true });
-  await cat.fill('wohnen');
-  await expect(dialog.getByRole('button', { name: 'Neu anlegen: Wohnen' })).toBeVisible();
-  await cat.press('Enter');
+  await expect(dialog.getByTestId('rule-problem')).toHaveText('Kategorie wählen.');
+  await dialog.getByTestId('rule-category').click();
+  const pick = page.getByRole('dialog', { name: 'Kategorie' });
+  await pick.getByLabel('Suche').fill('wohnen');
+  await expect(pick.getByRole('button', { name: 'Neu anlegen: Wohnen' })).toBeVisible();
+  await pick.getByLabel('Suche').press('Enter');
   await save.click();
   await expect(dialog).toBeHidden();
   const row = page.getByTestId('rule');
@@ -101,7 +102,7 @@ test('a tap opens a stored rule with its chips', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Regel' });
   await expect(dialog.getByTestId('cond-chip')).toHaveText(['Verwendungszweck enthält Contract oder Miete', 'Betrag > 0']);
   await expect(dialog.getByTestId('word')).toHaveText(['UND', 'NICHT']);
-  await expect(dialog.getByLabel('Kategorie', { exact: true })).toHaveValue('Wohnen');
+  await expect(dialog.getByTestId('rule-category')).toHaveText('Wohnen');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('button', { name: 'Rückgängig' })).toBeEnabled(); // the import is still undoable; saving unchanged added no step
@@ -159,7 +160,7 @@ test('the cursor goes where the finger lands: left half of a chip = before it, f
   expect(texts[0]).toBe('NICHT');
   // Free space right of the last row: the cursor goes to the end.
   const lineBox = (await dialog.locator('.line').boundingBox())!;
-  await dialog.locator('.line').click({ position: { x: lineBox.width - 6, y: lineBox.height - 12 } });
+  await dialog.locator('.line').click({ position: { x: lineBox.width - 4, y: lineBox.height - 12 } }); // the line's own padding, right of the field
   await expect(line).toBeFocused();
   await line.fill('und');
   await line.press('Enter');

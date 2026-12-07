@@ -193,7 +193,10 @@ export interface RuleEntry extends Base {
   /** Condition in canonical form (rule language of the Python app). */
   when: string;
   category: string;
+  /** The rule's name (the Python app's rule_comment; labelled "Name" since 2026-12-07). */
   comment: string;
+  /** The rule's Kommentar, shown as "Regel: …" in the Kommentar column (falls back to the name). */
+  note?: string;
   pos: number;
   deleted?: boolean;
   migrated?: boolean;

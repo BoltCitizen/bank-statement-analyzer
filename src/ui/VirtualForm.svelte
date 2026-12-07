@@ -55,7 +55,7 @@
   .layer {
     position: fixed;
     inset: 0;
-    z-index: 11;
+    z-index: 13;
     background: var(--md-surface);
     display: flex;
     flex-direction: column;

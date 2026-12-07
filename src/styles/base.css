@@ -47,9 +47,11 @@ input {
 .muted {
   color: var(--md-on-surface-variant);
 }
+/* Material sizes (Vincent, 2026-12-07: compact): buttons 40 px, chips 32 px; the touch target stays 48 px through ::after. */
 .btn {
+  position: relative;
   min-height: var(--md-button-height);
-  padding: 0 24px;
+  padding: 0 16px;
   border-radius: var(--md-shape-full);
   border: 1px solid var(--md-outline);
   background: transparent;
@@ -68,6 +70,29 @@ input {
 .btn:disabled {
   opacity: 0.38;
   cursor: default;
+}
+/* Only on buttons: a chip that wraps its own buttons must not cover them. */
+button.btn::after,
+button.chip::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc((var(--md-touch) - 100%) / -2);
+  bottom: calc((var(--md-touch) - 100%) / -2);
+}
+.chip {
+  position: relative;
+  min-height: var(--md-chip-height);
+  padding: 0 12px;
+  border-radius: var(--md-shape-chip);
+  border: 1px solid var(--md-outline);
+  background: transparent;
+  font: var(--md-label-large);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 .btns {
   display: flex;
@@ -99,14 +124,14 @@ input {
   gap: 4px;
 }
 .field input {
-  min-height: var(--md-button-height);
+  min-height: var(--md-field-height);
   padding: 0 16px;
   border: 1px solid var(--md-outline);
   border-radius: var(--md-shape-field);
   background: transparent;
 }
 .field select {
-  min-height: var(--md-button-height);
+  min-height: var(--md-field-height);
   padding: 0 16px;
   border: 1px solid var(--md-outline);
   border-radius: var(--md-shape-field);

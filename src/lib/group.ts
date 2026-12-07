@@ -298,10 +298,28 @@ function sharedLiteral(shared: string[], options: string[][]): string | null {
   return null;
 }
 
+/**
+ * One "contains" per longest run of the shared words that every example holds as the same text
+ * (Vincent, 2026-12-07: "AB CD 1234" stays one condition; with "AB-CD 1234" in one example the
+ * runs are "AB" and "CD 1234"). A run counts only if one of its words is a rule word.
+ */
 function sharedWordsConditions(field: string, shared: string[], options: string[][], s: RuleMins): string[] {
-  const literal = sharedLiteral(shared, options);
-  if (literal && shared.some((w) => isRuleWord(w, s))) return [q(field, 'contains', literal)];
-  return dedupe(shared.filter((w) => isRuleWord(w, s)).map((w) => q(field, 'contains', w)));
+  const out: string[] = [];
+  let i = 0;
+  while (i < shared.length) {
+    let taken = 0;
+    for (let len = shared.length - i; len >= 1 && !taken; len--) {
+      const run = shared.slice(i, i + len);
+      if (!run.some((w) => isRuleWord(w, s))) continue;
+      const literal = sharedLiteral(run, options);
+      if (literal) {
+        out.push(q(field, 'contains', literal));
+        taken = len;
+      }
+    }
+    i += taken || 1;
+  }
+  return dedupe(out);
 }
 
 function dedupe(conds: string[]): string[] {

@@ -1,15 +1,15 @@
 <script lang="ts">
   /**
-   * The transactions table: headers with sort, drag, width and filter on wide
-   * windows, two-line entries on the phone. Umsätze and Kategorisieren share
-   * it and its stored layout (columns, order, widths, sort).
+   * The transactions table, the same everywhere ("Alle Listen gleich"): headers with sort, drag,
+   * width and filter. The phone shows the same table with its own column choice and scrolls
+   * sideways when the columns don't fit (Vincent, 2026-12-07). Every list shares the stored layout.
    */
   import type { App } from '../lib/app.svelte';
   import { counterparty } from '../lib/transactions';
   import { formatCents, formatDate } from '../lib/format';
   import { longpress } from '../lib/longpress';
   import Icon from './Icon.svelte';
-  import { addSort, clickSort, setWidth, gridTemplate, isActive, moveColumn, shownColumns, type ColumnDef, type ColumnKey, type RowContext } from '../lib/table';
+  import { WIDE_QUERY, addSort, clickSort, setWidth, gridTemplate, isActive, moveColumn, shownColumns, type ColumnDef, type ColumnKey, type RowContext } from '../lib/table';
   import type { Transaction } from '../lib/transactions';
   let {
     app,
@@ -22,6 +22,7 @@
     filters = true,
     setSel,
     onopen = (id) => (app.picking = id),
+    settings = false,
   }: {
     app: App;
     /** Already filtered and sorted. */
@@ -35,8 +36,10 @@
     filters?: boolean;
     /** Sets the whole selection; with it the list gets its small "Alle markieren" box (none: read-only list). */
     setSel?: (next: Set<string> | null) => void;
-    /** A tap outside selection mode opens this transaction (default: the "Umsatz" dialog); inside a dialog pass a no-op. */
+    /** A tap outside selection mode opens this transaction (default: the "Umsatz" dialog). */
     onopen?: (id: string) => void;
+    /** The "Tabelle" button (columns, sorting) at the list's head. */
+    settings?: boolean;
   } = $props();
 
   // Material list pattern (Vincent, 2026-12-07): tap opens, long press (or "Alle markieren") starts selection, then a tap toggles.
@@ -47,8 +50,8 @@
   const someChosen = $derived(!!sel && rows.some((t) => sel.has(t.id)));
   const markAll = () => setSel?.(allChosen ? new Set() : new Set(rows.map((t) => t.id)));
 
-  // Table with headers on wide windows; two-line entries on the phone (App-Präferenzen: "Handy" below 600 × 480 px).
-  const wideQuery = window.matchMedia('(min-width: 600px) and (min-height: 480px)');
+  // The phone (App-Präferenzen: below 600 × 480 px) has its own column choice.
+  const wideQuery = window.matchMedia(WIDE_QUERY);
   let wide = $state(wideQuery.matches);
   $effect(() => {
     const on = () => (wide = wideQuery.matches);
@@ -57,9 +60,8 @@
   });
 
   const view = $derived(app.tableView);
-  const cols = $derived(shownColumns(view));
+  const cols = $derived(shownColumns(view, !wide));
   const grid = $derived(gridTemplate(cols, view.widths));
-  const showComment = $derived(view.columns.some((c) => c.key === 'comment' && c.shown));
   const sortLevel = (key: ColumnKey) => {
     const i = view.sort.findIndex((s) => s.key === key);
     return i < 0 ? null : { n: i + 1, desc: view.sort[i]!.desc, abs: !!view.sort[i]!.abs };
@@ -69,7 +71,7 @@
   let dragging = $state<ColumnKey | null>(null);
   let dragOver = $state<ColumnKey | null>(null);
   function drop(target: ColumnKey) {
-    if (dragging) app.setTableView(moveColumn(view, dragging, target));
+    if (dragging) app.setTableView(moveColumn(view, dragging, target, !wide));
     dragging = dragOver = null;
   }
 
@@ -128,18 +130,21 @@
   }
 </script>
 
-{#snippet allBox()}
-  {#if setSel && rows.length}
-    <label class="all" title={allChosen ? 'Keine markieren' : 'Alle markieren'}>
-      <input type="checkbox" aria-label={allChosen ? 'Keine markieren' : 'Alle markieren'} checked={allChosen} indeterminate={!allChosen && someChosen} onchange={markAll} />
-      <span class="muted">Alle</span>
-    </label>
-  {/if}
-{/snippet}
+{#if (setSel && rows.length) || settings}
+  <div class="tools">
+    {#if setSel && rows.length}
+      <label class="all" title={allChosen ? 'Keine markieren' : 'Alle markieren'}>
+        <input type="checkbox" aria-label={allChosen ? 'Keine markieren' : 'Alle markieren'} checked={allChosen} indeterminate={!allChosen && someChosen} onchange={markAll} />
+        <span class="muted">Alle</span>
+      </label>
+    {/if}
+    {#if settings}
+      <button class="icon-btn settings" aria-label="Tabelle" title="Spalten und Sortierung" onclick={() => (app.tableOpen = true)}><Icon name="columns" /></button>
+    {/if}
+  </div>
+{/if}
 
-{#if wide}
-  {@render allBox()}
-  <div class="scroll">
+<div class="scroll">
     <div class="table" style:min-width="{grid.minRem}rem" bind:this={tableEl}>
       <div class="thead" role="row" style:grid-template-columns={grid.template}>
         {#each cols as c (c.key)}
@@ -220,36 +225,6 @@
       </ul>
     </div>
   </div>
-{:else}
-  {@render allBox()}
-  <ul>
-    {#each rows as t (t.id)}
-      {@const cat = app.categories.get(t.id)}
-      {@const eff = app.effective.get(t.id)}
-      {@const note = showComment ? app.notes.get(t.id) : undefined}
-      <li data-testid={testid}>
-        <button
-          class="tx"
-          class:selected={sel?.has(t.id)}
-          use:longpress={() => toggle(t.id)}
-          onclick={() => tap(t.id)}
-          aria-pressed={sel ? sel.has(t.id) : undefined}
-          aria-label={counterparty(t)}
-        >
-        <div class="name">
-          <span class="party">{counterparty(t)}</span>
-          <span class="muted small">{formatDate(t.date)} · {t.purpose}</span>
-          {#if note}<span class="small note">{note}</span>{/if}
-        </div>
-        <span class="num amount" class:income={t.amountCents > 0}>{t.pending ? '≈ ' : ''}{formatCents(t.amountCents)}</span>
-        <span class="status" class:conflict={cat?.conflict} class:muted={eff?.rule}>{eff?.category ?? ''}{cat?.conflict ? ' ⚠' : ''}</span>
-        </button>
-      </li>
-    {:else}
-      <li class="muted empty">{empty}</li>
-    {/each}
-  </ul>
-{/if}
 
 <style>
   .all {
@@ -287,37 +262,8 @@
   li + li {
     border-top: 1px solid var(--md-outline-variant);
   }
-  .name {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-  .name > span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .small {
-    font-size: var(--text-secondary);
-  }
-  .amount {
-    font-size: var(--text-amount);
-    font-weight: 500;
-    text-align: right;
-    white-space: nowrap;
-  }
-  .status {
-    text-align: right;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   .conflict {
     color: var(--md-error);
-  }
-  .name > .note {
-    white-space: pre-line;
-    color: var(--md-on-surface-variant);
   }
   .empty {
     padding: 16px;

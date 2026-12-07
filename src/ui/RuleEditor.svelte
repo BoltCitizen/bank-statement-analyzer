@@ -20,9 +20,9 @@
   import { fieldKind, type Field } from '../lib/rules/ast';
   import { parseCondition } from '../lib/rules/parse';
   import { evaluate } from '../lib/rules/evaluate';
-  import CategorySearch from './CategorySearch.svelte';
   import TxTable from './TxTable.svelte';
   import { rowComparator, type RowContext } from '../lib/table';
+  import { typedPath } from '../lib/catsearch';
   let { app }: { app: App } = $props();
 
   // The editor works on a copy taken when it opens.
@@ -35,9 +35,12 @@
   let typed = $state('');
   let focused = $state(false);
   let openChip = $state<number | null>(null);
-  let catQuery = $state(existing?.category ?? draft?.category ?? '');
-  let catExact = $state<string | null>(null);
+  // The category is chosen on its own screen (Vincent, 2026-12-07: sub-steps are full screens, not inline).
+  let catExact = $state<string | null>(existing?.category ?? (draft?.category ? typedPath(draft.category) : null) ?? null);
+  const chooseCategory = () => (app.pickCategory = { current: catExact, onpick: (c) => (catExact = c) });
+  // The rule's own Name (stored as "comment", the Python app's rule_comment) and its Kommentar (Vincent, 2026-12-07: two fields).
   let comment = $state(existing?.comment ?? draft?.comment ?? '');
+  let note = $state(existing?.note ?? '');
   // Nachverfolgen for the transactions the rule takes out of Kategorisieren, saved with the rule (Vincent, 2026-12-07).
   let followUp = $state('');
   let input = $state<HTMLInputElement>();
@@ -71,7 +74,7 @@
   };
   const matchRows = $derived([...(matches ?? [])].sort(rowComparator(app.tableView, ctx)));
 
-  const problem = $derived(checked.message ?? (!catExact ? 'Kategorie aus der Liste wählen oder neu anlegen.' : null));
+  const problem = $derived(checked.message ?? (!catExact ? 'Kategorie wählen.' : null));
   const problemBad = $derived(checked.states.includes('bad'));
 
   async function focusLine() {
@@ -140,13 +143,15 @@
   }
   // A tap on the line's free space: the cursor goes to the nearest gap in that row (Vincent, 2026-12-07: placeable anywhere).
   function lineClick(e: MouseEvent) {
-    if (e.target !== e.currentTarget) return;
-    const els = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[data-idx]')].map((el) => ({ i: Number(el.dataset.idx), r: el.getBoundingClientRect() }));
+    const target = e.target as HTMLElement;
+    if (target.closest('[data-idx], .caret')) return; // a token or the field handle their own taps
+    const els = [...(target.closest('.line') as HTMLElement).querySelectorAll<HTMLElement>('[data-idx]')].map((el) => ({ i: Number(el.dataset.idx), r: el.getBoundingClientRect() }));
     if (!els.length) cursor = 0;
     else {
-      const dist = (r: DOMRect) => (e.clientY < r.top ? r.top - e.clientY : e.clientY > r.bottom ? e.clientY - r.bottom : 0);
-      const min = Math.min(...els.map(({ r }) => dist(r)));
-      const row = els.filter(({ r }) => dist(r) === min);
+      // The row: the tokens whose vertical centre lies nearest the tap (tokens in one row differ in height).
+      const mid = (r: DOMRect) => (r.top + r.bottom) / 2;
+      const nearest = els.reduce((a, b) => (Math.abs(mid(b.r) - e.clientY) < Math.abs(mid(a.r) - e.clientY) ? b : a));
+      const row = els.filter(({ r }) => Math.abs(mid(r) - mid(nearest.r)) < 16);
       const after = row.find(({ r }) => e.clientX < r.left + r.width / 2);
       cursor = after ? after.i : row[row.length - 1]!.i + 1;
     }
@@ -180,7 +185,7 @@
   async function save() {
     if (!checked.when || !catExact) return;
     const affected = (matches ?? []).filter((t) => !app.categories.get(t.id)?.category).map((t) => t.id);
-    await app.saveRule({ rule: id, when: checked.when, category: catExact, comment: comment.trim(), followUp: { ids: affected, note: followUp } });
+    await app.saveRule({ rule: id, when: checked.when, category: catExact, comment: comment.trim(), note: note.trim(), followUp: { ids: affected, note: followUp } });
   }
 </script>
 
@@ -194,6 +199,7 @@
       <h2 id="cond-label">Bedingung</h2>
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <!-- One input element for the whole line, placed between the tokens with flex "order": moving the cursor or deleting a chip never recreates it, so the phone keyboard stays open. -->
+      <div class="linewrap">
       <div class="line" class:focus={focused} onclick={lineClick}>
         {#each tokens as tok, i (i)}
           {#if tok.t === 'cond'}
@@ -214,10 +220,6 @@
         {/each}
         {@render caretInput()}
       </div>
-      <div class="cursor-btns">
-        <button class="icon-btn" aria-label="Cursor nach links" disabled={cursor === 0} onclick={() => move(-1)}><Icon name="left" /></button>
-        <button class="icon-btn" aria-label="Cursor nach rechts" disabled={cursor === tokens.length} onclick={() => move(1)}><Icon name="right" /></button>
-      </div>
       {#if focused && openChip === null && suggestions.length}
         <ul class="suggest" role="listbox" aria-label="Vorschläge">
           {#each suggestions as s, k (k)}
@@ -227,6 +229,11 @@
           {/each}
         </ul>
       {/if}
+      </div>
+      <div class="cursor-btns">
+        <button class="icon-btn" aria-label="Cursor nach links" disabled={cursor === 0} onclick={() => move(-1)}><Icon name="left" /></button>
+        <button class="icon-btn" aria-label="Cursor nach rechts" disabled={cursor === tokens.length} onclick={() => move(1)}><Icon name="right" /></button>
+      </div>
       {#if openChip !== null && chip(openChip)}
         {@const c = chip(openChip)!}
         {@const kind = fieldKind(c.field)}
@@ -290,17 +297,24 @@
       </label>
       {#if showMatches && matches?.length}
         <div class="matches" id="rule-matches">
-          <TxTable {app} rows={matchRows} {ctx} sel={null} toggle={() => {}} testid="rule-tx" filters={false} onopen={() => {}} />
+          <TxTable {app} rows={matchRows} {ctx} sel={null} toggle={() => {}} testid="rule-tx" filters={false} />
         </div>
       {/if}
     </section>
 
-    <section class="box">
-      <CategorySearch {app} mode="inline" bind:query={catQuery} onchange={(c) => (catExact = c)} />
-      <!-- The rule's own name (the Python app's rule_comment), shown in Regeln and as "Regel: …" in the Kommentar column. -->
+    <section class="box" aria-label="Regel">
+      <h2>Regel</h2>
+      <div class="row">
+        <span class="muted">Kategorie</span>
+        <button class="btn" class:filled={!catExact} data-testid="rule-category" onclick={chooseCategory}>{catExact ?? 'Kategorie wählen'}</button>
+      </div>
       <label class="field">
         <span>Name</span>
         <input bind:value={comment} autocomplete="off" placeholder="Name der Regel, falls nötig" />
+      </label>
+      <label class="field">
+        <span>Kommentar</span>
+        <input bind:value={note} autocomplete="off" placeholder="Zur Regel, falls nötig" />
       </label>
     </section>
   </div>
@@ -370,7 +384,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
-    min-height: var(--md-button-height);
+    min-height: var(--md-field-height);
     padding: 8px 12px;
     border: 1px solid var(--md-outline);
     border-radius: var(--md-shape-field);
@@ -392,7 +406,7 @@
     flex: 1 1 4ch;
   }
   .chip {
-    min-height: 40px;
+    min-height: var(--md-chip-height);
     padding: 0 12px;
     border-radius: var(--md-shape-chip);
     border: 1px solid var(--md-outline);
@@ -427,12 +441,22 @@
     display: flex;
     gap: 8px;
   }
+  .linewrap {
+    position: relative;
+  }
+  /* Over the content, not in the flow: a tap elsewhere must not shift what is under the finger (phone, 2026-12-07). */
   .suggest {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    z-index: 2;
     list-style: none;
     margin: 0;
     padding: 4px 0;
     border-radius: var(--md-shape-card);
     background: var(--md-surface-container-high);
+    box-shadow: 0 2px 6px rgb(0 0 0 / 0.3);
     max-height: 40vh;
     overflow: auto;
   }

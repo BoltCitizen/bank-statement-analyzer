@@ -6,6 +6,7 @@
   import Bottom from './ui/Bottom.svelte';
   import ImportMatch from './ui/ImportMatch.svelte';
   import CategoryPicker from './ui/CategoryPicker.svelte';
+  import CategoryLayer from './ui/CategoryLayer.svelte';
   import Migration from './ui/Migration.svelte';
   import Rules from './ui/Rules.svelte';
   import Stats from './ui/Stats.svelte';
@@ -23,18 +24,20 @@
 
   let { app, testBuild = false }: { app: App; testBuild?: boolean } = $props();
 
+  // Every full-screen layer; sub-screens (Umsatz details, Kategorie for a form, a column's filter) sit above the one they came from.
+  const isOpen = () =>
+    !!app.pendingImport || !!app.picking || !!app.pickingMany || !!app.pickCategory || !!app.followingUp || !!app.pendingMigration || app.editingRule !== null || !!app.selection || app.editingVirtual !== null || app.editingCase !== null || app.tableOpen || !!app.filtering;
+
   $effect(() => {
-    // The back gesture closes the settings page instead of leaving the app.
+    // The back gesture closes the topmost layer instead of leaving the app.
     const onPop = () => {
       if (closingLayer) return void (closingLayer = false); // our own history.back() after a layer closed
-      if (app.filtering) {
-        app.filtering = null;
-        // The table layer below stays open and needs its own history entry again.
-        if (app.tableOpen) history.pushState({ layer: 'open' }, '');
-      } else if (app.tableOpen) app.tableOpen = false;
-      else if (app.editingVirtual !== null) app.editingVirtual = null;
-      else if (app.editingCase !== null) app.editingCase = null;
+      if (app.editingVirtual !== null) app.editingVirtual = null;
       else if (app.picking) app.picking = null;
+      else if (app.pickCategory) app.pickCategory = null;
+      else if (app.filtering) app.filtering = null;
+      else if (app.tableOpen) app.tableOpen = false;
+      else if (app.editingCase !== null) app.editingCase = null;
       else if (app.pickingMany) app.pickingMany = null;
       else if (app.followingUp) app.followingUp = null;
       else if (app.editingRule !== null) app.closeRuleEditor();
@@ -42,6 +45,8 @@
       else if (app.pendingMigration) app.cancelMigration();
       else if (app.pendingImport) app.cancelImport();
       else app.view = (history.state?.view as typeof app.view | undefined) ?? 'start';
+      // A layer below stays open and needs its history entry again.
+      if (isOpen()) history.pushState({ layer: 'open' }, '');
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -58,7 +63,7 @@
   let closingLayer = false;
   $effect(() => {
     // A full-screen layer gets a history entry, so the back gesture closes it.
-    const open = !!app.pendingImport || !!app.picking || !!app.pickingMany || !!app.followingUp || !!app.pendingMigration || app.editingRule !== null || !!app.selection || app.editingVirtual !== null || app.editingCase !== null || app.tableOpen || !!app.filtering;
+    const open = isOpen();
     if (open && !layerOpen) history.pushState({ layer: 'open' }, '');
     if (!open && layerOpen && history.state?.layer === 'open') {
       closingLayer = true;
@@ -91,9 +96,6 @@
   {#if app.pendingImport}
     <ImportMatch {app} />
   {/if}
-  {#if app.picking}
-    <CategoryPicker {app} />
-  {/if}
   {#if app.pickingMany}
     <BulkCategory {app} />
   {/if}
@@ -117,6 +119,12 @@
   {/if}
   {#if app.filtering}
     {#key app.filtering}<ColumnFilter {app} />{/key}
+  {/if}
+  {#if app.pickCategory}
+    <CategoryLayer {app} />
+  {/if}
+  {#if app.picking}
+    <CategoryPicker {app} />
   {/if}
 {:else}
   <Setup {app} />
