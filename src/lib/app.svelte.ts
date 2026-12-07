@@ -12,8 +12,6 @@ import { planMigration, type MigrationPlan } from './migration';
 import { CSV_FOLDER_ERROR, findCsv } from './store/csvguard';
 import { caseOf, caseView, type CaseView } from './cases';
 import type { CaseEntry } from './log/types';
-import { suggestRules, type RuleSuggestion } from './suggest';
-import { evaluate } from './rules/evaluate';
 import { compileRules, effectiveCategories, type CompiledRule, type Effective } from './rules/apply';
 import { DEFAULT_GROUP_SETTINGS, type GroupColumn, type GroupMode, type GroupSettings } from './group';
 import { CpiFormatError, mergeCpi, parseCpiCsv, type Cpi } from './cpi';
@@ -107,7 +105,6 @@ export class App {
   followUps = $state.raw<Map<string, string>>(new Map());
   followUpDue = $state.raw<Map<string, string>>(new Map());
   /** Rules the app proposes from manual categorizations; none counts before "Übernehmen". */
-  suggestions = $state.raw<RuleSuggestion[]>([]);
   /** Selected rules in selection mode (long press), or null outside it. */
   selection = $state.raw<Set<string> | null>(null);
   /** Transactions each rule decides (manual choices and earlier rules win). */
@@ -304,9 +301,6 @@ export class App {
     const counts = new Map<string, number>();
     for (const e of this.effective.values()) if (e.rule) counts.set(e.rule, (counts.get(e.rule) ?? 0) + 1);
     this.ruleCounts = counts;
-    const rules = this.rules;
-    const ruleCategory = (t: Transaction) => rules.find((r) => r.node && evaluate(r.node, { row: t.row }))?.entry.category ?? null;
-    this.suggestions = st ? suggestRules(this.transactions, st.tx, this.effective, ruleCategory, st.exclusions) : [];
     const cats = new Set<string>();
     for (const c of this.categories.values()) if (c.category) cats.add(c.category);
     for (const r of this.rules) cats.add(r.entry.category);
@@ -593,25 +587,6 @@ export class App {
   closeRuleEditor(): void {
     this.editingRule = null;
     this.ruleDraft = null;
-  }
-
-  /** Opens the editor with a suggestion filled in; it counts only once saved. */
-  editSuggestion(s: RuleSuggestion): void {
-    this.ruleDraft = { when: s.when, category: s.category };
-    this.editingRule = '';
-  }
-
-  /** "Übernehmen": the suggestion becomes a rule at the end of the list. */
-  async acceptSuggestion(s: RuleSuggestion): Promise<void> {
-    await this.saveRule({ rule: '', when: s.when, category: s.category, comment: '' });
-  }
-
-  /** "Nie vorschlagen": the fragment is never suggested again (one step, undoable). */
-  async excludeSuggestion(s: RuleSuggestion): Promise<void> {
-    await this.guard(async () => {
-      await this.folder!.record([{ type: 'exclusion', field: s.field, value: s.value.toLocaleLowerCase('de-DE') }]);
-      await this.saved();
-    });
   }
 
   /** Deletes the selected rules in one step. */

@@ -78,7 +78,7 @@ test('long press selects rules to move or delete; Rückgängig brings them back'
   await start(page, rule(2, 'r_a', 'verwendungszweck contains "Contract"', 'Wohnen', 0) + rule(3, 'r_b', 'betrag < 0', 'Sonstiges', 1));
   const rows = page.getByTestId('rule');
   await expect(rows).toHaveText([/Contract.*4.*Wohnen/, /Betrag < 0.*1.*Sonstiges/]);
-  const second = rows.nth(1).getByRole('button');
+  const second = rows.nth(1).getByRole('button').first();
   await second.hover();
   await page.mouse.down();
   await page.waitForTimeout(700);
@@ -97,7 +97,7 @@ test('long press selects rules to move or delete; Rückgängig brings them back'
 
 test('a tap opens a stored rule with its chips', async ({ page }) => {
   await start(page, rule(2, 'r_a', 'verwendungszweck contains ("Contract" OR "Miete") AND NOT betrag > 0', 'Wohnen', 0));
-  await page.getByTestId('rule').getByRole('button').click();
+  await page.getByTestId('rule').getByRole('button').first().click();
   const dialog = page.getByRole('dialog', { name: 'Regel' });
   await expect(dialog.getByTestId('cond-chip')).toHaveText(['Verwendungszweck enthält Contract oder Miete', 'Betrag > 0']);
   await expect(dialog.getByTestId('word')).toHaveText(['UND', 'NICHT']);
@@ -105,4 +105,15 @@ test('a tap opens a stored rule with its chips', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('button', { name: 'Rückgängig' })).toBeEnabled(); // the import is still undoable; saving unchanged added no step
+});
+
+test('the trash icon next to a rule deletes just that rule', async ({ page }) => {
+  await start(page, rule(2, 'r_a', 'verwendungszweck contains "Contract"', 'Wohnen', 0) + rule(3, 'r_b', 'betrag > 0', 'Einkommen', 1));
+  const rows = page.getByTestId('rule');
+  await expect(rows).toHaveCount(2);
+  await rows.first().getByRole('button', { name: /^Regel löschen/ }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText('Betrag > 0');
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(rows).toHaveCount(2);
 });

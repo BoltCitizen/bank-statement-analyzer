@@ -32,30 +32,6 @@
   </div>
 </section>
 
-{#if app.suggestions.length && !sel}
-  <section class="box" aria-label="Vorschläge">
-    <h2>Vorschläge</h2>
-    <ul class="suggestions">
-      {#each app.suggestions as s (s.when + s.category)}
-        <li data-testid="suggestion">
-          <button class="rule" onclick={() => app.editSuggestion(s)} aria-label="Vorschlag ändern: {whenLabel(s.when)}">
-            <div class="name">
-              <span>{whenLabel(s.when)}</span>
-              <span class="muted small">{s.covers} manuell{s.adds ? `, ${s.adds} neu` : ''}</span>
-            </div>
-            <span class="num amount">{s.covers + s.adds}</span>
-            <span class="status">{s.category}</span>
-          </button>
-          <div class="btns">
-            <button class="btn filled" disabled={app.busy} onclick={() => app.acceptSuggestion(s)}>Übernehmen</button>
-            <button class="btn" disabled={app.busy} onclick={() => app.excludeSuggestion(s)}>Nie vorschlagen</button>
-          </div>
-        </li>
-      {/each}
-    </ul>
-  </section>
-{/if}
-
 <section class="box list" aria-label="Regeln">
   {#if app.rules.length === 0}
     <p class="muted">Noch keine Regeln.</p>
@@ -77,6 +53,7 @@
             <span class="num amount" aria-label="Umsätze">{app.ruleCounts.get(r.entry.rule) ?? 0}</span>
             <span class="status">{r.entry.category}</span>
           </button>
+          <button class="icon-btn" aria-label="Regel löschen: {whenLabel(r.entry.when)}" title="Regel löschen" disabled={app.busy || !!sel} onclick={() => app.deleteRules(new Set([r.entry.rule]))}><Icon name="delete" /></button>
         </li>
       {/each}
     </ul>
@@ -109,22 +86,17 @@
     margin: 0;
     padding: 0;
   }
-  .suggestions {
+  .list li {
     display: flex;
-    flex-direction: column;
-    gap: 12px;
+    align-items: center;
+    padding-right: 8px;
   }
-  .suggestions li {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin: 0 -16px;
-  }
-  .suggestions .btns {
-    padding: 0 16px;
+  .list li > .icon-btn {
+    flex: none;
   }
   .rule {
-    width: 100%;
+    flex: 1;
+    min-width: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 0.7fr);
     gap: 12px;
