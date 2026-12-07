@@ -2,7 +2,6 @@
   /** The figures of a set of transactions, the same under "Info" and "Gruppe" (Vincent, 2026-12-01). */
   import type { Transaction } from '../lib/transactions';
   import { formatCents } from '../lib/format';
-  import Help from './Help.svelte';
   let { txs, testid }: { txs: Transaction[]; testid?: string } = $props();
   const amounts = $derived(txs.map((t) => t.amountCents));
   const sum = $derived(amounts.reduce((a, b) => a + b, 0));
@@ -16,11 +15,11 @@
 <dl class="facts" data-testid={testid}>
   <div class="fact"><dt>Umsätze</dt><dd class="num">{txs.length}</dd></div>
   <div class="fact">
-    <dt>Summe<Help term="Summe" text="Mit Vorzeichen: Einnahmen plus, Ausgaben minus." /></dt>
+    <dt>Summe</dt>
     <dd class="num" class:income={sum > 0}>{formatCents(sum)}</dd>
   </div>
   <div class="fact">
-    <dt>Summe absolut<Help term="Summe absolut" text="Alle Beträge ohne Vorzeichen zusammengezählt." /></dt>
+    <dt>Summe ohne Vorzeichen</dt>
     <dd class="num">{formatCents(abs)}</dd>
   </div>
   <div class="fact"><dt>Summe Einnahmen</dt><dd class="num" class:income={pos > 0}>{formatCents(pos)}</dd></div>
@@ -43,7 +42,6 @@
     gap: 4px;
     min-height: 44px;
   }
-  /* The term's parts are items of the row, so an opened ⓘ note lands under the whole row. */
   .fact dt {
     display: contents;
     color: var(--md-on-surface-variant);
