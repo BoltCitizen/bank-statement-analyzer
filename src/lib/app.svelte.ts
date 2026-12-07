@@ -71,6 +71,8 @@ export class App {
   pickingMany = $state.raw<string[] | null>(null);
   /** The category search as its own screen for a form (rule editor): what is set now and who takes the pick. */
   pickCategory = $state.raw<{ current: string | null; onpick: (category: string) => void } | null>(null);
+  /** The rule editor's "Bedingung ändern" is open as its own screen (for the back gesture). */
+  editingChip = $state(false);
   /** Transactions a follow-up is being set for (the "Nachverfolgen" layer from the selection). */
   followingUp = $state.raw<string[] | null>(null);
   /** "Kategorisieren": transactions skipped for this session (never stored, no effect on statistics). */
@@ -655,6 +657,7 @@ export class App {
 
   closeRuleEditor(): void {
     this.editingRule = null;
+    this.editingChip = false;
     this.ruleDraft = null;
   }
 

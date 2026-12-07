@@ -152,10 +152,13 @@ test('the cursor goes where the finger lands: left half of a chip = before it, f
   const chip = dialog.getByTestId('cond-chip').first();
   const box = (await chip.boundingBox())!;
   await chip.click({ position: { x: 4, y: box.height / 2 } });
-  await expect(dialog.getByRole('group', { name: 'Bedingung ändern' })).toBeVisible();
-  await line.fill('nicht'); // typing in the line closes the chip editor, the cursor stays before the chip
+  const edit = page.getByRole('dialog', { name: 'Bedingung ändern' }); // its own screen above the editor
+  await expect(edit).toBeVisible();
+  await page.goBack(); // back closes only the chip screen
+  await expect(edit).toBeHidden();
+  await expect(dialog).toBeVisible();
+  await line.fill('nicht'); // the cursor stayed before the chip
   await line.press('Enter');
-  await expect(dialog.getByRole('group', { name: 'Bedingung ändern' })).toHaveCount(0);
   const texts = await dialog.locator('[data-idx]').evaluateAll((els) => els.sort((a, b) => Number((a as HTMLElement).style.order) - Number((b as HTMLElement).style.order)).map((e) => e.textContent?.trim()));
   expect(texts[0]).toBe('NICHT');
   // Free space right of the last row: the cursor goes to the end.

@@ -26,7 +26,7 @@
 
   // Every full-screen layer; sub-screens (Umsatz details, Kategorie for a form, a column's filter) sit above the one they came from.
   const isOpen = () =>
-    !!app.pendingImport || !!app.picking || !!app.pickingMany || !!app.pickCategory || !!app.followingUp || !!app.pendingMigration || app.editingRule !== null || !!app.selection || app.editingVirtual !== null || app.editingCase !== null || app.tableOpen || !!app.filtering;
+    !!app.pendingImport || !!app.picking || !!app.pickingMany || !!app.pickCategory || app.editingChip || !!app.followingUp || !!app.pendingMigration || app.editingRule !== null || !!app.selection || app.editingVirtual !== null || app.editingCase !== null || app.tableOpen || !!app.filtering;
 
   $effect(() => {
     // The back gesture closes the topmost layer instead of leaving the app.
@@ -34,6 +34,7 @@
       if (closingLayer) return void (closingLayer = false); // our own history.back() after a layer closed
       if (app.editingVirtual !== null) app.editingVirtual = null;
       else if (app.picking) app.picking = null;
+      else if (app.editingChip) app.editingChip = false;
       else if (app.pickCategory) app.pickCategory = null;
       else if (app.filtering) app.filtering = null;
       else if (app.tableOpen) app.tableOpen = false;
