@@ -1,38 +1,64 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
-  import { counterparty } from '../lib/transactions';
   import { formatCents, formatDate } from '../lib/format';
-  import { COLUMNS } from '../lib/table';
+  import { COLUMN } from '../lib/table';
+  import type { ColumnKey } from '../lib/table';
   import CondText from './CondText.svelte';
   let { app }: { app: App } = $props();
 
   const tx = $derived(app.transactions.find((t) => t.id === app.picking));
   const cur = $derived(app.picking ? app.categories.get(app.picking) : undefined);
-  // Read-only here: a category is set through "Kategorie" in the selection bar, never from the details (Vincent, 2026-12-07).
+  // Read-only: every action (Kategorie, Kommentar, Nachverfolgen, Ändern, Löschen) starts from the selection (Vincent, 2026-12-07).
   const eff = $derived(app.picking ? app.effective.get(app.picking) : undefined);
-  const note = $derived(app.picking ? app.notes.get(app.picking) : undefined);
-  // Every statement field (Vincent, 2026-12-07: "wirklich alle Details?"), empty ones left out; the head line shows name and amount,
-  // date and Verwendungszweck are in the list like the rest (Vincent, 2026-12-07).
-  const SKIP = new Set(['party', 'date', 'amount', 'category', 'comment', 'source']);
-  const fields = $derived(
-    tx
-      ? COLUMNS.filter((c) => !SKIP.has(c.key))
-          .map((c) => {
-            const v = c.get(tx, { category: () => '', comment: () => '' });
-            return { label: c.label, value: c.kind === 'date' ? (v ? formatDate(String(v)) : '') : String(v ?? '') };
-          })
-          .filter((f) => f.value)
-      : [],
-  );
   const ruleOf = $derived(eff?.rule ? app.rules.find((r) => r.entry.rule === eff.rule)?.entry : undefined);
-  // Details only (Vincent, 2026-12-07): every action (Kategorie, Kommentar, Nachverfolgen, Ändern, Löschen) starts from the selection.
-  const fu = $derived(app.picking ? app.followUps.get(app.picking) : undefined);
 
-  const deviceName = (entryId: string) => {
+  interface Field {
+    label: string;
+    value: string;
+    /** A rule without a name shows its condition. */
+    when?: string;
+    num?: boolean;
+    income?: boolean;
+    testid?: string;
+    warn?: boolean;
+  }
+
+  // One plain list, field name left and value right, no exceptions; empty fields are left out (Vincent, 2026-12-07).
+  const BANK: ColumnKey[] = ['date', 'valuta', 'amount', 'party', 'payer', 'payee', 'purpose', 'type', 'status', 'iban', 'gid', 'mref', 'kref', 'source'];
+  const fields = $derived.by<Field[]>(() => {
+    if (!tx) return [];
+    void app.notes; // refreshed together with the comments read below
+    const st = app.folder?.state;
+    const out: Field[] = [];
+    for (const key of BANK) {
+      const c = COLUMN.get(key)!;
+      const v = c.get(tx, { category: () => '', comment: () => '' });
+      if (key === 'amount') out.push({ label: c.label, value: `${tx.pending ? '≈ ' : ''}${formatCents(tx.amountCents)}`, num: true, income: tx.amountCents > 0 });
+      else if (c.kind === 'date') out.push({ label: c.label, value: v ? formatDate(String(v)) : '', num: true });
+      else out.push({ label: c.label, value: String(v ?? ''), num: key === 'iban' });
+    }
+    out.push({ label: 'Kategorie', value: eff ? `${eff.category}${eff.rule ? '' : ' (manuell)'}` : 'ohne', testid: 'tx-category' });
+    if (eff?.rule) out.push({ label: 'Regel', value: ruleOf?.comment || (ruleOf ? '' : eff.rule), when: ruleOf && !ruleOf.comment ? ruleOf.when : undefined });
+    const comment = [tx.virtual ? st?.virtual.get(tx.id)?.comment?.trim() : '', eff && !eff.rule ? st?.comments.get(tx.id)?.trim() : ruleOf?.note?.trim()].filter(Boolean).join('\n');
+    out.push({ label: 'Kommentar', value: comment });
+    const fu = app.followUps.get(tx.id);
+    const due = app.followUpDue.get(tx.id);
+    if (fu !== undefined) out.push({ label: 'Nachverfolgen', value: `${due ? `${formatDate(due)} · ` : ''}${fu}`, testid: 'followup' });
+    out.push({ label: 'Erstattung', value: app.caseByTx.get(tx.id)?.name ?? '', testid: 'tx-case' });
+    if (cur?.conflict)
+      out.push({
+        label: 'Konflikt',
+        value: `Zwei Geräte haben das gleichzeitig geändert: ${deviceName(cur.conflict.loser)} „${cur.conflict.loserCategory ?? 'ohne'}“, ${deviceName(cur.conflict.winner)} „${cur.category ?? 'ohne'}“. Es gilt die spätere Änderung, bis eine neue Kategorie gesetzt wird.`,
+        warn: true,
+      });
+    return out.filter((f) => f.value || f.when);
+  });
+
+  function deviceName(entryId: string) {
     const dev = entryId.slice(0, entryId.lastIndexOf(':'));
     return app.folder?.state.devices.get(dev) ?? dev;
-  };
+  }
 </script>
 
 {#if tx}
@@ -43,33 +69,12 @@
     </header>
     <div class="content">
       <section class="box">
-        <div class="row">
-          <span>{counterparty(tx)}</span>
-          <span class="num" class:income={tx.amountCents > 0}>{tx.pending ? '≈ ' : ''}{formatCents(tx.amountCents)}</span>
-        </div>
-        {#if app.caseByTx.get(tx.id)}<span class="muted small" data-testid="tx-case">Erstattung: {app.caseByTx.get(tx.id)!.name}</span>{/if}
-        {#if tx.virtual}<span class="muted small">Virtuell</span>{/if}
-        <span class="muted small" data-testid="tx-category"
-          >Kategorie: {#if !eff}ohne{:else}{eff.category}{#if !eff.rule}&nbsp;(manuell){:else}&nbsp;(Regel: {#if ruleOf}<CondText when={ruleOf.when} />{:else}{eff.rule}{/if}){/if}{/if}</span
-        >
-        {#if note}<span class="muted small note">{note}</span>{/if}
         <dl class="fields" data-testid="tx-fields">
-          <dt>Buchungsdatum</dt>
-          <dd class="num">{formatDate(tx.date)}</dd>
           {#each fields as f (f.label)}
             <dt>{f.label}</dt>
-            <dd class:num={f.label === 'IBAN'}>{f.value}</dd>
+            <dd class:num={f.num} class:income={f.income} class:warn={f.warn} data-testid={f.testid}>{#if f.when}<CondText when={f.when} />{:else}{f.value}{/if}</dd>
           {/each}
         </dl>
-        {#if fu !== undefined}
-          <p class="followup" data-testid="followup">⚑ {app.followUpDue.get(tx.id) ? `${formatDate(app.followUpDue.get(tx.id)!)} · ` : ''}{fu}</p>
-        {/if}
-        {#if cur?.conflict}
-          <p class="conflict" role="note">
-            ⚠ Zwei Geräte haben das gleichzeitig geändert: {deviceName(cur.conflict.loser)} „{cur.conflict.loserCategory ?? 'ohne'}“,
-            {deviceName(cur.conflict.winner)} „{cur.category ?? 'ohne'}“. Es gilt die spätere Änderung, bis eine neue Kategorie gesetzt wird.
-          </p>
-        {/if}
       </section>
     </div>
   </div>
@@ -106,18 +111,11 @@
     width: 100%;
     margin: 0 auto;
   }
-  .small {
-    font-size: var(--text-secondary);
-  }
-  .note {
-    white-space: pre-line;
-  }
   .fields {
-    margin: 4px 0 0;
+    margin: 0;
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
-    gap: 2px 12px;
-    font-size: var(--text-secondary);
+    gap: 8px 16px;
   }
   .fields dt {
     color: var(--md-on-surface-variant);
@@ -125,13 +123,9 @@
   .fields dd {
     margin: 0;
     overflow-wrap: anywhere;
+    white-space: pre-line;
   }
-  .followup {
-    margin: 0;
-    color: var(--md-primary);
-  }
-  .conflict {
-    margin: 0;
+  .warn {
     color: var(--md-error);
   }
   @media (min-width: 600px) and (min-height: 480px) {

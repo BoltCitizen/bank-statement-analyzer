@@ -62,8 +62,9 @@ test('Kommentar and Nachverfolgen go with the category, as one step', async ({ p
   await expect(rows.filter({ hasText: '⚑' })).toHaveCount(2);
   await rows.nth(1).getByRole('button').click();
   const details = page.getByRole('dialog', { name: 'Umsatz' });
-  await expect(details.getByTestId('tx-category')).toHaveText('Kategorie: Wohnen (manuell)');
-  await expect(details).toContainText('Kategorie: Kaution');
+  await expect(details.getByTestId('tx-category')).toHaveText('Wohnen (manuell)');
+  await expect(details.locator('dt:text-is("Kommentar") + dd')).toHaveText('Kaution');
+  await expect(details.getByTestId('followup')).toHaveText('Beleg suchen');
   await details.getByRole('button', { name: 'Schließen' }).click();
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(rows.filter({ hasText: '⚑' })).toHaveCount(0);

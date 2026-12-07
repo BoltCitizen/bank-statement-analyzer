@@ -50,7 +50,7 @@
   const expMatches = $derived(focus === 'exp' ? matches(qExp, -1) : []);
   const refMatches = $derived(focus === 'ref' ? matches(qRef, 1) : []);
 
-  // The case's transactions in the shared table; a tap selects, "Entfernen" takes the selected out of the case.
+  // The case's transactions in the shared table; a long press selects (a tap shows the details), "Entfernen" takes the selected out of the case.
   const ctx: RowContext = {
     category: (t) => app.effective.get(t.id)?.category ?? '',
     comment: (t) => app.notes.get(t.id) ?? '',
