@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { deviceLine, openWith } from './helpers';
+import { deviceLine, longPress, openWith } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 
@@ -12,8 +12,8 @@ test.beforeEach(async ({ page }) => {
 
 test('a new category is created with "#", then offered for the next one; undo goes back step by step', async ({ page }) => {
   const rows = page.getByTestId('tx');
-  // A tap only selects; "Kategorie" in the bar opens the picker for the selection.
-  await rows.nth(1).getByRole('button').click();
+  // A long press selects; "Kategorie" in the bar opens the picker for the selection.
+  await longPress(page, rows.nth(1).getByRole('button'));
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
   const dialog = page.getByRole('dialog', { name: 'Kategorie' });
   await dialog.getByLabel('Suche').fill('#ausgaben · wohnen');
@@ -21,7 +21,7 @@ test('a new category is created with "#", then offered for the next one; undo go
   await expect(dialog).toBeHidden();
   await expect(rows.nth(1)).toContainText('Ausgaben · Wohnen');
 
-  await rows.nth(2).getByRole('button').click();
+  await longPress(page, rows.nth(2).getByRole('button'));
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
   await dialog.getByLabel('Suche').fill('wohn');
   await dialog.getByLabel('Suche').press('Tab');
@@ -34,9 +34,32 @@ test('a new category is created with "#", then offered for the next one; undo go
   await expect(page.getByText('Ausgaben · Wohnen')).toHaveCount(0);
 });
 
+test('Kommentar and Nachverfolgen go with the category, as one step', async ({ page }) => {
+  const rows = page.getByTestId('tx');
+  await longPress(page, rows.nth(1).getByRole('button'));
+  await rows.nth(2).getByRole('button').click();
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
+  const dialog = page.getByRole('dialog', { name: /Kategorie · 2/ });
+  await dialog.getByLabel('Kommentar').fill('Kaution');
+  await dialog.getByLabel('Nachverfolgen').fill('Beleg suchen');
+  await dialog.getByLabel('Suche').fill('#Wohnen');
+  await dialog.getByLabel('Suche').press('Enter');
+  await expect(dialog).toBeHidden();
+  await expect(rows.nth(1)).toContainText('Wohnen');
+  await expect(rows.filter({ hasText: '⚑' })).toHaveCount(2);
+  await rows.nth(1).getByRole('button').click();
+  const details = page.getByRole('dialog', { name: 'Umsatz' });
+  await expect(details.getByTestId('tx-category')).toHaveText('Kategorie: Wohnen (manuell)');
+  await expect(details).toContainText('Kategorie: Kaution');
+  await details.getByRole('button', { name: 'Schließen' }).click();
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(rows.filter({ hasText: '⚑' })).toHaveCount(0);
+  await expect(page.getByText('Wohnen')).toHaveCount(0);
+});
+
 test('"Ohne" clears a category; typed text without "#" never creates one', async ({ page }) => {
   const row = page.getByTestId('tx').first();
-  await row.getByRole('button').click();
+  await longPress(page, row.getByRole('button'));
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
   const dialog = page.getByRole('dialog', { name: 'Kategorie' });
   await dialog.getByLabel('Suche').fill('Karte');
@@ -44,14 +67,14 @@ test('"Ohne" clears a category; typed text without "#" never creates one', async
   await dialog.getByLabel('Suche').fill('#Karte');
   await dialog.getByLabel('Suche').press('Enter');
   await expect(row).toContainText('Karte');
-  await row.getByRole('button').click();
+  await longPress(page, row.getByRole('button'));
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
   await dialog.getByRole('button', { name: 'Ohne' }).click();
   await expect(row).not.toContainText('Karte');
 });
 
 test('the back gesture closes the picker without a change', async ({ page }) => {
-  await page.getByTestId('tx').first().getByRole('button').click();
+  await longPress(page, page.getByTestId('tx').first().getByRole('button'));
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.goBack();

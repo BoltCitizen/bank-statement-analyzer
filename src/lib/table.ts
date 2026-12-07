@@ -46,6 +46,8 @@ export interface TableView {
   split?: number;
   /** Kategorisieren: the Info box is folded to its head line. */
   infoClosed?: boolean;
+  /** Kategorisieren: the Gruppe box is folded to its head line (criterion only). */
+  groupClosed?: boolean;
 }
 
 export interface SortLevel {
@@ -150,6 +152,7 @@ export function normalizeView(raw: unknown): TableView {
   const out: TableView = { columns, sort, filters, widths };
   if (typeof v.split === 'number' && Number.isFinite(v.split)) out.split = Math.max(MIN_SPLIT, Math.round(v.split * 10) / 10);
   if (v.infoClosed === true) out.infoClosed = true;
+  if (v.groupClosed === true) out.groupClosed = true;
   return out;
 }
 

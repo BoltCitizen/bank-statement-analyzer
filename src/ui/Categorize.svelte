@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
-  import { GROUP_MODES, suggestCondition, topGroup } from '../lib/group';
+  import { GROUP_MODES, topGroup } from '../lib/group';
   import { whenLabel } from '../lib/rules/chips';
   import type { Transaction } from '../lib/transactions';
   import Figures from './Figures.svelte';
@@ -12,6 +12,8 @@
 
   // Open: no category (manual or rule), no open follow-up, not skipped in this session.
   const infoClosed = $derived(app.tableView.infoClosed === true);
+  // The Gruppe box folds like Info (Vincent, 2026-12-07: its details take too much room on the phone); the buttons stay.
+  const groupClosed = $derived(app.tableView.groupClosed === true);
   const open = $derived(app.transactions.filter((t) => !app.effective.get(t.id) && !app.followUps.has(t.id)));
   const candidates = $derived(open.filter((t) => !app.skipped.has(t.id)));
   const skippedOpen = $derived(open.length - candidates.length);
@@ -26,8 +28,6 @@
   const rows = $derived([...members].sort(rowComparator(app.tableView, ctx)));
   // Without category but with an open follow-up: not offered here (Python: "f !exists").
   const followUpOpen = $derived(app.transactions.filter((t) => !app.effective.get(t.id) && app.followUps.has(t.id)).length);
-  // With a shared condition, a rule is the main way (Python: "New rule" from the group); without one, manual categorizing.
-  const hasRule = $derived(!!(suggestCondition(members, app.folder?.state.exclusions ?? [], app.groupSettings) ?? group?.when));
 
   const sel = $derived(app.selection);
   // A selection only holds members of the group shown; when the group changes, it ends.
@@ -63,7 +63,7 @@
 
 </script>
 
-<SelectionBar {app} all={members.map((t) => t.id)} skip onrule={(ids) => app.newRuleFrom(ids, group?.when ?? '')} />
+<SelectionBar {app} skip onrule={(ids) => app.newRuleFrom(ids, group?.when ?? '')} />
 
 <div class="layout" class:empty={!members.length} bind:this={layoutEl} style:--split={app.tableView.split ? `${app.tableView.split}rem` : undefined} style:--cols={app.tableView.split ? `${app.tableView.split}rem minmax(0, 1fr)` : undefined}>
   {#if members.length}
@@ -96,28 +96,32 @@
   </section>
 
   {#if members.length}
-    <section class="box group" aria-label="Gruppe" data-testid="group">
-      <h2>Gruppe</h2>
-      <div class="row wrap">
-        <label class="field">
-          <span>Modus</span>
-          <select bind:value={app.groupMode}>
-            {#each GROUP_MODES as [mode, label] (mode)}<option value={mode}>{label}</option>{/each}
-          </select>
-        </label>
+    <section class="box group" class:closed={groupClosed} aria-label="Gruppe" data-testid="group">
+      <div class="row head">
+        <h2>Gruppe</h2>
+        {#if groupClosed}<span class="muted"><span class="num">{members.length}</span> Umsätze</span>{/if}
+        <button
+          class="icon-btn fold"
+          aria-label={groupClosed ? 'Gruppe ausklappen' : 'Gruppe einklappen'}
+          aria-expanded={!groupClosed}
+          onclick={() => app.setTableView({ ...app.tableView, groupClosed: groupClosed ? undefined : true })}><Icon name="expand" /></button>
       </div>
       <div class="crit">
         <span class="term">Kriterium</span>
         <span class="cond" data-testid="group-label">{group ? whenLabel(group.when) : 'Ohne gemeinsames Merkmal'}</span>
       </div>
-      <Figures txs={members} testid="group-figures" />
+      {#if !groupClosed}
+        <div class="row wrap">
+          <label class="field">
+            <span>Modus</span>
+            <select bind:value={app.groupMode}>
+              {#each GROUP_MODES as [mode, label] (mode)}<option value={mode}>{label}</option>{/each}
+            </select>
+          </label>
+        </div>
+        <Figures txs={members} testid="group-figures" />
+      {/if}
       <div class="acts">
-        <span class="act">
-          <button class="btn" class:filled={hasRule} disabled={app.busy} onclick={() => (app.selection = new Set(members.map((t) => t.id)))}>Neue Regel</button>
-        </span>
-        <span class="act">
-          <button class="btn" class:filled={!hasRule} disabled={app.busy} onclick={() => (app.selection = new Set(members.map((t) => t.id)))}>Manuell kategorisieren</button>
-        </span>
         <span class="act">
           <button class="btn" onclick={() => app.skip(members.map((t) => t.id))}>Überspringen</button>
         </span>
@@ -134,7 +138,7 @@
         <h2>Umsätze der Gruppe</h2>
         <button class="icon-btn" aria-label="Tabelle" title="Spalten und Sortierung" onclick={() => (app.tableOpen = true)}><Icon name="columns" /></button>
       </div>
-      <TxTable {app} rows={rows} {ctx} {sel} toggle={(id) => app.toggleSelected(id)} testid="group-tx" filters={false} />
+      <TxTable {app} rows={rows} {ctx} {sel} toggle={(id) => app.toggleSelected(id)} setSel={(n) => (app.selection = n)} testid="group-tx" filters={false} />
     </section>
 
   {:else}
@@ -202,7 +206,7 @@
       grid-area: list;
     }
   }
-  .open .head .muted {
+  .head .muted {
     margin-right: auto;
   }
   .fold :global(svg) {
@@ -211,16 +215,6 @@
   .fold[aria-expanded='true'] :global(svg) {
     transform: rotate(180deg);
   }
-  .open .head .muted {
-    margin-right: auto;
-  }
-  .fold :global(svg) {
-    transition: transform 0.15s;
-  }
-  .fold[aria-expanded='true'] :global(svg) {
-    transform: rotate(180deg);
-  }
-  /* The ⓘ sits beside the select, at its height. */
   .row.wrap {
     flex-wrap: wrap;
     justify-content: flex-start;
@@ -231,7 +225,7 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    font-size: 1.125rem;
+    font-size: var(--text-amount);
   }
   .term {
     display: inline-flex;

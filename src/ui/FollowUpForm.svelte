@@ -1,12 +1,9 @@
 <script lang="ts">
   import type { App } from '../lib/app.svelte';
-  import { formatCents } from '../lib/format';
-  /** "Nachverfolgen" for the selected transactions: one note and an optional date for all of them. */
+  /** "Nachverfolgen" for the selected transactions: one note for all of them. */
   let { app }: { app: App } = $props();
 
   const ids = $derived(app.followingUp ?? []);
-  const txs = $derived(app.transactions.filter((t) => ids.includes(t.id)));
-  const sum = $derived(txs.reduce((s, t) => s + t.amountCents, 0));
   // The note they all share, if any, to change it.
   const shared = $derived.by(() => {
     const notes = new Set(ids.map((id) => app.followUps.get(id)));
@@ -14,11 +11,11 @@
   });
   const open = $derived(ids.filter((id) => app.followUps.has(id)).length);
   let note = $state('');
-  let due = $state('');
   $effect(() => {
     note = shared ?? '';
-    due = (shared !== undefined && ids[0] && app.followUpDue.get(ids[0])) || '';
   });
+  // Only the note, like the Python app (Vincent, 2026-12-07); a date already set on a transaction is kept.
+  const save = () => note.trim() && app.setFollowUpMany(ids, note);
 </script>
 
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="fu-title">
@@ -28,17 +25,10 @@
   </header>
   <div class="content">
     <section class="box">
-      <div class="row">
-        <span>Summe</span>
-        <span class="num" class:income={sum > 0}>{formatCents(sum)}</span>
-      </div>
       {#if open}<p class="muted">{open} davon {open === 1 ? 'hat' : 'haben'} schon eine offene Nachverfolgung.</p>{/if}
-    </section>
-    <section class="box">
-      <label class="field"><span>Notiz</span><input bind:value={note} autocomplete="off" onkeydown={(e) => e.key === 'Enter' && note.trim() && app.setFollowUpMany(ids, note, due || null)} /></label>
-      <label class="field"><span>Bis</span><input type="date" bind:value={due} /></label>
+      <label class="field"><span>Notiz</span><input bind:value={note} autocomplete="off" onkeydown={(e) => e.key === 'Enter' && save()} /></label>
       <div class="btns">
-        <button class="btn filled" disabled={!note.trim() || app.busy} onclick={() => app.setFollowUpMany(ids, note, due || null)}>Speichern</button>
+        <button class="btn filled" disabled={!note.trim() || app.busy} onclick={save}>Speichern</button>
         {#if open}<button class="btn" disabled={app.busy} onclick={() => app.doneFollowUpMany(ids)}>Erledigt</button>{/if}
       </div>
     </section>

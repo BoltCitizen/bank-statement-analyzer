@@ -33,7 +33,7 @@
     margin: 0;
     display: flex;
     flex-direction: column;
-    font-size: 1.125rem;
+    font-size: var(--text-amount);
   }
   .fact {
     display: flex;

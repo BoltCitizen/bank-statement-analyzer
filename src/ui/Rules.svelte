@@ -70,7 +70,7 @@
 
 <style>
   .small {
-    font-size: 1rem;
+    font-size: var(--text-secondary);
   }
   p {
     margin: 0;

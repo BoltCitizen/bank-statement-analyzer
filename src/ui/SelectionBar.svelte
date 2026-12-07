@@ -2,22 +2,24 @@
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
   /**
-   * The selection: a bar on top (count, "Alle auswählen") and the actions below. A tap on a transaction
+   * The selection: a bar on top (count, ✕) and the actions below. A tap on a transaction
    * only selects it (Vincent, 2026-12-07); everything else starts from here.
-   * all: the ids "Alle auswählen" selects (none: no such button). onrule: how a rule starts from the chosen ones.
+   * "Alle markieren" sits on the list itself (TxTable). onrule: how a rule starts from the chosen ones.
    */
   let {
     app,
-    all,
     skip = false,
     del = false,
     onrule = (ids) => app.newRuleFrom(ids),
-  }: { app: App; all?: string[]; skip?: boolean; del?: boolean; onrule?: (ids: string[]) => void } = $props();
+  }: { app: App; skip?: boolean; del?: boolean; onrule?: (ids: string[]) => void } = $props();
 
   const sel = $derived(app.selection);
   const ids = $derived(sel ? [...sel] : []);
+  let menu = $state(false);
+  $effect(() => {
+    if (!sel) menu = false;
+  });
   // Only transactions entered by hand can be deleted.
-  const allChosen = $derived(!!all && all.length > 0 && !!sel && all.every((id) => sel.has(id)));
   const allVirtual = $derived(!!sel && app.transactions.every((t) => !sel.has(t.id) || t.virtual));
 </script>
 
@@ -25,26 +27,22 @@
   <div class="selbar" role="toolbar" aria-label="Auswahl">
     <button class="icon-btn" aria-label="Auswahl beenden" onclick={() => (app.selection = null)}>✕</button>
     <span class="count num" data-testid="selected-count">{sel.size}</span>
-    {#if all}
-      <label class="all">
-        <input
-          type="checkbox"
-          aria-label={allChosen ? 'Keinen auswählen' : 'Alle auswählen'}
-          checked={allChosen}
-          indeterminate={!allChosen && ids.length > 0}
-          onchange={() => (app.selection = allChosen ? new Set() : new Set(all))}
-        />
-        <span>{allChosen ? 'Keinen' : 'Alle'}</span>
-      </label>
-    {/if}
   </div>
   <div class="actions" role="toolbar" aria-label="Aktionen für die Auswahl">
     <button disabled={app.busy || !ids.length} onclick={() => (app.pickingMany = ids)}><Icon name="category" /><span>Kategorie</span></button>
-    <button disabled={app.busy || !ids.length} onclick={() => onrule(ids)}><Icon name="filter" /><span>Regel erstellen</span></button>
+    <button aria-label="Regel erstellen" disabled={app.busy || !ids.length} onclick={() => onrule(ids)}><Icon name="filter" /><span>Regel</span></button>
     <button disabled={app.busy || !ids.length} onclick={() => (app.followingUp = ids)}><Icon name="flag" /><span>Nachverfolgen</span></button>
-    <button disabled={app.busy || ids.length !== 1} title="Kommentar, virtuellen Umsatz ändern" onclick={() => ((app.picking = ids[0] ?? null), (app.selection = null))}><Icon name="list" /><span>Details</span></button>
-    {#if skip}<button disabled={!ids.length} onclick={() => app.skip(ids)}><Icon name="skip" /><span>Überspringen</span></button>{/if}
-    {#if del && allVirtual}<button disabled={app.busy} onclick={() => app.deleteVirtual(sel)}><Icon name="delete" /><span>Löschen</span></button>{/if}
+    <div class="more">
+      <button aria-haspopup="menu" aria-expanded={menu} onclick={() => (menu = !menu)}><Icon name="more" /><span>Mehr</span></button>
+      {#if menu}
+        <button class="scrim" aria-label="Menü schließen" onclick={() => (menu = false)}></button>
+        <ul class="menu" role="menu" aria-label="Weitere Aktionen">
+          <li><button role="menuitem" disabled={app.busy || ids.length !== 1} onclick={() => ((menu = false), (app.picking = ids[0] ?? null), (app.selection = null))}><Icon name="list" /><span>Details</span></button></li>
+          {#if skip}<li><button role="menuitem" disabled={!ids.length} onclick={() => ((menu = false), app.skip(ids))}><Icon name="skip" /><span>Überspringen</span></button></li>{/if}
+          {#if del && allVirtual}<li><button role="menuitem" disabled={app.busy} onclick={() => ((menu = false), app.deleteVirtual(sel))}><Icon name="delete" /><span>Löschen</span></button></li>{/if}
+        </ul>
+      {/if}
+    </div>
   </div>
 {/if}
 
@@ -66,21 +64,7 @@
     flex: 1;
     font: var(--md-title-large);
   }
-  .all {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 48px;
-    padding: 0 8px;
-    cursor: pointer;
-  }
-  .all input {
-    width: 24px;
-    height: 24px;
-    margin: 0;
-    accent-color: var(--md-primary);
-    cursor: pointer;
-  }
+  /* Material 3 bottom app bar: icon with a one-word label, wrapping; the rare actions behind "Mehr" (Vincent, 2026-12-07). */
   .actions {
     position: fixed;
     left: 0;
@@ -88,29 +72,78 @@
     bottom: 0;
     z-index: 3;
     display: flex;
+    flex-wrap: wrap;
     justify-content: center;
-    padding: 12px 0 calc(16px + env(safe-area-inset-bottom));
+    gap: 0 4px;
+    padding: 8px 8px calc(12px + env(safe-area-inset-bottom));
     background: var(--md-surface-container);
   }
-  .actions button {
-    flex: 0 1 104px;
+  .actions > button,
+  .more > button {
+    flex: 1 1 auto;
+    min-width: 72px;
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 4px;
+    padding: 6px 4px;
     border: none;
     background: transparent;
-    font: var(--md-label-large);
+    font: inherit;
+    font-size: var(--text-secondary);
+    line-height: 1.2;
+    color: inherit;
     min-height: 56px;
-    padding: 0 4px;
     cursor: pointer;
   }
-  .actions button:disabled {
+  .actions > button:disabled,
+  .more > button:disabled {
     opacity: 0.38;
   }
   .actions :global(svg) {
     width: 24px;
     height: 24px;
     fill: currentColor;
+  }
+  .more {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+  }
+  .scrim {
+    position: fixed;
+    inset: 0;
+    border: none;
+    background: transparent;
+    cursor: default;
+  }
+  .menu {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 8px);
+    min-width: 200px;
+    margin: 0;
+    padding: 8px 0;
+    list-style: none;
+    border-radius: var(--md-shape-card);
+    background: var(--md-surface-container-high);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.3);
+  }
+  .menu button {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+    padding: 0 16px;
+    border: none;
+    background: transparent;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .menu button:disabled {
+    opacity: 0.38;
   }
 </style>

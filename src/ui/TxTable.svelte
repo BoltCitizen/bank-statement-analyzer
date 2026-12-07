@@ -20,6 +20,8 @@
     testid = 'tx',
     empty = 'Keine Umsätze.',
     filters = true,
+    setSel,
+    onopen = (id) => (app.picking = id),
   }: {
     app: App;
     /** Already filtered and sorted. */
@@ -31,7 +33,19 @@
     empty?: string;
     /** Filter buttons in the headers (Umsätze only). */
     filters?: boolean;
+    /** Sets the whole selection; with it the list gets its small "Alle markieren" box (none: read-only list). */
+    setSel?: (next: Set<string> | null) => void;
+    /** A tap outside selection mode opens this transaction (default: the "Umsatz" dialog); inside a dialog pass a no-op. */
+    onopen?: (id: string) => void;
   } = $props();
+
+  // Material list pattern (Vincent, 2026-12-07): tap opens, long press (or "Alle markieren") starts selection, then a tap toggles.
+  const tap = (id: string) => (sel ? toggle(id) : onopen(id));
+
+  // "Alle markieren": every shown row in, or all out (the selection mode stays; ✕ in the bar ends it).
+  const allChosen = $derived(rows.length > 0 && !!sel && rows.every((t) => sel.has(t.id)));
+  const someChosen = $derived(!!sel && rows.some((t) => sel.has(t.id)));
+  const markAll = () => setSel?.(allChosen ? new Set() : new Set(rows.map((t) => t.id)));
 
   // Table with headers on wide windows; two-line entries on the phone (App-Präferenzen: "Handy" below 600 × 480 px).
   const wideQuery = window.matchMedia('(min-width: 600px) and (min-height: 480px)');
@@ -114,7 +128,17 @@
   }
 </script>
 
+{#snippet allBox()}
+  {#if setSel && rows.length}
+    <label class="all" title={allChosen ? 'Keine markieren' : 'Alle markieren'}>
+      <input type="checkbox" aria-label={allChosen ? 'Keine markieren' : 'Alle markieren'} checked={allChosen} indeterminate={!allChosen && someChosen} onchange={markAll} />
+      <span class="muted">Alle</span>
+    </label>
+  {/if}
+{/snippet}
+
 {#if wide}
+  {@render allBox()}
   <div class="scroll">
     <div class="table" style:min-width="{grid.minRem}rem" bind:this={tableEl}>
       <div class="thead" role="row" style:grid-template-columns={grid.template}>
@@ -173,9 +197,9 @@
               style:grid-template-columns={grid.template}
               class:selected={sel?.has(t.id)}
               use:longpress={() => toggle(t.id)}
-              onclick={() => toggle(t.id)}
+              onclick={() => tap(t.id)}
               aria-pressed={sel ? sel.has(t.id) : undefined}
-              aria-label="Auswählen: {counterparty(t)}"
+              aria-label={counterparty(t)}
             >
               {#each cols as c (c.key)}
                 {#if c.key === 'category'}
@@ -197,6 +221,7 @@
     </div>
   </div>
 {:else}
+  {@render allBox()}
   <ul>
     {#each rows as t (t.id)}
       {@const cat = app.categories.get(t.id)}
@@ -207,9 +232,9 @@
           class="tx"
           class:selected={sel?.has(t.id)}
           use:longpress={() => toggle(t.id)}
-          onclick={() => toggle(t.id)}
+          onclick={() => tap(t.id)}
           aria-pressed={sel ? sel.has(t.id) : undefined}
-          aria-label="Auswählen: {counterparty(t)}"
+          aria-label={counterparty(t)}
         >
         <div class="name">
           <span class="party">{counterparty(t)}</span>
@@ -227,6 +252,21 @@
 {/if}
 
 <style>
+  .all {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 0 16px;
+    cursor: pointer;
+  }
+  .all input {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    accent-color: var(--md-primary);
+    cursor: pointer;
+  }
   ul {
     list-style: none;
     margin: 0;
@@ -258,10 +298,10 @@
     white-space: nowrap;
   }
   .small {
-    font-size: 1rem;
+    font-size: var(--text-secondary);
   }
   .amount {
-    font-size: 1.125rem;
+    font-size: var(--text-amount);
     font-weight: 500;
     text-align: right;
     white-space: nowrap;
@@ -402,7 +442,7 @@
   }
   .td.note {
     white-space: pre-line;
-    font-size: 1rem;
+    font-size: var(--text-secondary);
     color: var(--md-on-surface-variant);
   }
   /* Selected: colour only, no check box, so the phone keeps its width (Vincent, 2026-12-07). */

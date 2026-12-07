@@ -38,6 +38,8 @@
   let catQuery = $state(existing?.category ?? draft?.category ?? '');
   let catExact = $state<string | null>(null);
   let comment = $state(existing?.comment ?? draft?.comment ?? '');
+  // Nachverfolgen for the transactions the rule takes out of Kategorisieren, saved with the rule (Vincent, 2026-12-07).
+  let followUp = $state('');
   let input = $state<HTMLInputElement>();
 
   function safeTokens(when: string): Token[] {
@@ -62,15 +64,12 @@
   // Of the matches, those a new rule would actually categorize: it goes last, so only those without any category yet.
   const fresh = $derived(existing ? null : (matches ?? []).filter((t) => !app.effective.get(t.id)));
   let showMatches = $state(false);
-  // The matches as the shared table shows them: the stored order; three until "Alle zeigen".
+  // Collapsed by default (Vincent, 2026-12-07); open, the shared table lists every match in the stored order.
   const ctx: RowContext = {
     category: (t) => app.effective.get(t.id)?.category ?? '',
     comment: (t) => app.notes.get(t.id) ?? '',
   };
-  const matchRows = $derived.by(() => {
-    const sorted = [...(matches ?? [])].sort(rowComparator(app.tableView, ctx));
-    return showMatches ? sorted : sorted.slice(0, 3);
-  });
+  const matchRows = $derived([...(matches ?? [])].sort(rowComparator(app.tableView, ctx)));
 
   const problem = $derived(checked.message ?? (!catExact ? 'Kategorie aus der Liste wählen, neu mit #.' : null));
   const problemBad = $derived(checked.states.includes('bad'));
@@ -158,7 +157,8 @@
 
   async function save() {
     if (!checked.when || !catExact) return;
-    await app.saveRule({ rule: id, when: checked.when, category: catExact, comment: comment.trim() });
+    const affected = (matches ?? []).filter((t) => !app.categories.get(t.id)?.category).map((t) => t.id);
+    await app.saveRule({ rule: id, when: checked.when, category: catExact, comment: comment.trim(), followUp: { ids: affected, note: followUp } });
   }
 </script>
 
@@ -253,20 +253,16 @@
     </section>
 
     <section class="box" aria-label="Betroffene Umsätze">
-      <div class="row">
-        <h2>Betroffene Umsätze</h2>
-        {#if matches?.length}<button class="btn text" aria-expanded={showMatches} onclick={() => (showMatches = !showMatches)}>{showMatches ? 'Zuklappen' : 'Alle zeigen'}</button>{/if}
-      </div>
-      <p role="status" data-testid="matches">
-        {#if matches}
-          Trifft <span class="num">{matches.length}</span> {matches.length === 1 ? 'Umsatz' : 'Umsätze'}{#if fresh}, davon <span class="num">{fresh.length}</span> ohne Kategorie{/if}
-        {:else}
-          <span class="muted">Bedingung noch unvollständig.</span>
-        {/if}
+      <button class="fold" aria-expanded={showMatches} aria-controls="rule-matches" onclick={() => (showMatches = !showMatches)}>
+        <h2>Betroffene Umsätze <span class="num" data-testid="matches">{matches ? matches.length : '–'}</span></h2>
+        <span class="arrow" class:open={showMatches}><Icon name="expand" /></span>
+      </button>
+      <p class="muted" role="status" data-testid="matches-note">
+        {#if !matches}Bedingung noch unvollständig.{:else if fresh}<span class="num">{fresh.length}</span> davon ohne Kategorie.{/if}
       </p>
-      {#if matches?.length}
-        <div class="matches" aria-label="Treffer der Regel">
-          <TxTable {app} rows={matchRows} {ctx} sel={null} toggle={() => {}} testid="rule-tx" filters={false} />
+      {#if showMatches && matches?.length}
+        <div class="matches" id="rule-matches">
+          <TxTable {app} rows={matchRows} {ctx} sel={null} toggle={() => {}} testid="rule-tx" filters={false} onopen={() => {}} />
         </div>
       {/if}
     </section>
@@ -276,6 +272,10 @@
       <label class="field">
         <span>Kommentar</span>
         <input bind:value={comment} autocomplete="off" />
+      </label>
+      <label class="field">
+        <span>Nachverfolgen</span>
+        <input bind:value={followUp} autocomplete="off" placeholder="Notiz für die betroffenen Umsätze, falls nötig" />
       </label>
     </section>
   </div>
@@ -433,6 +433,31 @@
     background: transparent;
     font: inherit;
     color: inherit;
+  }
+  .fold {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .fold h2 {
+    margin: 0;
+  }
+  .arrow :global(svg) {
+    width: 24px;
+    height: 24px;
+    fill: currentColor;
+    transition: transform 0.15s;
+  }
+  .arrow.open :global(svg) {
+    transform: rotate(180deg);
   }
   .matches {
     margin: 0 -16px;

@@ -12,6 +12,17 @@
     const cats = new Set(ids.map((id) => app.categories.get(id)?.category ?? null));
     return cats.size === 1 ? [...cats][0]! : undefined;
   });
+  // Kommentar and Nachverfolgen go with the category (Vincent, 2026-12-07): afterwards the transactions leave Kategorisieren.
+  const sharedComment = $derived.by(() => {
+    const notes = new Set(ids.map((id) => app.folder?.state.comments.get(id) ?? ''));
+    return notes.size === 1 ? [...notes][0]! : '';
+  });
+  let comment = $state('');
+  let followUp = $state('');
+  $effect(() => {
+    comment = sharedComment;
+  });
+  const pick = (c: string | null) => app.categorizeMany(ids, c, { comment, followUp });
 </script>
 
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="bulk-title">
@@ -25,8 +36,16 @@
         <span>Summe</span>
         <span class="num" class:income={sum > 0}>{formatCents(sum)}</span>
       </div>
+      <label class="field">
+        <span>Kommentar</span>
+        <input bind:value={comment} autocomplete="off" />
+      </label>
+      <label class="field">
+        <span>Nachverfolgen</span>
+        <input bind:value={followUp} autocomplete="off" placeholder="Notiz, falls nötig" />
+      </label>
     </section>
-    <CategoryList {app} {current} onpick={(c) => app.categorizeMany(ids, c)} />
+    <CategoryList {app} {current} onpick={pick} />
   </div>
 </div>
 
