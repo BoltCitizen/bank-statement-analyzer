@@ -238,26 +238,65 @@ function fromNode(n: Node, top: boolean): Token[] {
   return [];
 }
 
-/** Readable text of a chip: "Verwendungszweck enthält Miete, Nebenkosten oder Strom". */
-export function condLabel(c: Cond): string {
-  const vals = c.values.filter((v) => v !== '');
-  const list = vals.length > 1 ? `${vals.slice(0, -1).join(', ')} oder ${vals.at(-1)}` : (vals[0] ?? '…');
-  if (c.op === 'exists' || c.op === '!exists') return `${FIELD_LABELS[c.field]} ${opLabel(c.op)}`;
-  const shown = fieldKind(c.field) === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(list) ? list.split('-').reverse().join('.') : list;
-  return `${FIELD_LABELS[c.field]} ${opLabel(c.op)} ${shown}`;
+/** A piece of a readable condition; values are what a condition looks for (shown highlighted). */
+export interface LabelPart {
+  text: string;
+  value?: boolean;
 }
 
-/** The whole condition as readable text, for lists. */
-export function whenLabel(when: string): string {
+/**
+ * Readable parts of a chip: field and comparison, then the values. Texts are quoted
+ * (Vincent, 2026-12-07): Verwendungszweck enthält "Miete", "Nebenkosten" oder "Strom".
+ */
+export function condParts(c: Cond): LabelPart[] {
+  const head = `${FIELD_LABELS[c.field]} ${opLabel(c.op)}`;
+  if (c.op === 'exists' || c.op === '!exists') return [{ text: head }];
+  const vals = c.values.filter((v) => v !== '');
+  if (!vals.length) return [{ text: `${head} …` }];
+  const kind = fieldKind(c.field);
+  const show = (v: string) => (kind === 'text' ? `"${v}"` : kind === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split('-').reverse().join('.') : v);
+  const parts: LabelPart[] = [{ text: `${head} ` }];
+  vals.forEach((v, i) => {
+    if (i) parts.push({ text: i === vals.length - 1 ? ' oder ' : ', ' });
+    parts.push({ text: show(v), value: true });
+  });
+  return parts;
+}
+
+/** Readable text of a chip (see condParts). */
+export function condLabel(c: Cond): string {
+  return condParts(c)
+    .map((p) => p.text)
+    .join('');
+}
+
+/** The whole condition as readable parts, for lists and the group's Kriterium. */
+export function whenParts(when: string): LabelPart[] {
+  let tokens: Token[];
   try {
-    return toTokens(when)
-      .map((t) => (t.t === 'cond' ? condLabel(t.c) : WORD_LABELS[t.t]))
-      .join(' ')
-      .replace(/\( /g, '(')
-      .replace(/ \)/g, ')');
+    tokens = toTokens(when);
   } catch {
-    return when;
+    return [{ text: when }];
   }
+  const out: LabelPart[] = [];
+  const add = (p: LabelPart) => {
+    const last = out.at(-1);
+    if (last && !last.value && !p.value) last.text += p.text;
+    else out.push({ ...p });
+  };
+  tokens.forEach((t, i) => {
+    if (i && t.t !== ')' && tokens[i - 1]!.t !== '(') add({ text: ' ' });
+    if (t.t === 'cond') condParts(t.c).forEach(add);
+    else add({ text: WORD_LABELS[t.t] });
+  });
+  return out;
+}
+
+/** The whole condition as readable text. */
+export function whenLabel(when: string): string {
+  return whenParts(when)
+    .map((p) => p.text)
+    .join('');
 }
 
 /** Letters in order, gaps allowed ("vwz" finds "Verwendungszweck"). */
@@ -296,7 +335,7 @@ export function suggest(typed: string, expectOperand: boolean): Suggestion[] {
     const amount = parseAmountInput(q);
     if (amount !== null) out.push({ label: `Betrag = ${q}`, tokens: [{ t: 'cond', c: { field: 'betrag', op: '=', values: [q] } }], edit: false });
     for (const f of ['verwendungszweck', 'zahlungspartei', 'text'] as Field[]) {
-      out.push({ label: `${FIELD_LABELS[f]} enthält ${q}`, tokens: [{ t: 'cond', c: newCond(f, q) }], edit: false });
+      out.push({ label: condLabel(newCond(f, q)), tokens: [{ t: 'cond', c: newCond(f, q) }], edit: false });
     }
   }
   return out;

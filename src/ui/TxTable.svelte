@@ -1,58 +1,63 @@
 <script lang="ts">
   /**
-   * The transactions table, the same everywhere ("Alle Listen gleich"): headers with sort, drag,
-   * width and filter. The phone shows the same table with its own column choice and scrolls
-   * sideways when the columns don't fit (Vincent, 2026-12-07). Every list shares the stored layout.
+   * The transactions table, the same everywhere ("Alle Listen gleich", Vincent, 2026-12-07): one head row
+   * with "Alle", "Nachverfolgen", the filter chips, the count and "Tabelle"; headers with sort, drag, width
+   * and filter. Every list shares the stored layout; each list filters its own rows. The phone shows the
+   * same table with its own columns and widths and scrolls sideways when they don't fit.
    */
   import type { App } from '../lib/app.svelte';
   import { counterparty } from '../lib/transactions';
   import { formatCents, formatDate } from '../lib/format';
   import { longpress } from '../lib/longpress';
   import Icon from './Icon.svelte';
-  import { WIDE_QUERY, addSort, clickSort, setWidth, gridTemplate, isActive, moveColumn, shownColumns, type ColumnDef, type ColumnKey, type RowContext } from '../lib/table';
+  import { WIDE_QUERY, activeFilters, addSort, applyView, clickSort, filterLabel, freezeWidths, gridTemplate, isActive, moveColumn, setWidth, shownColumns, widthsOf, type ColumnDef, type ColumnKey, type RowContext, type TableView } from '../lib/table';
   import type { Transaction } from '../lib/transactions';
-  import type { Snippet } from 'svelte';
   let {
     app,
-    rows,
+    rows: all,
     ctx,
     sel,
     toggle,
     testid = 'tx',
     empty = 'Keine Umsätze.',
-    filters = true,
     setSel,
     onopen = (id) => (app.picking = id),
-    settings = false,
-    tools,
   }: {
     app: App;
-    /** Already filtered and sorted. */
+    /** The list's transactions; the table filters and sorts them. */
     rows: Transaction[];
     ctx: RowContext;
     sel: Set<string> | null;
     toggle: (id: string) => void;
+    /** Names the list: its rows' test id and the key of its filters. */
     testid?: string;
     empty?: string;
-    /** Filter buttons in the headers (Umsätze only). */
-    filters?: boolean;
     /** Sets the whole selection; with it the list gets its small "Alle markieren" box (none: read-only list). */
     setSel?: (next: Set<string> | null) => void;
     /** A tap outside selection mode opens this transaction (default: the "Umsatz" dialog). */
     onopen?: (id: string) => void;
-    /** The "Tabelle" button (columns, sorting) at the list's head. */
-    settings?: boolean;
-    /** The list's own chips (filters), in the same row as "Alle" and "Tabelle" (Vincent, 2026-12-07: one row, no stacking). */
-    tools?: Snippet;
   } = $props();
+
+  const view = $derived(app.tableView);
+  const list = $derived(testid);
+  const filters = $derived(app.filtersOf(list));
+  const active = $derived(activeFilters(view, filters));
+  // "Nachverfolgen": only the list's transactions with a follow-up.
+  let onlyFollowUp = $state(false);
+  const followUps = $derived(all.filter((t) => app.followUps.has(t.id)));
+  $effect(() => {
+    if (!followUps.length) onlyFollowUp = false;
+  });
+  const rows = $derived(applyView(onlyFollowUp ? followUps : all, view, ctx, filters));
+  const openFilter = (key: ColumnKey) => (app.filtering = { list, rows: all, key });
 
   // Material list pattern (Vincent, 2026-12-07): tap opens, long press (or "Alle markieren") starts selection, then a tap toggles.
   const tap = (id: string) => (sel ? toggle(id) : onopen(id));
 
-  // "Alle markieren": every shown row in, or all out (the selection mode stays; ✕ in the bar ends it).
+  // "Alle markieren": every shown row in; again, all out, which ends the selection (Material).
   const allChosen = $derived(rows.length > 0 && !!sel && rows.every((t) => sel.has(t.id)));
   const someChosen = $derived(!!sel && rows.some((t) => sel.has(t.id)));
-  const markAll = () => setSel?.(allChosen ? new Set() : new Set(rows.map((t) => t.id)));
+  const markAll = () => setSel?.(allChosen ? null : new Set(rows.map((t) => t.id)));
 
   // The phone (App-Präferenzen: below 600 × 480 px) has its own column choice.
   const wideQuery = window.matchMedia(WIDE_QUERY);
@@ -63,9 +68,8 @@
     return () => wideQuery.removeEventListener('change', on);
   });
 
-  const view = $derived(app.tableView);
   const cols = $derived(shownColumns(view, !wide));
-  const grid = $derived(gridTemplate(cols, view.widths));
+  const grid = $derived(gridTemplate(cols, widthsOf(view, !wide)));
   const sortLevel = (key: ColumnKey) => {
     const i = view.sort.findIndex((s) => s.key === key);
     return i < 0 ? null : { n: i + 1, desc: view.sort[i]!.desc, abs: !!view.sort[i]!.abs };
@@ -79,9 +83,16 @@
     dragging = dragOver = null;
   }
 
-  // Column width: drag the right edge of a header; double-click fits it to its content.
+  // Column width: drag the right edge of a header; double-click fits it to its content. The first change
+  // fixes every column at its current width, so the others keep theirs and the table scrolls sideways.
   let resizing = false;
   const remPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  let tableEl = $state<HTMLElement | null>(null);
+  function frozen(v: TableView): TableView {
+    const now: Partial<Record<ColumnKey, number>> = {};
+    for (const el of tableEl?.querySelectorAll<HTMLElement>('.th[data-col]') ?? []) now[el.dataset.col as ColumnKey] = el.getBoundingClientRect().width / remPx();
+    return freezeWidths(v, now, !wide);
+  }
   function startResize(e: PointerEvent, key: ColumnKey) {
     e.preventDefault();
     e.stopPropagation();
@@ -89,25 +100,25 @@
     const th = handle.parentElement!;
     const startX = e.clientX;
     const startW = th.getBoundingClientRect().width;
+    const base = frozen(view);
     resizing = true;
     handle.setPointerCapture(e.pointerId);
     let w = startW;
     const move = (ev: PointerEvent) => {
       w = Math.max(startW + ev.clientX - startX, 0);
-      app.tableView = setWidth(view, key, w / remPx()); // shown at once, written on release
+      app.tableView = setWidth(base, key, w / remPx(), !wide); // shown at once, written on release
     };
     const up = () => {
       handle.removeEventListener('pointermove', move);
       handle.removeEventListener('pointerup', up);
       handle.removeEventListener('pointercancel', up);
       resizing = false;
-      app.setTableView(setWidth(app.tableView, key, w / remPx()));
+      app.setTableView(setWidth(base, key, w / remPx(), !wide));
     };
     handle.addEventListener('pointermove', move);
     handle.addEventListener('pointerup', up);
     handle.addEventListener('pointercancel', up);
   }
-  let tableEl = $state<HTMLElement | null>(null);
   function autoWidth(key: ColumnKey) {
     if (!tableEl) return;
     let px = 0;
@@ -123,7 +134,7 @@
       const need = sort ? contentWidth(sort) + (filter?.offsetWidth ?? 0) : contentWidth(el);
       px = Math.max(px, need);
     }
-    if (px) app.setTableView(setWidth(view, key, px / remPx() + 0.5));
+    if (px) app.setTableView(setWidth(frozen(view), key, px / remPx() + 0.5, !wide));
   }
 
   function text(c: ColumnDef, t: Transaction): string {
@@ -134,20 +145,36 @@
   }
 </script>
 
-{#if (setSel && rows.length) || settings || tools}
-  <div class="tools">
-    {#if setSel && rows.length}
-      <label class="all" title={allChosen ? 'Keine markieren' : 'Alle markieren'}>
-        <input type="checkbox" aria-label={allChosen ? 'Keine markieren' : 'Alle markieren'} checked={allChosen} indeterminate={!allChosen && someChosen} onchange={markAll} />
-        <span class="muted">Alle</span>
-      </label>
-    {/if}
-    {#if tools}<div class="chips">{@render tools()}</div>{/if}
-    {#if settings}
-      <button class="icon-btn settings" aria-label="Tabelle" title="Spalten und Sortierung" onclick={() => (app.tableOpen = true)}><Icon name="columns" /></button>
-    {/if}
-  </div>
-{/if}
+<!-- No box of its own (display: contents): the head row and the table sit in the page's layout. -->
+<div class="txtable" data-testid="{testid}-list">
+<!-- One head row, the same in every list (Vincent, 2026-12-07: nothing stacks). -->
+<div class="tools">
+  {#if setSel && rows.length}
+    <label class="all" title={allChosen ? 'Keine markieren' : 'Alle markieren'}>
+      <input type="checkbox" aria-label={allChosen ? 'Keine markieren' : 'Alle markieren'} checked={allChosen} indeterminate={!allChosen && someChosen} onchange={markAll} />
+      <span class="muted">Alle</span>
+    </label>
+  {/if}
+  {#if followUps.length || active.length}
+    <div class="chips">
+      {#if followUps.length}
+        <button class="chip" class:selected={onlyFollowUp} aria-pressed={onlyFollowUp} onclick={() => (onlyFollowUp = !onlyFollowUp)}>
+          Nachverfolgen · <span class="num">{followUps.length}</span>
+        </button>
+      {/if}
+      {#each active as f (f.def.key)}
+        <span class="chip fchip" data-testid="filter-chip">
+          <button class="flabel" onclick={() => openFilter(f.def.key)}>{filterLabel(f.def, f.filter)}</button>
+          <button class="ficon" aria-label="Filter entfernen: {f.def.label}" onclick={() => app.setListFilter(list, f.def.key, null)}><Icon name="delete" /></button>
+        </span>
+      {/each}
+    </div>
+  {/if}
+  <span class="right">
+    {#if rows.length !== all.length}<span class="muted num" data-testid="shown-count">{rows.length} von {all.length}</span>{/if}
+    <button class="icon-btn" aria-label="Tabelle" title="Spalten und Sortierung" onclick={() => (app.tableOpen = { list, rows: all })}><Icon name="columns" /></button>
+  </span>
+</div>
 
 <div class="scroll">
     <div class="table" style:min-width="{grid.minRem}rem" bind:this={tableEl}>
@@ -184,7 +211,7 @@
               <span class="label">{c.label}</span>
               {#if lvl}<span class="mark" data-testid="sort-{c.key}">{#if lvl.abs}<span>|</span>{/if}<Icon name={lvl.desc ? 'down' : 'up'} />{#if lvl.abs}<span>|</span>{/if}{#if view.sort.length > 1}<span class="num">{lvl.n}</span>{/if}</span>{/if}
             </button>
-            {#if filters}<button class="fbtn" class:active={isActive(view.filters[c.key])} aria-label="Filter {c.label}" onclick={() => (app.filtering = c.key)}><Icon name="filter" /></button>{/if}
+            <button class="fbtn" class:active={isActive(filters[c.key])} aria-label="Filter {c.label}" onclick={() => openFilter(c.key)}><Icon name="filter" /></button>
             <!-- svelte-ignore a11y_no_static_element_interactions -->
             <span
               class="resize"
@@ -225,13 +252,17 @@
             </button>
           </li>
         {:else}
-          <li class="muted empty">{empty}</li>
+          <li class="muted empty">{all.length ? 'Kein Umsatz passt zu den Filtern.' : empty}</li>
         {/each}
       </ul>
     </div>
   </div>
+</div>
 
 <style>
+  .txtable {
+    display: contents;
+  }
   .all {
     display: inline-flex;
     align-items: center;
@@ -270,8 +301,44 @@
   .tools .all {
     padding-left: 0;
   }
-  .tools .settings {
+  .right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     margin-left: auto;
+    white-space: nowrap;
+  }
+  .fchip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0;
+    overflow: hidden;
+  }
+  .fchip button {
+    border: none;
+    background: transparent;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    min-height: 30px;
+  }
+  .flabel {
+    padding: 0 4px 0 12px;
+  }
+  .ficon {
+    display: grid;
+    place-items: center;
+    padding: 0 8px;
+  }
+  .ficon :global(svg) {
+    width: 18px;
+    height: 18px;
+    fill: currentColor;
+  }
+  .chip.selected {
+    background: var(--md-primary);
+    color: var(--md-on-primary);
+    border-color: transparent;
   }
   .chips {
     display: flex;

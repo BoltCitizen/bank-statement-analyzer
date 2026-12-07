@@ -15,7 +15,7 @@ import type { CaseEntry } from './log/types';
 import { compileRules, effectiveCategories, type CompiledRule, type Effective } from './rules/apply';
 import { DEFAULT_GROUP_SETTINGS, suggestCondition, type GroupColumn, type GroupMode, type GroupSettings } from './group';
 import { CpiFormatError, mergeCpi, parseCpiCsv, type Cpi } from './cpi';
-import { DEFAULT_VIEW, mergedComment, normalizeView, type ColumnKey, type TableView } from './table';
+import { DEFAULT_VIEW, MAIN_LIST, mergedComment, normalizeView, setFilter, type ColumnKey, type Filter, type TableList, type TableView } from './table';
 
 /** Result line of the last import, shown in the import box. */
 export interface ImportResult {
@@ -121,10 +121,15 @@ export class App {
   cpi = $state.raw<Cpi>(mergeCpi([]));
   /** Layout of the transactions table. Changes show at once and are written shortly after. */
   tableView = $state.raw<TableView>(DEFAULT_VIEW);
-  /** Layer "Tabelle" (columns and sorting) is open. */
-  tableOpen = $state(false);
-  /** Column whose filter is being edited. */
-  filtering = $state<ColumnKey | null>(null);
+  /** Layer "Tabelle" (columns and sorting) is open, for this list and its rows. */
+  tableOpen = $state.raw<TableList | null>(null);
+  /** Column whose filter is being edited, in this list. */
+  filtering = $state.raw<(TableList & { key: ColumnKey }) | null>(null);
+  /**
+   * Filters per list. Every list has the same table (Vincent, 2026-12-07) but filters its own rows:
+   * Umsätze ("tx") keeps its filters in the stored view, the other lists for this session.
+   */
+  listFilters = $state.raw<Record<string, TableView['filters']>>({});
   private viewTimer: ReturnType<typeof setTimeout> | null = null;
   private writtenView = '';
 
@@ -419,25 +424,28 @@ export class App {
   }
 
   /** Opens the rule editor for a new rule with this condition; it counts only once saved. */
-  newRule(when: string): void {
-    this.ruleDraft = { when, category: '' };
+  newRule(when: string, name = ''): void {
+    this.ruleDraft = name ? { when, category: '', comment: name } : { when, category: '' };
     this.editingRule = '';
   }
 
-  /** "Regel erstellen" for chosen transactions: the editor starts with everything they share (Python: examples → suggested condition). */
-  newRuleFrom(ids: string[], fallback = ''): void {
+  /**
+   * "Regel erstellen" for chosen transactions: the editor starts with everything they share (Python: examples → suggested condition).
+   * From a group, its Kriterium is the suggested Name (Vincent, 2026-12-07).
+   */
+  newRuleFrom(ids: string[], fallback = '', name = ''): void {
     const txs = this.transactions.filter((t) => ids.includes(t.id));
     const when = suggestCondition(txs, this.folder?.state.exclusions ?? [], this.groupSettings) ?? fallback;
     this.selection = null;
-    this.newRule(when);
+    this.newRule(when, name);
   }
 
-  /** A tap on a transaction: in or out of the selection. Taking the last one out keeps the mode (✕ ends it). */
+  /** A tap in selection mode: in or out of the selection. Taking the last one out ends the mode (Material; Vincent, 2026-12-07). */
   toggleSelected(id: string): void {
     const next = new Set(this.selection ?? []);
     if (next.has(id)) next.delete(id);
     else next.add(id);
-    this.selection = next;
+    this.selection = next.size ? next : null;
   }
 
   /**
@@ -629,6 +637,23 @@ export class App {
       await f.record(entries);
       await this.saved();
     });
+  }
+
+  /** The filters of a list (see listFilters). */
+  filtersOf(list: string): TableView['filters'] {
+    return list === MAIN_LIST ? this.tableView.filters : (this.listFilters[list] ?? {});
+  }
+
+  /** Sets or removes (null) a column filter of a list. */
+  setListFilter(list: string, key: ColumnKey, f: Filter | null): void {
+    if (list === MAIN_LIST) return this.setTableView(setFilter(this.tableView, key, f));
+    this.listFilters = { ...this.listFilters, [list]: setFilter({ ...this.tableView, filters: this.filtersOf(list) }, key, f).filters };
+  }
+
+  /** Removes every filter of a list. */
+  clearListFilters(list: string): void {
+    if (list === MAIN_LIST) this.setTableView({ ...this.tableView, filters: {} });
+    else this.listFilters = { ...this.listFilters, [list]: {} };
   }
 
   /** Changes the table layout: shown at once, written to the data folder after a short pause. Not a step for "Rückgängig". */

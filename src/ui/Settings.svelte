@@ -3,6 +3,7 @@
   import Icon from './Icon.svelte';
   import { GROUP_COLUMNS, groupColumnsOf, groupCondition, type GroupColumn } from '../lib/group';
   import { whenLabel } from '../lib/rules/chips';
+  import CondText from './CondText.svelte';
   let { app, testBuild }: { app: App; testBuild: boolean } = $props();
   let input = $state<HTMLInputElement>();
   async function read() {
@@ -54,7 +55,7 @@
       {#each [...app.groupIgnored.values()] as g (g.column + g.value)}
         {@const label = whenLabel(groupCondition(g.column as GroupColumn, g.value))}
         <span class="chip" data-testid="ignored">
-          <span>{label}</span>
+          <CondText when={groupCondition(g.column as GroupColumn, g.value)} />
           <button class="icon-btn" aria-label="Entfernen: {label}" disabled={app.busy} onclick={() => app.unignoreGroup(g.column, g.value)}><Icon name="delete" /></button>
         </span>
       {/each}

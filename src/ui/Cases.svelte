@@ -17,7 +17,7 @@
 
 {#if sel}
   <div class="selbar" role="toolbar" aria-label="Auswahl">
-    <button class="icon-btn" aria-label="Auswahl beenden" onclick={() => (app.selection = null)}>✕</button>
+    <button class="icon-btn" aria-label="Auswahl beenden" onclick={() => (app.selection = null)}><Icon name="close" /></button>
     <span class="count num" data-testid="selected-count">{sel.size}</span>
     <button class="btn text" onclick={() => (app.selection = new Set(app.cases.map((c) => c.entry.cid)))}>Alle auswählen</button>
   </div>

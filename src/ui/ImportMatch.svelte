@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
   import { counterparty } from '../lib/transactions';
   import { formatCents, formatDate } from '../lib/format';
@@ -15,7 +16,7 @@
 
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="match-title">
   <header>
-    <button class="icon-btn" aria-label="Schließen" onclick={() => app.cancelImport()}>✕</button>
+    <button class="icon-btn" aria-label="Schließen" onclick={() => app.cancelImport()}><Icon name="close" /></button>
     <h1 id="match-title">Zuordnen</h1>
   </header>
   <div class="content">

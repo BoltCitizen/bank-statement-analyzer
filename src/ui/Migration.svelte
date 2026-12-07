@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
   let { app }: { app: App } = $props();
   const m = $derived(app.pendingMigration!);
@@ -6,7 +7,7 @@
 
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="migration-title">
   <header>
-    <button class="icon-btn" aria-label="Schließen" onclick={() => app.cancelMigration()}>✕</button>
+    <button class="icon-btn" aria-label="Schließen" onclick={() => app.cancelMigration()}><Icon name="close" /></button>
     <h1 id="migration-title">Python-App übernehmen</h1>
   </header>
   <div class="content">

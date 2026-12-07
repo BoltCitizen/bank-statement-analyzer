@@ -3,9 +3,10 @@
   import type { App } from '../lib/app.svelte';
   import { GROUP_MODES, topGroup } from '../lib/group';
   import { whenLabel } from '../lib/rules/chips';
+  import CondText from './CondText.svelte';
   import type { Transaction } from '../lib/transactions';
   import Figures from './Figures.svelte';
-  import { MIN_SPLIT, rowComparator, type RowContext } from '../lib/table';
+  import { MIN_SPLIT, type RowContext } from '../lib/table';
   import TxTable from './TxTable.svelte';
   import SelectionBar from './SelectionBar.svelte';
   let { app }: { app: App } = $props();
@@ -20,12 +21,10 @@
   const group = $derived(topGroup(candidates, app.groupMode, new Set(app.groupIgnored.keys()), app.groupSettings));
   // Without a group (nothing in common left), the rest is shown as it is.
   const members = $derived<Transaction[]>(group ? group.members : candidates);
-  // The members in the table's stored order (its filters belong to Umsätze and don't apply here).
   const ctx: RowContext = {
     category: (t) => app.effective.get(t.id)?.category ?? '',
     comment: (t) => app.notes.get(t.id) ?? '',
   };
-  const rows = $derived([...members].sort(rowComparator(app.tableView, ctx)));
   // Without category but with an open follow-up: not offered here (Python: "f !exists").
   const followUpOpen = $derived(app.transactions.filter((t) => !app.effective.get(t.id) && app.followUps.has(t.id)).length);
 
@@ -63,7 +62,7 @@
 
 </script>
 
-<SelectionBar {app} skip onrule={(ids) => app.newRuleFrom(ids, group?.when ?? '')} />
+<SelectionBar {app} skip onrule={(ids) => app.newRuleFrom(ids, group?.when ?? '', group ? whenLabel(group.when) : '')} />
 
 <div class="layout" class:empty={!members.length} bind:this={layoutEl} style:--split={app.tableView.split ? `${app.tableView.split}rem` : undefined} style:--cols={app.tableView.split ? `${app.tableView.split}rem minmax(0, 1fr)` : undefined}>
   {#if members.length}
@@ -108,7 +107,7 @@
       </div>
       <div class="crit">
         <span class="term">Kriterium</span>
-        <span class="cond" data-testid="group-label">{group ? whenLabel(group.when) : 'Ohne gemeinsames Merkmal'}</span>
+        <span class="cond" data-testid="group-label">{#if group}<CondText when={group.when} big />{:else}Ohne gemeinsames Merkmal{/if}</span>
       </div>
       {#if !groupClosed}
         <div class="row wrap">
@@ -137,7 +136,7 @@
       <div class="row head">
         <h2>Umsätze der Gruppe</h2>
       </div>
-      <TxTable {app} rows={rows} {ctx} {sel} toggle={(id) => app.toggleSelected(id)} setSel={(n) => (app.selection = n)} testid="group-tx" filters={false} settings />
+      <TxTable {app} rows={members} {ctx} {sel} toggle={(id) => app.toggleSelected(id)} setSel={(n) => (app.selection = n)} testid="group-tx" />
     </section>
 
   {:else}
@@ -259,7 +258,6 @@
     color: var(--md-on-surface-variant);
   }
   .cond {
-    font-weight: 500;
     overflow-wrap: anywhere;
   }
   /* The group's actions: smaller chips side by side, wrapping (Vincent, 2026-12-07). */

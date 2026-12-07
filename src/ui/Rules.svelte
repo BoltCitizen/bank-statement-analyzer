@@ -2,6 +2,7 @@
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
   import { whenLabel } from '../lib/rules/chips';
+  import CondText from './CondText.svelte';
   import { longpress } from '../lib/longpress';
   let { app }: { app: App } = $props();
 
@@ -20,7 +21,7 @@
 
 {#if sel}
   <div class="selbar" role="toolbar" aria-label="Auswahl">
-    <button class="icon-btn" aria-label="Auswahl beenden" onclick={() => (app.selection = null)}>✕</button>
+    <button class="icon-btn" aria-label="Auswahl beenden" onclick={() => (app.selection = null)}><Icon name="close" /></button>
     <span class="count num" data-testid="selected-count">{sel.size}</span>
     <button class="btn text" onclick={() => (app.selection = new Set(app.rules.map((r) => r.entry.rule)))}>Alle auswählen</button>
   </div>
@@ -47,7 +48,7 @@
             aria-pressed={sel ? sel.has(r.entry.rule) : undefined}
           >
             <div class="name">
-              <span class:error={r.error}>{r.error ? '⚠ ' : ''}{whenLabel(r.entry.when)}</span>
+              {#if r.error}<span class="error">⚠ {whenLabel(r.entry.when)}</span>{:else}<CondText when={r.entry.when} />{/if}
               {#if r.error}<span class="small error">{r.error}</span>{:else if r.entry.comment}<span class="muted small">{r.entry.comment}</span>{/if}
             </div>
             <span class="num amount" aria-label="Umsätze">{app.ruleCounts.get(r.entry.rule) ?? 0}</span>

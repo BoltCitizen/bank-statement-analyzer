@@ -38,6 +38,8 @@ test('"Neue Regel" opens the editor with everything the group shares; preview, c
   await expect(page.getByTestId('group-label')).toHaveText(/usher/);
   await expect(page.getByRole('region', { name: 'Regel' })).toHaveCount(0); // no rule preview on the start screen
   // "Alle markieren" on the list selects the whole group; "Regel erstellen" in the bar opens the editor.
+  const kriterium = (await page.getByTestId('group-label').textContent())!;
+  expect(kriterium).toMatch(/ enthält "usher/i); // texts in quotes (Vincent, 2026-12-07)
   await page.getByRole('checkbox', { name: 'Alle markieren' }).click();
   await expect(page.getByTestId('selected-count')).toHaveText('4');
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Regel erstellen' }).click();
@@ -45,6 +47,7 @@ test('"Neue Regel" opens the editor with everything the group shares; preview, c
   // The rule starts with everything the group's transactions share, like the Python app.
   await expect(editor.getByTestId('cond-chip')).toHaveCount(7);
   await expect(editor.getByTestId('cond-chip').first()).toHaveText(/usher/i);
+  await expect(editor.getByRole('textbox', { name: 'Name' })).toHaveValue(kriterium); // the group's Kriterium is the suggested name
   await expect(editor.getByTestId('matches')).toHaveText('4');
   await expect(editor.getByTestId('matches-note')).toHaveText('4 davon ohne Kategorie.');
   await expect(editor.getByTestId('rule-tx')).toHaveCount(0); // collapsed by default
@@ -212,7 +215,7 @@ test('a tap opens the details, a long press selects; the "Alle markieren" box se
   await expect(details.getByTestId('tx-category')).toHaveText('Kategorie: ohne');
   // Every statement field is there (empty ones left out).
   const fields = details.getByTestId('tx-fields');
-  for (const f of ['Buchungsdatum', 'Wertstellung', 'Status', 'Zahlungsempfänger*in', 'Umsatztyp', 'IBAN', 'Mandatsreferenz']) await expect(fields).toContainText(f);
+  for (const f of ['Buchungsdatum', 'Verwendungszweck', 'Wertstellung', 'Status', 'Zahlungsempfänger*in', 'Umsatztyp', 'IBAN', 'Mandatsreferenz']) await expect(fields).toContainText(f);
   await expect(details.getByLabel('Suche')).toHaveCount(0); // no category from the details (Vincent, 2026-12-07)
   await details.getByRole('button', { name: 'Schließen' }).click();
   await expect(page.getByTestId('selected-count')).toHaveCount(0);
@@ -222,9 +225,29 @@ test('a tap opens the details, a long press selects; the "Alle markieren" box se
   await expect(rows.first().getByRole('button')).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('checkbox', { name: 'Alle markieren' }).click();
   await expect(page.getByTestId('selected-count')).toHaveText('4');
+  const count = page.getByTestId('selected-count');
   await page.getByRole('checkbox', { name: 'Keine markieren' }).click();
-  await expect(page.getByTestId('selected-count')).toHaveText('0');
-  await expect(page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' })).toBeDisabled();
+  await expect(count).toHaveCount(0); // none left: the selection ends (Material; Vincent, 2026-12-07)
+  // Taking the last one out ends it too; a tap then shows the details again.
+  await longPress(page, rows.first().getByRole('button'));
+  await expect(count).toHaveText('1');
+  await rows.first().getByRole('button').click();
+  await expect(count).toHaveCount(0);
+  await rows.first().getByRole('button').click();
+  await expect(details).toBeVisible();
+  await details.getByRole('button', { name: 'Schließen' }).click();
+  // ✕ (in view), the back gesture and Escape end it.
+  await longPress(page, rows.first().getByRole('button'));
+  await expect(page.getByRole('button', { name: 'Auswahl beenden' })).toBeInViewport();
   await page.getByRole('button', { name: 'Auswahl beenden' }).click();
-  await expect(page.getByTestId('selected-count')).toHaveCount(0);
+  await expect(count).toHaveCount(0);
+  await longPress(page, rows.first().getByRole('button'));
+  await expect(count).toHaveText('1');
+  await page.goBack();
+  await expect(count).toHaveCount(0);
+  await longPress(page, rows.first().getByRole('button'));
+  await expect(count).toHaveText('1');
+  await page.keyboard.press('Escape');
+  await expect(count).toHaveCount(0);
+  await expect(page.getByTestId('group-label')).toBeVisible(); // still in Kategorisieren
 });

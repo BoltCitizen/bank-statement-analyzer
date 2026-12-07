@@ -24,7 +24,7 @@ test('builds a rule in the chip line and it categorizes', async ({ page }) => {
   await expect(save).toBeDisabled();
   const line = dialog.getByTestId('cond-input');
   await line.fill('Contract');
-  await expect(dialog.getByRole('option').first()).toHaveText('Verwendungszweck enthält Contract');
+  await expect(dialog.getByRole('option').first()).toHaveText('Verwendungszweck enthält "Contract"');
   await line.press('Enter');
   await line.fill('und');
   await line.press('Enter');
@@ -35,7 +35,7 @@ test('builds a rule in the chip line and it categorizes', async ({ page }) => {
   await dialog.getByRole('radio', { name: '<', exact: true }).click();
   await dialog.getByLabel('Betrag in €').fill('0');
   await dialog.getByRole('button', { name: 'Fertig' }).click();
-  await expect(dialog.getByTestId('cond-chip')).toHaveText(['Verwendungszweck enthält Contract', 'Betrag < 0']);
+  await expect(dialog.getByTestId('cond-chip')).toHaveText(['Verwendungszweck enthält "Contract"', 'Betrag < 0']);
   await expect(dialog.getByTestId('matches')).toHaveText('4');
   await expect(dialog.getByTestId('rule-problem')).toHaveText('Kategorie wählen.');
   await dialog.getByTestId('rule-category').click();
@@ -47,7 +47,7 @@ test('builds a rule in the chip line and it categorizes', async ({ page }) => {
   await expect(dialog).toBeHidden();
   const row = page.getByTestId('rule');
   await expect(row).toHaveCount(1);
-  await expect(row).toContainText('Verwendungszweck enthält Contract UND Betrag < 0');
+  await expect(row).toContainText('Verwendungszweck enthält "Contract" UND Betrag < 0');
   await expect(row).toContainText('4');
   await expect(row).toContainText('Wohnen');
 
@@ -102,7 +102,7 @@ test('a tap opens a stored rule with its chips', async ({ page }) => {
   await start(page, rule(2, 'r_a', 'verwendungszweck contains ("Contract" OR "Miete") AND NOT betrag > 0', 'Wohnen', 0));
   await page.getByTestId('rule').getByRole('button').first().click();
   const dialog = page.getByRole('dialog', { name: 'Regel' });
-  await expect(dialog.getByTestId('cond-chip')).toHaveText(['Verwendungszweck enthält Contract oder Miete', 'Betrag > 0']);
+  await expect(dialog.getByTestId('cond-chip')).toHaveText(['Verwendungszweck enthält "Contract" oder "Miete"', 'Betrag > 0']);
   await expect(dialog.getByTestId('word')).toHaveText(['UND', 'NICHT']);
   await expect(dialog.getByTestId('rule-category')).toHaveText('Wohnen');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
@@ -156,6 +156,12 @@ test('the cursor goes where the finger lands: left half of a chip = before it, f
   await chip.click({ position: { x: 4, y: box.height / 2 } });
   const edit = page.getByRole('dialog', { name: 'Bedingung ändern' }); // its own screen above the editor
   await expect(edit).toBeVisible();
+  // One text field; another only on "Oder anderer Text" (Vincent, 2026-12-07: no empty "oder" field).
+  await expect(edit.getByRole('textbox')).toHaveCount(1);
+  await expect(edit.getByRole('textbox', { name: 'Text' })).not.toHaveValue('');
+  await edit.getByRole('button', { name: 'Oder anderer Text' }).click();
+  await expect(edit.getByRole('textbox', { name: 'oder' })).toBeFocused();
+  await expect(edit.getByRole('button', { name: 'Oder anderer Text' })).toBeDisabled(); // not two empty ones
   await page.goBack(); // back closes only the chip screen
   await expect(edit).toBeHidden();
   await expect(dialog).toBeVisible();

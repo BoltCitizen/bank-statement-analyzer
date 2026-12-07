@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import { untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { parseAmountInput } from '../lib/rules/chips';
@@ -29,7 +30,7 @@
 
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="virtual-title">
   <header>
-    <button class="icon-btn" aria-label="Schließen" onclick={() => (app.editingVirtual = null)}>✕</button>
+    <button class="icon-btn" aria-label="Schließen" onclick={() => (app.editingVirtual = null)}><Icon name="close" /></button>
     <h1 id="virtual-title">{vid ? 'Virtuellen Umsatz ändern' : 'Neuer virtueller Umsatz'}</h1>
   </header>
   <div class="content">

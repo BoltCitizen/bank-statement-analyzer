@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { check, condLabel, fuzzy, parseAmountInput, suggest, toTokens, whenLabel, type Token } from '../../src/lib/rules/chips';
+import { check, condLabel, fuzzy, parseAmountInput, suggest, toTokens, whenLabel, whenParts, type Token } from '../../src/lib/rules/chips';
 import { normalizeCondition } from '../../src/lib/rules/parse';
 
 const cond = (field: 'verwendungszweck' | 'betrag', op: string, ...values: string[]): Token =>
@@ -20,7 +20,7 @@ describe('chip line', () => {
     }
     const t = toTokens(normalizeCondition('v c ("Miete" OR "Strom" OR "Gas")'));
     expect(t).toHaveLength(1);
-    expect(condLabel((t[0] as Extract<Token, { t: 'cond' }>).c)).toBe('Verwendungszweck enthält Miete, Strom oder Gas');
+    expect(condLabel((t[0] as Extract<Token, { t: 'cond' }>).c)).toBe('Verwendungszweck enthält "Miete", "Strom" oder "Gas"');
   });
 
   it('writes amounts typed the German way with a dot decimal', () => {
@@ -48,11 +48,18 @@ describe('chip line', () => {
     expect(fuzzy('Verwendungszweck', 'vwz')).toBe(true);
     expect(suggest('', false).map((s) => s.label)).toEqual(['UND', 'ODER', ')']);
     expect(suggest('vwz', true)[0]!.label).toBe('Verwendungszweck …');
-    expect(suggest('Miete', true).map((s) => s.label)).toContain('Verwendungszweck enthält Miete');
+    expect(suggest('Miete', true).map((s) => s.label)).toContain('Verwendungszweck enthält "Miete"');
     expect(suggest('od', false)[0]!.label).toBe('ODER');
   });
 
   it('shows a whole condition as text', () => {
-    expect(whenLabel('verwendungszweck contains "Contract" AND betrag < 0')).toBe('Verwendungszweck enthält Contract UND Betrag < 0');
+    expect(whenLabel('verwendungszweck contains "Contract" AND betrag < 0')).toBe('Verwendungszweck enthält "Contract" UND Betrag < 0');
+    // Values are the highlighted parts (Vincent, 2026-12-07).
+    expect(whenParts('verwendungszweck contains "Contract" AND NOT betrag < 0')).toEqual([
+      { text: 'Verwendungszweck enthält ' },
+      { text: '"Contract"', value: true },
+      { text: ' UND NICHT Betrag < ' },
+      { text: '0', value: true },
+    ]);
   });
 });

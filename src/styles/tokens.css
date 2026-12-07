@@ -34,6 +34,8 @@
   /* Secondary lines (date · purpose, hints) and the key amount in lists; one step smaller on the phone. */
   --text-secondary: 1rem;
   --text-amount: 1.125rem;
+  /* The group's Kriterium value: its headline, one step above the body text (Vincent, 2026-12-07). */
+  --text-key: 500 1.375rem/1.75rem var(--md-font-text);
 
   --md-shape-full: 9999px;
   --md-shape-chip: 8px;
@@ -86,5 +88,6 @@
     --md-label-large: 500 0.875rem/1.25rem var(--md-font-text);
     --text-secondary: 0.875rem;
     --text-amount: 1rem;
+    --text-key: 500 1rem/1.5rem var(--md-font-text);
   }
 }
