@@ -153,9 +153,9 @@
       </div>
     </section>
 
-    <section class="box list" aria-label="Betroffene Umsätze">
+    <section class="box list" aria-label="Umsätze der Gruppe">
       <div class="row head">
-        <h2>Betroffene Umsätze</h2>
+        <h2>Umsätze der Gruppe</h2>
         <button class="icon-btn" aria-label="Tabelle" title="Spalten und Sortierung" onclick={() => (app.tableOpen = true)}><Icon name="columns" /></button>
       </div>
       <TxTable {app} rows={rows} {ctx} {sel} {toggle} onpick={(id) => (app.picking = id)} testid="group-tx" filters={false} />
