@@ -40,49 +40,39 @@ test('Kategorisieren shows the largest group; "Manuell kategorisieren" sets one 
   await expect(page.getByTestId('open-count')).toHaveText('5');
 });
 
-test('the group is a rule proposal: choose a category, see the hits, save the rule; the next group comes', async ({ page }) => {
+test('"Neue Regel" opens the editor with everything the group shares; preview, category, comment, save; the next group comes', async ({ page }) => {
   await nav(page, 'Kategorisieren').click();
-  const group = page.getByRole('region', { name: 'Regel' });
   await expect(page.getByTestId('group-label')).toHaveText(/usher/);
+  await expect(page.getByRole('region', { name: 'Regel' })).toHaveCount(0); // no rule preview on the start screen
+  await page.getByRole('button', { name: 'Neue Regel', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: 'Neue Regel' });
   // The rule starts with everything the group's transactions share, like the Python app.
-  await expect(page.getByTestId('rule-when')).toHaveText(/usher.*UND.*Contract Nr\. 123\.456.*UND.*MREF-1010101/i);
-  await expect(page.getByTestId('rule-hits')).toHaveText('Trifft 4, davon 4 ohne Kategorie');
-  await expect(group.getByRole('button', { name: 'Regel speichern' })).toBeDisabled();
-  await group.getByRole('button', { name: 'Treffer zeigen' }).click();
-  await expect(group.getByRole('list', { name: 'Treffer der Regel' }).getByRole('listitem')).toHaveCount(4);
-  const cat = group.getByRole('textbox', { name: 'Kategorie' });
+  await expect(editor.getByTestId('cond-chip')).toHaveCount(7);
+  await expect(editor.getByTestId('cond-chip').first()).toHaveText(/usher/i);
+  await expect(editor.getByTestId('matches')).toHaveText('Trifft 4 Umsätze, davon 4 ohne Kategorie');
+  await expect(editor.getByRole('list', { name: 'Treffer der Regel' }).getByRole('listitem')).toHaveCount(3);
+  await editor.getByRole('button', { name: 'Alle zeigen' }).click();
+  await expect(editor.getByRole('list', { name: 'Treffer der Regel' }).getByRole('listitem')).toHaveCount(4);
+  await expect(editor.getByRole('button', { name: 'Speichern' })).toBeDisabled();
+  const cat = editor.getByRole('textbox', { name: 'Kategorie' });
   await cat.fill('#Miete');
   await cat.press('Enter');
-  await group.getByRole('textbox', { name: 'Kommentar' }).fill('Wohnung');
-  await group.getByRole('button', { name: 'Regel speichern' }).click();
+  await editor.getByRole('textbox', { name: 'Kommentar' }).fill('Wohnung');
+  await editor.getByRole('button', { name: 'Speichern' }).click();
+  await expect(editor).toBeHidden();
   await expect(page.getByTestId('open-count')).toHaveText('1');
   await expect(page.getByTestId('group-label')).not.toHaveText(/usher/);
   await nav(page, 'Regeln').click();
   await expect(page.getByTestId('rule')).toHaveText([/usher.*MREF-1010101.*4.*Miete/i]);
-  await page.getByTestId('rule').click();
+  await page.getByTestId('rule').getByRole('button').first().click();
   await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Kommentar' })).toHaveValue('Wohnung');
-});
-
-test('"Bedingung ändern" opens the rule editor with the group condition and the chosen category', async ({ page }) => {
-  await nav(page, 'Kategorisieren').click();
-  const cat = page.getByRole('region', { name: 'Regel' }).getByRole('textbox', { name: 'Kategorie' });
-  await cat.fill('#Miete');
-  await cat.press('Enter');
-  await page.getByRole('button', { name: 'Bedingung ändern' }).click();
-  const editor = page.getByRole('dialog', { name: 'Neue Regel' });
-  await expect(editor.getByTestId('cond-chip')).toHaveCount(7);
-  await expect(editor.getByTestId('cond-chip').first()).toHaveText(/usher/i);
-  await expect(editor.getByTestId('matches')).toHaveText('Trifft 4 Umsätze');
-  await expect(editor.getByRole('textbox', { name: 'Kategorie' })).toHaveValue('Miete');
-  await editor.getByRole('button', { name: 'Speichern' }).click();
-  await expect(page.getByTestId('open-count')).toHaveText('1');
 });
 
 test('a rule from chosen transactions starts with everything they share', async ({ page }) => {
   await nav(page, 'Kategorisieren').click();
   await longPress(page, page.getByTestId('group-tx').first().getByRole('button'));
   await page.getByTestId('group-tx').nth(1).getByRole('button').click();
-  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Regel' }).click();
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Regel erstellen' }).click();
   const editor = page.getByRole('dialog', { name: 'Neue Regel' });
   await expect(editor.getByTestId('cond-chip')).toHaveCount(7);
   await expect(editor.getByTestId('cond-chip').first()).toHaveText(/usher/i);

@@ -2,7 +2,6 @@
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
   import { GROUP_MODES, suggestCondition, topGroup } from '../lib/group';
-  import GroupRule from './GroupRule.svelte';
   import { whenLabel } from '../lib/rules/chips';
   import type { Transaction } from '../lib/transactions';
   import Figures from './Figures.svelte';
@@ -19,7 +18,6 @@
   const group = $derived(topGroup(candidates, app.groupMode, new Set(app.groupIgnored.keys()), app.groupSettings));
   // Without a group (nothing in common left), the rest is shown as it is.
   const members = $derived<Transaction[]>(group ? group.members : candidates);
-  const groupKey = $derived(group ? `${group.column}\u001f${group.value}` : '');
   // The members in the table's stored order (its filters belong to Umsätze and don't apply here).
   const ctx: RowContext = {
     category: (t) => app.effective.get(t.id)?.category ?? '',
@@ -28,7 +26,7 @@
   const rows = $derived([...members].sort(rowComparator(app.tableView, ctx)));
   // Without category but with an open follow-up: not offered here (Python: "f !exists").
   const followUpOpen = $derived(app.transactions.filter((t) => !app.effective.get(t.id) && app.followUps.has(t.id)).length);
-  // With a rule proposal, saving the rule is the main way; without one, manual categorizing.
+  // With a shared condition, a rule is the main way (Python: "New rule" from the group); without one, manual categorizing.
   const hasRule = $derived(!!(suggestCondition(members, app.folder?.state.exclusions ?? [], app.groupSettings) ?? group?.when));
 
   const sel = $derived(app.selection);
@@ -135,6 +133,10 @@
       <Figures txs={members} testid="group-figures" />
       <div class="acts">
         <span class="act">
+          <button class="btn" class:filled={hasRule} disabled={app.busy} onclick={() => ruleFor(members)}>Neue Regel</button>
+          <Help term="Neue Regel" text="Öffnet den Regel-Editor mit allem, was die Umsätze der Gruppe gemeinsam haben. Dort: Vorschau der betroffenen Umsätze, Bedingung ändern, Kategorie und Kommentar. Nur einige Umsätze heranziehen: lange drücken, auswählen, dann „Regel erstellen“." />
+        </span>
+        <span class="act">
           <button class="btn" class:filled={!hasRule} disabled={app.busy} onclick={() => (app.selection = new Set(members.map((t) => t.id)))}>Manuell kategorisieren</button>
           <Help term="Manuell kategorisieren" text="Wie in der Python-App: erst die Umsätze wählen (alle sind vorgewählt, antippen nimmt einen heraus), dann unten „Kategorie“. Ohne Regel; spätere Umsätze dieser Art sind nicht erfasst." />
         </span>
@@ -159,9 +161,6 @@
       <TxTable {app} rows={rows} {ctx} {sel} {toggle} onpick={(id) => (app.picking = id)} testid="group-tx" filters={false} />
     </section>
 
-    <div class="rule">
-      {#key groupKey}<GroupRule {app} {group} {members} />{/key}
-    </div>
   {:else}
     <section class="box">
       <p class="muted" data-testid="all-done">{skippedOpen ? 'Nur noch übersprungene Umsätze offen.' : app.transactions.length ? 'Alle Umsätze haben eine Kategorie.' : 'Noch keine Umsätze.'}</p>
@@ -172,7 +171,7 @@
 {#if sel}
   <div class="actions" role="toolbar" aria-label="Aktionen für die Auswahl">
     <button disabled={app.busy || !chosen.length} onclick={() => (app.pickingMany = chosen.map((t) => t.id))}><Icon name="category" /><span>Kategorie</span></button>
-    <button disabled={app.busy || !chosen.length} onclick={() => ruleFor(chosen)}><Icon name="filter" /><span>Regel</span></button>
+    <button disabled={app.busy || !chosen.length} onclick={() => ruleFor(chosen)}><Icon name="filter" /><span>Regel erstellen</span></button>
     <button disabled={!chosen.length} onclick={() => app.skip(chosen.map((t) => t.id))}><Icon name="skip" /><span>Überspringen</span></button>
   </div>
 {/if}
@@ -192,8 +191,8 @@
       display: grid;
       /* The table is where the work happens: it gets the larger part. */
       grid-template-columns: var(--cols, minmax(0, 2fr) minmax(0, 3fr));
-      grid-template-rows: auto auto 1fr;
-      grid-template-areas: 'open list' 'group list' 'rule list';
+      grid-template-rows: auto 1fr;
+      grid-template-areas: 'open list' 'group list';
       align-items: start;
       position: relative;
     }
@@ -234,13 +233,15 @@
     .list {
       grid-area: list;
     }
-    .rule {
-      grid-area: rule;
-    }
   }
-  .rule {
-    display: flex;
-    flex-direction: column;
+  .open .head .muted {
+    margin-right: auto;
+  }
+  .fold :global(svg) {
+    transition: transform 0.15s;
+  }
+  .fold[aria-expanded='true'] :global(svg) {
+    transform: rotate(180deg);
   }
   .open .head .muted {
     margin-right: auto;
