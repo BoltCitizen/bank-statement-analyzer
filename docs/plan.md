@@ -115,7 +115,7 @@ The app is a static page on GitHub Pages. The biggest remaining risk is someone 
 
 ## UI rules
 
-**Terminology (Vincent, 2026-12-01), one word per thing, everywhere:** Kategorie · manuell (a category set by hand, no rule: "Manuell kategorisieren", "4 manuell") · Regel · Kriterium (a rule's condition, and what a group's transactions share) · Gruppe · Überspringen (set a group aside until the app closes) · Nie gruppieren (the criterion never forms a group again). No ⓘ icons (Vincent, 2026-12-07): the UI is self-explanatory through its labels; an explanation is added only where Vincent asks for one. Where a label needed an ⓘ, the label is changed instead ("Summe ohne Vorzeichen" instead of "Summe absolut" with ⓘ).
+**Terminology (Vincent, 2026-12-01), one word per thing, everywhere:** Kategorie · manuell (a category set by hand, no rule: "Manuell kategorisieren", "4 manuell") · Regel · Kriterium (a rule's condition, and what a group's transactions share) · Gruppe · Überspringen (set a group aside until the app closes) · Nie gruppieren (the criterion never forms a group again) · Name (a rule's own name, the Python app's rule_comment; shown in Regeln and as "Regel: …" in the Kommentar column; Vincent, 2026-12-07: it stands in the rule's box, apart from Nachverfolgen for the affected transactions). No ⓘ icons (Vincent, 2026-12-07): the UI is self-explanatory through its labels; an explanation is added only where Vincent asks for one. Where a label needed an ⓘ, the label is changed instead ("Summe ohne Vorzeichen" instead of "Summe absolut" with ⓘ).
 
 App-Präferenzen applies in full, and the UI is German. The rules below shape this app the most.
 
