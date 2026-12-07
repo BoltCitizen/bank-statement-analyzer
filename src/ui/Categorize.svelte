@@ -243,6 +243,15 @@
   .fold[aria-expanded='true'] :global(svg) {
     transform: rotate(180deg);
   }
+  .open .head .muted {
+    margin-right: auto;
+  }
+  .fold :global(svg) {
+    transition: transform 0.15s;
+  }
+  .fold[aria-expanded='true'] :global(svg) {
+    transform: rotate(180deg);
+  }
   /* The ⓘ sits beside the select, at its height. */
   .row.wrap {
     flex-wrap: wrap;
