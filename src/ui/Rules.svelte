@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { KEY } from '../lib/shortcuts';
   import Mn from './Mn.svelte';
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
@@ -23,7 +24,7 @@
 
 <section class="box">
   <div class="row">
-    <button class="btn" disabled={app.busy || !!sel} aria-keyshortcuts="R" onclick={() => (app.editingRule = '')}><Icon name="add" /><Mn text="Neue Regel" k="R" /></button>
+    <button class="btn" disabled={app.busy || !!sel} aria-keyshortcuts={KEY.rule} onclick={() => (app.editingRule = '')}><Icon name="add" /><Mn text="Neue Regel" k={KEY.rule} /></button>
   </div>
 </section>
 
@@ -58,9 +59,9 @@
 
 {#if sel}
   <div class="actions" role="toolbar" aria-label="Aktionen für die Auswahl">
-    <button aria-keyshortcuts="O" disabled={app.busy} onclick={() => app.moveRules(sel, -1)}><Icon name="up" /><span><Mn text="Nach oben" k="o" /></span></button>
-    <button aria-keyshortcuts="U" disabled={app.busy} onclick={() => app.moveRules(sel, 1)}><Icon name="down" /><span><Mn text="Nach unten" k="u" /></span></button>
-    <button aria-keyshortcuts="L" disabled={app.busy} onclick={() => app.deleteRules(sel)}><Icon name="delete" /><span><Mn text="Löschen" k="L" /></span></button>
+    <button aria-keyshortcuts={KEY.moveUp} disabled={app.busy} onclick={() => app.moveRules(sel, -1)}><Icon name="up" /><span><Mn text="Nach oben" k={KEY.moveUp} /></span></button>
+    <button aria-keyshortcuts={KEY.moveDown} disabled={app.busy} onclick={() => app.moveRules(sel, 1)}><Icon name="down" /><span><Mn text="Nach unten" k={KEY.moveDown} /></span></button>
+    <button aria-keyshortcuts={KEY.delete} disabled={app.busy} onclick={() => app.deleteRules(sel)}><Icon name="delete" /><span><Mn text="Löschen" k={KEY.delete} /></span></button>
   </div>
 {/if}
 

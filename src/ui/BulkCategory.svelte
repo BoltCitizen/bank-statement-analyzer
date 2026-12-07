@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { KEY, primary } from '../lib/shortcuts';
   import Mn from './Mn.svelte';
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
@@ -52,7 +53,7 @@
   </div>
   <footer>
     <p class="chosen" role="status" data-testid="bulk-chosen">{chosen === undefined ? 'Kategorie wählen.' : ''}</p>
-    <button class="btn filled" aria-keyshortcuts="Control+Enter S" title="Strg+Enter" disabled={chosen === undefined || app.busy} onclick={save}><Mn text="Speichern" k="S" /></button>
+    <button class="btn filled" aria-keyshortcuts={primary(KEY.save)} title="Strg+Enter" disabled={chosen === undefined || app.busy} onclick={save}><Mn text="Speichern" k={KEY.save} /></button>
   </footer>
 </div>
 
@@ -91,7 +92,6 @@
     display: flex;
     align-items: center;
     gap: 8px 16px;
-    flex-wrap: wrap;
     padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
     max-width: 720px;
     width: 100%;

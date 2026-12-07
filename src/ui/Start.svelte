@@ -1,17 +1,13 @@
 <script lang="ts">
+  import { KEY } from '../lib/shortcuts';
   import Mn from './Mn.svelte';
   import type { App } from '../lib/app.svelte';
   import Icon from './Icon.svelte';
   import TxTable from './TxTable.svelte';
   import SelectionBar from './SelectionBar.svelte';
-  import type { RowContext } from '../lib/table';
   let { app }: { app: App } = $props();
   let input: HTMLInputElement;
 
-  const ctx: RowContext = {
-    category: (t) => app.effective.get(t.id)?.category ?? '',
-    comment: (t) => app.notes.get(t.id) ?? '',
-  };
   const sel = $derived(app.selection);
 
   const result = $derived.by(() => {
@@ -28,8 +24,8 @@
 <section class="box">
   <div class="row">
     <div class="btns">
-      <button class="btn" disabled={app.busy} aria-keyshortcuts="I" onclick={() => input.click()}><Mn text="CSV importieren" k="i" /></button>
-      <button class="btn" disabled={app.busy} aria-keyshortcuts="V" onclick={() => (app.editingVirtual = '')}><Icon name="add" /><Mn text="Virtuell" k="V" /></button>
+      <button class="btn" disabled={app.busy} aria-keyshortcuts={KEY.importCsv} onclick={() => input.click()}><Mn text="CSV importieren" k={KEY.importCsv} /></button>
+      <button class="btn" disabled={app.busy} aria-keyshortcuts={KEY.virtual} onclick={() => (app.editingVirtual = '')}><Icon name="add" /><Mn text="Virtuell" k={KEY.virtual} /></button>
     </div>
   </div>
   <input
@@ -54,7 +50,7 @@
   {#if app.transactions.length === 0}
     <p class="muted">Noch keine Umsätze.</p>
   {:else}
-    <TxTable {app} rows={app.transactions} {ctx} {sel} toggle={(id) => app.toggleSelected(id)} setSel={(n) => (app.selection = n)} />
+    <TxTable {app} rows={app.transactions} ctx={app.rowContext} {sel} toggle={(id) => app.toggleSelected(id)} setSel={(n) => (app.selection = n)} />
   {/if}
 </section>
 

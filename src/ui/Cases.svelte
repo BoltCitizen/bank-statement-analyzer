@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { KEY } from '../lib/shortcuts';
   import Mn from './Mn.svelte';
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
@@ -19,13 +20,13 @@
 
 {#if sel}
   <div class="actions" role="toolbar" aria-label="Aktionen für die Auswahl">
-    <button aria-keyshortcuts="L" disabled={app.busy} onclick={() => app.deleteCases(sel)}><Icon name="delete" /><span><Mn text="Löschen" k="L" /></span></button>
+    <button aria-keyshortcuts={KEY.delete} disabled={app.busy} onclick={() => app.deleteCases(sel)}><Icon name="delete" /><span><Mn text="Löschen" k={KEY.delete} /></span></button>
   </div>
 {/if}
 
 <section class="box">
   <div class="row">
-    <button class="btn" disabled={app.busy || !!sel} aria-keyshortcuts="F" onclick={() => (app.editingCase = '')}><Icon name="add" /><Mn text="Neuer Fall" k="F" /></button>
+    <button class="btn" disabled={app.busy || !!sel} aria-keyshortcuts={KEY.newCase} onclick={() => (app.editingCase = '')}><Icon name="add" /><Mn text="Neuer Fall" k={KEY.newCase} /></button>
     <span class="num total" data-testid="open-total">{openTotal ? `≈ ${formatCents(openTotal)} offen` : ''}</span>
   </div>
 </section>

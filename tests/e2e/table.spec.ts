@@ -83,7 +83,7 @@ test('header click sorts, drag and drop moves a column, columns can be hidden', 
   test.skip(info.project.name !== 'laptop', 'headers show on wide windows only');
   await start(page);
   const headers = page.getByRole('columnheader');
-  await expect(headers).toHaveText(['Buchungsdatum', 'Name', 'Verwendungszweck', 'Betrag', 'Kategorie', 'Kommentar'].map((h) => new RegExp(`^${h}`)));
+  await expect(headers).toHaveText(['Buchungsdatum', 'Name', 'Verwendungszweck', 'Betrag', 'Kategorie', 'Regel', 'Kommentar'].map((h) => new RegExp(`^${h}`)));
   await expect(page.getByTestId('th-date')).toHaveAttribute('aria-sort', 'descending');
 
   // A click sorts by that column only; Shift-click adds a level.
@@ -113,6 +113,7 @@ test('header click sorts, drag and drop moves a column, columns can be hidden', 
   await page.getByRole('button', { name: 'Tabelle' }).click();
   const table = page.getByRole('dialog', { name: 'Tabelle' });
   await table.getByLabel('Kommentar', { exact: true }).uncheck();
+  await table.getByLabel('Regel', { exact: true }).uncheck();
   await table.getByLabel('IBAN', { exact: true }).check();
   await table.getByRole('button', { name: 'IBAN nach oben' }).click();
   await table.getByRole('button', { name: 'Schließen' }).click();

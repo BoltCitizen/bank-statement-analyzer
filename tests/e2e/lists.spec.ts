@@ -7,13 +7,17 @@ const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB
 const nav = (page: Page, name: string) => page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name });
 
 async function sameTable(list: Locator) {
+  // "Regel" (the rule's Name or "manuell", Vincent 2026-12-07) is shown by default on wide windows; the phone can add it in "Tabelle".
+  const wide = list.page().viewportSize()!.width >= 600;
+  const keys = wide ? ['date', 'party', 'purpose', 'amount', 'category', 'rule', 'comment'] : ['date', 'party', 'purpose', 'amount', 'category', 'comment'];
+  const heads = wide ? ['Buchungsdatum', 'Name', 'Verwendungszweck', 'Betrag', 'Kategorie', 'Regel', 'Kommentar'] : ['Buchungsdatum', 'Name', 'Verwendungszweck', 'Betrag', 'Kategorie', 'Kommentar'];
   await expect(list.getByRole('button', { name: 'Tabelle' })).toHaveCount(1);
-  await expect(list.getByRole('columnheader')).toHaveText(['Buchungsdatum', 'Name', 'Verwendungszweck', 'Betrag', 'Kategorie', 'Kommentar'].map((h) => new RegExp(`^${h}`)));
-  for (const key of ['date', 'party', 'purpose', 'amount', 'category', 'comment']) await expect(list.getByTestId(`resize-${key}`)).toHaveCount(1);
+  await expect(list.getByRole('columnheader')).toHaveText(heads.map((h) => new RegExp(`^${h}`)));
+  for (const key of keys) await expect(list.getByTestId(`resize-${key}`)).toHaveCount(1);
   await expect(list.getByRole('button', { name: 'Filter Betrag' })).toHaveCount(1);
 }
 
-test('every list has the same table; each list filters its own rows', async ({ page }) => {
+test('every list has the same table; each list filters its own rows', async ({ page }, info) => {
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
   await expect(page.getByTestId('tx')).toHaveCount(5);
@@ -41,7 +45,7 @@ test('every list has the same table; each list filters its own rows', async ({ p
   await page.getByRole('checkbox', { name: 'Alle markieren' }).click();
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Regel erstellen' }).click();
   const editor = page.getByRole('dialog', { name: 'Neue Regel' });
-  await editor.getByRole('button', { name: /Betroffene Umsätze/ }).click();
+  if (info.project.name === 'phone') await editor.getByRole('button', { name: /Betroffene Umsätze/ }).click(); // open beside the fields on wide windows
   await sameTable(editor.getByTestId('rule-tx-list'));
   // "Tabelle" opens above the editor, back closes only it.
   await editor.getByTestId('rule-tx-list').getByRole('button', { name: 'Tabelle' }).click();

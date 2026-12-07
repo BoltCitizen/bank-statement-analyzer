@@ -46,6 +46,11 @@ export interface FollowUpEntry extends Base {
   due?: string | null;
   /** Marked done: no longer shown or matched by "f exists". */
   done?: boolean;
+  /**
+   * The rule whose Nachverfolgen note this is (rules/followup.ts). Written once per transaction and rule, when the
+   * rule starts to categorize the transaction; the note then belongs to the transaction.
+   */
+  rule?: string;
   migrated?: boolean;
 }
 
@@ -203,6 +208,8 @@ export interface RuleEntry extends Base {
   comment: string;
   /** The rule's Kommentar, shown as "Regel: …" in the Kommentar column (falls back to the name). */
   note?: string;
+  /** Nachverfolgen note for every transaction the rule starts to categorize, now and with later imports (rules/followup.ts). */
+  followUp?: string;
   pos: number;
   deleted?: boolean;
   migrated?: boolean;

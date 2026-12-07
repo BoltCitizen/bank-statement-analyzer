@@ -142,6 +142,13 @@ button.chip::after {
 .field select option {
   background: var(--md-surface-container-high);
 }
+/* Material supporting text under a field: small, in the variant colour, aligned with the field's text. */
+.field small {
+  padding: 0 16px;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--md-on-surface-variant);
+}
 .field input:focus {
   outline: 2px solid var(--md-primary);
   outline-offset: -1px;

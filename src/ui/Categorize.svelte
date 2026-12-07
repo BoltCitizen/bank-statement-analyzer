@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { KEY } from '../lib/shortcuts';
   import Mn from './Mn.svelte';
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
@@ -7,9 +8,9 @@
   import CondText from './CondText.svelte';
   import type { Transaction } from '../lib/transactions';
   import Figures from './Figures.svelte';
-  import { MIN_SPLIT, type RowContext } from '../lib/table';
   import TxTable from './TxTable.svelte';
   import SelectionBar from './SelectionBar.svelte';
+  import SplitHandle from './SplitHandle.svelte';
   let { app }: { app: App } = $props();
 
   // Open: no category (manual or rule), no open follow-up, not skipped in this session.
@@ -22,10 +23,6 @@
   const group = $derived(topGroup(candidates, app.groupMode, new Set(app.groupIgnored.keys()), app.groupSettings));
   // Without a group (nothing in common left), the rest is shown as it is.
   const members = $derived<Transaction[]>(group ? group.members : candidates);
-  const ctx: RowContext = {
-    category: (t) => app.effective.get(t.id)?.category ?? '',
-    comment: (t) => app.notes.get(t.id) ?? '',
-  };
   // Without category but with an open follow-up: not offered here (Python: "f !exists").
   const followUpOpen = $derived(app.transactions.filter((t) => !app.effective.get(t.id) && app.followUps.has(t.id)).length);
 
@@ -35,40 +32,16 @@
     if (sel?.size && !members.some((t) => sel.has(t.id))) app.selection = null;
   });
 
-  // The border between the left column and the table, dragged like a column edge in Umsätze; stored with the table layout.
+  // The border between the left column and the table (SplitHandle), the same width as in the rule editor.
   let layoutEl = $state<HTMLElement | null>(null);
-  const remPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-  function startSplit(e: PointerEvent) {
-    e.preventDefault();
-    const handle = e.currentTarget as HTMLElement;
-    const left = layoutEl?.getBoundingClientRect().left ?? 0;
-    const width = layoutEl?.getBoundingClientRect().width ?? 0;
-    handle.setPointerCapture(e.pointerId);
-    let rem = app.tableView.split ?? 0;
-    const move = (ev: PointerEvent) => {
-      const px = Math.min(Math.max(ev.clientX - left, MIN_SPLIT * remPx()), width - MIN_SPLIT * remPx());
-      rem = px / remPx();
-      app.tableView = { ...app.tableView, split: rem }; // shown at once, written on release
-    };
-    const up = () => {
-      handle.removeEventListener('pointermove', move);
-      handle.removeEventListener('pointerup', up);
-      handle.removeEventListener('pointercancel', up);
-      app.setTableView({ ...app.tableView, split: Math.round(rem * 10) / 10 });
-    };
-    handle.addEventListener('pointermove', move);
-    handle.addEventListener('pointerup', up);
-    handle.addEventListener('pointercancel', up);
-  }
 
 </script>
 
-<SelectionBar {app} skip onrule={(ids) => app.newRuleFrom(ids, group?.when ?? '', group ? firstValue(group.when) : '')} />
+<SelectionBar {app} skip manual={false} onrule={(ids) => app.newRuleFrom(ids, group?.when ?? '', group ? firstValue(group.when) : '')} />
 
-<div class="layout" class:empty={!members.length} bind:this={layoutEl} style:--split={app.tableView.split ? `${app.tableView.split}rem` : undefined} style:--cols={app.tableView.split ? `${app.tableView.split}rem minmax(0, 1fr)` : undefined}>
+<div class="layout" class:empty={!members.length} bind:this={layoutEl} style:--cols={app.tableView.split ? `${app.tableView.split}rem minmax(0, 1fr)` : undefined}>
   {#if members.length}
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <span class="split" title="Breite ziehen · Doppelklick: zurücksetzen" data-testid="split" onpointerdown={startSplit} ondblclick={() => app.setTableView({ ...app.tableView, split: undefined })}></span>
+    <SplitHandle {app} container={layoutEl} />
   {/if}
   <section class="box open" class:closed={infoClosed} aria-label="Info">
     <div class="row head">
@@ -90,7 +63,7 @@
         </p>
       {/if}
       {#if skippedOpen}
-        <button class="btn" aria-keyshortcuts="Z" onclick={() => (app.skipped = new Set())}><Mn text="Übersprungene zurückholen" k="z" /></button>
+        <button class="btn" aria-keyshortcuts={KEY.unskip} onclick={() => (app.skipped = new Set())}><Mn text="Übersprungene zurückholen" k={KEY.unskip} /></button>
       {/if}
     {/if}
   </section>
@@ -123,11 +96,11 @@
       {/if}
       <div class="acts">
         <span class="act">
-          <button class="btn" aria-keyshortcuts="Ü" onclick={() => app.skip(members.map((t) => t.id))}><Mn text="Überspringen" k="Ü" /></button>
+          <button class="btn" aria-keyshortcuts={app.selection ? undefined : KEY.skip} onclick={() => app.skip(members.map((t) => t.id))}><Mn text="Überspringen" k={app.selection ? '' : KEY.skip} /></button>
         </span>
         {#if group}
           <span class="act">
-            <button class="btn" disabled={app.busy} aria-keyshortcuts="G" onclick={() => app.ignoreGroup(group.column, group.value)}><Mn text="Nie gruppieren" k="g" /></button>
+            <button class="btn" disabled={app.busy} aria-keyshortcuts={KEY.neverGroup} onclick={() => app.ignoreGroup(group.column, group.value)}><Mn text="Nie gruppieren" k={KEY.neverGroup} /></button>
           </span>
         {/if}
       </div>
@@ -137,7 +110,7 @@
       <div class="row head">
         <h2>Umsätze der Gruppe</h2>
       </div>
-      <TxTable {app} rows={members} {ctx} {sel} toggle={(id) => app.toggleSelected(id)} setSel={(n) => (app.selection = n)} testid="group-tx" />
+      <TxTable {app} rows={members} ctx={app.rowContext} {sel} toggle={(id) => app.toggleSelected(id)} setSel={(n) => (app.selection = n)} testid="group-tx" />
     </section>
 
   {:else}
@@ -166,34 +139,6 @@
       grid-template-areas: 'open list' 'group list';
       align-items: start;
       position: relative;
-    }
-    /* In the 16 px gap after the left column (default 2/5 of the row). */
-    .layout:not(.empty) .split {
-      display: block;
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      left: calc(var(--split) + 2px);
-      width: 12px;
-      cursor: col-resize;
-      touch-action: none;
-      z-index: 1;
-    }
-    .layout:not(.empty):not([style*='--split']) .split {
-      left: calc(40% - 4.4px);
-    }
-    .split::after {
-      content: '';
-      position: absolute;
-      left: 5px;
-      top: 0;
-      bottom: 0;
-      width: 2px;
-      border-radius: 1px;
-      background: var(--md-outline-variant);
-    }
-    .split:hover::after {
-      background: var(--md-primary);
     }
     .open {
       grid-area: open;
@@ -287,11 +232,5 @@
     .layout:not(.empty) {
       grid-template-columns: var(--cols, minmax(0, 1fr) minmax(0, 2fr));
     }
-    .layout:not(.empty):not([style*='--split']) .split {
-      left: calc(33.333% - 3.3px);
-    }
-  }
-  .split {
-    display: none;
   }
 </style>

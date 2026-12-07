@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { deviceLine, openWith, storeFiles } from './helpers';
+import { deviceLine, longPress, openWith, storeFiles } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 const HEAD = `"Girokonto";"DE123"\n"Zeitraum:";"01.01.2026 – 31.12.2026";\n"Kontostand vom 29.05.2026:";"9.999,99 €"\n""\n"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"\n`;
@@ -53,6 +53,29 @@ test('the back gesture closes the match dialog without importing', async ({ page
   await expect(page.getByRole('dialog')).toBeHidden();
   await expect(page.getByRole('heading', { name: 'Umsätze' })).toBeVisible();
   await expect(page.getByTestId('tx').filter({ hasText: 'C' })).toHaveCount(0);
+});
+
+test('a rule\'s Nachverfolgen comes with the import for each transaction it newly categorizes; Erledigt is for good', async ({ page }) => {
+  // Synthetic: a rule from another device that carries a note (Vincent, 2026-12-07, "Variante 2").
+  const rule = { id: 'pc:2', device: 'pc', seq: 2, ts: '2026-01-01T10:00:01.000Z', action: 'pc:2', type: 'rule', rule: 'r_pc_2', when: 'zahlungsempfaenger contains "Kiosk"', category: 'Bar', comment: 'Kiosk', followUp: 'Beleg suchen', pos: 0 };
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy'), 'log/pc.jsonl': deviceLine('pc', 'PC') + JSON.stringify(rule) + '\n' }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles(file('a.csv', HEAD + line('01.03.26', 'Kiosk Nord', 'a', '-5', 'DE1') + line('02.03.26', 'Bäcker', 'b', '-3', 'DE2')));
+  const rows = page.getByTestId('tx');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({ hasText: '⚑' })).toHaveCount(1);
+  await expect(rows.filter({ hasText: 'Kiosk Nord' })).toContainText('Beleg suchen');
+  const log = (await storeFiles(page))['log/handy.jsonl'];
+  expect(log).toContain('"type":"followup","tx":');
+  expect(log).toContain('"note":"Beleg suchen","due":null,"rule":"r_pc_2"');
+  // Erledigt, then a later statement with the same booking: the note does not come back.
+  await longPress(page, rows.filter({ hasText: 'Kiosk Nord' }).getByRole('button'));
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Nachverfolgen' }).click();
+  await page.getByRole('dialog', { name: /Nachverfolgen · 1/ }).getByRole('button', { name: 'Erledigt' }).click();
+  await expect(rows.filter({ hasText: '⚑' })).toHaveCount(0);
+  await page.getByTestId('csv-input').setInputFiles(file('b.csv', HEAD + line('01.03.26', 'Kiosk Nord', 'a', '-5', 'DE1') + line('02.03.26', 'Bäcker', 'b', '-3', 'DE2') + line('03.03.26', 'Kiosk Süd', 'c', '-4', 'DE3')));
+  await expect(rows).toHaveCount(3);
+  await expect(rows.filter({ hasText: '⚑' })).toHaveCount(1);
+  await expect(rows.filter({ hasText: 'Kiosk Süd' })).toContainText('Beleg suchen');
 });
 
 test('a broken file is refused with its reason at the bottom', async ({ page }) => {

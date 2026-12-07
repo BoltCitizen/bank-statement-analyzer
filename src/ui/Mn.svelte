@@ -4,7 +4,14 @@
    * word, desktop mnemonic, shown on the PC only). The button itself names the key in aria-keyshortcuts.
    */
   let { text, k }: { text: string; k: string } = $props();
-  const i = $derived(text.toLowerCase().indexOf(k.toLowerCase()));
+  // The letter where a word starts if there is one ("Manuell _e_ntfernen"), else its first place; no letter, no mark.
+  const i = $derived.by(() => {
+    const low = text.toLowerCase();
+    const key = k.toLowerCase();
+    if (!key) return -1;
+    for (let j = 0; j < low.length; j++) if (low[j] === key && (j === 0 || low[j - 1] === ' ')) return j;
+    return low.indexOf(key);
+  });
 </script>
 
 <!-- One element, so a flex button keeps the label as one word for screen readers and tests. -->

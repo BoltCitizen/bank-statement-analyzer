@@ -1,6 +1,7 @@
 import type { FileStore } from './store/types';
 import { mergeLogs, parseLog, type LogProblem, type State } from './log/merge';
 import type { LogEntry, NewEntry } from './log/types';
+import { ruleFollowUps } from './rules/followup';
 
 export const LOG_DIR = 'log';
 
@@ -162,7 +163,9 @@ export class DataFolder {
   }
 
   private async write(newEntries: NewEntry[], opts: { undoable?: boolean }): Promise<string> {
-    const { written, seq, action } = this.build(newEntries);
+    // A rule's Nachverfolgen comes with the step that makes the rule categorize a transaction (rules/followup.ts).
+    const notes = opts.undoable === false ? [] : ruleFollowUps(this.state, () => this.preview(newEntries), newEntries);
+    const { written, seq, action } = this.build([...newEntries, ...notes]);
     const next = [...this.own, ...written];
     // Whole file from memory: no append, no read-back of our own file.
     await this.store.write(this.logPath, next.map((e) => JSON.stringify(e) + '\n').join(''));

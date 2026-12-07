@@ -109,6 +109,13 @@ test('Enter opens the details, Escape closes them and the focus goes back to the
 test('M opens "Mehr", Escape closes the menu first, then ends the selection; N with Ctrl+Enter follows up', async ({ page }) => {
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Space');
+  // The bar shows every action that fits (Vincent, 2026-12-07: "am PC nicht unter Mehr"); a narrow window puts the rest under "Mehr".
+  const bar = page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' });
+  await expect(bar.getByRole('button', { name: 'Mehr' })).toHaveCount(0);
+  await expect(bar.getByRole('button', { name: 'Manuell entfernen' })).toBeVisible();
+  unique(await letters(page));
+  await page.setViewportSize({ width: 600, height: 720 });
+  await expect(bar.getByRole('button', { name: 'Mehr' })).toBeVisible();
   await page.keyboard.press('m');
   const menu = page.getByRole('menu', { name: 'Weitere Aktionen' });
   await expect(menu).toBeVisible();

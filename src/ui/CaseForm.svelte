@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { KEY, primary } from '../lib/shortcuts';
   import Mn from './Mn.svelte';
   import { untrack } from 'svelte';
   import Icon from './Icon.svelte';
@@ -8,7 +9,6 @@
   import { parseAmountInput } from '../lib/rules/chips';
   import { counterparty, type Transaction } from '../lib/transactions';
   import TxTable from './TxTable.svelte';
-  import type { RowContext } from '../lib/table';
   let { app }: { app: App } = $props();
 
   // The form works on a copy taken when it opens; "Speichern" writes it as one step.
@@ -52,10 +52,6 @@
   const refMatches = $derived(focus === 'ref' ? matches(qRef, 1) : []);
 
   // The case's transactions in the shared table; a long press selects (a tap shows the details), "Entfernen" takes the selected out of the case.
-  const ctx: RowContext = {
-    category: (t) => app.effective.get(t.id)?.category ?? '',
-    comment: (t) => app.notes.get(t.id) ?? '',
-  };
   let chosen = $state<Set<string> | null>(null);
   const listed = (ids: string[]) => ids.map((id) => byId.get(id)).filter((t): t is Transaction => !!t);
   function toggleChosen(id: string) {
@@ -118,7 +114,7 @@
         {#if ids.length}
           {@const missing = ids.filter((id) => !byId.has(id)).length}
           <div class="txs" data-testid="{kind}-list">
-            <TxTable {app} rows={listed(ids)} {ctx} sel={chosen} toggle={toggleChosen} setSel={(n) => (chosen = n)} testid="{kind}-tx" />
+            <TxTable {app} rows={listed(ids)} ctx={app.rowContext} sel={chosen} toggle={toggleChosen} setSel={(n) => (chosen = n)} testid="{kind}-tx" />
           </div>
           {#if missing}<p class="muted">{missing} nicht mehr vorhanden.</p>{/if}
           <div class="row">
@@ -151,7 +147,7 @@
   </div>
   <footer>
     <p class="problem" role="status">{problem ?? ''}</p>
-    <button class="btn filled" aria-keyshortcuts="Control+Enter S" title="Strg+Enter" disabled={!!problem || app.busy} onclick={save}><Mn text="Speichern" k="S" /></button>
+    <button class="btn filled" aria-keyshortcuts={primary(KEY.save)} title="Strg+Enter" disabled={!!problem || app.busy} onclick={save}><Mn text="Speichern" k={KEY.save} /></button>
   </footer>
 </div>
 

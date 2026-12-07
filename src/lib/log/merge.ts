@@ -60,6 +60,8 @@ export interface State {
   followUps: Map<string, string>;
   /** Due date of an open follow-up. */
   followUpDue: Map<string, string>;
+  /** Rule notes already given, as ruleNoteKey(tx, rule), also done ones: a rule's note never comes back. */
+  ruleNotes: Set<string>;
   /** Comment per transaction id (from the categorization). */
   comments: Map<string, string>;
   virtual: Map<string, VirtualEntry>;
@@ -93,6 +95,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
   const rules = new Map<string, RuleEntry>();
   const followUps = new Map<string, string>();
   const followUpDue = new Map<string, string>();
+  const ruleNotes = new Set<string>();
   const comments = new Map<string, string>();
   const virtual = new Map<string, VirtualEntry>();
   let migrated = false;
@@ -114,6 +117,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
     else if (e.type === 'categorize') applyCategorize(tx, e);
     else if (e.type === 'rule') rules.set(e.rule, e);
     else if (e.type === 'followup') {
+      if (e.rule) ruleNotes.add(ruleNoteKey(e.tx, e.rule));
       followUpDue.delete(e.tx);
       if (e.note === null || e.done) followUps.delete(e.tx);
       else {
@@ -151,7 +155,12 @@ export function mergeLogs(logs: LogEntry[][]): State {
   const ordered = [...rules.values()]
     .filter((r) => !r.deleted)
     .sort((a, b) => a.pos - b.pos || (a.rule < b.rule ? -1 : 1));
-  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), rules: ordered, followUps, followUpDue, comments, virtual, migrated, exclusions, groupIgnored, groupSettings, cases, categoryNotes, view, cpi };
+  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), rules: ordered, followUps, followUpDue, ruleNotes, comments, virtual, migrated, exclusions, groupIgnored, groupSettings, cases, categoryNotes, view, cpi };
+}
+
+/** Key of one rule's note on one transaction. */
+export function ruleNoteKey(tx: string, rule: string): string {
+  return `${rule}\n${tx}`;
 }
 
 function applyCategorize(tx: Map<string, TxState>, e: CategorizeEntry): void {

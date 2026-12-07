@@ -23,6 +23,7 @@ export type ColumnKey =
   | 'mref'
   | 'kref'
   | 'category'
+  | 'rule'
   | 'comment'
   | 'source';
 
@@ -64,6 +65,8 @@ export interface SortLevel {
 /** What a row shows beyond the bank columns. */
 export interface RowContext {
   category(t: Transaction): string;
+  /** How the category came about: the rule's Name (its condition without one), "manuell", or "" without category. */
+  rule(t: Transaction): string;
   comment(t: Transaction): string;
 }
 
@@ -103,6 +106,8 @@ export const COLUMNS: ColumnDef[] = [
   { key: 'mref', label: 'Mandatsreferenz', kind: 'text', min: 9, grow: 1, get: cell('Mandatsreferenz') },
   { key: 'kref', label: 'Kundenreferenz', kind: 'text', min: 9, grow: 1, get: cell('Kundenreferenz') },
   { key: 'category', label: 'Kategorie', kind: 'choice', min: 9, grow: 2, get: (t, c) => c.category(t) },
+  // Which rule gave the category, or "manuell" (Vincent, 2026-12-07: filter for every manual categorization).
+  { key: 'rule', label: 'Regel', kind: 'choice', min: 8, grow: 1, get: (t, c) => c.rule(t) },
   { key: 'comment', label: 'Kommentar', kind: 'text', min: 10, grow: 3, get: (t, c) => c.comment(t) },
   // From a statement or entered in the app.
   { key: 'source', label: 'Herkunft', kind: 'choice', min: 8, grow: 0, get: (t) => (t.virtual ? 'Virtuell' : 'Auszug') },
@@ -110,7 +115,7 @@ export const COLUMNS: ColumnDef[] = [
 
 export const COLUMN = new Map(COLUMNS.map((c) => [c.key, c]));
 
-const DEFAULT_SHOWN: ColumnKey[] = ['date', 'party', 'purpose', 'amount', 'category', 'comment'];
+const DEFAULT_SHOWN: ColumnKey[] = ['date', 'party', 'purpose', 'amount', 'category', 'rule', 'comment'];
 
 const DEFAULT_COMPACT_SHOWN: ColumnKey[] = ['date', 'party', 'purpose', 'amount', 'category', 'comment'];
 export const DEFAULT_COMPACT_COLUMNS: TableView['columns'] = [...DEFAULT_COMPACT_SHOWN.map((key) => ({ key, shown: true })), ...COLUMNS.filter((c) => !DEFAULT_COMPACT_SHOWN.includes(c.key)).map((c) => ({ key: c.key, shown: false }))];
@@ -143,10 +148,13 @@ export const MIN_WIDTH = 4;
 /** At most this many sort levels. */
 export const MAX_SORT = 3;
 
+/** Columns added later that join a stored view next to a sibling (shown on wide windows when the sibling is), not at the end. */
+const JOINS: Partial<Record<ColumnKey, ColumnKey>> = { rule: 'category' };
+
 /** Reads a stored view; anything unknown or broken falls back to the default. New columns join at the end, hidden. */
 export function normalizeView(raw: unknown): TableView {
   const v = (raw && typeof raw === 'object' ? raw : {}) as Partial<TableView>;
-  const readColumns = (raw: unknown): TableView['columns'] => {
+  const readColumns = (raw: unknown, wide: boolean): TableView['columns'] => {
     const seen = new Set<ColumnKey>();
     const columns: TableView['columns'] = [];
     for (const c of Array.isArray(raw) ? raw : []) {
@@ -154,12 +162,18 @@ export function normalizeView(raw: unknown): TableView {
       seen.add(c.key);
       columns.push({ key: c.key, shown: !!c.shown });
     }
-    if (columns.length) for (const c of COLUMNS) if (!seen.has(c.key)) columns.push({ key: c.key, shown: false });
+    if (!columns.length) return columns;
+    for (const c of COLUMNS) {
+      if (seen.has(c.key)) continue;
+      const at = columns.findIndex((x) => x.key === JOINS[c.key]);
+      if (at < 0) columns.push({ key: c.key, shown: false });
+      else columns.splice(at + 1, 0, { key: c.key, shown: wide && columns[at]!.shown });
+    }
     return columns;
   };
-  const columns = readColumns(v.columns);
+  const columns = readColumns(v.columns, true);
   if (!columns.length) return structuredClone(DEFAULT_VIEW);
-  const compactColumns = readColumns(v.compactColumns);
+  const compactColumns = readColumns(v.compactColumns, false);
   const sort = (Array.isArray(v.sort) ? v.sort : [])
     .filter((s, i, all) => s && COLUMN.has(s.key) && all.findIndex((x) => x?.key === s.key) === i)
     .slice(0, MAX_SORT)

@@ -38,3 +38,57 @@ describe('virtual transactions', () => {
     expect(virtualTransactions(f.state.virtual.values())).toEqual([]);
   });
 });
+
+describe('a rule\'s Nachverfolgen (variant 2)', () => {
+  const kiosk = (vid: string, date = '15.06.26') => ({ type: 'virtual' as const, vid, cells: { ...cells, Buchungsdatum: date }, comment: '' });
+  const rule = (extra: Record<string, unknown> = {}) => ({ type: 'rule' as const, rule: 'r1', when: 'zahlungsempfaenger contains "Kiosk"', category: 'Bar', comment: 'Kiosk', pos: 0, followUp: 'Beleg?', ...extra });
+  const lines = (f: DataFolder) => f.state.ruleNotes;
+
+  it('goes to every transaction the rule newly categorizes, in the same step, once', async () => {
+    const f = await folder();
+    await f.record([kiosk('v1')]);
+    await f.record([rule()]);
+    expect(f.state.followUps.get('v1')).toBe('Beleg?');
+    expect(lines(f).size).toBe(1);
+    // A later transaction (an import, or one entered by hand) gets it with that step.
+    await f.record([kiosk('v2', '16.06.26')]);
+    expect(f.state.followUps.get('v2')).toBe('Beleg?');
+    // Saving the rule again writes nothing new for those it already categorizes.
+    await f.record([rule({ category: 'Bargeld' })]);
+    expect(lines(f).size).toBe(2);
+    await f.undo();
+    await f.undo();
+    expect(f.state.followUps.has('v2')).toBe(false);
+  });
+
+  it('stays when the rule changes or goes; "Erledigt" removes it for good', async () => {
+    const f = await folder();
+    await f.record([kiosk('v1')]);
+    await f.record([rule()]);
+    await f.record([rule({ followUp: undefined, deleted: true })]);
+    expect(f.state.followUps.get('v1')).toBe('Beleg?');
+    await f.record([rule()]); // the rule back: v1 had the note already
+    await f.record([{ type: 'followup', tx: 'v1', note: 'Beleg?', due: null, done: true }]);
+    await f.record([{ type: 'categorize', tx: 'v1', category: 'Sonstiges', prev: null }]);
+    await f.record([{ type: 'categorize', tx: 'v1', category: null, prev: null }]);
+    expect(f.state.followUps.has('v1')).toBe(false);
+  });
+
+  it('skips what is categorized by hand or an earlier rule, and adds to a note already open', async () => {
+    const f = await folder();
+    const snack = (vid: string) => ({ type: 'virtual' as const, vid, cells: { ...cells, Verwendungszweck: 'Snack' }, comment: '' });
+    await f.record([kiosk('v1'), kiosk('v2'), snack('v3'), snack('v4')]);
+    await f.record([{ type: 'categorize', tx: 'v4', category: 'Sonstiges', prev: null }]);
+    await f.record([{ type: 'followup', tx: 'v3', note: 'Quittung', due: '2026-12-24' }]);
+    await f.record([{ type: 'rule', rule: 'r0', when: 'verwendungszweck is "Bar"', category: 'Bar', comment: '', pos: 0 }]);
+    await f.record([rule({ pos: 1 })]);
+    expect(f.state.followUps.has('v1')).toBe(false); // r0 decides "Bar" first
+    expect(f.state.followUps.has('v4')).toBe(false); // by hand
+    expect(f.state.followUps.get('v3')).toBe('Quittung · Beleg?');
+    expect(f.state.followUpDue.get('v3')).toBe('2026-12-24');
+    // Moving r1 above r0 makes it categorize v1 and v2: they get the note with that step.
+    await f.record([rule({ pos: -1 })]);
+    expect(f.state.followUps.get('v1')).toBe('Beleg?');
+    expect(f.state.followUps.get('v2')).toBe('Beleg?');
+  });
+});

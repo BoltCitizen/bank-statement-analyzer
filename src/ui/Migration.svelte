@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { KEY, primary } from '../lib/shortcuts';
   import Mn from './Mn.svelte';
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
@@ -41,7 +42,7 @@
     {/if}
   </div>
   <footer>
-    <button class="btn filled" aria-keyshortcuts="Control+Enter Ü" title="Strg+Enter" disabled={m.differences.length > 0 || app.busy} onclick={() => app.finishMigration()}><Mn text="Übernehmen" k="Ü" /></button>
+    <button class="btn filled" aria-keyshortcuts={primary(KEY.adopt)} title="Strg+Enter" disabled={m.differences.length > 0 || app.busy} onclick={() => app.finishMigration()}><Mn text="Übernehmen" k={KEY.adopt} /></button>
   </footer>
 </div>
 

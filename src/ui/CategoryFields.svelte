@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { KEY } from '../lib/shortcuts';
   import type { App } from '../lib/app.svelte';
   import Icon from './Icon.svelte';
   import Mn from './Mn.svelte';
@@ -16,6 +17,7 @@
     followUp = $bindable(''),
     allowNone = false,
     autoOpen = false,
+    followUpHint = '',
   }: {
     app: App;
     /** undefined: not chosen yet; null: "Ohne". */
@@ -26,7 +28,10 @@
     allowNone?: boolean;
     /** Open "Kategorie wählen" at once (the dialog is there to choose one). */
     autoOpen?: boolean;
+    /** Supporting text under Nachverfolgen: which transactions get it (the rule editor). */
+    followUpHint?: string;
   } = $props();
+  const hintId = $props.id();
   const choose = () => (app.pickCategory = { current: category, allowNone, onpick: (c) => (category = c) });
   onMount(() => {
     if (autoOpen) choose();
@@ -34,8 +39,8 @@
 </script>
 
 <section class="box" aria-label="Kategorie">
-  <button class="pick" aria-keyshortcuts="K" data-testid="category-field" onclick={choose}>
-    <span class="label"><Mn text="Kategorie" k="K" /></span>
+  <button class="pick" aria-keyshortcuts={KEY.category} data-testid="category-field" onclick={choose}>
+    <span class="label"><Mn text="Kategorie" k={KEY.category} /></span>
     <span class="value" class:none={category === undefined} data-testid="category-value">{category === undefined ? 'Kategorie wählen' : (category ?? 'Ohne')}<Icon name="right" /></span>
   </button>
   <label class="field">
@@ -44,7 +49,8 @@
   </label>
   <label class="field">
     <span>Nachverfolgen</span>
-    <input bind:value={followUp} autocomplete="off" placeholder="Notiz, falls nötig" />
+    <input bind:value={followUp} autocomplete="off" placeholder="Notiz, falls nötig" aria-describedby={followUpHint ? hintId : undefined} />
+    {#if followUpHint}<small id={hintId} data-testid="followup-hint">{followUpHint}</small>{/if}
   </label>
 </section>
 

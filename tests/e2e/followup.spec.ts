@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { deviceLine, longPress, openWith, picker } from './helpers';
+import { barAction, deviceLine, longPress, openWith, picker } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 
@@ -57,10 +57,9 @@ test('a transaction entered by hand is marked "Virtuell", without ≈, and takes
   const layer = page.getByRole('dialog', { name: 'Umsatz' });
   await expect(layer.getByRole('button', { name: 'Ändern' })).toHaveCount(0); // details only
   await layer.getByRole('button', { name: 'Schließen' }).click();
-  // "Ändern" is in the selection's "Mehr" menu, for one transaction entered by hand.
+  // "Ändern" is in the selection bar (under "Mehr" where it doesn't fit), for one transaction entered by hand.
   await longPress(page, v.getByRole('button'));
-  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Mehr' }).click();
-  await page.getByRole('menuitem', { name: 'Ändern' }).click();
+  await (await barAction(page, 'Ändern')).click();
   const edit = page.getByRole('dialog', { name: /virtuell/i });
   await expect(edit.getByLabel('An')).toHaveValue('Online-Shop');
   await edit.getByRole('button', { name: 'Schließen' }).click();
@@ -84,8 +83,7 @@ test('long press selects hand-entered transactions to delete', async ({ page }) 
   await expect(page.getByTestId('tx')).toHaveCount(6);
   await longPress(page, page.getByTestId('tx').filter({ hasText: 'Bargeld Kiosk' }).getByRole('button'));
   await expect(page.getByTestId('selected-count')).toHaveText('1');
-  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Mehr' }).click();
-  await page.getByRole('menuitem', { name: 'Löschen' }).click();
+  await (await barAction(page, 'Löschen')).click();
   await expect(page.getByTestId('tx')).toHaveCount(5);
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(page.getByTestId('tx')).toHaveCount(6);
