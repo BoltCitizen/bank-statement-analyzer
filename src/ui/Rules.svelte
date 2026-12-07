@@ -3,6 +3,7 @@
   import type { App } from '../lib/app.svelte';
   import { whenLabel } from '../lib/rules/chips';
   import CondText from './CondText.svelte';
+  import SelectAll from './SelectAll.svelte';
   import { longpress } from '../lib/longpress';
   let { app }: { app: App } = $props();
 
@@ -19,14 +20,6 @@
   }
 </script>
 
-{#if sel}
-  <div class="selbar" role="toolbar" aria-label="Auswahl">
-    <button class="icon-btn" aria-label="Auswahl beenden" onclick={() => (app.selection = null)}><Icon name="close" /></button>
-    <span class="count num" data-testid="selected-count">{sel.size}</span>
-    <button class="btn text" onclick={() => (app.selection = new Set(app.rules.map((r) => r.entry.rule)))}>Alle auswählen</button>
-  </div>
-{/if}
-
 <section class="box">
   <div class="row">
     <button class="btn" disabled={app.busy || !!sel} onclick={() => (app.editingRule = '')}><Icon name="add" />Neue Regel</button>
@@ -37,6 +30,7 @@
   {#if app.rules.length === 0}
     <p class="muted">Noch keine Regeln.</p>
   {:else}
+    <div class="listhead"><SelectAll ids={app.rules.map((r) => r.entry.rule)} {sel} setSel={(n) => (app.selection = n)} /></div>
     <ul>
       {#each app.rules as r (r.entry.rule)}
         <li data-testid="rule">
@@ -133,25 +127,12 @@
   .error {
     color: var(--md-error);
   }
-  .selbar {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    z-index: 3;
-    min-height: 64px;
+  /* "Alle" and the count at the head of the list (Vincent, 2026-12-07: no bar on top, nothing moves). */
+  .listhead {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 0 16px 0 4px;
-    background: var(--md-surface-container);
-  }
-  .count {
-    flex: 1;
-    font: var(--md-title-large);
-  }
-  .btn.text {
-    border: none;
+    min-height: 48px;
+    padding: 0 16px;
   }
   .actions {
     position: fixed;

@@ -415,6 +415,14 @@ export class App {
     });
   }
 
+  /** Einstellungen → "Regel erstellen": proposals with or without the Umsatztyp (one step). */
+  async setRuleUmsatztyp(on: boolean): Promise<void> {
+    await this.guard(async () => {
+      await this.folder!.record([{ type: 'ruleSettings', umsatztyp: on }]);
+      await this.saved();
+    });
+  }
+
   /** Takes a word or value back into grouping (one step). */
   async unignoreGroup(column: string, value: string): Promise<void> {
     await this.guard(async () => {

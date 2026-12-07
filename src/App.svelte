@@ -85,7 +85,8 @@
 
 {#if app.phase === 'ready'}
   <Header {app} />
-  {#if app.view !== 'settings' && !app.selection}
+  {#if app.view !== 'settings'}
+    <!-- Stays during a selection (inert there), so nothing moves (Vincent, 2026-12-07). -->
     <Nav {app} />
   {/if}
   <main>

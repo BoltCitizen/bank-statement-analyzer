@@ -66,18 +66,24 @@ describe('grouping for "Kategorisieren"', () => {
 
   it('a rule from examples: every fragment they share, joined with AND (Python suggest_condition)', async () => {
     const { txs } = await transactions();
+    // Without the Umsatztyp unless Einstellungen ask for it (Vincent, 2026-12-07).
     expect(suggestCondition(txs.slice(1, 3))).toBe(
+      'zahlungspflichtiger is "usher" AND zahlungsempfaenger is "LaNdLoRd" AND verwendungszweck contains "Contract Nr. 123.456" AND iban is "DE987" AND glaeubiger_id is "DE876" AND mandatsreferenz is "MREF-1010101"',
+    );
+    const withType = { ...DEFAULT_GROUP_SETTINGS, ruleUmsatztyp: true };
+    expect(suggestCondition(txs.slice(1, 3), [], withType)).toBe(
       'zahlungspflichtiger is "usher" AND zahlungsempfaenger is "LaNdLoRd" AND verwendungszweck contains "Contract Nr. 123.456" AND umsatztyp is "Ausgang" AND iban is "DE987" AND glaeubiger_id is "DE876" AND mandatsreferenz is "MREF-1010101"',
     );
     // Different IBANs become alternatives; nothing else is shared.
-    expect(suggestCondition(txs)).toBe('umsatztyp is "Ausgang" AND (iban is "DE111" OR iban is "DE987")');
+    expect(suggestCondition(txs, [], withType)).toBe('umsatztyp is "Ausgang" AND (iban is "DE111" OR iban is "DE987")');
+    expect(suggestCondition(txs)).toBe('(iban is "DE111" OR iban is "DE987")');
     // A shared word run stays one condition; where one example writes it differently, the longest runs with the same text are used.
     const plate = (purpose: string) =>
       ({ ...txs[1]!, id: purpose, purpose, row: { ...txs[1]!.row, Verwendungszweck: purpose } }) as (typeof txs)[number];
     expect(suggestCondition([plate('Parken AB CD 1234 Garage'), plate('AB CD 1234 Tankstelle')])).toContain('verwendungszweck contains "AB CD 1234"');
     expect(suggestCondition([plate('Parken AB-CD 1234 Garage'), plate('AB CD 1234 Tankstelle')])).toContain('verwendungszweck contains "AB" AND verwendungszweck contains "CD 1234"');
     // "Nie vorschlagen" fragments are left out.
-    expect(suggestCondition(txs.slice(1, 3), [exclusionKey('verwendungszweck', 'contract'), exclusionKey('umsatztyp', 'ausgang')])).toBe(
+    expect(suggestCondition(txs.slice(1, 3), [exclusionKey('verwendungszweck', 'contract'), exclusionKey('umsatztyp', 'ausgang')], withType)).toBe(
       'zahlungspflichtiger is "usher" AND zahlungsempfaenger is "LaNdLoRd" AND verwendungszweck contains "Nr. 123.456" AND iban is "DE987" AND glaeubiger_id is "DE876" AND mandatsreferenz is "MREF-1010101"',
     );
   });

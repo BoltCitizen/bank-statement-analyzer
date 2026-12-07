@@ -51,6 +51,8 @@ export interface GroupSettings {
   /** The same for words in proposed rules. */
   ruleMinLetters: number;
   ruleMinDigits: number;
+  /** "Regel erstellen" proposes the Umsatztyp too (Vincent, 2026-12-07: off by default; it can always be added by hand). */
+  ruleUmsatztyp: boolean;
 }
 
 export const DEFAULT_GROUP_SETTINGS: GroupSettings = {
@@ -60,6 +62,7 @@ export const DEFAULT_GROUP_SETTINGS: GroupSettings = {
   groupMinDigits: 3,
   ruleMinLetters: 2,
   ruleMinDigits: 3,
+  ruleUmsatztyp: false,
 };
 
 /** Known group columns of a list, in GROUP_COLUMNS order. */
@@ -386,13 +389,13 @@ function excluded(cond: string, ex: Exclusion[]): boolean {
  * fragments the examples share, joined with AND. Null if they share none.
  * exclusions: "Nie vorschlagen" keys (exclusionKey).
  */
-export function suggestCondition(txs: Transaction[], exclusions: Iterable<string> = [], settings: RuleMins = DEFAULT_GROUP_SETTINGS): string | null {
+export function suggestCondition(txs: Transaction[], exclusions: Iterable<string> = [], settings: RuleMins & { ruleUmsatztyp?: boolean } = DEFAULT_GROUP_SETTINGS): string | null {
   if (!txs.length) return null;
   const ex = [...exclusions].map((k) => {
     const i = k.indexOf('\u001f');
     return { field: k.slice(0, i), value: k.slice(i + 1) };
   });
-  const field = RULE_FIELDS.flatMap(([f, c]) => fieldConditions(f, c, txs, ex, settings));
+  const field = RULE_FIELDS.filter(([f]) => f !== 'umsatztyp' || settings.ruleUmsatztyp).flatMap(([f, c]) => fieldConditions(f, c, txs, ex, settings));
   const specific = new Set(field.filter((c) => c.startsWith('zahlungspflichtiger ') || c.startsWith('zahlungsempfaenger ')).map(signature));
   const party = partyConditions(txs, settings).filter((c) => !specific.has(signature(c)));
   const all = dedupe([...party, ...field].filter((c) => !excluded(c, ex)));

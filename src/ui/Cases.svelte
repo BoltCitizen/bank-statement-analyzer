@@ -3,6 +3,7 @@
   import type { App } from '../lib/app.svelte';
   import { formatCents } from '../lib/format';
   import { longpress } from '../lib/longpress';
+  import SelectAll from './SelectAll.svelte';
   let { app }: { app: App } = $props();
 
   const sel = $derived(app.selection);
@@ -16,11 +17,6 @@
 </script>
 
 {#if sel}
-  <div class="selbar" role="toolbar" aria-label="Auswahl">
-    <button class="icon-btn" aria-label="Auswahl beenden" onclick={() => (app.selection = null)}><Icon name="close" /></button>
-    <span class="count num" data-testid="selected-count">{sel.size}</span>
-    <button class="btn text" onclick={() => (app.selection = new Set(app.cases.map((c) => c.entry.cid)))}>Alle auswählen</button>
-  </div>
   <div class="actions" role="toolbar" aria-label="Aktionen für die Auswahl">
     <button disabled={app.busy} onclick={() => app.deleteCases(sel)}><Icon name="delete" /><span>Löschen</span></button>
   </div>
@@ -37,6 +33,7 @@
   {#if !app.cases.length}
     <p class="muted">Noch keine Erstattungen.</p>
   {:else}
+    <div class="listhead"><SelectAll ids={app.cases.map((c) => c.entry.cid)} {sel} setSel={(n) => (app.selection = n)} /></div>
     <ul>
       {#each app.cases as c (c.entry.cid)}
         <li data-testid="case">
@@ -115,25 +112,12 @@
   .status {
     text-align: right;
   }
-  .selbar {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    z-index: 3;
-    min-height: 64px;
+  /* "Alle" and the count at the head of the list (Vincent, 2026-12-07: no bar on top, nothing moves). */
+  .listhead {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 0 16px 0 4px;
-    background: var(--md-surface-container);
-  }
-  .count {
-    flex: 1;
-    font: var(--md-title-large);
-  }
-  .btn.text {
-    border: none;
+    min-height: 48px;
+    padding: 0 16px;
   }
   .actions {
     position: fixed;

@@ -181,3 +181,22 @@ test('the cursor goes where the finger lands: left half of a chip = before it, f
   await line.press('Enter');
   await expect(dialog.getByTestId('word').last()).toHaveText('UND');
 });
+
+test('a new rule suggests its Name from the party it looks for, until the Name is edited', async ({ page }) => {
+  await start(page);
+  await page.getByRole('button', { name: 'Neue Regel' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Neue Regel' });
+  const name = dialog.getByRole('textbox', { name: 'Name' });
+  await expect(name).toHaveValue('');
+  const line = dialog.getByTestId('cond-input');
+  await line.fill('Søstrene Grene');
+  await dialog.getByRole('option', { name: 'Partei enthält "Søstrene Grene"' }).click();
+  await expect(name).toHaveValue('Søstrene Grene');
+  await name.fill('Deko');
+  await line.fill('und');
+  await line.press('Enter');
+  await line.fill('Bar');
+  await dialog.getByRole('option', { name: 'Verwendungszweck enthält "Bar"' }).click();
+  await expect(dialog.getByTestId('cond-chip')).toHaveCount(2);
+  await expect(name).toHaveValue('Deko'); // edited by hand: kept
+});

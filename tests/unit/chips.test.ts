@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { check, condLabel, fuzzy, parseAmountInput, suggest, toTokens, whenLabel, whenParts, type Token } from '../../src/lib/rules/chips';
+import { check, condLabel, fuzzy, parseAmountInput, firstValue, suggest, suggestedName, toTokens, whenLabel, whenParts, type Token } from '../../src/lib/rules/chips';
 import { normalizeCondition } from '../../src/lib/rules/parse';
 
 const cond = (field: 'verwendungszweck' | 'betrag', op: string, ...values: string[]): Token =>
@@ -61,5 +61,16 @@ describe('chip line', () => {
       { text: ' UND NICHT Betrag < ' },
       { text: '0', value: true },
     ]);
+  });
+});
+
+describe('suggested rule name', () => {
+  it('is what the rule looks for in Empfänger*in, Zahlungspflichtige*r or Partei', () => {
+    expect(suggestedName(toTokens('zahlungsempfaenger is "Søstrene Grene"'))).toBe('Søstrene Grene');
+    expect(suggestedName(toTokens('verwendungszweck contains "Abo" AND zahlungspartei contains ("Netflix" OR "Spotify")'))).toBe('Netflix / Spotify');
+    expect(suggestedName(toTokens('NOT zahlungspflichtiger is "Bank" AND zahlungsempfaenger contains "Rewe"'))).toBe('Rewe');
+    expect(suggestedName(toTokens('verwendungszweck contains "Miete"'))).toBeNull();
+    // The group's Kriterium as fallback: only its value.
+    expect(firstValue('verwendungszweck contains "eutin"')).toBe('eutin');
   });
 });

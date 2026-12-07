@@ -10,6 +10,7 @@
   import { formatCents, formatDate } from '../lib/format';
   import { longpress } from '../lib/longpress';
   import Icon from './Icon.svelte';
+  import SelectAll from './SelectAll.svelte';
   import { WIDE_QUERY, activeFilters, addSort, applyView, clickSort, filterLabel, freezeWidths, gridTemplate, isActive, moveColumn, setWidth, shownColumns, widthsOf, type ColumnDef, type ColumnKey, type RowContext, type TableView } from '../lib/table';
   import type { Transaction } from '../lib/transactions';
   let {
@@ -53,11 +54,6 @@
 
   // Material list pattern (Vincent, 2026-12-07): tap opens, long press (or "Alle markieren") starts selection, then a tap toggles.
   const tap = (id: string) => (sel ? toggle(id) : onopen(id));
-
-  // "Alle markieren": every shown row in; again, all out, which ends the selection (Material).
-  const allChosen = $derived(rows.length > 0 && !!sel && rows.every((t) => sel.has(t.id)));
-  const someChosen = $derived(!!sel && rows.some((t) => sel.has(t.id)));
-  const markAll = () => setSel?.(allChosen ? null : new Set(rows.map((t) => t.id)));
 
   // The phone (App-Präferenzen: below 600 × 480 px) has its own column choice.
   const wideQuery = window.matchMedia(WIDE_QUERY);
@@ -150,10 +146,7 @@
 <!-- One head row, the same in every list (Vincent, 2026-12-07: nothing stacks). -->
 <div class="tools">
   {#if setSel && rows.length}
-    <label class="all" title={allChosen ? 'Keine markieren' : 'Alle markieren'}>
-      <input type="checkbox" aria-label={allChosen ? 'Keine markieren' : 'Alle markieren'} checked={allChosen} indeterminate={!allChosen && someChosen} onchange={markAll} />
-      <span class="muted">Alle</span>
-    </label>
+    <SelectAll ids={rows.map((t) => t.id)} {sel} {setSel} />
   {/if}
   {#if followUps.length || active.length}
     <div class="chips">
@@ -263,21 +256,6 @@
   .txtable {
     display: contents;
   }
-  .all {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 40px;
-    padding: 0 16px;
-    cursor: pointer;
-  }
-  .all input {
-    width: 20px;
-    height: 20px;
-    margin: 0;
-    accent-color: var(--md-primary);
-    cursor: pointer;
-  }
   ul {
     list-style: none;
     margin: 0;
@@ -297,9 +275,6 @@
     gap: 4px 8px;
     min-height: 48px;
     padding: 0 8px 0 16px;
-  }
-  .tools .all {
-    padding-left: 0;
   }
   .right {
     display: flex;

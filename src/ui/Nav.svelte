@@ -22,7 +22,7 @@
   }
 </script>
 
-<nav aria-label="Ansichten">
+<nav aria-label="Ansichten" inert={!!app.selection} class:off={!!app.selection}>
   {#each items as it (it.view)}
     <button class:active={app.view === it.view} aria-current={app.view === it.view ? 'page' : undefined} onclick={() => go(it.view)}>
       <span class="pill"><Icon name={it.icon} /></span>
@@ -32,6 +32,10 @@
 </nav>
 
 <style>
+  /* During a selection the views stay where they are but can't be switched; the selection's bar covers them on the phone. */
+  nav.off {
+    opacity: 0.38;
+  }
   nav {
     display: flex;
     justify-content: center;

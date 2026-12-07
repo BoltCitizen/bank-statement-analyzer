@@ -270,6 +270,36 @@ export function condLabel(c: Cond): string {
     .join('');
 }
 
+const NAME_FIELDS: Field[] = ['zahlungsempfaenger', 'zahlungspflichtiger', 'zahlungspartei'];
+const NAME_OPS: CondOp[] = ['is', 'contains', 'begins with', 'ends with'];
+
+/**
+ * The Name a new rule suggests: what its first condition on Empfänger*in, Zahlungspflichtige*r or
+ * Partei looks for (Vincent, 2026-12-07: Empfänger*in ist "Søstrene Grene" → "Søstrene Grene"); null without one.
+ */
+export function suggestedName(tokens: Token[]): string | null {
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i]!;
+    if (t.t !== 'cond' || tokens[i - 1]?.t === 'not') continue;
+    if (!NAME_FIELDS.includes(t.c.field) || !NAME_OPS.includes(t.c.op)) continue;
+    const vals = t.c.values.map((v) => v.trim()).filter(Boolean);
+    if (vals.length) return vals.join(' / ');
+  }
+  return null;
+}
+
+/** Only the value(s) of a condition's first part, e.g. the group's Kriterium as a rule's Name: "eutin" (Vincent, 2026-12-07). */
+export function firstValue(when: string): string {
+  let tokens: Token[];
+  try {
+    tokens = toTokens(when);
+  } catch {
+    return '';
+  }
+  const c = tokens.find((t): t is Extract<Token, { t: 'cond' }> => t.t === 'cond')?.c;
+  return c ? c.values.map((v) => v.trim()).filter(Boolean).join(' / ') : '';
+}
+
 /** The whole condition as readable parts, for lists and the group's Kriterium. */
 export function whenParts(when: string): LabelPart[] {
   let tokens: Token[];
