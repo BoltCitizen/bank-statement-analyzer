@@ -245,14 +245,6 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 0.7fr);
   }
-  /* While selecting, the check box gets a column of its own in front. */
-  .tx.selecting {
-    grid-template-columns: 32px minmax(0, 1fr) auto minmax(0, 0.7fr);
-    gap: 12px;
-    align-items: center;
-    padding: 8px 16px;
-    min-height: 56px;
-  }
   li {
     display: block;
   }
@@ -417,16 +409,11 @@
     font-size: 1rem;
     color: var(--md-on-surface-variant);
   }
-  .check {
-    font-size: 1.375rem;
-    line-height: 1;
-    flex: none;
-    width: 32px;
-    text-align: center;
-  }
+  /* Selected: colour only, no check box, so the phone keeps its width (Vincent, 2026-12-07). */
   .tx.selected {
     background: var(--md-secondary-container);
     color: var(--md-on-secondary-container);
+    box-shadow: inset 4px 0 0 var(--md-primary);
   }
   .tx {
     user-select: none;
