@@ -5,6 +5,7 @@
  */
 import { NEGATED, fieldKind, type CmpOp, type Field, type Node, type TextOp } from './ast';
 import { RuleSyntaxError, parseCondition, renderNode } from './parse';
+import { counterparty, type Transaction } from '../transactions';
 
 export type CondOp = TextOp | CmpOp | 'exists' | '!exists';
 
@@ -270,21 +271,36 @@ export function condLabel(c: Cond): string {
     .join('');
 }
 
-const NAME_FIELDS: Field[] = ['zahlungsempfaenger', 'zahlungspflichtiger', 'zahlungspartei'];
 const NAME_OPS: CondOp[] = ['is', 'contains', 'begins with', 'ends with'];
 
-/**
- * The Name a new rule suggests: what its first condition on Empfänger*in, Zahlungspflichtige*r or
- * Partei looks for (Vincent, 2026-12-07: Empfänger*in ist "Søstrene Grene" → "Søstrene Grene"); null without one.
- */
-export function suggestedName(tokens: Token[]): string | null {
+/** What a condition on this field looks for (first one, not negated); null without one. */
+function lookedFor(tokens: Token[], field: Field): string | null {
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i]!;
     if (t.t !== 'cond' || tokens[i - 1]?.t === 'not') continue;
-    if (!NAME_FIELDS.includes(t.c.field) || !NAME_OPS.includes(t.c.op)) continue;
+    if (t.c.field !== field || !NAME_OPS.includes(t.c.op)) continue;
     const vals = t.c.values.map((v) => v.trim()).filter(Boolean);
     if (vals.length) return vals.join(' / ');
   }
+  return null;
+}
+
+/**
+ * The Name a new rule suggests: the other party, never the account holder (Vincent, 2026-12-07: on an expense the
+ * Zahlungspflichtige*r is "us"). In this order: what a "Partei" condition looks for; the Name (other party) all the
+ * rule's transactions share; for expenses only, what an Empfänger*in condition looks for, for income only, a
+ * Zahlungspflichtige*r one (Empfänger*in ist "Søstrene Grene" → "Søstrene Grene"). Null without one of these.
+ * txs: the transactions the rule was made from (else the ones it matches).
+ */
+export function suggestedName(tokens: Token[], txs: Pick<Transaction, 'amountCents' | 'payer' | 'payee' | 'purpose'>[]): string | null {
+  const party = lookedFor(tokens, 'zahlungspartei');
+  if (party) return party;
+  if (!txs.length) return null;
+  // The same Name in any case ("Landlord", "LANDLORD"): as the first one writes it.
+  const names = new Set(txs.map((t) => counterparty(t).trim().toLocaleLowerCase('de')));
+  if (names.size === 1 && [...names][0]) return counterparty(txs[0]!).trim();
+  if (txs.every((t) => t.amountCents < 0)) return lookedFor(tokens, 'zahlungsempfaenger');
+  if (txs.every((t) => t.amountCents > 0)) return lookedFor(tokens, 'zahlungspflichtiger');
   return null;
 }
 

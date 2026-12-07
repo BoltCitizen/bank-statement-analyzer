@@ -47,7 +47,8 @@ test('"Neue Regel" opens the editor with everything the group shares; preview, c
   // The rule starts with everything the group's transactions share, like the Python app.
   await expect(editor.getByTestId('cond-chip')).toHaveCount(6); // no Umsatztyp unless Einstellungen ask for it
   await expect(editor.getByTestId('cond-chip').first()).toHaveText(/usher/i);
-  await expect(editor.getByRole('textbox', { name: 'Name' })).toHaveValue(/^usher$/i); // the payer it looks for is the suggested Name
+  // The Name is the other party, never the account holder: "usher" pays all of them (expenses), "Landlord" gets them (Vincent, 2026-12-07).
+  await expect(editor.getByRole('textbox', { name: 'Name' })).toHaveValue(/^landlord$/i);
   await expect(editor.getByTestId('matches')).toHaveText('4');
   await expect(editor.getByTestId('matches-note')).toHaveText('4 davon ohne Kategorie.');
   await expect(editor.getByTestId('rule-tx')).toHaveCount(0); // collapsed by default
