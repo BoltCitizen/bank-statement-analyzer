@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { deviceLine, openWith } from './helpers';
+import { deviceLine, longPress, openWith } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 
@@ -12,8 +12,7 @@ async function start(page: Page) {
 
 test('follow-up with a due date; the filter shows open ones until Erledigt', async ({ page }) => {
   await start(page);
-  await page.getByTestId('tx').filter({ hasText: 'Firma/Ausland' }).getByRole('button').click();
-  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Details' }).click();
+  await page.getByTestId('tx').filter({ hasText: 'Firma/Ausland' }).getByRole('button').click(); // a tap opens the details
   const layer = page.getByRole('dialog', { name: 'Umsatz' });
   await layer.getByRole('button', { name: 'Nachverfolgen' }).click();
   await layer.getByLabel('Nachverfolgen').fill('Beleg suchen');
@@ -26,8 +25,9 @@ test('follow-up with a due date; the filter shows open ones until Erledigt', asy
   await page.getByRole('button', { name: /Nachverfolgen · 1/ }).click();
   await expect(page.getByTestId('tx')).toHaveCount(1);
 
-  await page.getByTestId('tx').getByRole('button').click();
-  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Details' }).click();
+  await longPress(page, page.getByTestId('tx').getByRole('button'));
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Mehr' }).click();
+  await page.getByRole('menuitem', { name: 'Details' }).click(); // "Details" under "Mehr" opens the same dialog
   await layer.getByRole('button', { name: 'Erledigt' }).click();
   await layer.getByRole('button', { name: 'Schließen' }).click();
   await expect(page.getByTestId('tx')).toHaveCount(5);
@@ -50,12 +50,16 @@ test('a transaction entered by hand is marked "Virtuell", without ≈, and takes
   await expect(v).toContainText('Virtuell');
 
   await v.getByRole('button').click();
-  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Details' }).click();
   const layer = page.getByRole('dialog', { name: 'Umsatz' });
   await expect(layer.getByRole('button', { name: 'Mit Buchung verknüpfen' })).toHaveCount(0);
-  await layer.getByLabel('Suche').fill('#Einkauf');
-  await layer.getByLabel('Suche').press('Enter');
-  await expect(layer).toBeHidden();
+  await expect(layer.getByRole('button', { name: 'Ändern' })).toBeVisible();
+  await layer.getByRole('button', { name: 'Schließen' }).click();
+  await longPress(page, v.getByRole('button'));
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
+  const dialog = page.getByRole('dialog', { name: /Kategorie · 1/ });
+  await dialog.getByLabel('Suche').fill('#Einkauf');
+  await dialog.getByLabel('Suche').press('Enter');
+  await expect(dialog).toBeHidden();
   await expect(v).toContainText('Einkauf');
 });
 
@@ -67,12 +71,10 @@ test('long press selects hand-entered transactions to delete', async ({ page }) 
   await form.getByLabel('Verwendungszweck').fill('Bargeld Kiosk');
   await form.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByTestId('tx')).toHaveCount(6);
-  await page.getByTestId('tx').filter({ hasText: 'Bargeld Kiosk' }).getByRole('button').hover();
-  await page.mouse.down();
-  await page.waitForTimeout(700);
-  await page.mouse.up();
+  await longPress(page, page.getByTestId('tx').filter({ hasText: 'Bargeld Kiosk' }).getByRole('button'));
   await expect(page.getByTestId('selected-count')).toHaveText('1');
-  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Löschen' }).click();
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Mehr' }).click();
+  await page.getByRole('menuitem', { name: 'Löschen' }).click();
   await expect(page.getByTestId('tx')).toHaveCount(5);
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(page.getByTestId('tx')).toHaveCount(6);
@@ -81,17 +83,16 @@ test('long press selects hand-entered transactions to delete', async ({ page }) 
 test('"Nachverfolgen" in the selection bar sets one note for all selected; Erledigt closes them', async ({ page }) => {
   await start(page);
   const rows = page.getByTestId('tx');
-  await rows.nth(1).getByRole('button').click();
+  await longPress(page, rows.nth(1).getByRole('button'));
   await rows.nth(2).getByRole('button').click();
   const bar = page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' });
   await bar.getByRole('button', { name: 'Nachverfolgen' }).click();
   const layer = page.getByRole('dialog', { name: /Nachverfolgen · 2/ });
   await layer.getByLabel('Notiz').fill('Beleg prüfen');
-  await layer.getByLabel('Bis').fill('2026-12-20');
   await layer.getByRole('button', { name: 'Speichern' }).click();
   await expect(layer).toBeHidden();
   await expect(rows.filter({ hasText: '⚑' })).toHaveCount(2);
-  await expect(rows.nth(1)).toContainText('So 20.12. · Beleg prüfen');
+  await expect(rows.nth(1)).toContainText('Beleg prüfen');
   // One step for Rückgängig.
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(rows.filter({ hasText: '⚑' })).toHaveCount(0);

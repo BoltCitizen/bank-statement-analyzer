@@ -1,12 +1,14 @@
 <script lang="ts">
   import type { App } from '../lib/app.svelte';
-  import CategoryList from './CategoryList.svelte';
   import { counterparty } from '../lib/transactions';
   import { formatCents, formatDate } from '../lib/format';
   let { app }: { app: App } = $props();
 
   const tx = $derived(app.transactions.find((t) => t.id === app.picking));
   const cur = $derived(app.picking ? app.categories.get(app.picking) : undefined);
+  // Read-only here: a category is set through "Kategorie" in the selection bar, never from the details (Vincent, 2026-12-07).
+  const eff = $derived(app.picking ? app.effective.get(app.picking) : undefined);
+  const note = $derived(app.picking ? app.notes.get(app.picking) : undefined);
   // Follow-up: editing it inline in the transaction box.
   let fuEditing = $state(false);
   let fuNote = $state('');
@@ -44,6 +46,8 @@
         <span class="muted">{formatDate(tx.date)} · {tx.purpose}</span>
         {#if app.caseByTx.get(tx.id)}<span class="muted small" data-testid="tx-case">Erstattung: {app.caseByTx.get(tx.id)!.name}</span>{/if}
         {#if tx.virtual}<span class="muted small">Virtuell</span>{/if}
+        <span class="muted small" data-testid="tx-category">Kategorie: {eff ? `${eff.category}${eff.rule ? ' (Regel)' : ' (manuell)'}` : 'ohne'}</span>
+        {#if note}<span class="muted small note">{note}</span>{/if}
         {#if fuEditing}
           <div class="fu-edit">
             <label class="field"><span>Nachverfolgen</span><input bind:value={fuNote} autocomplete="off" onkeydown={(e) => e.key === 'Enter' && saveFollowUp()} /></label>
@@ -65,11 +69,10 @@
         {#if cur?.conflict}
           <p class="conflict" role="note">
             ⚠ Zwei Geräte haben das gleichzeitig geändert: {deviceName(cur.conflict.loser)} „{cur.conflict.loserCategory ?? 'ohne'}“,
-            {deviceName(cur.conflict.winner)} „{cur.category ?? 'ohne'}“. Es gilt die spätere Änderung, bis du hier wählst.
+            {deviceName(cur.conflict.winner)} „{cur.category ?? 'ohne'}“. Es gilt die spätere Änderung, bis eine neue Kategorie gesetzt wird.
           </p>
         {/if}
       </section>
-      <CategoryList {app} current={cur?.category ?? null} onpick={(c) => app.categorize(tx.id, c)} />
     </div>
   </div>
 {/if}
@@ -106,7 +109,10 @@
     margin: 0 auto;
   }
   .small {
-    font-size: 1rem;
+    font-size: var(--text-secondary);
+  }
+  .note {
+    white-space: pre-line;
   }
   .followup {
     margin: 0;

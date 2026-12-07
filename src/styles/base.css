@@ -126,6 +126,11 @@ input {
   :root {
     --nav-height: 80px;
   }
+  /* 16 px keeps phones from zooming into a focused field. */
+  input,
+  select {
+    font-size: 1rem;
+  }
 }
 .btn {
   white-space: nowrap;

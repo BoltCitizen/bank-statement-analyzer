@@ -64,7 +64,7 @@
     margin: 0;
   }
   .small {
-    font-size: 1rem;
+    font-size: var(--text-secondary);
   }
   .total {
     color: var(--md-on-surface-variant);
@@ -109,7 +109,7 @@
     overflow-wrap: anywhere;
   }
   .amount {
-    font-size: 1.125rem;
+    font-size: var(--text-amount);
     text-align: right;
   }
   .status {

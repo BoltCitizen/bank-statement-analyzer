@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 export const deviceLine = (id: string, name: string, seq = 1) =>
   JSON.stringify({ id: `${id}:${seq}`, device: id, seq, ts: '2026-01-01T10:00:00.000Z', action: `${id}:${seq}`, type: 'device', name }) + '\n';
@@ -25,4 +25,12 @@ export async function storeFiles(page: Page): Promise<Record<string, string>> {
   return page.evaluate(() =>
     Object.fromEntries((window as unknown as { __BSA_STORE__: { files: Map<string, string> } }).__BSA_STORE__.files),
   );
+}
+
+/** Long press (500 ms) on a row: starts selection mode (a tap opens the "Umsatz" details). */
+export async function longPress(page: Page, target: Locator): Promise<void> {
+  await target.hover();
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await page.mouse.up();
 }

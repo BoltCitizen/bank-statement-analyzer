@@ -31,6 +31,9 @@
   --md-title-medium: 500 1rem/1.5rem var(--md-font-text);
   --md-body-large: 400 1rem/1.5rem var(--md-font-text);
   --md-label-large: 500 1rem/1.25rem var(--md-font-text);
+  /* Secondary lines (date · purpose, hints) and the key amount in lists; one step smaller on the phone. */
+  --text-secondary: 1rem;
+  --text-amount: 1.125rem;
 
   --md-shape-full: 9999px;
   --md-shape-chip: 8px;
@@ -71,5 +74,15 @@
 @media (prefers-reduced-motion: reduce) {
   :root {
     --md-motion: 0ms linear;
+  }
+}
+
+/* Phone (Vincent, 2026-12-07): text one step smaller, within the Material 3 type scale (body-medium, label-large 14 px); inputs stay 16 px. */
+@media (max-width: 599px) {
+  :root {
+    --md-body-large: 400 0.875rem/1.25rem var(--md-font-text);
+    --md-label-large: 500 0.875rem/1.25rem var(--md-font-text);
+    --text-secondary: 0.875rem;
+    --text-amount: 1rem;
   }
 }

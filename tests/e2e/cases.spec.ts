@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { deviceLine, openWith } from './helpers';
+import { deviceLine, longPress, openWith } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 
@@ -60,17 +60,14 @@ test('long press deletes a case; Rückgängig brings it back', async ({ page }) 
   await form.getByLabel('Ausgabe hinzufügen').fill('landlord');
   await form.getByLabel('Ausgabe hinzufügen').press('Enter');
   await form.getByRole('button', { name: 'Speichern' }).click();
-  await page.getByTestId('case').getByRole('button').hover();
-  await page.mouse.down();
-  await page.waitForTimeout(700);
-  await page.mouse.up();
+  await longPress(page, page.getByTestId('case').getByRole('button'));
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Löschen' }).click();
   await expect(page.getByText('Noch keine Erstattungen.')).toBeVisible();
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(page.getByTestId('case')).toHaveCount(1);
 });
 
-test('the case form lists its transactions in the shared table; a tap selects, "Entfernen" takes them out', async ({ page }) => {
+test('the case form lists its transactions in the shared table; a long press selects, "Entfernen" takes them out', async ({ page }) => {
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
   await expect(page.getByTestId('tx')).toHaveCount(5);
@@ -83,6 +80,8 @@ test('the case form lists its transactions in the shared table; a tap selects, "
   await expect(form.getByTestId('exp-tx')).toHaveCount(1);
   await expect(form.getByRole('button', { name: 'Entfernen' })).toBeDisabled();
   await form.getByTestId('exp-tx').getByRole('button').click();
+  await expect(page.getByRole('dialog', { name: 'Umsatz' })).toHaveCount(0); // inside a dialog a tap opens nothing
+  await longPress(page, form.getByTestId('exp-tx').getByRole('button'));
   await expect(form.getByTestId('exp-tx').getByRole('button')).toHaveAttribute('aria-pressed', 'true');
   await form.getByRole('button', { name: 'Entfernen' }).click();
   await expect(form.getByTestId('exp-tx')).toHaveCount(0);

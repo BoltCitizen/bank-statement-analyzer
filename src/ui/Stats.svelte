@@ -196,7 +196,7 @@
             <div class="detail muted small">{r.count} {r.count === 1 ? 'Umsatz' : 'Umsätze'}{r.children.length ? `, davon ${r.transactions.length} direkt` : ''}</div>
             {#if r.transactions.length}
               <div class="txs">
-                <TxTable {app} rows={sortedTxs(r.transactions)} {ctx} sel={app.selection} toggle={(id) => app.toggleSelected(id)} testid="stat-tx" filters={false} />
+                <TxTable {app} rows={sortedTxs(r.transactions)} {ctx} sel={app.selection} toggle={(id) => app.toggleSelected(id)} setSel={(n) => (app.selection = n)} testid="stat-tx" filters={false} />
               </div>
             {/if}
           {/if}
@@ -253,7 +253,7 @@
     margin: 0;
   }
   .small {
-    font-size: 1rem;
+    font-size: var(--text-secondary);
   }
   .total {
     font-weight: 600;
@@ -303,7 +303,7 @@
     cursor: pointer;
   }
   .head {
-    font-size: 1rem;
+    font-size: var(--text-secondary);
     padding-bottom: 4px;
   }
   .head span:nth-child(3),
@@ -320,7 +320,7 @@
     flex-direction: column;
   }
   .amount {
-    font-size: 1.125rem;
+    font-size: var(--text-amount);
     text-align: right;
   }
   .status {
@@ -352,7 +352,7 @@
     .open .status {
       grid-column: 1 / -1;
       text-align: left;
-      font-size: 1rem;
+      font-size: var(--text-secondary);
     }
     .open .status:empty {
       display: none;

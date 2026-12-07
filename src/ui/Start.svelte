@@ -65,7 +65,7 @@
   </div>
 </section>
 
-<SelectionBar {app} all={shown.map((t) => t.id)} del />
+<SelectionBar {app} del />
 
 <section class="box list" aria-label="Umsätze">
   {#if followUps.length || filters.length}
@@ -86,7 +86,7 @@
   {#if app.transactions.length === 0}
     <p class="muted">Noch keine Umsätze.</p>
   {:else}
-    <TxTable {app} rows={shown} {ctx} {sel} toggle={(id) => app.toggleSelected(id)} empty="Kein Umsatz passt zu den Filtern." />
+    <TxTable {app} rows={shown} {ctx} {sel} toggle={(id) => app.toggleSelected(id)} setSel={(n) => (app.selection = n)} empty="Kein Umsatz passt zu den Filtern." />
   {/if}
 </section>
 

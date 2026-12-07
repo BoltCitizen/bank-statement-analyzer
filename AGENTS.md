@@ -27,8 +27,11 @@ Bank Statement Analyzer: an offline web app for DKB bank statements. It replaces
 ## UI
 
 - The UI is German. App-Präferenzen (Vincent's doc in claude.ai) applies in full: Material 3 Expressive, Roboto Flex / Roboto Mono, fixed "Rückgängig" button in the header, no confirmation toasts, errors only at the bottom, explicit over automatic, "≈" for estimated values.
-- **Alle Listen gleich (Vincent, 2026-12-07, a core rule):** every list of transactions in the app is the one shared component `src/ui/TxTable.svelte`, with the same layout and the same functions everywhere (Umsätze, Kategorisieren, Statistik, the rule editor, the Erstattung form). A tap only selects; a selected row shows by colour only, never by a check box; actions come from the selection bar. Never build a second transaction list.
+- **Alle Listen gleich (Vincent, 2026-12-07, a core rule):** every list of transactions in the app is the one shared component `src/ui/TxTable.svelte`, with the same layout and the same functions everywhere (Umsätze, Kategorisieren, Statistik, the rule editor, the Erstattung form). Material list pattern: a tap opens the "Umsatz" details, a long press or "Alle markieren" starts selection mode, in it a tap toggles, ✕ ends it; a selected row shows by colour only, never by a check box; actions come from the selection bar. Never build a second transaction list.
 - **No ⓘ icons (Vincent, 2026-12-07):** the UI explains itself through its labels; add an explanation only where Vincent asks for one. Fix the label instead.
+- **Material first (Vincent, 2026-12-07):** when Vincent asks for behaviour that isn't Material 3, say so before building it and offer the Material way as a choice; build what he picks.
+- **Phone type (Vincent, 2026-12-07):** on phones text is one step smaller than on the laptop, within the Material 3 type scale (body 14 px, labels 14 px); inputs stay 16 px. The tokens in `src/styles/tokens.css` do this; don't hard-code sizes in components.
+- **Manual category only through "Kategorie" (Vincent, 2026-12-07):** the "Umsatz" details dialog shows the category and never sets one. Kommentar and Nachverfolgen can be given together with the category and together with a new rule, because afterwards the transactions leave Kategorisieren.
 - Category names use the enforced spelling (hyphen-joined, each word capitalized), see `src/lib/names.ts`.
 
 ## Security

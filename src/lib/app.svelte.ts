@@ -353,19 +353,30 @@ export class App {
     });
   }
 
-  /** One category (null = none) for several transactions: one undoable step; closes the picker and ends the selection. */
-  async categorizeMany(ids: string[], category: string | null): Promise<void> {
+  /**
+   * One category (null = none) for several transactions, with an optional Kommentar on the categorization and an optional
+   * Nachverfolgen note (Vincent, 2026-12-07: both must be possible before the transactions leave Kategorisieren).
+   * One undoable step; closes the picker and ends the selection.
+   */
+  async categorizeMany(ids: string[], category: string | null, extra: { comment?: string; followUp?: string } = {}): Promise<void> {
     await this.guard(async () => {
       const name = category === null ? null : canonicalCategory(category, this.knownCategories);
       if (name === '') return;
       const f = this.folder!;
+      const comment = extra.comment?.trim() ?? '';
+      const followUp = extra.followUp?.trim() ?? '';
       this.pickingMany = null;
       this.selection = null;
       const entries: NewEntry[] = [];
       for (const tx of ids) {
         const cur = f.state.tx.get(tx);
-        if ((cur?.category ?? null) === name && !cur?.conflict) continue;
-        entries.push({ type: 'categorize', tx, category: name, prev: cur?.by ?? null });
+        if ((cur?.category ?? null) === name && !cur?.conflict && (f.state.comments.get(tx) ?? '') === comment) continue;
+        entries.push({ type: 'categorize', tx, category: name, prev: cur?.by ?? null, ...(comment ? { comment } : {}) });
+      }
+      if (followUp) {
+        for (const tx of ids) {
+          if (f.state.followUps.get(tx) !== followUp) entries.push({ type: 'followup', tx, note: followUp, due: f.state.followUpDue.get(tx) ?? null });
+        }
       }
       if (!entries.length) return;
       await f.record(entries);
@@ -468,16 +479,22 @@ export class App {
   }
 
   /** Saves the rule from the editor (rule "" = new, added at the end). Saving without a change is no step. */
-  async saveRule(r: { rule: string; when: string; category: string; comment: string }): Promise<void> {
+  async saveRule(r: { rule: string; when: string; category: string; comment: string; followUp?: { ids: string[]; note: string } }): Promise<void> {
     await this.guard(async () => {
       const f = this.folder!;
       const category = canonicalCategory(r.category, this.knownCategories);
       const cur = f.state.rules.find((x) => x.rule === r.rule);
       this.closeRuleEditor();
-      if (cur && cur.when === r.when && cur.category === category && cur.comment === r.comment) return;
+      const note = r.followUp?.note.trim() ?? '';
+      // Nachverfolgen for the affected transactions, saved with the rule as one step (Vincent, 2026-12-07).
+      const follow: NewEntry[] = note
+        ? (r.followUp?.ids ?? []).filter((tx) => f.state.followUps.get(tx) !== note).map((tx) => ({ type: 'followup', tx, note, due: f.state.followUpDue.get(tx) ?? null }))
+        : [];
+      const same = cur && cur.when === r.when && cur.category === category && cur.comment === r.comment;
+      if (same && !follow.length) return;
       const pos = cur ? cur.pos : f.state.rules.reduce((m, x) => Math.max(m, x.pos + 1), 0);
       const rule = cur ? cur.rule : `r_${f.device}_${f.ownSeq + 1}`;
-      await f.setRule({ rule, when: r.when, category, comment: r.comment, pos });
+      await f.record([...(same ? [] : [{ type: 'rule' as const, rule, when: r.when, category, comment: r.comment, pos }]), ...follow]);
       await this.saved();
     });
   }
@@ -494,8 +511,8 @@ export class App {
     });
   }
 
-  /** One follow-up note (and due date) for several transactions: one undoable step; closes the layer and ends the selection. */
-  async setFollowUpMany(ids: string[], note: string, due: string | null): Promise<void> {
+  /** One follow-up note for several transactions (a date already set is kept): one undoable step; closes the layer and ends the selection. */
+  async setFollowUpMany(ids: string[], note: string): Promise<void> {
     await this.guard(async () => {
       const st = this.folder!.state;
       const clean = note.trim();
@@ -503,8 +520,8 @@ export class App {
       this.selection = null;
       if (!clean) return;
       const entries: NewEntry[] = ids
-        .filter((tx) => st.followUps.get(tx) !== clean || (st.followUpDue.get(tx) ?? null) !== due)
-        .map((tx) => ({ type: 'followup', tx, note: clean, due }));
+        .filter((tx) => st.followUps.get(tx) !== clean)
+        .map((tx) => ({ type: 'followup', tx, note: clean, due: st.followUpDue.get(tx) ?? null }));
       if (!entries.length) return;
       await this.folder!.record(entries);
       await this.saved();
