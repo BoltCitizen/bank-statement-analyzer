@@ -117,3 +117,25 @@ test('the trash icon next to a rule deletes just that rule', async ({ page }) =>
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(rows).toHaveCount(2);
 });
+
+test('phone keyboards: deleting in the empty line removes the chip before the cursor', async ({ page }) => {
+  await start(page);
+  await page.getByRole('button', { name: 'Neue Regel' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Neue Regel' });
+  const line = dialog.getByTestId('cond-input');
+  for (const t of ['Contract', 'und', 'VISA']) {
+    await line.fill(t);
+    await line.press('Enter');
+  }
+  await expect(dialog.getByTestId('cond-chip')).toHaveCount(2);
+  // Gboard sends no Backspace keydown for an empty field: only the input event with the sentinel gone.
+  await line.evaluate((el: HTMLInputElement) => {
+    el.value = '';
+    el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward' }));
+  });
+  await expect(dialog.getByTestId('cond-chip')).toHaveCount(1);
+  await expect(dialog.getByTestId('word')).toHaveCount(1);
+  // Typed text is kept clean of the sentinel.
+  await line.fill('Miete');
+  await expect(dialog.getByRole('option').first()).toContainText('Miete');
+});

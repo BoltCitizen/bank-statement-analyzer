@@ -80,15 +80,32 @@
     else void focusLine();
   }
 
+  // Backspace in the empty line removes the token before the cursor. Phone keyboards (Gboard) send no
+  // "Backspace" keydown for an empty field, so the field always holds a zero-width space as a sentinel:
+  // deleting it is the Backspace (Vincent, 2026-12-07).
+  const SENTINEL = '\u200b';
+  function removeBefore() {
+    if (cursor === 0) return;
+    tokens = tokens.toSpliced(cursor - 1, 1);
+    cursor--;
+    openChip = null;
+  }
+  function onInput(e: Event) {
+    const el = e.currentTarget as HTMLInputElement;
+    const raw = el.value;
+    // The sentinel is gone and nothing is left: a Backspace on the empty line.
+    if (raw === '' && !typed) removeBefore();
+    typed = raw.replaceAll(SENTINEL, '');
+    el.value = SENTINEL + typed;
+    el.setSelectionRange(el.value.length, el.value.length);
+  }
   function onKey(e: KeyboardEvent) {
     if ((e.key === 'Tab' && typed.trim()) || (e.key === 'Enter' && suggestions.length)) {
       e.preventDefault();
       if (suggestions[0]) insert(suggestions[0]);
     } else if (e.key === 'Backspace' && !typed && cursor > 0) {
       e.preventDefault();
-      tokens = tokens.toSpliced(cursor - 1, 1);
-      cursor--;
-      openChip = null;
+      removeBefore();
     } else if (e.key === 'ArrowLeft' && !typed) {
       e.preventDefault();
       move(-1);
@@ -268,7 +285,8 @@
 {#snippet caretInput()}
   <input
     bind:this={input}
-    bind:value={typed}
+    value={SENTINEL + typed}
+    oninput={onInput}
     class="caret"
     aria-labelledby="cond-label"
     data-testid="cond-input"
