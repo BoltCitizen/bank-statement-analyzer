@@ -18,6 +18,8 @@ test('builds a rule in the chip line and it categorizes', async ({ page }) => {
   await start(page);
   await page.getByRole('button', { name: 'Neue Regel' }).click();
   const dialog = page.getByRole('dialog', { name: 'Neue Regel' });
+  // A full screen on every window size, the laptop too (Vincent, 2026-12-07).
+  expect((await dialog.boundingBox())!.width).toBe(page.viewportSize()!.width);
   const save = dialog.getByRole('button', { name: 'Speichern' });
   await expect(save).toBeDisabled();
   const line = dialog.getByTestId('cond-input');
