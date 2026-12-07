@@ -77,3 +77,22 @@ test('long press selects hand-entered transactions to delete', async ({ page }) 
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(page.getByTestId('tx')).toHaveCount(6);
 });
+
+test('"Nachverfolgen" in the selection bar sets one note for all selected; Erledigt closes them', async ({ page }) => {
+  await start(page);
+  const rows = page.getByTestId('tx');
+  await rows.nth(1).getByRole('button').click();
+  await rows.nth(2).getByRole('button').click();
+  const bar = page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' });
+  await bar.getByRole('button', { name: 'Nachverfolgen' }).click();
+  const layer = page.getByRole('dialog', { name: /Nachverfolgen · 2/ });
+  await layer.getByLabel('Notiz').fill('Beleg prüfen');
+  await layer.getByLabel('Bis').fill('2026-12-20');
+  await layer.getByRole('button', { name: 'Speichern' }).click();
+  await expect(layer).toBeHidden();
+  await expect(rows.filter({ hasText: '⚑' })).toHaveCount(2);
+  await expect(rows.nth(1)).toContainText('So 20.12. · Beleg prüfen');
+  // One step for Rückgängig.
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(rows.filter({ hasText: '⚑' })).toHaveCount(0);
+});
