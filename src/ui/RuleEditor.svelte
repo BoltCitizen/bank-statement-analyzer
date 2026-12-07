@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Mn from './Mn.svelte';
   import { tick, untrack } from 'svelte';
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
@@ -310,7 +311,7 @@
               </label>
             {/if}
           {/if}
-          <button class="btn filled" onclick={closeChip}>Fertig</button>
+          <button class="btn filled" aria-keyshortcuts="Control+Enter F" title="Strg+Enter" onclick={closeChip}><Mn text="Fertig" k="F" /></button>
           </div>
         </div>
       {/if}
@@ -353,7 +354,7 @@
   </div>
   <footer>
     <p class="problem" class:bad={problemBad} role="status" data-testid="rule-problem">{problem ?? ''}</p>
-    <button class="btn filled" disabled={!!problem || app.busy} onclick={save}>Speichern</button>
+    <button class="btn filled" aria-keyshortcuts="Control+Enter S" title="Strg+Enter" disabled={!!problem || app.busy} onclick={save}><Mn text="Speichern" k="S" /></button>
   </footer>
 </div>
 

@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import Mn from './Mn.svelte';
   import type { App } from '../lib/app.svelte';
   /**
    * The selection's actions, in a bar at the bottom that lies over the page, so nothing moves (Vincent,
@@ -21,24 +22,35 @@
   $effect(() => {
     if (!sel) menu = false;
   });
+  // Escape closes the open menu first, before it ends the selection.
+  $effect(() => {
+    if (!menu) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      menu = false;
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  });
   // Only transactions entered by hand can be changed or deleted.
   const allVirtual = $derived(!!sel && app.transactions.every((t) => !sel.has(t.id) || t.virtual));
 </script>
 
 {#if sel}
   <div class="actions" role="toolbar" aria-label="Aktionen für die Auswahl">
-    <button disabled={app.busy || !ids.length} onclick={() => (app.pickingMany = ids)}><Icon name="category" /><span>Kategorie</span></button>
-    <button aria-label="Regel erstellen" disabled={app.busy || !ids.length} onclick={() => onrule(ids)}><Icon name="filter" /><span>Regel</span></button>
-    <button disabled={app.busy || !ids.length} onclick={() => (app.followingUp = ids)}><Icon name="flag" /><span>Nachverfolgen</span></button>
+    <button aria-keyshortcuts="K" disabled={app.busy || !ids.length} onclick={() => (app.pickingMany = ids)}><Icon name="category" /><span><Mn text="Kategorie" k="K" /></span></button>
+    <button aria-label="Regel erstellen" aria-keyshortcuts="R" disabled={app.busy || !ids.length} onclick={() => onrule(ids)}><Icon name="filter" /><span><Mn text="Regel" k="R" /></span></button>
+    <button aria-keyshortcuts="N" disabled={app.busy || !ids.length} onclick={() => (app.followingUp = ids)}><Icon name="flag" /><span><Mn text="Nachverfolgen" k="N" /></span></button>
     <div class="more">
-      <button aria-haspopup="menu" aria-expanded={menu} onclick={() => (menu = !menu)}><Icon name="more" /><span>Mehr</span></button>
+      <button aria-haspopup="menu" aria-expanded={menu} aria-keyshortcuts="M" onclick={() => (menu = !menu)}><Icon name="more" /><span><Mn text="Mehr" k="M" /></span></button>
       {#if menu}
         <button class="scrim" aria-label="Menü schließen" onclick={() => (menu = false)}></button>
         <ul class="menu" role="menu" aria-label="Weitere Aktionen">
-          <li><button role="menuitem" disabled={app.busy || ids.length !== 1} onclick={() => ((menu = false), (app.picking = ids[0] ?? null), (app.selection = null))}><Icon name="list" /><span>Details</span></button></li>
-          {#if skip}<li><button role="menuitem" disabled={!ids.length} onclick={() => ((menu = false), app.skip(ids))}><Icon name="skip" /><span>Überspringen</span></button></li>{/if}
-          {#if allVirtual && ids.length === 1}<li><button role="menuitem" disabled={app.busy} onclick={() => ((menu = false), (app.editingVirtual = ids[0]!), (app.selection = null))}><Icon name="edit" /><span>Ändern</span></button></li>{/if}
-          {#if del && allVirtual}<li><button role="menuitem" disabled={app.busy} onclick={() => ((menu = false), app.deleteVirtual(sel))}><Icon name="delete" /><span>Löschen</span></button></li>{/if}
+          <li><button role="menuitem" aria-keyshortcuts="D" disabled={app.busy || ids.length !== 1} onclick={() => ((menu = false), (app.picking = ids[0] ?? null), (app.selection = null))}><Icon name="list" /><span><Mn text="Details" k="D" /></span></button></li>
+          {#if skip}<li><button role="menuitem" aria-keyshortcuts="Ü" disabled={!ids.length} onclick={() => ((menu = false), app.skip(ids))}><Icon name="skip" /><span><Mn text="Überspringen" k="Ü" /></span></button></li>{/if}
+          {#if allVirtual && ids.length === 1}<li><button role="menuitem" aria-keyshortcuts="Ä" disabled={app.busy} onclick={() => ((menu = false), (app.editingVirtual = ids[0]!), (app.selection = null))}><Icon name="edit" /><span><Mn text="Ändern" k="Ä" /></span></button></li>{/if}
+          {#if del && allVirtual}<li><button role="menuitem" aria-keyshortcuts="L" disabled={app.busy} onclick={() => ((menu = false), app.deleteVirtual(sel))}><Icon name="delete" /><span><Mn text="Löschen" k="L" /></span></button></li>{/if}
         </ul>
       {/if}
     </div>

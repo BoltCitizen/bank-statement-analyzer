@@ -11,6 +11,7 @@
   import { longpress } from '../lib/longpress';
   import Icon from './Icon.svelte';
   import SelectAll from './SelectAll.svelte';
+  import { ROW, rememberRow } from '../lib/keys';
   import { WIDE_QUERY, activeFilters, addSort, applyView, clickSort, filterLabel, freezeWidths, gridTemplate, isActive, moveColumn, setWidth, shownColumns, widthsOf, type ColumnDef, type ColumnKey, type RowContext, type TableView } from '../lib/table';
   import type { Transaction } from '../lib/transactions';
   let {
@@ -54,6 +55,32 @@
 
   // Material list pattern (Vincent, 2026-12-07): tap opens, long press (or "Alle markieren") starts selection, then a tap toggles.
   const tap = (id: string) => (sel ? toggle(id) : onopen(id));
+
+  // Keys (Vincent, 2026-12-07): ↑/↓ move between rows, Shift adds the rows passed to the selection, Space selects or
+  // takes out the row, Enter is a tap, Home/End go to the first and last row.
+  function rowKey(e: KeyboardEvent, i: number) {
+    const go = (j: number) => {
+      const el = tableEl?.querySelectorAll<HTMLElement>(ROW)[j];
+      if (!el) return;
+      if (e.shiftKey) {
+        for (const id of [rows[i]!.id, rows[j]!.id]) if (!sel?.has(id)) toggle(id);
+      }
+      el.focus();
+    };
+    if (e.key === ' ') {
+      e.preventDefault();
+      if (!e.repeat) toggle(rows[i]!.id);
+    } else if (e.key === 'ArrowDown' && !e.altKey) {
+      e.preventDefault();
+      go(Math.min(i + 1, rows.length - 1));
+    } else if (e.key === 'ArrowUp' && !e.altKey) {
+      e.preventDefault();
+      go(Math.max(i - 1, 0));
+    } else if (e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      go(e.key === 'Home' ? 0 : rows.length - 1);
+    }
+  }
 
   // The phone (App-Präferenzen: below 600 × 480 px) has its own column choice.
   const wideQuery = window.matchMedia(WIDE_QUERY);
@@ -218,7 +245,7 @@
         {/each}
       </div>
       <ul>
-        {#each rows as t (t.id)}
+        {#each rows as t, i (t.id)}
           {@const cat = app.categories.get(t.id)}
           {@const eff = app.effective.get(t.id)}
           <li data-testid={testid}>
@@ -228,6 +255,9 @@
               class:selected={sel?.has(t.id)}
               use:longpress={() => toggle(t.id)}
               onclick={() => tap(t.id)}
+              onkeydown={(e) => rowKey(e, i)}
+              onkeyup={(e) => e.key === ' ' && e.preventDefault()}
+              onfocus={(e) => rememberRow(e.currentTarget)}
               aria-pressed={sel ? sel.has(t.id) : undefined}
               aria-label={counterparty(t)}
             >
@@ -267,6 +297,12 @@
     background: transparent;
     text-align: left;
     cursor: pointer;
+    /* The arrows keep the row clear of the header and of the bar at the bottom. */
+    scroll-margin: 72px 0 120px;
+  }
+  .tx:focus-visible {
+    outline: 2px solid var(--md-primary);
+    outline-offset: -2px;
   }
   /* One head row: "Alle", the list's chips, "Tabelle" (Vincent, 2026-12-07: nothing stacks). */
   .tools {

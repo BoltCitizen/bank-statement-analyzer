@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Mn from './Mn.svelte';
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
   import CategorySearch from './CategorySearch.svelte';
@@ -56,7 +57,7 @@
   </div>
   <footer>
     <p class="chosen" class:none={chosen === undefined} role="status" data-testid="bulk-chosen">{chosen === undefined ? 'Kategorie wählen.' : `Kategorie: ${chosen ?? 'Ohne'}`}</p>
-    <button class="btn filled" disabled={chosen === undefined || app.busy} onclick={save}>Speichern</button>
+    <button class="btn filled" aria-keyshortcuts="Control+Enter S" title="Strg+Enter" disabled={chosen === undefined || app.busy} onclick={save}><Mn text="Speichern" k="S" /></button>
   </footer>
 </div>
 

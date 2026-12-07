@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Mn from './Mn.svelte';
   import { untrack } from 'svelte';
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
@@ -150,7 +151,7 @@
   </div>
   <footer>
     <p class="problem" role="status">{problem ?? ''}</p>
-    <button class="btn filled" disabled={!!problem || app.busy} onclick={save}>Speichern</button>
+    <button class="btn filled" aria-keyshortcuts="Control+Enter S" title="Strg+Enter" disabled={!!problem || app.busy} onclick={save}><Mn text="Speichern" k="S" /></button>
   </footer>
 </div>
 

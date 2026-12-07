@@ -166,3 +166,16 @@ button.chip::after {
   fill: currentColor;
   flex: none;
 }
+
+/* Shortcut letters (Vincent, 2026-12-07): underlined in the label, only where there is a mouse and a keyboard. */
+@media (hover: hover) and (pointer: fine) {
+  .mn {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.15em;
+  }
+}
+/* A dialog takes the focus when it opens; it needs no ring of its own. */
+[role='dialog']:focus {
+  outline: none;
+}

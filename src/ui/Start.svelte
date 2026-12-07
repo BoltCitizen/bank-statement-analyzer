@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Mn from './Mn.svelte';
   import type { App } from '../lib/app.svelte';
   import Icon from './Icon.svelte';
   import TxTable from './TxTable.svelte';
@@ -27,8 +28,8 @@
 <section class="box">
   <div class="row">
     <div class="btns">
-      <button class="btn" disabled={app.busy} onclick={() => input.click()}>CSV importieren</button>
-      <button class="btn" disabled={app.busy} onclick={() => (app.editingVirtual = '')}><Icon name="add" />Virtuell</button>
+      <button class="btn" disabled={app.busy} aria-keyshortcuts="I" onclick={() => input.click()}><Mn text="CSV importieren" k="i" /></button>
+      <button class="btn" disabled={app.busy} aria-keyshortcuts="V" onclick={() => (app.editingVirtual = '')}><Icon name="add" /><Mn text="Virtuell" k="V" /></button>
     </div>
   </div>
   <input

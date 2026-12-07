@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Mn from './Mn.svelte';
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
   /** "Nachverfolgen" for the selected transactions: one note for all of them. */
@@ -29,8 +30,8 @@
       {#if open}<p class="muted">{open} davon {open === 1 ? 'hat' : 'haben'} schon eine offene Nachverfolgung.</p>{/if}
       <label class="field"><span>Notiz</span><input bind:value={note} autocomplete="off" onkeydown={(e) => e.key === 'Enter' && save()} /></label>
       <div class="btns">
-        <button class="btn filled" disabled={!note.trim() || app.busy} onclick={save}>Speichern</button>
-        {#if open}<button class="btn" disabled={app.busy} onclick={() => app.doneFollowUpMany(ids)}>Erledigt</button>{/if}
+        <button class="btn filled" aria-keyshortcuts="Control+Enter S" title="Strg+Enter" disabled={!note.trim() || app.busy} onclick={save}><Mn text="Speichern" k="S" /></button>
+        {#if open}<button class="btn" aria-keyshortcuts="E" disabled={app.busy} onclick={() => app.doneFollowUpMany(ids)}><Mn text="Erledigt" k="E" /></button>{/if}
       </div>
     </section>
   </div>

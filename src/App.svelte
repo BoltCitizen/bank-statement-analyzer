@@ -21,6 +21,8 @@
   import TableSettings from './ui/TableSettings.svelte';
   import ColumnFilter from './ui/ColumnFilter.svelte';
   import type { App } from './lib/app.svelte';
+  import { tick } from 'svelte';
+  import { altLetter, isTyping, keyScope, selectAllBox, shortcutTarget, startRow, usable } from './lib/keys';
 
   let { app, testBuild = false }: { app: App; testBuild?: boolean } = $props();
 
@@ -60,13 +62,102 @@
     return () => document.removeEventListener('visibilitychange', onHide);
   });
 
-  $effect(() => {
-    // Escape does what the back gesture does: it closes the topmost layer or ends the selection.
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented && isOpen() && history.state?.layer === 'open') history.back();
+  // Keys on the PC (Vincent, 2026-12-07): they act in the topmost layer only, see lib/keys.ts.
+  function onKey(e: KeyboardEvent) {
+    if (e.defaultPrevented || e.isComposing) return;
+    const scope = keyScope();
+    const typing = isTyping(e.target);
+    const ctrl = e.ctrlKey || e.metaKey;
+    const press = (el: HTMLElement | null) => {
+      if (!el) return;
+      e.preventDefault();
+      el.click();
     };
+    // Escape does what the back gesture does: it closes the topmost layer or ends the selection.
+    if (e.key === 'Escape') {
+      if (isOpen() && history.state?.layer === 'open') history.back();
+      return;
+    }
+    // Ctrl+Enter saves the dialog, also from inside a field.
+    if (e.key === 'Enter' && ctrl) return press(shortcutTarget(scope, 'Control+Enter'));
+    if (typing) {
+      // Alt+letter presses the underlined button from inside a field too.
+      if (e.altKey && !ctrl) {
+        const k = altLetter(e.code);
+        if (k) press(shortcutTarget(scope, k));
+      }
+      return;
+    }
+    if (ctrl && !e.altKey) {
+      const k = e.key.toLowerCase();
+      if (k === 'z' && !e.shiftKey) return press(shortcutTarget(scope, 'Control+Z'));
+      if (k === 'a') {
+        // All rows of the list with the focus (or the first list); the box does it, so it is one path.
+        const box = selectAllBox(scope, e.target);
+        if (!box) return;
+        e.preventDefault();
+        if (!box.checked && usable(box)) box.click();
+      }
+      return;
+    }
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.altKey) {
+      // From outside a list the arrows go to the row last used, else the first one.
+      if (e.target instanceof HTMLElement && e.target.closest('[role="menu"], [role="radiogroup"], [role="listbox"]')) return;
+      const row = startRow(scope);
+      if (!row) return;
+      e.preventDefault();
+      row.focus();
+      return;
+    }
+    if (e.repeat || e.key.length !== 1) return;
+    if (e.key === '/') {
+      const search = [...scope.querySelectorAll<HTMLElement>('[data-search]')].find(usable);
+      if (search) {
+        e.preventDefault();
+        search.focus();
+      }
+      return;
+    }
+    press(shortcutTarget(scope, e.altKey ? (altLetter(e.code) ?? e.key) : e.key));
+  }
+
+  $effect(() => {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
+  });
+
+  // Focus: a layer takes it when it opens; when it closes, it goes back where it was (else to a row), so the keys go on.
+  const depth = () =>
+    [app.pendingImport, app.pickingMany, app.followingUp, app.editingCase !== null, app.editingVirtual !== null, app.editingRule !== null, app.pendingMigration, app.tableOpen, app.filtering, app.pickCategory, app.editingChip, app.picking].filter(Boolean).length;
+  let shownDepth = 0;
+  const focusStack: (Element | null)[] = [];
+  $effect(() => {
+    const d = depth();
+    const before = document.activeElement;
+    while (shownDepth < d) {
+      focusStack.push(before);
+      shownDepth++;
+    }
+    let back: Element | null = null;
+    while (shownDepth > d) {
+      back = focusStack.pop() ?? null;
+      shownDepth--;
+    }
+    const opened = focusStack.length && back === null;
+    void tick().then(() => {
+      const scope = keyScope();
+      const active = document.activeElement;
+      if (opened) {
+        if (scope !== document.body && !scope.contains(active)) {
+          scope.tabIndex = -1;
+          scope.focus({ preventScroll: true });
+        }
+        return;
+      }
+      if (active && active !== document.body && scope.contains(active)) return;
+      const to = back instanceof HTMLElement && back.isConnected && scope.contains(back) && usable(back) ? back : startRow(scope);
+      to?.focus({ preventScroll: true });
+    });
   });
 
   let layerOpen = false;

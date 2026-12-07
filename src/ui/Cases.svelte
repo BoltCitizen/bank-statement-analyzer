@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Mn from './Mn.svelte';
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
   import { formatCents } from '../lib/format';
@@ -18,13 +19,13 @@
 
 {#if sel}
   <div class="actions" role="toolbar" aria-label="Aktionen für die Auswahl">
-    <button disabled={app.busy} onclick={() => app.deleteCases(sel)}><Icon name="delete" /><span>Löschen</span></button>
+    <button aria-keyshortcuts="L" disabled={app.busy} onclick={() => app.deleteCases(sel)}><Icon name="delete" /><span><Mn text="Löschen" k="L" /></span></button>
   </div>
 {/if}
 
 <section class="box">
   <div class="row">
-    <button class="btn" disabled={app.busy || !!sel} onclick={() => (app.editingCase = '')}><Icon name="add" />Neuer Fall</button>
+    <button class="btn" disabled={app.busy || !!sel} aria-keyshortcuts="F" onclick={() => (app.editingCase = '')}><Icon name="add" /><Mn text="Neuer Fall" k="F" /></button>
     <span class="num total" data-testid="open-total">{openTotal ? `≈ ${formatCents(openTotal)} offen` : ''}</span>
   </div>
 </section>

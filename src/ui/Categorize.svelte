@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Mn from './Mn.svelte';
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
   import { GROUP_MODES, topGroup } from '../lib/group';
@@ -89,7 +90,7 @@
         </p>
       {/if}
       {#if skippedOpen}
-        <button class="btn" onclick={() => (app.skipped = new Set())}>Übersprungene zurückholen</button>
+        <button class="btn" aria-keyshortcuts="Z" onclick={() => (app.skipped = new Set())}><Mn text="Übersprungene zurückholen" k="z" /></button>
       {/if}
     {/if}
   </section>
@@ -122,11 +123,11 @@
       {/if}
       <div class="acts">
         <span class="act">
-          <button class="btn" onclick={() => app.skip(members.map((t) => t.id))}>Überspringen</button>
+          <button class="btn" aria-keyshortcuts="Ü" onclick={() => app.skip(members.map((t) => t.id))}><Mn text="Überspringen" k="Ü" /></button>
         </span>
         {#if group}
           <span class="act">
-            <button class="btn" disabled={app.busy} onclick={() => app.ignoreGroup(group.column, group.value)}>Nie gruppieren</button>
+            <button class="btn" disabled={app.busy} aria-keyshortcuts="G" onclick={() => app.ignoreGroup(group.column, group.value)}><Mn text="Nie gruppieren" k="g" /></button>
           </span>
         {/if}
       </div>

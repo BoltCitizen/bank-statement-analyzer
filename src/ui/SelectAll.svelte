@@ -10,7 +10,7 @@
 </script>
 
 <label class="all" title={allChosen ? 'Keine markieren' : 'Alle markieren'}>
-  <input type="checkbox" aria-label={allChosen ? 'Keine markieren' : 'Alle markieren'} checked={allChosen} indeterminate={!allChosen && someChosen} onchange={markAll} />
+  <input type="checkbox" data-select-all aria-keyshortcuts="Control+A" aria-label={allChosen ? 'Keine markieren' : 'Alle markieren'} checked={allChosen} indeterminate={!allChosen && someChosen} onchange={markAll} />
   {#if sel?.size}
     <span><span class="num" data-testid="selected-count">{sel.size}</span> ausgewählt</span>
   {:else}

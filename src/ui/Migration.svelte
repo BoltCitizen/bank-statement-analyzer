@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Mn from './Mn.svelte';
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
   let { app }: { app: App } = $props();
@@ -40,7 +41,7 @@
     {/if}
   </div>
   <footer>
-    <button class="btn filled" disabled={m.differences.length > 0 || app.busy} onclick={() => app.finishMigration()}>Übernehmen</button>
+    <button class="btn filled" aria-keyshortcuts="Control+Enter Ü" title="Strg+Enter" disabled={m.differences.length > 0 || app.busy} onclick={() => app.finishMigration()}><Mn text="Übernehmen" k="Ü" /></button>
   </footer>
 </div>
 

@@ -42,8 +42,29 @@
     query = q;
     input?.blur();
   }
+  // ↑/↓ go through the offers (Vincent, 2026-12-07: by keyboard); Enter takes the marked one.
+  const shownSimilar = $derived(typed && !exact ? similar : []);
+  const options = $derived<string[]>([...matches, ...shownSimilar, ...(typed && !exact ? [typed] : [])]);
+  let active = $state(-1);
+  $effect(() => {
+    void query;
+    active = -1;
+  });
+  $effect(() => {
+    if (active >= 0) document.getElementById(`cs-opt-${active}`)?.scrollIntoView({ block: 'nearest' });
+  });
   // Enter or Tab takes the best match; without one a new category only when no known one is a typo away.
   function onKey(e: KeyboardEvent) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (options.length) active = e.key === 'ArrowDown' ? Math.min(active + 1, options.length - 1) : Math.max(active - 1, 0);
+      return;
+    }
+    if (e.key === 'Enter' && active >= 0 && options[active] !== undefined) {
+      e.preventDefault();
+      pick(options[active]!);
+      return;
+    }
     if (!((e.key === 'Tab' && query.trim()) || e.key === 'Enter')) return;
     const first = exact ?? matches[0] ?? (typed && !similar.length ? typed : null);
     if (!first) return;
@@ -56,7 +77,18 @@
 <div class="search">
   <label class="field grow">
     <span>Suche</span>
-    <input bind:this={input} bind:value={query} placeholder="Suchen oder neu, Ebenen mit >" autocomplete="off" onkeydown={onKey} />
+    <input
+      bind:this={input}
+      bind:value={query}
+      placeholder="Suchen oder neu, Ebenen mit >"
+      autocomplete="off"
+      data-search
+      role="combobox"
+      aria-expanded="true"
+      aria-controls="cs-options"
+      aria-activedescendant={active >= 0 ? `cs-opt-${active}` : undefined}
+      onkeydown={onKey}
+    />
   </label>
   {#if allowNone}
     <button class="chip" class:selected={current === null} onclick={() => pick(null)}>Ohne</button>
@@ -70,22 +102,22 @@
         {/each}
       </div>
     {/if}
-    <ul aria-label="Kategorien">
-      {#each matches as c (c)}
-        <li><button class="item" class:selected={current === c} onmousedown={noSel} onclick={() => pick(c)}>{c}</button></li>
+    <ul id="cs-options" aria-label="Kategorien">
+      {#each matches as c, i (c)}
+        <li><button id="cs-opt-{i}" class="item" class:selected={current === c} class:active={active === i} onmousedown={noSel} onclick={() => pick(c)}>{c}</button></li>
       {/each}
       {#if typed && !exact}
         {#if similar.length}
           <li class="hint" data-testid="meintest-du">
             <span class="muted">Meintest du</span>
-            {#each similar as c (c)}
-              <button class="lvl" onmousedown={noSel} onclick={() => pick(c)}>{c}</button>
+            {#each shownSimilar as c, j (c)}
+              <button id="cs-opt-{matches.length + j}" class="lvl" class:active={active === matches.length + j} onmousedown={noSel} onclick={() => pick(c)}>{c}</button>
             {/each}
             <span class="muted">?</span>
           </li>
         {/if}
         <li>
-          <button class="item create" onmousedown={noSel} onclick={() => pick(typed)}>
+          <button id="cs-opt-{options.length - 1}" class="item create" class:active={active === options.length - 1} onmousedown={noSel} onclick={() => pick(typed)}>
             <span class="muted">Neu anlegen: </span>
             {#each parts as p, i (i)}{#if i}{CATEGORY_SEP}{/if}<span class:new={p.isNew}>{p.name}</span>{/each}
           </button>
@@ -143,6 +175,10 @@
     background: transparent;
     text-align: left;
     cursor: pointer;
+  }
+  .active {
+    outline: 2px solid var(--md-primary);
+    outline-offset: -2px;
   }
   .create .new {
     color: var(--md-primary);
