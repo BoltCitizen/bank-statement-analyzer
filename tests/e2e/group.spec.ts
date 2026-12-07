@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { deviceLine, longPress, openWith, storeFiles } from './helpers';
+import { barAction, deviceLine, longPress, openWith, picker, storeFiles } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 
@@ -22,8 +22,8 @@ test('Kategorisieren shows the largest group; "Manuell kategorisieren" sets one 
   await expect(page.getByTestId('selected-count')).toHaveText('4');
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
   const dialog = page.getByRole('dialog', { name: /Kategorie · 4 Umsätze/ });
-  await dialog.getByLabel('Suche').fill('#Wohnen');
-  await dialog.getByLabel('Suche').press('Enter');
+  await picker(page).getByLabel('Suche').fill('#Wohnen');
+  await picker(page).getByLabel('Suche').press('Enter');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId('open-count')).toHaveText('1');
@@ -34,7 +34,7 @@ test('Kategorisieren shows the largest group; "Manuell kategorisieren" sets one 
   await expect(page.getByTestId('open-count')).toHaveText('5');
 });
 
-test('"Neue Regel" opens the editor with everything the group shares; preview, category, comment, save; the next group comes', async ({ page }) => {
+test('"Neue Regel" opens the editor with everything the group shares; preview, category, comment, save; the next group comes', async ({ page }, info) => {
   await nav(page, 'Kategorisieren').click();
   await expect(page.getByTestId('group-label')).toHaveText(/usher/);
   await expect(page.getByRole('region', { name: 'Regel' })).toHaveCount(0); // no rule preview on the start screen
@@ -51,8 +51,17 @@ test('"Neue Regel" opens the editor with everything the group shares; preview, c
   await expect(editor.getByRole('textbox', { name: 'Name' })).toHaveValue(/^landlord$/i);
   await expect(editor.getByTestId('matches')).toHaveText('4');
   await expect(editor.getByTestId('matches-note')).toHaveText('4 davon ohne Kategorie.');
-  await expect(editor.getByTestId('rule-tx')).toHaveCount(0); // collapsed by default
-  await editor.getByRole('button', { name: /Betroffene Umsätze/ }).click();
+  if (info.project.name === 'phone') {
+    await expect(editor.getByTestId('rule-tx')).toHaveCount(0); // collapsed by default on the phone
+    await editor.getByRole('button', { name: /Betroffene Umsätze/ }).click();
+  } else {
+    // Wide windows: fields left, the list right and always open, like Kategorisieren (Vincent, 2026-12-07).
+    await expect(editor.getByRole('button', { name: /Betroffene Umsätze/ })).toHaveCount(0);
+    const fields = await editor.getByRole('region', { name: 'Bedingung' }).or(editor.locator('section.cond')).first().boundingBox();
+    const list = await editor.getByRole('region', { name: 'Betroffene Umsätze' }).boundingBox();
+    expect(list!.x).toBeGreaterThan(fields!.x + fields!.width);
+    await expect(editor.getByTestId('split')).toBeVisible();
+  }
   await expect(editor.getByTestId('rule-tx')).toHaveCount(4);
   // A tap on a row opens the Umsatz details above the editor; back returns to the editor.
   await editor.getByTestId('rule-tx').first().getByRole('button').click();
@@ -63,13 +72,13 @@ test('"Neue Regel" opens the editor with everything the group shares; preview, c
   await expect(editor).toBeVisible();
   await expect(editor.getByRole('button', { name: 'Speichern' })).toBeDisabled();
   // The category is chosen on its own screen; the search field has the keyboard, a level tap puts it away.
-  await editor.getByTestId('rule-category').click();
-  const pick = page.getByRole('dialog', { name: 'Kategorie' });
+  await editor.getByTestId('category-field').click();
+  const pick = picker(page);
   await expect(pick.getByLabel('Suche')).toBeFocused();
   await pick.getByLabel('Suche').fill('Miete');
   await pick.getByLabel('Suche').press('Enter');
   await expect(pick).toBeHidden();
-  await expect(editor.getByTestId('rule-category')).toHaveText('Miete');
+  await expect(editor.getByTestId('category-value')).toHaveText('Miete');
   await editor.getByRole('textbox', { name: 'Name' }).fill('Wohnung');
   await editor.getByRole('textbox', { name: 'Nachverfolgen' }).fill('Mietvertrag prüfen');
   await editor.getByRole('button', { name: 'Speichern' }).click();
@@ -82,6 +91,9 @@ test('"Neue Regel" opens the editor with everything the group shares; preview, c
   await expect(page.getByTestId('rule')).toHaveText([/usher.*MREF-1010101.*4.*Miete/i]);
   await page.getByTestId('rule').getByRole('button').first().click();
   await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Name' })).toHaveValue('Wohnung');
+  // The rule keeps its Nachverfolgen for the transactions it categorizes later (Vincent, 2026-12-07, "Variante 2").
+  await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Nachverfolgen' })).toHaveValue('Mietvertrag prüfen');
+  await expect(page.getByRole('dialog').getByTestId('followup-hint')).toHaveText('Für jeden Umsatz, den die Regel neu kategorisiert, auch künftige');
   await page.getByRole('dialog').getByRole('button', { name: 'Schließen' }).click();
   // Rule and Nachverfolgen for its 4 transactions are one step.
   await page.getByRole('button', { name: 'Rückgängig' }).click();
@@ -158,8 +170,8 @@ test('long press picks some transactions of the group for a category', async ({ 
   await expect(page.getByTestId('selected-count')).toHaveText('2');
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
   const dialog = page.getByRole('dialog', { name: /Kategorie · 2 Umsätze/ });
-  await dialog.getByLabel('Suche').fill('#Wohnen');
-  await dialog.getByLabel('Suche').press('Enter');
+  await picker(page).getByLabel('Suche').fill('#Wohnen');
+  await picker(page).getByLabel('Suche').press('Enter');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByTestId('open-count')).toHaveText('3');
   await expect(page.getByTestId('selected-count')).toHaveCount(0);
@@ -171,15 +183,20 @@ test('Umsätze: long press selects any transactions for one category', async ({ 
   await rows.nth(2).getByRole('button').click();
   await expect(page.getByTestId('selected-count')).toHaveText('2');
   const bar = page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' });
-  await bar.getByRole('button', { name: 'Mehr' }).click();
-  await expect(page.getByRole('menuitem', { name: 'Löschen' })).toHaveCount(0); // statement bookings can't be deleted
-  await page.getByRole('button', { name: 'Menü schließen' }).click();
+  await expect(await barAction(page, 'Löschen')).toBeDisabled(); // statement bookings can't be deleted
+  await expect(await barAction(page, 'Manuell entfernen')).toBeDisabled(); // nothing set by hand yet
+  if (await page.getByRole('menu').count()) await page.getByRole('button', { name: 'Menü schließen' }).click();
   await bar.getByRole('button', { name: 'Kategorie' }).click();
   const dialog = page.getByRole('dialog', { name: /Kategorie · 2 Umsätze/ });
-  await dialog.getByLabel('Suche').fill('#Wohnen');
-  await dialog.getByLabel('Suche').press('Enter');
+  await picker(page).getByLabel('Suche').fill('#Wohnen');
+  await picker(page).getByLabel('Suche').press('Enter');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByText('Wohnen')).toHaveCount(2);
+  // "Manuell entfernen" takes the manual category away again (Vincent, 2026-12-07); a rule or none applies.
+  await longPress(page, rows.nth(1).getByRole('button'));
+  await (await barAction(page, 'Manuell entfernen')).click();
+  await expect(page.getByText('Wohnen')).toHaveCount(1);
+  await expect(page.getByTestId('selected-count')).toHaveCount(0);
 });
 
 test('laptop: the border between the left column and the table can be dragged and is remembered', async ({ page }, info) => {

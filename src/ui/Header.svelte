@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { KEY } from '../lib/shortcuts';
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
   let { app }: { app: App } = $props();
@@ -10,7 +11,7 @@
     <button class="icon-btn" aria-label="Zurück" onclick={() => history.back()}><Icon name="back" /></button>
   {/if}
   <h1>{title}</h1>
-  <button class="icon-btn" aria-label="Rückgängig" title="Rückgängig" disabled={!app.canUndo || app.busy} onclick={() => app.undo()}>
+  <button class="icon-btn" aria-label="Rückgängig" title="Rückgängig (Strg+Z)" aria-keyshortcuts={KEY.undo} disabled={!app.canUndo || app.busy} onclick={() => app.undo()}>
     <Icon name="undo" />
   </button>
   <button

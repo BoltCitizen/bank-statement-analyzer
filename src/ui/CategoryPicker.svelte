@@ -33,7 +33,7 @@
     const out: Field[] = [];
     for (const key of BANK) {
       const c = COLUMN.get(key)!;
-      const v = c.get(tx, { category: () => '', comment: () => '' });
+      const v = c.get(tx, app.rowContext);
       if (key === 'amount') out.push({ label: c.label, value: `${tx.pending ? '≈ ' : ''}${formatCents(tx.amountCents)}`, num: true, income: tx.amountCents > 0 });
       else if (c.kind === 'date') out.push({ label: c.label, value: v ? formatDate(String(v)) : '', num: true });
       else out.push({ label: c.label, value: String(v ?? ''), num: key === 'iban' });

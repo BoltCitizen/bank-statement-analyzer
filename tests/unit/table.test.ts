@@ -29,7 +29,7 @@ function tx(id: string, date: string, cents: number, payee: string, category = '
   const row = { Buchungsdatum: '', Wertstellung: '', Status: 'Gebucht', 'Zahlungspflichtige*r': '', 'Zahlungsempfänger*in': payee, Verwendungszweck: `Zweck ${id}`, Umsatztyp: '', IBAN: '', 'Betrag (€)': '', 'Gläubiger-ID': '', Mandatsreferenz: '', Kundenreferenz: '' };
   return { id, keys: [], uids: [], files: [], row, date, amountCents: cents, payer: cents > 0 ? payee : '', payee: cents < 0 ? payee : '', purpose: `Zweck ${id}`, pending: false, cat: category } as Transaction & { cat: string };
 }
-const ctx: RowContext = { category: (t) => (t as Transaction & { cat: string }).cat, comment: () => '' };
+const ctx: RowContext = { category: (t) => (t as Transaction & { cat: string }).cat, rule: () => '', comment: () => '' };
 const ids = (list: Transaction[]) => list.map((t) => t.id);
 
 const rows = [
@@ -194,4 +194,15 @@ it('the newest stored view wins in the merged log', () => {
   const view = (seq: number, ts: string, key: 'date' | 'amount'): LogEntry => ({ ...base, id: `d:${seq}`, seq, ts, action: `d:${seq}`, type: 'view', table: { ...DEFAULT_VIEW, sort: [{ key, desc: true }] } });
   const st = mergeLogs([[view(1, '2026-01-01T00:00:00Z', 'date'), view(2, '2026-01-02T00:00:00Z', 'amount')]]);
   expect(st.view?.sort[0]?.key).toBe('amount');
+});
+
+it('"Regel" joins a stored view right after Kategorie, shown where Kategorie is (wide windows only)', () => {
+  const cols = [
+    { key: 'date' as const, shown: true },
+    { key: 'category' as const, shown: true },
+    { key: 'comment' as const, shown: true },
+  ];
+  const v = normalizeView({ columns: cols, compactColumns: cols });
+  expect(v.columns.slice(0, 4)).toEqual([cols[0], cols[1], { key: 'rule', shown: true }, cols[2]]);
+  expect(v.compactColumns!.slice(0, 4)).toEqual([cols[0], cols[1], { key: 'rule', shown: false }, cols[2]]);
 });

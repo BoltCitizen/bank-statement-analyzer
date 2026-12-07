@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 export const deviceLine = (id: string, name: string, seq = 1) =>
   JSON.stringify({ id: `${id}:${seq}`, device: id, seq, ts: '2026-01-01T10:00:00.000Z', action: `${id}:${seq}`, type: 'device', name }) + '\n';
@@ -34,3 +34,21 @@ export async function longPress(page: Page, target: Locator): Promise<void> {
   await page.waitForTimeout(700);
   await page.mouse.up();
 }
+
+/**
+ * An action of the selection bar: in the bar where it fits, else under "Mehr" (opened here). The bar shows as many as fit
+ * its width (Vincent, 2026-12-07).
+ */
+export async function barAction(page: Page, name: string): Promise<Locator> {
+  const bar = page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' });
+  await expect(bar).toBeVisible();
+  const direct = bar.getByRole('button', { name, exact: true });
+  if (await direct.count()) return direct;
+  if (!(await page.getByRole('menu', { name: 'Weitere Aktionen' }).count())) await bar.getByRole('button', { name: 'Mehr' }).click();
+  return page.getByRole('menuitem', { name, exact: true });
+}
+
+/** "Kategorie wählen", the category's own screen above the Kategorie dialog or the rule editor. */
+export const picker = (page: Page): Locator => page.getByRole('dialog', { name: 'Kategorie wählen' });
+/** The "Kategorie" dialog for the selection. */
+export const categoryDialog = (page: Page): Locator => page.getByRole('dialog', { name: /^Kategorie · / });

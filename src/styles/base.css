@@ -142,6 +142,13 @@ button.chip::after {
 .field select option {
   background: var(--md-surface-container-high);
 }
+/* Material supporting text under a field: small, in the variant colour, aligned with the field's text. */
+.field small {
+  padding: 0 16px;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--md-on-surface-variant);
+}
 .field input:focus {
   outline: 2px solid var(--md-primary);
   outline-offset: -1px;
@@ -165,4 +172,17 @@ button.chip::after {
   height: 24px;
   fill: currentColor;
   flex: none;
+}
+
+/* Shortcut letters (Vincent, 2026-12-07): underlined in the label, only where there is a mouse and a keyboard. */
+@media (hover: hover) and (pointer: fine) {
+  .mn {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.15em;
+  }
+}
+/* A dialog takes the focus when it opens; it needs no ring of its own. */
+[role='dialog']:focus {
+  outline: none;
 }

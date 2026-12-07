@@ -1,0 +1,168 @@
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { deviceLine, openWith, picker } from './helpers';
+
+// Keyboard work on the PC (Vincent, 2026-12-07): arrows, Space, Ctrl+A, letters underlined in the label, Ctrl+Enter, Escape.
+const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
+
+test.beforeEach(async ({ page }, info) => {
+  test.skip(info.project.name !== (info.title.startsWith('phone:') ? 'phone' : 'laptop'), 'keyboard and mouse, or the phone');
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
+  await expect(page.getByTestId('tx')).toHaveCount(5);
+  await page.locator('body').click({ position: { x: 1, y: 1 } });
+});
+
+/** The shortcut letters usable in the topmost layer: each once, each underlined in its button. */
+async function letters(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const shown = (el: Element) => el.getClientRects().length > 0;
+    const menu = [...document.querySelectorAll<HTMLElement>('[role="menu"]')].filter(shown).at(-1);
+    let scope: HTMLElement = document.body;
+    if (menu) scope = menu;
+    else {
+      let z = -Infinity;
+      for (const d of document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]')) {
+        if (!shown(d)) continue;
+        let dz = 0;
+        for (let e: HTMLElement | null = d; e; e = e.parentElement) {
+          const v = parseInt(getComputedStyle(e).zIndex, 10);
+          if (!Number.isNaN(v)) {
+            dz = v;
+            break;
+          }
+        }
+        if (dz >= z) [scope, z] = [d, dz];
+      }
+    }
+    const out: string[] = [];
+    for (const el of scope.querySelectorAll<HTMLElement>('[aria-keyshortcuts]')) {
+      if ((el as HTMLButtonElement).disabled || el.closest('[inert]') || !shown(el)) continue;
+      for (const k of el.getAttribute('aria-keyshortcuts')!.split(/\s+/)) {
+        if (k.length !== 1 || /\d/.test(k)) continue;
+        const mn = el.querySelector('.mn');
+        if (mn?.textContent?.toLowerCase() !== k.toLowerCase()) throw new Error(`"${k}" is not underlined in "${el.textContent}"`);
+        if (getComputedStyle(mn).textDecorationLine !== 'underline') throw new Error(`"${k}" has no underline`);
+        out.push(k.toLowerCase());
+      }
+    }
+    return out;
+  });
+}
+const unique = (keys: string[]) => expect(keys.length, keys.join(' ')).toBe(new Set(keys).size);
+
+test('arrows, Space and Ctrl+A select; K, a typed category, ↓ and Ctrl+Enter categorize; Ctrl+Z undoes', async ({ page }) => {
+  const rows = page.getByTestId('tx');
+  await page.keyboard.press('ArrowDown');
+  await expect(rows.nth(0).getByRole('button')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(rows.nth(1).getByRole('button')).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(page.getByTestId('selected-count')).toHaveText('1');
+  await expect(page.getByRole('dialog')).toHaveCount(0); // Space selects, it doesn't open
+  await page.keyboard.press('Shift+ArrowDown');
+  await expect(page.getByTestId('selected-count')).toHaveText('2');
+  await expect(rows.nth(2).getByRole('button')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Space'); // takes the focused row out again
+  await expect(page.getByTestId('selected-count')).toHaveText('1');
+  unique(await letters(page));
+  await page.keyboard.press('k');
+  const dialog = page.getByRole('dialog', { name: /Kategorie · 1/ });
+  await expect(picker(page).getByLabel('Suche')).toBeFocused();
+  await page.keyboard.type('#Wohnen');
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByTestId('category-value')).toHaveText('Wohnen');
+  await page.keyboard.press('Control+Enter');
+  await expect(dialog).toBeHidden();
+  await expect(rows.nth(1)).toContainText('Wohnen');
+
+  // Ctrl+A selects the whole list; the category is found by typing and ↓.
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Control+a');
+  await expect(page.getByTestId('selected-count')).toHaveText('5');
+  await page.keyboard.press('k');
+  await page.keyboard.type('woh');
+  await page.keyboard.press('ArrowDown');
+  await expect(picker(page).getByRole('list', { name: 'Kategorien' }).getByRole('button', { name: 'Wohnen', exact: true })).toHaveClass(/active/);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Control+Enter');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(rows.filter({ hasText: 'Wohnen' })).toHaveCount(5);
+  await page.keyboard.press('Control+z');
+  await expect(rows.filter({ hasText: 'Wohnen' })).toHaveCount(1);
+});
+
+test('Enter opens the details, Escape closes them and the focus goes back to the row', async ({ page }) => {
+  const rows = page.getByTestId('tx');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  const details = page.getByRole('dialog', { name: 'Umsatz' });
+  await expect(details).toBeVisible();
+  await page.keyboard.press('ArrowDown'); // the list behind the details doesn't move
+  await expect(rows.nth(1).getByRole('button')).not.toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(details).toBeHidden();
+  await expect(rows.nth(1).getByRole('button')).toBeFocused();
+});
+
+test('M opens "Mehr", Escape closes the menu first, then ends the selection; N with Ctrl+Enter follows up', async ({ page }) => {
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Space');
+  // The bar shows every action that fits (Vincent, 2026-12-07: "am PC nicht unter Mehr"); a narrow window puts the rest under "Mehr".
+  const bar = page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' });
+  await expect(bar.getByRole('button', { name: 'Mehr' })).toHaveCount(0);
+  await expect(bar.getByRole('button', { name: 'Manuell entfernen' })).toBeVisible();
+  unique(await letters(page));
+  await page.setViewportSize({ width: 600, height: 720 });
+  await expect(bar.getByRole('button', { name: 'Mehr' })).toBeVisible();
+  await page.keyboard.press('m');
+  const menu = page.getByRole('menu', { name: 'Weitere Aktionen' });
+  await expect(menu).toBeVisible();
+  unique(await letters(page));
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(page.getByTestId('selected-count')).toHaveText('1');
+  await page.keyboard.press('n');
+  const form = page.getByRole('dialog', { name: /Nachverfolgen · 1/ });
+  await form.getByLabel('Notiz').fill('Beleg suchen');
+  await page.keyboard.press('Control+Enter');
+  await expect(form).toBeHidden();
+  await expect(page.getByTestId('tx').filter({ hasText: '⚑' })).toHaveCount(1);
+  await expect(page.getByTestId('selected-count')).toHaveCount(0);
+  await page.keyboard.press('Escape'); // nothing open: nothing happens
+  await expect(page.getByTestId('tx')).toHaveCount(5);
+});
+
+test('1 to 5 switch the view; in Kategorisieren Ü skips the group and R makes a rule from the selection', async ({ page }) => {
+  await page.keyboard.press('2');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kategorisieren');
+  const label = page.getByTestId('group-label');
+  const first = await label.textContent();
+  unique(await letters(page));
+  // A German keyboard's Ü key (Playwright's keyboard knows US keys only).
+  await page.evaluate(() => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'ü', code: 'BracketLeft', bubbles: true, cancelable: true })));
+  await expect(label).not.toHaveText(first!);
+  await page.keyboard.press('z'); // "Übersprungene zurückholen"
+  await expect(label).toHaveText(first!);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Control+a');
+  unique(await letters(page));
+  await page.keyboard.press('r');
+  const editor = page.getByRole('dialog', { name: 'Neue Regel' });
+  await expect(editor).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(editor).toBeHidden();
+  await page.keyboard.press('5');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Regeln');
+  unique(await letters(page));
+});
+
+test('phone: no letters underlined (Vincent, 2026-12-07: PC only)', async ({ page }) => {
+  await page.getByTestId('tx').first().getByRole('button').click();
+  await page.getByRole('dialog', { name: 'Umsatz' }).getByRole('button', { name: 'Schließen' }).click();
+  await page.getByRole('checkbox', { name: 'Alle markieren' }).click();
+  const k = page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).locator('.mn').first();
+  await expect(k).toHaveText('K');
+  await expect(k).toHaveCSS('text-decoration-line', 'none');
+});

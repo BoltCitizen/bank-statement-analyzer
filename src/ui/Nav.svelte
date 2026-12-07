@@ -23,8 +23,9 @@
 </script>
 
 <nav aria-label="Ansichten" inert={!!app.selection} class:off={!!app.selection}>
-  {#each items as it (it.view)}
-    <button class:active={app.view === it.view} aria-current={app.view === it.view ? 'page' : undefined} onclick={() => go(it.view)}>
+  {#each items as it, i (it.view)}
+    <!-- Keys 1 to 5 switch the view on the PC (Vincent, 2026-12-07). -->
+    <button title="{it.label} ({i + 1})" aria-keyshortcuts={String(i + 1)} class:active={app.view === it.view} aria-current={app.view === it.view ? 'page' : undefined} onclick={() => go(it.view)}>
       <span class="pill"><Icon name={it.icon} /></span>
       <span>{it.label}</span>
     </button>

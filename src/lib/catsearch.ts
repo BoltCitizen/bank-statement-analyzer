@@ -165,22 +165,28 @@ export function pathParts(path: string, known: readonly string[]): { name: strin
 
 /**
  * Children to go one level deeper from the query: the next level of every known category under the
- * typed prefix (the levels before the last one), filtered by the last level as typed. Each is returned
- * with the query that selects it and opens the level below.
+ * typed prefix (the levels before the last one), filtered by the last level as typed. Each comes with
+ * the query that opens the level below, its full category name, and whether it is a leaf (no known
+ * category below it): a leaf is chosen at once (Vincent, 2026-12-07: no second tap at the bottom).
  */
-export function deeperOptions(query: string, known: readonly string[]): { name: string; query: string }[] {
+export function deeperOptions(query: string, known: readonly string[]): { name: string; query: string; path: string; leaf: boolean }[] {
   const parts = splitQuery(query);
   const prefix = parts.slice(0, -1).filter(Boolean);
   const last = parts[parts.length - 1] ?? '';
-  const seen = new Map<string, string>();
+  const seen = new Map<string, { name: string; levels: string[]; leaf: boolean }>();
   for (const c of known) {
     const levels = c.split(CATEGORY_SEP);
     if (levels.length <= prefix.length) continue;
     if (!prefix.every((p, i) => categoryKey(p) === categoryKey(levels[i]!))) continue;
     const child = levels[prefix.length]!;
     if (last && !levelScore(last, child)) continue;
-    const path = levels.slice(0, prefix.length + 1);
-    if (!seen.has(categoryKey(child))) seen.set(categoryKey(child), path.join(' > ') + ' > ');
+    const key = categoryKey(child);
+    const deeper = levels.length > prefix.length + 1;
+    const had = seen.get(key);
+    if (had) had.leaf &&= !deeper;
+    else seen.set(key, { name: child, levels: levels.slice(0, prefix.length + 1), leaf: !deeper });
   }
-  return [...seen.entries()].map(([, q]) => ({ name: q.slice(0, -3).split(' > ').pop()!, query: q })).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  return [...seen.values()]
+    .map((o) => ({ name: o.name, query: o.levels.join(' > ') + ' > ', path: o.levels.join(CATEGORY_SEP), leaf: o.leaf }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'de'));
 }

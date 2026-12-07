@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { KEY, primary } from '../lib/shortcuts';
+  import Mn from './Mn.svelte';
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
   import { counterparty } from '../lib/transactions';
@@ -44,7 +46,7 @@
     {/each}
   </div>
   <footer>
-    <button class="btn filled" disabled={!done || app.busy} onclick={() => app.finishImport(choices as (string | null)[])}>Importieren</button>
+    <button class="btn filled" aria-keyshortcuts={primary(KEY.importCsv)} title="Strg+Enter" disabled={!done || app.busy} onclick={() => app.finishImport(choices as (string | null)[])}><Mn text="Importieren" k={KEY.importCsv} /></button>
   </footer>
 </div>
 

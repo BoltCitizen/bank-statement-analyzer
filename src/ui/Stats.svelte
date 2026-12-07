@@ -6,7 +6,6 @@
   import { EXPORT_FORMATS, exportFile, statsSheet, type ExportFormat } from '../lib/export';
   import SelectionBar from './SelectionBar.svelte';
   import TxTable from './TxTable.svelte';
-  import type { RowContext } from '../lib/table';
   import { formatCents, formatDate } from '../lib/format';
   let { app }: { app: App } = $props();
 
@@ -113,10 +112,6 @@
   ];
 
   // The bookings of an opened category in the shared table, in the stored order.
-  const ctx: RowContext = {
-    category: (t) => app.effective.get(t.id)?.category ?? '',
-    comment: (t) => app.notes.get(t.id) ?? '',
-  };
 </script>
 
 <SelectionBar {app} />
@@ -195,7 +190,7 @@
             <div class="detail muted small">{r.count} {r.count === 1 ? 'Umsatz' : 'Umsätze'}{r.children.length ? `, davon ${r.transactions.length} direkt` : ''}</div>
             {#if r.transactions.length}
               <div class="txs">
-                <TxTable {app} rows={r.transactions} {ctx} sel={app.selection} toggle={(id) => app.toggleSelected(id)} setSel={(n) => (app.selection = n)} testid="stat-tx" />
+                <TxTable {app} rows={r.transactions} ctx={app.rowContext} sel={app.selection} toggle={(id) => app.toggleSelected(id)} setSel={(n) => (app.selection = n)} testid="stat-tx" />
               </div>
             {/if}
           {/if}

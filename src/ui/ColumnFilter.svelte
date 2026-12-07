@@ -39,11 +39,7 @@
 
   // Choice: search with suggestions, chosen values as chips.
   let query = $state('');
-  const ctx = {
-    category: (t: { id: string }) => app.effective.get(t.id)?.category ?? '',
-    comment: (t: { id: string }) => app.notes.get(t.id) ?? '',
-  };
-  const values = $derived(def.kind === 'choice' ? choiceValues(def, rows, ctx) : []);
+  const values = $derived(def.kind === 'choice' ? choiceValues(def, rows, app.rowContext) : []);
   const offered = $derived.by(() => {
     if (f.kind !== 'choice') return [];
     const chosen = f.values;

@@ -1,7 +1,10 @@
 <script lang="ts">
+  import { KEY, primary } from '../lib/shortcuts';
+  import Mn from './Mn.svelte';
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
-  import CategorySearch from './CategorySearch.svelte';
+  import CategoryFields from './CategoryFields.svelte';
+  import { untrack } from 'svelte';
   import { formatCents } from '../lib/format';
   let { app }: { app: App } = $props();
 
@@ -24,11 +27,13 @@
     comment = sharedComment;
   });
   // Choosing only marks the category; "Speichern" saves it with Kommentar and Nachverfolgen (Vincent, 2026-12-07: "nur Speichern speichert").
-  // undefined: nothing chosen yet; null: "Ohne".
+  // undefined: nothing chosen yet; null: "Ohne". The same fields in the same order as the rule editor (CategoryFields).
   let chosen = $state<string | null | undefined>(undefined);
   $effect(() => {
     if (typeof current === 'string') chosen = current;
   });
+  // The dialog is there to choose one: "Kategorie wählen" opens at once unless they already share one.
+  const autoOpen = untrack(() => typeof current !== 'string');
   const save = () => chosen !== undefined && app.categorizeMany(ids, chosen, { comment, followUp });
 </script>
 
@@ -43,20 +48,12 @@
         <span>Summe</span>
         <span class="num" class:income={sum > 0}>{formatCents(sum)}</span>
       </div>
-      <label class="field">
-        <span>Kommentar</span>
-        <input bind:value={comment} autocomplete="off" />
-      </label>
-      <label class="field">
-        <span>Nachverfolgen</span>
-        <input bind:value={followUp} autocomplete="off" placeholder="Notiz, falls nötig" />
-      </label>
     </section>
-    <CategorySearch {app} current={chosen} onpick={(c) => (chosen = c)} />
+    <CategoryFields {app} bind:category={chosen} bind:comment bind:followUp allowNone {autoOpen} />
   </div>
   <footer>
-    <p class="chosen" class:none={chosen === undefined} role="status" data-testid="bulk-chosen">{chosen === undefined ? 'Kategorie wählen.' : `Kategorie: ${chosen ?? 'Ohne'}`}</p>
-    <button class="btn filled" disabled={chosen === undefined || app.busy} onclick={save}>Speichern</button>
+    <p class="chosen" role="status" data-testid="bulk-chosen">{chosen === undefined ? 'Kategorie wählen.' : ''}</p>
+    <button class="btn filled" aria-keyshortcuts={primary(KEY.save)} title="Strg+Enter" disabled={chosen === undefined || app.busy} onclick={save}><Mn text="Speichern" k={KEY.save} /></button>
   </footer>
 </div>
 
@@ -95,7 +92,6 @@
     display: flex;
     align-items: center;
     gap: 8px 16px;
-    flex-wrap: wrap;
     padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
     max-width: 720px;
     width: 100%;
@@ -107,7 +103,7 @@
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  .chosen.none {
+  .chosen {
     color: var(--md-on-surface-variant);
   }
   @media (min-width: 600px) and (min-height: 480px) {

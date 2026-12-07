@@ -13,9 +13,10 @@ import { CSV_FOLDER_ERROR, findCsv } from './store/csvguard';
 import { caseOf, caseView, type CaseView } from './cases';
 import type { CaseEntry } from './log/types';
 import { compileRules, effectiveCategories, type CompiledRule, type Effective } from './rules/apply';
+import { whenLabel } from './rules/chips';
 import { DEFAULT_GROUP_SETTINGS, suggestCondition, type GroupColumn, type GroupMode, type GroupSettings } from './group';
 import { CpiFormatError, mergeCpi, parseCpiCsv, type Cpi } from './cpi';
-import { DEFAULT_VIEW, MAIN_LIST, mergedComment, normalizeView, setFilter, type ColumnKey, type Filter, type TableList, type TableView } from './table';
+import { DEFAULT_VIEW, MAIN_LIST, mergedComment, normalizeView, setFilter, type ColumnKey, type Filter, type RowContext, type TableList, type TableView } from './table';
 
 /** Result line of the last import, shown in the import box. */
 export interface ImportResult {
@@ -70,7 +71,9 @@ export class App {
   /** Several transactions whose category is being chosen at once. */
   pickingMany = $state.raw<string[] | null>(null);
   /** The category search as its own screen for a form (rule editor): what is set now and who takes the pick. */
-  pickCategory = $state.raw<{ current: string | null; onpick: (category: string) => void } | null>(null);
+  pickCategory = $state.raw<{ current: string | null | undefined; allowNone?: boolean; onpick: (category: string | null) => void } | null>(null);
+  /** Set by the open category search: goes up one level, false at the top (the back gesture then closes it). */
+  categoryUp: (() => boolean) | null = null;
   /** The rule editor's "Bedingung ändern" is open as its own screen (for the back gesture). */
   editingChip = $state(false);
   /** Transactions a follow-up is being set for (the "Nachverfolgen" layer from the selection). */
@@ -117,6 +120,21 @@ export class App {
   ruleCounts = $state.raw<Map<string, number>>(new Map());
   /** All notes per transaction, merged into one text (column "Kommentar"). */
   notes = $state.raw<Map<string, string>>(new Map());
+  /** Each rule's label in the column "Regel": its Name, or its condition when it has none. */
+  ruleNames = $state.raw<Map<string, string>>(new Map());
+  /** What every list shows for a transaction's Kategorie, Regel and Kommentar: one place for all of them. */
+  readonly rowContext: RowContext = {
+    category: (t) => this.effective.get(t.id)?.category ?? '',
+    rule: (t) => this.ruleLabel(t.id),
+    comment: (t) => this.notes.get(t.id) ?? '',
+  };
+
+  /** The column "Regel" (Vincent, 2026-12-07): the rule that gave the category, "manuell" (which wins over any rule), or "". */
+  ruleLabel(tx: string): string {
+    const e = this.effective.get(tx);
+    if (!e) return '';
+    return e.rule ? (this.ruleNames.get(e.rule) ?? e.rule) : 'manuell';
+  }
   /** Consumer price index: bundled values with imported ones on top. */
   cpi = $state.raw<Cpi>(mergeCpi([]));
   /** Layout of the transactions table. Changes show at once and are written shortly after. */
@@ -295,6 +313,7 @@ export class App {
     this.cpi = mergeCpi(st?.cpi ?? []);
     this.effective = st ? effectiveCategories(this.transactions, st.tx, this.rules, { comments: st.comments, followUps: st.followUps }) : new Map();
     const ruleComment = new Map(this.rules.map((r) => [r.entry.rule, r.entry.note || r.entry.comment]));
+    this.ruleNames = new Map(this.rules.map((r) => [r.entry.rule, r.entry.comment || whenLabel(r.entry.when)]));
     const notes = new Map<string, string>();
     for (const t of this.transactions) {
       const eff = this.effective.get(t.id);
@@ -367,6 +386,12 @@ export class App {
    * Nachverfolgen note (Vincent, 2026-12-07: both must be possible before the transactions leave Kategorisieren).
    * One undoable step; closes the picker and ends the selection.
    */
+  /** "Manuell entfernen": the selected ones lose their manual category in one step; a rule or none applies again. */
+  async uncategorizeMany(ids: string[]): Promise<void> {
+    const manual = ids.filter((id) => !!this.folder?.state.tx.get(id)?.category);
+    await this.categorizeMany(manual, null);
+  }
+
   async categorizeMany(ids: string[], category: string | null, extra: { comment?: string; followUp?: string } = {}): Promise<void> {
     await this.guard(async () => {
       const name = category === null ? null : canonicalCategory(category, this.knownCategories);
@@ -498,23 +523,22 @@ export class App {
     });
   }
 
-  /** Saves the rule from the editor (rule "" = new, added at the end). Saving without a change is no step. */
-  async saveRule(r: { rule: string; when: string; category: string; comment: string; note: string; followUp?: { ids: string[]; note: string } }): Promise<void> {
+  /**
+   * Saves the rule from the editor (rule "" = new, added at the end). Saving without a change is no step. Its
+   * Nachverfolgen goes to every transaction it starts to categorize, now and later (DataFolder.write, rules/followup.ts).
+   */
+  async saveRule(r: { rule: string; when: string; category: string; comment: string; note: string; followUp: string }): Promise<void> {
     await this.guard(async () => {
       const f = this.folder!;
       const category = canonicalCategory(r.category, this.knownCategories);
       const cur = f.state.rules.find((x) => x.rule === r.rule);
       this.closeRuleEditor();
-      const note = r.followUp?.note.trim() ?? '';
-      // Nachverfolgen for the affected transactions, saved with the rule as one step (Vincent, 2026-12-07).
-      const follow: NewEntry[] = note
-        ? (r.followUp?.ids ?? []).filter((tx) => f.state.followUps.get(tx) !== note).map((tx) => ({ type: 'followup', tx, note, due: f.state.followUpDue.get(tx) ?? null }))
-        : [];
-      const same = cur && cur.when === r.when && cur.category === category && cur.comment === r.comment && (cur.note ?? '') === r.note;
-      if (same && !follow.length) return;
+      const followUp = r.followUp.trim();
+      const same = cur && cur.when === r.when && cur.category === category && cur.comment === r.comment && (cur.note ?? '') === r.note && (cur.followUp ?? '') === followUp;
+      if (same) return;
       const pos = cur ? cur.pos : f.state.rules.reduce((m, x) => Math.max(m, x.pos + 1), 0);
       const rule = cur ? cur.rule : `r_${f.device}_${f.ownSeq + 1}`;
-      await f.record([...(same ? [] : [{ type: 'rule' as const, rule, when: r.when, category, comment: r.comment, ...(r.note ? { note: r.note } : {}), pos }]), ...follow]);
+      await f.record([{ type: 'rule', rule, when: r.when, category, comment: r.comment, ...(r.note ? { note: r.note } : {}), ...(followUp ? { followUp } : {}), pos }]);
       await this.saved();
     });
   }
@@ -698,7 +722,7 @@ export class App {
   async deleteRules(ids: Set<string>): Promise<void> {
     await this.guard(async () => {
       const f = this.folder!;
-      const entries = f.state.rules.filter((r) => ids.has(r.rule)).map(({ rule, when, category, comment, note, pos }) => ({ type: 'rule' as const, rule, when, category, comment, ...(note ? { note } : {}), pos, deleted: true }));
+      const entries = f.state.rules.filter((r) => ids.has(r.rule)).map(({ rule, when, category, comment, note, followUp, pos }) => ({ type: 'rule' as const, rule, when, category, comment, ...(note ? { note } : {}), ...(followUp ? { followUp } : {}), pos, deleted: true }));
       this.selection = null;
       if (!entries.length) return;
       await f.record(entries);
@@ -720,7 +744,7 @@ export class App {
       const entries = list
         .map((r, pos) => ({ r, pos }))
         .filter(({ r, pos }) => r.pos !== pos)
-        .map(({ r, pos }) => ({ type: 'rule' as const, rule: r.rule, when: r.when, category: r.category, comment: r.comment, ...(r.note ? { note: r.note } : {}), pos }));
+        .map(({ r, pos }) => ({ type: 'rule' as const, rule: r.rule, when: r.when, category: r.category, comment: r.comment, ...(r.note ? { note: r.note } : {}), ...(r.followUp ? { followUp: r.followUp } : {}), pos }));
       if (!entries.length) return;
       await f.record(entries);
       await this.saved();

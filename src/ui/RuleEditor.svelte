@@ -1,4 +1,8 @@
 <script lang="ts">
+  import { KEY, primary } from '../lib/shortcuts';
+  import SplitHandle from './SplitHandle.svelte';
+  import CategoryFields from './CategoryFields.svelte';
+  import Mn from './Mn.svelte';
   import { tick, untrack } from 'svelte';
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
@@ -22,7 +26,6 @@
   import { parseCondition } from '../lib/rules/parse';
   import { evaluate } from '../lib/rules/evaluate';
   import TxTable from './TxTable.svelte';
-  import type { RowContext } from '../lib/table';
   import { typedPath } from '../lib/catsearch';
   let { app }: { app: App } = $props();
 
@@ -44,8 +47,8 @@
     if (!app.editingChip && openChip !== null) leaveChip();
   });
   // The category is chosen on its own screen (Vincent, 2026-12-07: sub-steps are full screens, not inline).
-  let catExact = $state<string | null>(existing?.category ?? (draft?.category ? typedPath(draft.category) : null) ?? null);
-  const chooseCategory = () => (app.pickCategory = { current: catExact, onpick: (c) => (catExact = c) });
+  // Kategorie, Kommentar, Nachverfolgen: the same fields in the same order as the "Kategorie" dialog (CategoryFields, Vincent, 2026-12-07).
+  let catExact = $state<string | null | undefined>(existing?.category ?? (draft?.category ? typedPath(draft.category) : null) ?? undefined);
   // The rule's own Name (stored as "comment", the Python app's rule_comment) and its Kommentar (Vincent, 2026-12-07: two fields).
   let comment = $state(existing?.comment ?? draft?.comment ?? '');
   // A new rule suggests its Name from the other party (never the account holder), else the group's Kriterium; it
@@ -59,8 +62,9 @@
     if (!untrack(() => nameTouched)) comment = name;
   });
   let note = $state(existing?.note ?? '');
-  // Nachverfolgen for the transactions the rule takes out of Kategorisieren, saved with the rule (Vincent, 2026-12-07).
-  let followUp = $state('');
+  // The rule's Nachverfolgen: every transaction it starts to categorize gets it, now and with later imports; it then
+  // belongs to the transaction and stays when the rule changes (Vincent, 2026-12-07, "Variante 2").
+  let followUp = $state(existing?.followUp ?? '');
   let input = $state<HTMLInputElement>();
 
   function safeTokens(when: string): Token[] {
@@ -85,11 +89,16 @@
   // Of the matches, those a new rule would actually categorize: it goes last, so only those without any category yet.
   const fresh = $derived(existing ? null : (matches ?? []).filter((t) => !app.effective.get(t.id)));
   let showMatches = $state(false);
+  // Two panes from 1000 px, like Kategorisieren; the border between them is the same (SplitHandle).
+  const wideQuery = window.matchMedia('(min-width: 1000px)');
+  let wide = $state(wideQuery.matches);
+  $effect(() => {
+    const on = () => (wide = wideQuery.matches);
+    wideQuery.addEventListener('change', on);
+    return () => wideQuery.removeEventListener('change', on);
+  });
+  let layoutEl = $state<HTMLElement | null>(null);
   // Collapsed by default (Vincent, 2026-12-07); open, the shared table lists every match in the stored order.
-  const ctx: RowContext = {
-    category: (t) => app.effective.get(t.id)?.category ?? '',
-    comment: (t) => app.notes.get(t.id) ?? '',
-  };
 
   const problem = $derived(checked.message ?? (!catExact ? 'Kategorie wählen.' : null));
   const problemBad = $derived(checked.states.includes('bad'));
@@ -208,8 +217,7 @@
 
   async function save() {
     if (!checked.when || !catExact) return;
-    const affected = (matches ?? []).filter((t) => !app.categories.get(t.id)?.category).map((t) => t.id);
-    await app.saveRule({ rule: id, when: checked.when, category: catExact, comment: comment.trim(), note: note.trim(), followUp: { ids: affected, note: followUp } });
+    await app.saveRule({ rule: id, when: checked.when, category: catExact, comment: comment.trim(), note: note.trim(), followUp });
   }
 </script>
 
@@ -219,7 +227,10 @@
     <h1 id="rule-title">{existing ? 'Regel' : 'Neue Regel'}</h1>
   </header>
   <div class="content">
-    <section class="box">
+    <!-- Wide windows: the fields left, "Betroffene Umsätze" right and always open, like Kategorisieren (Vincent, 2026-12-07). -->
+    <div class="layout" bind:this={layoutEl} style:--cols={app.tableView.split ? `${app.tableView.split}rem minmax(0, 1fr)` : undefined}>
+    <SplitHandle {app} container={layoutEl} />
+    <section class="box cond">
       <h2 id="cond-label">Bedingung</h2>
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <!-- One input element for the whole line, placed between the tokens with flex "order": moving the cursor or deleting a chip never recreates it, so the phone keyboard stays open. -->
@@ -310,50 +321,45 @@
               </label>
             {/if}
           {/if}
-          <button class="btn filled" onclick={closeChip}>Fertig</button>
+          <button class="btn filled" aria-keyshortcuts={primary(KEY.finish)} title="Strg+Enter" onclick={closeChip}><Mn text="Fertig" k={KEY.finish} /></button>
           </div>
         </div>
       {/if}
     </section>
 
-    <section class="box" aria-label="Betroffene Umsätze">
-      <button class="fold" aria-expanded={showMatches} aria-controls="rule-matches" onclick={() => (showMatches = !showMatches)}>
+    <section class="box affected" aria-label="Betroffene Umsätze">
+      {#if wide}
         <h2>Betroffene Umsätze <span class="num" data-testid="matches">{matches ? matches.length : '–'}</span></h2>
-        <span class="arrow" class:open={showMatches}><Icon name="expand" /></span>
-      </button>
+      {:else}
+        <button class="fold" aria-expanded={showMatches} aria-controls="rule-matches" onclick={() => (showMatches = !showMatches)}>
+          <h2>Betroffene Umsätze <span class="num" data-testid="matches">{matches ? matches.length : '–'}</span></h2>
+          <span class="arrow" class:open={showMatches}><Icon name="expand" /></span>
+        </button>
+      {/if}
       <p class="muted" role="status" data-testid="matches-note">
         {#if !matches}Bedingung noch unvollständig.{:else if fresh}<span class="num">{fresh.length}</span> davon ohne Kategorie.{/if}
       </p>
-      <label class="field">
-        <span>Nachverfolgen</span>
-        <input bind:value={followUp} autocomplete="off" placeholder="Notiz für diese Umsätze, falls nötig" />
-      </label>
-      {#if showMatches && matches?.length}
+      {#if (wide || showMatches) && matches?.length}
         <div class="matches" id="rule-matches">
-          <TxTable {app} rows={matches ?? []} {ctx} sel={null} toggle={() => {}} testid="rule-tx" />
+          <TxTable {app} rows={matches ?? []} ctx={app.rowContext} sel={null} toggle={() => {}} testid="rule-tx" />
         </div>
       {/if}
     </section>
 
-    <section class="box" aria-label="Regel">
+    <section class="box rulebox" aria-label="Regel">
       <h2>Regel</h2>
-      <div class="row">
-        <span class="muted">Kategorie</span>
-        <button class="btn" class:filled={!catExact} data-testid="rule-category" onclick={chooseCategory}>{catExact ?? 'Kategorie wählen'}</button>
-      </div>
       <label class="field">
         <span>Name</span>
         <input bind:value={comment} oninput={() => (nameTouched = true)} autocomplete="off" placeholder="Name der Regel, falls nötig" />
       </label>
-      <label class="field">
-        <span>Kommentar</span>
-        <input bind:value={note} autocomplete="off" placeholder="Zur Regel, falls nötig" />
-      </label>
     </section>
+
+    <div class="catbox"><CategoryFields {app} bind:category={catExact} bind:comment={note} bind:followUp followUpHint="Für jeden Umsatz, den die Regel neu kategorisiert, auch künftige" /></div>
+    </div>
   </div>
   <footer>
     <p class="problem" class:bad={problemBad} role="status" data-testid="rule-problem">{problem ?? ''}</p>
-    <button class="btn filled" disabled={!!problem || app.busy} onclick={save}>Speichern</button>
+    <button class="btn filled" aria-keyshortcuts={primary(KEY.save)} title="Strg+Enter" disabled={!!problem || app.busy} onclick={save}><Mn text="Speichern" k={KEY.save} /></button>
   </footer>
 </div>
 
@@ -557,18 +563,65 @@
     max-height: 50vh;
     overflow: auto;
   }
+  .layout {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .catbox {
+    display: contents;
+  }
+  @media (min-width: 1000px) {
+    .layout {
+      display: grid;
+      grid-template-columns: var(--cols, minmax(0, 2fr) minmax(0, 3fr));
+      grid-template-areas: 'cond list' 'rule list' 'cat list' '. list';
+      grid-template-rows: auto auto auto 1fr;
+      align-items: start;
+      position: relative;
+    }
+    .cond {
+      grid-area: cond;
+    }
+    .rulebox {
+      grid-area: rule;
+    }
+    .catbox {
+      display: block;
+      grid-area: cat;
+    }
+    /* Stays in view while the fields scroll. */
+    .affected {
+      grid-area: list;
+      position: sticky;
+      top: 0;
+    }
+    /* The list fills the window's height beside the fields. */
+    .affected .matches {
+      max-height: calc(100vh - 220px);
+    }
+  }
+  @media (min-width: 1400px) {
+    .layout {
+      grid-template-columns: var(--cols, minmax(0, 1fr) minmax(0, 2fr));
+    }
+  }
   .btn.text {
     border: none;
   }
+  /* Like the "Kategorie" dialog: what is missing on the left, "Speichern" on the right. */
   footer {
     padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
     width: 100%;
     display: flex;
-    flex-direction: column;
-    gap: 8px;
+    align-items: center;
+    gap: 8px 16px;
   }
   .problem {
+    flex: 1;
+    min-width: 0;
     min-height: 1.5rem;
+    overflow-wrap: anywhere;
     color: var(--md-on-surface-variant);
   }
   .problem.bad {

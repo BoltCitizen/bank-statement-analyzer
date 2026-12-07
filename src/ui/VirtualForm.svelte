@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { KEY, primary } from '../lib/shortcuts';
+  import Mn from './Mn.svelte';
   import Icon from './Icon.svelte';
   import { untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
@@ -48,7 +50,7 @@
   </div>
   <footer>
     <p class="problem" role="status">{problem ?? ''}</p>
-    <button class="btn filled" disabled={!!problem || app.busy} onclick={save}>Speichern</button>
+    <button class="btn filled" aria-keyshortcuts={primary(KEY.save)} title="Strg+Enter" disabled={!!problem || app.busy} onclick={save}><Mn text="Speichern" k={KEY.save} /></button>
   </footer>
 </div>
 

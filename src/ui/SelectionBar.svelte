@@ -1,5 +1,8 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import Mn from './Mn.svelte';
+  import type { IconName } from './icons';
+  import { KEY } from '../lib/shortcuts';
   import type { App } from '../lib/app.svelte';
   /**
    * The selection's actions, in a bar at the bottom that lies over the page, so nothing moves (Vincent,
@@ -12,8 +15,9 @@
     app,
     skip = false,
     del = false,
+    manual = true,
     onrule = (ids) => app.newRuleFrom(ids),
-  }: { app: App; skip?: boolean; del?: boolean; onrule?: (ids: string[]) => void } = $props();
+  }: { app: App; skip?: boolean; del?: boolean; manual?: boolean; onrule?: (ids: string[]) => void } = $props();
 
   const sel = $derived(app.selection);
   const ids = $derived(sel ? [...sel] : []);
@@ -21,32 +25,82 @@
   $effect(() => {
     if (!sel) menu = false;
   });
+  // Escape closes the open menu first, before it ends the selection.
+  $effect(() => {
+    if (!menu) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      menu = false;
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  });
   // Only transactions entered by hand can be changed or deleted.
   const allVirtual = $derived(!!sel && app.transactions.every((t) => !sel.has(t.id) || t.virtual));
+  const someManual = $derived(ids.some((id) => !!app.categories.get(id)?.category));
+
+  interface Action {
+    icon: IconName;
+    text: string;
+    k: string;
+    /** Accessible name when the label is shorter. */
+    label?: string;
+    disabled: boolean;
+    run: () => void;
+  }
+  // Every action of this list, most used first. The set depends on the list only, never on what is selected (an
+  // action that doesn't apply is disabled), so nothing moves while selecting (Vincent, 2026-12-07).
+  const actions = $derived.by(() => {
+    const none = app.busy || !ids.length;
+    const one = ids.length === 1;
+    const out: Action[] = [
+      { icon: 'category', text: 'Kategorie', k: KEY.category, disabled: none, run: () => (app.pickingMany = ids) },
+      { icon: 'filter', text: 'Regel', k: KEY.rule, label: 'Regel erstellen', disabled: none, run: () => onrule(ids) },
+      { icon: 'flag', text: 'Nachverfolgen', k: KEY.followUp, disabled: none, run: () => (app.followingUp = ids) },
+    ];
+    // Takes the manual category away, so a rule or none applies again (Vincent, 2026-12-07).
+    if (manual) out.push({ icon: 'close', text: 'Manuell entfernen', k: KEY.unsetManual, disabled: app.busy || !someManual, run: () => app.uncategorizeMany(ids) });
+    out.push({ icon: 'list', text: 'Details', k: KEY.details, disabled: app.busy || !one, run: () => ((app.picking = ids[0] ?? null), (app.selection = null)) });
+    if (skip) out.push({ icon: 'skip', text: 'Überspringen', k: KEY.skip, disabled: !ids.length, run: () => app.skip(ids) });
+    out.push({ icon: 'edit', text: 'Ändern', k: KEY.edit, disabled: app.busy || !one || !allVirtual, run: () => ((app.editingVirtual = ids[0]!), (app.selection = null)) });
+    if (del) out.push({ icon: 'delete', text: 'Löschen', k: KEY.delete, disabled: app.busy || !ids.length || !allVirtual, run: () => sel && app.deleteVirtual(sel) });
+    return out;
+  });
+  // Material: as many actions in the bar as fit its width, the rest under "Mehr" (Vincent, 2026-12-07: "am PC
+  // nicht unter Mehr, da ist in der Leiste noch viel Platz"). The phone keeps three and "Mehr".
+  const SLOT = 112;
+  let width = $state(window.innerWidth);
+  const fit = $derived(Math.max(4, Math.floor((width - 16) / SLOT)));
+  const direct = $derived(actions.length <= fit ? actions : actions.slice(0, fit - 1));
+  const rest = $derived(actions.slice(direct.length));
 </script>
+
+<svelte:window bind:innerWidth={width} />
 
 {#if sel}
   <div class="actions" role="toolbar" aria-label="Aktionen für die Auswahl">
-    <button disabled={app.busy || !ids.length} onclick={() => (app.pickingMany = ids)}><Icon name="category" /><span>Kategorie</span></button>
-    <button aria-label="Regel erstellen" disabled={app.busy || !ids.length} onclick={() => onrule(ids)}><Icon name="filter" /><span>Regel</span></button>
-    <button disabled={app.busy || !ids.length} onclick={() => (app.followingUp = ids)}><Icon name="flag" /><span>Nachverfolgen</span></button>
-    <div class="more">
-      <button aria-haspopup="menu" aria-expanded={menu} onclick={() => (menu = !menu)}><Icon name="more" /><span>Mehr</span></button>
-      {#if menu}
-        <button class="scrim" aria-label="Menü schließen" onclick={() => (menu = false)}></button>
-        <ul class="menu" role="menu" aria-label="Weitere Aktionen">
-          <li><button role="menuitem" disabled={app.busy || ids.length !== 1} onclick={() => ((menu = false), (app.picking = ids[0] ?? null), (app.selection = null))}><Icon name="list" /><span>Details</span></button></li>
-          {#if skip}<li><button role="menuitem" disabled={!ids.length} onclick={() => ((menu = false), app.skip(ids))}><Icon name="skip" /><span>Überspringen</span></button></li>{/if}
-          {#if allVirtual && ids.length === 1}<li><button role="menuitem" disabled={app.busy} onclick={() => ((menu = false), (app.editingVirtual = ids[0]!), (app.selection = null))}><Icon name="edit" /><span>Ändern</span></button></li>{/if}
-          {#if del && allVirtual}<li><button role="menuitem" disabled={app.busy} onclick={() => ((menu = false), app.deleteVirtual(sel))}><Icon name="delete" /><span>Löschen</span></button></li>{/if}
-        </ul>
-      {/if}
-    </div>
+    {#each direct as a (a.text)}
+      <button aria-label={a.label} aria-keyshortcuts={a.k} disabled={a.disabled} onclick={a.run}><Icon name={a.icon} /><span><Mn text={a.text} k={a.k} /></span></button>
+    {/each}
+    {#if rest.length}
+      <div class="more">
+        <button aria-haspopup="menu" aria-expanded={menu} aria-keyshortcuts={KEY.more} onclick={() => (menu = !menu)}><Icon name="more" /><span><Mn text="Mehr" k={KEY.more} /></span></button>
+        {#if menu}
+          <button class="scrim" aria-label="Menü schließen" onclick={() => (menu = false)}></button>
+          <ul class="menu" role="menu" aria-label="Weitere Aktionen">
+            {#each rest as a (a.text)}
+              <li><button role="menuitem" aria-label={a.label} aria-keyshortcuts={a.k} disabled={a.disabled} onclick={() => ((menu = false), a.run())}><Icon name={a.icon} /><span><Mn text={a.text} k={a.k} /></span></button></li>
+            {/each}
+          </ul>
+        {/if}
+      </div>
+    {/if}
   </div>
 {/if}
 
 <style>
-  /* Material 3 bottom app bar: icon with a one-word label, wrapping; the rare actions behind "Mehr" (Vincent, 2026-12-07). */
+  /* Material 3 bottom app bar: icon with a short label; what doesn't fit goes behind "Mehr" (Vincent, 2026-12-07). */
   .actions {
     position: fixed;
     left: 0;
@@ -69,8 +123,10 @@
   }
   .actions > button,
   .more > button {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     min-width: 72px;
+    max-width: 152px;
+    white-space: nowrap;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -97,7 +153,12 @@
   .more {
     position: relative;
     display: flex;
-    flex: 1 1 auto;
+    flex: 1 1 0;
+    min-width: 72px;
+    max-width: 152px;
+  }
+  .more > button {
+    width: 100%;
   }
   .scrim {
     position: fixed;

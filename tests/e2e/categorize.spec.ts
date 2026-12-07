@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { deviceLine, longPress, openWith } from './helpers';
+import { categoryDialog, deviceLine, longPress, openWith, picker } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 
@@ -10,35 +10,50 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId('tx')).toHaveCount(5);
 });
 
-test('a new category is created with "#", then offered for the next one; undo goes back step by step', async ({ page }) => {
+const bar = (page: Page) => page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' });
+
+test('"Neue Kategorie" creates what is typed, then it is offered for the next one; undo goes back step by step', async ({ page }) => {
   const rows = page.getByTestId('tx');
-  // A long press selects; "Kategorie" in the bar opens the picker for the selection.
+  // A long press selects; "Kategorie" in the bar opens the dialog, and "Kategorie wählen" opens on top at once.
   await longPress(page, rows.nth(1).getByRole('button'));
-  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Kategorie' });
-  await dialog.getByLabel('Suche').fill('#ausgaben · wohnen');
-  await dialog.getByRole('button', { name: 'Neu anlegen: Ausgaben · Wohnen' }).click();
-  // Choosing only marks it (Vincent, 2026-12-07: "nur Speichern speichert").
-  await expect(dialog.getByTestId('bulk-chosen')).toHaveText('Kategorie: Ausgaben · Wohnen');
+  await bar(page).getByRole('button', { name: 'Kategorie' }).click();
+  const dialog = categoryDialog(page);
+  const pick = picker(page);
+  await expect(pick.getByLabel('Suche')).toBeFocused(); // keyboard up when the screen opens
+  await expect(pick.getByRole('button', { name: 'Neue Kategorie' })).toBeDisabled();
+  await pick.getByLabel('Suche').fill('#ausgaben · wohnen');
+  await expect(pick.getByTestId('new-category')).toHaveText('Ausgaben · Wohnen');
+  await pick.getByRole('button', { name: 'Neue Kategorie' }).click();
+  await expect(pick).toBeHidden();
+  // Choosing only fills the field (Vincent, 2026-12-07: "nur Speichern speichert").
+  await expect(dialog.getByTestId('category-value')).toHaveText('Ausgaben · Wohnen');
   await expect(rows.nth(1)).not.toContainText('Ausgaben · Wohnen');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(dialog).toBeHidden();
   await expect(rows.nth(1)).toContainText('Ausgaben · Wohnen');
 
   await longPress(page, rows.nth(2).getByRole('button'));
-  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
-  // Levels: "Ausgaben >" offers the next level from the existing children; a typo finds the category anyway.
-  await expect(dialog.getByLabel('Suche')).toBeFocused(); // keyboard up when the screen opens
-  await dialog.getByLabel('Suche').fill('ausgaben >');
-  await dialog.getByRole('group', { name: 'Ebene' }).getByRole('button', { name: 'Wohnen ›' }).click();
-  await expect(dialog.getByLabel('Suche')).toHaveValue('Ausgaben > Wohnen > ');
-  await expect(dialog.getByLabel('Suche')).not.toBeFocused(); // a tap on a level puts the keyboard away
-  await expect(dialog.getByRole('button', { name: 'Ausgaben · Wohnen', exact: true })).toBeVisible();
-  await dialog.getByLabel('Suche').fill('wohnem');
-  await dialog.getByLabel('Suche').press('Tab');
+  await bar(page).getByRole('button', { name: 'Kategorie' }).click();
+  // Levels: a node opens its level, a leaf is chosen at once (Vincent, 2026-12-07: no second tap at the bottom).
+  await pick.getByRole('group', { name: 'Ebene' }).getByRole('button', { name: 'Ausgaben ›' }).click();
+  await expect(pick.getByTestId('category-path')).toHaveText(/Alle\s*›\s*Ausgaben/);
+  await expect(pick.getByLabel('Suche')).not.toBeFocused(); // a tap on a level puts the keyboard away
+  await pick.getByRole('group', { name: 'Ebene' }).getByRole('button', { name: 'Wohnen', exact: true }).click();
+  await expect(pick).toBeHidden();
+  await expect(dialog.getByTestId('category-value')).toHaveText('Ausgaben · Wohnen');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(rows.nth(2)).toContainText('Ausgaben · Wohnen');
 
+  // A typo finds it too.
+  await longPress(page, rows.nth(3).getByRole('button'));
+  await bar(page).getByRole('button', { name: 'Kategorie' }).click();
+  await pick.getByLabel('Suche').fill('wohnem');
+  await pick.getByLabel('Suche').press('Tab');
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expect(rows.nth(3)).toContainText('Ausgaben · Wohnen');
+
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(rows.nth(3)).not.toContainText('Ausgaben · Wohnen');
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(rows.nth(2)).not.toContainText('Ausgaben · Wohnen');
   await expect(rows.nth(1)).toContainText('Ausgaben · Wohnen');
@@ -46,16 +61,63 @@ test('a new category is created with "#", then offered for the next one; undo go
   await expect(page.getByText('Ausgaben · Wohnen')).toHaveCount(0);
 });
 
+test('the path and the back arrow go up one level; "Neue Kategorie" creates under the open level', async ({ page }) => {
+  const rows = page.getByTestId('tx');
+  await longPress(page, rows.nth(1).getByRole('button'));
+  await bar(page).getByRole('button', { name: 'Kategorie' }).click();
+  const dialog = categoryDialog(page);
+  const pick = picker(page);
+  await pick.getByLabel('Suche').fill('Ausgaben > Wohnen > Strom');
+  await pick.getByRole('button', { name: 'Neue Kategorie' }).click();
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expect(rows.nth(1)).toContainText('Ausgaben · Wohnen · Strom');
+
+  await longPress(page, rows.nth(2).getByRole('button'));
+  await bar(page).getByRole('button', { name: 'Kategorie' }).click();
+  const level = pick.getByRole('group', { name: 'Ebene' });
+  await level.getByRole('button', { name: 'Ausgaben ›' }).click();
+  await level.getByRole('button', { name: 'Wohnen ›' }).click(); // has a level below: opens it
+  const path = pick.getByTestId('category-path');
+  await expect(path).toHaveText(/Alle\s*›\s*Ausgaben\s*›\s*Wohnen/);
+  // The back arrow and the back gesture go up one level; at the top they close the screen.
+  await pick.getByRole('button', { name: 'Zurück' }).click();
+  await expect(path).toHaveText(/Alle\s*›\s*Ausgaben$/);
+  await page.goBack();
+  await expect(path).toBeHidden();
+  await expect(pick).toBeVisible();
+  // A tap on the path goes to that level.
+  await level.getByRole('button', { name: 'Ausgaben ›' }).click();
+  await level.getByRole('button', { name: 'Wohnen ›' }).click();
+  await path.getByRole('button', { name: 'Ausgaben' }).click();
+  await expect(path).toHaveText(/Alle\s*›\s*Ausgaben$/);
+  await path.getByRole('button', { name: 'Alle' }).click();
+  await expect(path).toBeHidden();
+  // "Neue Kategorie" under the open level.
+  await level.getByRole('button', { name: 'Ausgaben ›' }).click();
+  await level.getByRole('button', { name: 'Wohnen ›' }).click();
+  await pick.getByLabel('Suche').fill('Gas');
+  await expect(pick.getByTestId('new-category')).toHaveText('Ausgaben · Wohnen · Gas');
+  await pick.getByRole('button', { name: 'Neue Kategorie' }).click();
+  await expect(dialog.getByTestId('category-value')).toHaveText('Ausgaben · Wohnen · Gas');
+  // The field opens the screen again; at the top the back arrow closes it without a change.
+  await dialog.getByTestId('category-field').click();
+  await pick.getByRole('button', { name: 'Zurück' }).click();
+  await expect(pick).toBeHidden();
+  await expect(dialog.getByTestId('category-value')).toHaveText('Ausgaben · Wohnen · Gas');
+});
+
 test('Kommentar and Nachverfolgen go with the category, as one step', async ({ page }) => {
   const rows = page.getByTestId('tx');
   await longPress(page, rows.nth(1).getByRole('button'));
   await rows.nth(2).getByRole('button').click();
-  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
+  await bar(page).getByRole('button', { name: 'Kategorie' }).click();
   const dialog = page.getByRole('dialog', { name: /Kategorie · 2/ });
+  await picker(page).getByLabel('Suche').fill('#Wohnen');
+  await picker(page).getByLabel('Suche').press('Enter');
+  // Kategorie, Kommentar, Nachverfolgen: the same order as in the rule editor (Vincent, 2026-12-07).
+  await expect(dialog.getByRole('region', { name: 'Kategorie' }).locator('[data-testid="category-field"], input')).toHaveCount(3);
   await dialog.getByLabel('Kommentar').fill('Kaution');
   await dialog.getByLabel('Nachverfolgen').fill('Beleg suchen');
-  await dialog.getByLabel('Suche').fill('#Wohnen');
-  await dialog.getByLabel('Suche').press('Enter');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(dialog).toBeHidden();
   await expect(rows.nth(1)).toContainText('Wohnen');
@@ -73,41 +135,51 @@ test('Kommentar and Nachverfolgen go with the category, as one step', async ({ p
 
 test('a typo never creates a category: "Meintest du …?" comes first; "Ohne" clears', async ({ page }) => {
   const row = page.getByTestId('tx').first();
+  const dialog = categoryDialog(page);
+  const pick = picker(page);
   await longPress(page, row.getByRole('button'));
-  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Kategorie' });
-  await dialog.getByLabel('Suche').fill('Karte');
-  await expect(dialog.getByRole('button', { name: 'Neu anlegen: Karte' })).toBeVisible();
-  await dialog.getByLabel('Suche').press('Enter'); // nothing similar exists: Enter creates
+  await bar(page).getByRole('button', { name: 'Kategorie' }).click();
+  await pick.getByLabel('Suche').fill('Karte');
+  await expect(pick.getByRole('button', { name: 'Neue Kategorie' })).toBeEnabled();
+  await pick.getByLabel('Suche').press('Enter'); // nothing similar exists: Enter creates
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(row).toContainText('Karte');
   await longPress(page, row.getByRole('button'));
-  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
-  await dialog.getByLabel('Suche').fill('Kaarte');
-  await expect(dialog.getByTestId('meintest-du')).toContainText('Karte');
-  await dialog.getByTestId('meintest-du').getByRole('button', { name: 'Karte' }).click();
+  await bar(page).getByRole('button', { name: 'Kategorie' }).click();
+  await expect(pick).toHaveCount(0); // they share a category already: the field shows it, no screen on top
+  await expect(dialog.getByTestId('category-value')).toHaveText('Karte');
+  await dialog.getByTestId('category-field').click();
+  await pick.getByLabel('Suche').fill('Kaarte');
+  await expect(pick.getByTestId('meintest-du')).toContainText('Karte');
+  await pick.getByTestId('meintest-du').getByRole('button', { name: 'Karte' }).click();
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(dialog).toBeHidden();
   await expect(row).toContainText('Karte');
   await longPress(page, row.getByRole('button'));
-  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
-  await dialog.getByLabel('Suche').fill('Kaarte');
-  await dialog.getByLabel('Suche').press('Enter'); // Enter takes the near miss, it never creates "Kaarte"
+  await bar(page).getByRole('button', { name: 'Kategorie' }).click();
+  await dialog.getByTestId('category-field').click();
+  await pick.getByLabel('Suche').fill('Kaarte');
+  await pick.getByLabel('Suche').press('Enter'); // Enter takes the near miss, it never creates "Kaarte"
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId('tx').filter({ hasText: 'Kaarte' })).toHaveCount(0);
   await expect(row).toContainText('Karte');
   await longPress(page, row.getByRole('button'));
-  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
-  await dialog.getByRole('button', { name: 'Ohne' }).click();
+  await bar(page).getByRole('button', { name: 'Kategorie' }).click();
+  await dialog.getByTestId('category-field').click();
+  await pick.getByRole('button', { name: 'Ohne' }).click();
+  await expect(dialog.getByTestId('category-value')).toHaveText('Ohne');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(row).not.toContainText('Karte');
 });
 
-test('the back gesture closes the picker without a change', async ({ page }) => {
+test('the back gesture closes the picker, then the dialog, without a change', async ({ page }) => {
   await longPress(page, page.getByTestId('tx').first().getByRole('button'));
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(picker(page)).toBeVisible();
+  await page.goBack();
+  await expect(picker(page)).toBeHidden();
+  await expect(categoryDialog(page)).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('dialog')).toBeHidden();
   await expect(page.getByRole('button', { name: 'Rückgängig' })).toBeEnabled(); // the import is still the last step
