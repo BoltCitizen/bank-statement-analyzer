@@ -54,7 +54,7 @@ test('"Neue Regel" opens the editor with everything the group shares; preview, c
   const cat = editor.getByRole('textbox', { name: 'Kategorie' });
   await cat.fill('#Miete');
   await cat.press('Enter');
-  await editor.getByRole('textbox', { name: 'Kommentar' }).fill('Wohnung');
+  await editor.getByRole('textbox', { name: 'Name' }).fill('Wohnung');
   await editor.getByRole('textbox', { name: 'Nachverfolgen' }).fill('Mietvertrag prüfen');
   await editor.getByRole('button', { name: 'Speichern' }).click();
   await expect(editor).toBeHidden();
@@ -65,7 +65,7 @@ test('"Neue Regel" opens the editor with everything the group shares; preview, c
   await nav(page, 'Regeln').click();
   await expect(page.getByTestId('rule')).toHaveText([/usher.*MREF-1010101.*4.*Miete/i]);
   await page.getByTestId('rule').getByRole('button').first().click();
-  await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Kommentar' })).toHaveValue('Wohnung');
+  await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Name' })).toHaveValue('Wohnung');
   await page.getByRole('dialog').getByRole('button', { name: 'Schließen' }).click();
   // Rule and Nachverfolgen for its 4 transactions are one step.
   await page.getByRole('button', { name: 'Rückgängig' }).click();

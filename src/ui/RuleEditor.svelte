@@ -284,6 +284,10 @@
       <p class="muted" role="status" data-testid="matches-note">
         {#if !matches}Bedingung noch unvollständig.{:else if fresh}<span class="num">{fresh.length}</span> davon ohne Kategorie.{/if}
       </p>
+      <label class="field">
+        <span>Nachverfolgen</span>
+        <input bind:value={followUp} autocomplete="off" placeholder="Notiz für diese Umsätze, falls nötig" />
+      </label>
       {#if showMatches && matches?.length}
         <div class="matches" id="rule-matches">
           <TxTable {app} rows={matchRows} {ctx} sel={null} toggle={() => {}} testid="rule-tx" filters={false} onopen={() => {}} />
@@ -293,13 +297,10 @@
 
     <section class="box">
       <CategorySearch {app} mode="inline" bind:query={catQuery} onchange={(c) => (catExact = c)} />
+      <!-- The rule's own name (the Python app's rule_comment), shown in Regeln and as "Regel: …" in the Kommentar column. -->
       <label class="field">
-        <span>Kommentar</span>
-        <input bind:value={comment} autocomplete="off" />
-      </label>
-      <label class="field">
-        <span>Nachverfolgen</span>
-        <input bind:value={followUp} autocomplete="off" placeholder="Notiz für die betroffenen Umsätze, falls nötig" />
+        <span>Name</span>
+        <input bind:value={comment} autocomplete="off" placeholder="Name der Regel, falls nötig" />
       </label>
     </section>
   </div>
