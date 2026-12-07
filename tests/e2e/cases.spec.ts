@@ -24,7 +24,7 @@ test('groups expenses with reimbursements by hand and shows what is open', async
   const addExp = form.getByLabel('Ausgabe hinzufügen');
   await addExp.fill('firma');
   await addExp.press('Enter');
-  await expect(form.getByTestId('exp-chip')).toContainText('Firma/Ausland');
+  await expect(form.getByTestId('exp-tx')).toContainText('Firma/Ausland');
   await expect(form.getByTestId('open')).toHaveText('≈ 28,29 €');
   const addRef = form.getByLabel('Erstattung hinzufügen');
   await addRef.fill('versich');
@@ -68,4 +68,22 @@ test('long press deletes a case; Rückgängig brings it back', async ({ page }) 
   await expect(page.getByText('Noch keine Erstattungen.')).toBeVisible();
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(page.getByTestId('case')).toHaveCount(1);
+});
+
+test('the case form lists its transactions in the shared table; a tap selects, "Entfernen" takes them out', async ({ page }) => {
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
+  await expect(page.getByTestId('tx')).toHaveCount(5);
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Erstattungen' }).click();
+  await page.getByRole('button', { name: 'Neuer Fall' }).click();
+  const form = page.getByRole('dialog', { name: 'Neue Erstattung' });
+  const addExp = form.getByLabel('Ausgabe hinzufügen');
+  await addExp.fill('firma');
+  await addExp.press('Enter');
+  await expect(form.getByTestId('exp-tx')).toHaveCount(1);
+  await expect(form.getByRole('button', { name: 'Entfernen' })).toBeDisabled();
+  await form.getByTestId('exp-tx').getByRole('button').click();
+  await expect(form.getByTestId('exp-tx').getByRole('button')).toHaveAttribute('aria-pressed', 'true');
+  await form.getByRole('button', { name: 'Entfernen' }).click();
+  await expect(form.getByTestId('exp-tx')).toHaveCount(0);
 });

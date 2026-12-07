@@ -53,9 +53,9 @@ test('"Neue Regel" opens the editor with everything the group shares; preview, c
   await expect(editor.getByTestId('cond-chip')).toHaveCount(7);
   await expect(editor.getByTestId('cond-chip').first()).toHaveText(/usher/i);
   await expect(editor.getByTestId('matches')).toHaveText('Trifft 4 Umsätze, davon 4 ohne Kategorie');
-  await expect(editor.getByRole('list', { name: 'Treffer der Regel' }).getByRole('listitem')).toHaveCount(3);
+  await expect(editor.getByTestId('rule-tx')).toHaveCount(3);
   await editor.getByRole('button', { name: 'Alle zeigen' }).click();
-  await expect(editor.getByRole('list', { name: 'Treffer der Regel' }).getByRole('listitem')).toHaveCount(4);
+  await expect(editor.getByTestId('rule-tx')).toHaveCount(4);
   await expect(editor.getByRole('button', { name: 'Speichern' })).toBeDisabled();
   const cat = editor.getByRole('textbox', { name: 'Kategorie' });
   await cat.fill('#Miete');

@@ -21,8 +21,8 @@
   import { parseCondition } from '../lib/rules/parse';
   import { evaluate } from '../lib/rules/evaluate';
   import CategoryInput from './CategoryInput.svelte';
-  import { counterparty } from '../lib/transactions';
-  import { formatCents, formatDate } from '../lib/format';
+  import TxTable from './TxTable.svelte';
+  import { rowComparator, type RowContext } from '../lib/table';
   let { app }: { app: App } = $props();
 
   // The editor works on a copy taken when it opens.
@@ -62,6 +62,15 @@
   // Of the matches, those a new rule would actually categorize: it goes last, so only those without any category yet.
   const fresh = $derived(existing ? null : (matches ?? []).filter((t) => !app.effective.get(t.id)));
   let showMatches = $state(false);
+  // The matches as the shared table shows them: the stored order; three until "Alle zeigen".
+  const ctx: RowContext = {
+    category: (t) => app.effective.get(t.id)?.category ?? '',
+    comment: (t) => app.notes.get(t.id) ?? '',
+  };
+  const matchRows = $derived.by(() => {
+    const sorted = [...(matches ?? [])].sort(rowComparator(app.tableView, ctx));
+    return showMatches ? sorted : sorted.slice(0, 3);
+  });
 
   const problem = $derived(checked.message ?? (!catExact ? 'Kategorie aus der Liste wählen, neu mit #.' : null));
   const problemBad = $derived(checked.states.includes('bad'));
@@ -256,15 +265,9 @@
         {/if}
       </p>
       {#if matches?.length}
-        <ul class="samples" aria-label="Treffer der Regel">
-          {#each showMatches ? matches : matches.slice(0, 3) as t (t.id)}
-            {@const eff = app.effective.get(t.id)}
-            <li>
-              <span class="name"><span>{counterparty(t)}</span><span class="muted">{formatDate(t.date)}{#if !existing} · {eff?.category ?? 'ohne Kategorie'}{/if}</span></span>
-              <span class="num" class:income={t.amountCents > 0}>{formatCents(t.amountCents)}</span>
-            </li>
-          {/each}
-        </ul>
+        <div class="matches" aria-label="Treffer der Regel">
+          <TxTable {app} rows={matchRows} {ctx} sel={null} toggle={() => {}} testid="rule-tx" filters={false} />
+        </div>
       {/if}
     </section>
 
@@ -431,29 +434,10 @@
     font: inherit;
     color: inherit;
   }
-  .samples {
-    list-style: none;
-    margin: 0;
-    padding: 0;
+  .matches {
+    margin: 0 -16px;
     max-height: 50vh;
     overflow: auto;
-  }
-  .samples li {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 16px;
-    min-height: 48px;
-    padding: 4px 0;
-  }
-  .samples li + li {
-    border-top: 1px solid var(--md-outline-variant);
-  }
-  .samples .name {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    overflow-wrap: anywhere;
   }
   .btn.text {
     border: none;
