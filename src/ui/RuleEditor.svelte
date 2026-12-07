@@ -381,6 +381,8 @@
   p {
     margin: 0;
   }
+  /* The rule editor is a full screen on every window, in the full width (Vincent, 2026-12-07); its sub-screen
+     "Bedingung ändern" stays a dialog on wide windows. */
   .content {
     flex: 1;
     overflow: auto;
@@ -388,8 +390,10 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
-    max-width: 720px;
     width: 100%;
+  }
+  .sub .content {
+    max-width: 720px;
     margin: 0 auto;
   }
   .line {
@@ -535,9 +539,7 @@
   }
   footer {
     padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
-    max-width: 720px;
     width: 100%;
-    margin: 0 auto;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -550,7 +552,13 @@
     color: var(--md-error);
   }
   @media (min-width: 600px) and (min-height: 480px) {
-    .layer {
+    .content,
+    header,
+    footer {
+      padding-left: 24px;
+      padding-right: 24px;
+    }
+    .layer.sub {
       inset: 5vh 50%;
       transform: translateX(-50%);
       width: min(720px, 90vw);
