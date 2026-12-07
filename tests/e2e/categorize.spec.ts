@@ -17,13 +17,18 @@ test('a new category is created with "#", then offered for the next one; undo go
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
   const dialog = page.getByRole('dialog', { name: 'Kategorie' });
   await dialog.getByLabel('Suche').fill('#ausgaben · wohnen');
-  await dialog.getByRole('button', { name: 'Neu „Ausgaben · Wohnen“ anlegen' }).click();
+  await dialog.getByRole('button', { name: 'Neu anlegen: Ausgaben · Wohnen' }).click();
   await expect(dialog).toBeHidden();
   await expect(rows.nth(1)).toContainText('Ausgaben · Wohnen');
 
   await longPress(page, rows.nth(2).getByRole('button'));
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
-  await dialog.getByLabel('Suche').fill('wohn');
+  // Levels: "Ausgaben >" offers the next level from the existing children; a typo finds the category anyway.
+  await dialog.getByLabel('Suche').fill('ausgaben >');
+  await dialog.getByRole('group', { name: 'Ebene' }).getByRole('button', { name: 'Wohnen ›' }).click();
+  await expect(dialog.getByLabel('Suche')).toHaveValue('Ausgaben > Wohnen > ');
+  await expect(dialog.getByRole('button', { name: 'Ausgaben · Wohnen', exact: true })).toBeVisible();
+  await dialog.getByLabel('Suche').fill('wohnem');
   await dialog.getByLabel('Suche').press('Tab');
   await expect(rows.nth(2)).toContainText('Ausgaben · Wohnen');
 
@@ -57,15 +62,28 @@ test('Kommentar and Nachverfolgen go with the category, as one step', async ({ p
   await expect(page.getByText('Wohnen')).toHaveCount(0);
 });
 
-test('"Ohne" clears a category; typed text without "#" never creates one', async ({ page }) => {
+test('a typo never creates a category: "Meintest du …?" comes first; "Ohne" clears', async ({ page }) => {
   const row = page.getByTestId('tx').first();
   await longPress(page, row.getByRole('button'));
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
   const dialog = page.getByRole('dialog', { name: 'Kategorie' });
   await dialog.getByLabel('Suche').fill('Karte');
-  await expect(dialog.getByRole('button', { name: /anlegen/ })).toHaveCount(0);
-  await dialog.getByLabel('Suche').fill('#Karte');
-  await dialog.getByLabel('Suche').press('Enter');
+  await expect(dialog.getByRole('button', { name: 'Neu anlegen: Karte' })).toBeVisible();
+  await dialog.getByLabel('Suche').press('Enter'); // nothing similar exists: Enter creates
+  await expect(row).toContainText('Karte');
+  await longPress(page, row.getByRole('button'));
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
+  await dialog.getByLabel('Suche').fill('Kaarte');
+  await expect(dialog.getByTestId('meintest-du')).toContainText('Karte');
+  await dialog.getByTestId('meintest-du').getByRole('button', { name: 'Karte' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row).toContainText('Karte');
+  await longPress(page, row.getByRole('button'));
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
+  await dialog.getByLabel('Suche').fill('Kaarte');
+  await dialog.getByLabel('Suche').press('Enter'); // Enter takes the near miss, it never creates "Kaarte"
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId('tx').filter({ hasText: 'Kaarte' })).toHaveCount(0);
   await expect(row).toContainText('Karte');
   await longPress(page, row.getByRole('button'));
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
