@@ -23,7 +23,13 @@
   $effect(() => {
     comment = sharedComment;
   });
-  const pick = (c: string | null) => app.categorizeMany(ids, c, { comment, followUp });
+  // Choosing only marks the category; "Speichern" saves it with Kommentar and Nachverfolgen (Vincent, 2026-12-07: "nur Speichern speichert").
+  // undefined: nothing chosen yet; null: "Ohne".
+  let chosen = $state<string | null | undefined>(undefined);
+  $effect(() => {
+    if (typeof current === 'string') chosen = current;
+  });
+  const save = () => chosen !== undefined && app.categorizeMany(ids, chosen, { comment, followUp });
 </script>
 
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="bulk-title">
@@ -46,8 +52,12 @@
         <input bind:value={followUp} autocomplete="off" placeholder="Notiz, falls nötig" />
       </label>
     </section>
-    <CategorySearch {app} {current} onpick={pick} />
+    <CategorySearch {app} current={chosen} onpick={(c) => (chosen = c)} />
   </div>
+  <footer>
+    <p class="chosen" class:none={chosen === undefined} role="status" data-testid="bulk-chosen">{chosen === undefined ? 'Kategorie wählen.' : `Kategorie: ${chosen ?? 'Ohne'}`}</p>
+    <button class="btn filled" disabled={chosen === undefined || app.busy} onclick={save}>Speichern</button>
+  </footer>
 </div>
 
 <style>
@@ -80,6 +90,25 @@
     max-width: 720px;
     width: 100%;
     margin: 0 auto;
+  }
+  footer {
+    display: flex;
+    align-items: center;
+    gap: 8px 16px;
+    flex-wrap: wrap;
+    padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
+    max-width: 720px;
+    width: 100%;
+    margin: 0 auto;
+  }
+  .chosen {
+    flex: 1;
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .chosen.none {
+    color: var(--md-on-surface-variant);
   }
   @media (min-width: 600px) and (min-height: 480px) {
     .layer {

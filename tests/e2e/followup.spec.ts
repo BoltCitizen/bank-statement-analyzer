@@ -69,6 +69,7 @@ test('a transaction entered by hand is marked "Virtuell", without ≈, and takes
   const dialog = page.getByRole('dialog', { name: /Kategorie · 1/ });
   await dialog.getByLabel('Suche').fill('#Einkauf');
   await dialog.getByLabel('Suche').press('Enter');
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(dialog).toBeHidden();
   await expect(v).toContainText('Einkauf');
 });

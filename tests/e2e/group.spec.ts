@@ -24,6 +24,7 @@ test('Kategorisieren shows the largest group; "Manuell kategorisieren" sets one 
   const dialog = page.getByRole('dialog', { name: /Kategorie · 4 Umsätze/ });
   await dialog.getByLabel('Suche').fill('#Wohnen');
   await dialog.getByLabel('Suche').press('Enter');
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId('open-count')).toHaveText('1');
   await expect(page.getByTestId('group-tx')).toHaveCount(1);
@@ -144,6 +145,7 @@ test('long press picks some transactions of the group for a category', async ({ 
   const dialog = page.getByRole('dialog', { name: /Kategorie · 2 Umsätze/ });
   await dialog.getByLabel('Suche').fill('#Wohnen');
   await dialog.getByLabel('Suche').press('Enter');
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByTestId('open-count')).toHaveText('3');
   await expect(page.getByTestId('selected-count')).toHaveCount(0);
 });
@@ -161,6 +163,7 @@ test('Umsätze: long press selects any transactions for one category', async ({ 
   const dialog = page.getByRole('dialog', { name: /Kategorie · 2 Umsätze/ });
   await dialog.getByLabel('Suche').fill('#Wohnen');
   await dialog.getByLabel('Suche').press('Enter');
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByText('Wohnen')).toHaveCount(2);
 });
 

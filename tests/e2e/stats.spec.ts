@@ -33,6 +33,7 @@ test('totals per category and period, derived from the bookings', async ({ page 
   await longPress(page, page.getByTestId('stat-tx').first().getByRole('button'));
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
   await page.getByRole('dialog', { name: 'Kategorie' }).getByRole('button', { name: 'Ausgaben · Wohnen' }).click();
+  await page.getByRole('dialog', { name: 'Kategorie' }).getByRole('button', { name: 'Speichern' }).click();
   await expect(rows.nth(1)).toContainText('−8.400,40 €');
 });
 
