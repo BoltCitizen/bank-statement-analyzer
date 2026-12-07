@@ -2,6 +2,8 @@
   import type { App } from '../lib/app.svelte';
   import { counterparty } from '../lib/transactions';
   import { formatCents, formatDate } from '../lib/format';
+  import { COLUMNS } from '../lib/table';
+  import { whenLabel } from '../lib/rules/chips';
   let { app }: { app: App } = $props();
 
   const tx = $derived(app.transactions.find((t) => t.id === app.picking));
@@ -9,6 +11,19 @@
   // Read-only here: a category is set through "Kategorie" in the selection bar, never from the details (Vincent, 2026-12-07).
   const eff = $derived(app.picking ? app.effective.get(app.picking) : undefined);
   const note = $derived(app.picking ? app.notes.get(app.picking) : undefined);
+  // Every statement field (Vincent, 2026-12-07: "wirklich alle Details?"), empty ones left out; the head line shows name, amount, date, purpose already.
+  const SKIP = new Set(['party', 'date', 'amount', 'purpose', 'category', 'comment', 'source']);
+  const fields = $derived(
+    tx
+      ? COLUMNS.filter((c) => !SKIP.has(c.key))
+          .map((c) => {
+            const v = c.get(tx, { category: () => '', comment: () => '' });
+            return { label: c.label, value: c.kind === 'date' ? (v ? formatDate(String(v)) : '') : String(v ?? '') };
+          })
+          .filter((f) => f.value)
+      : [],
+  );
+  const ruleOf = $derived(eff?.rule ? app.rules.find((r) => r.entry.rule === eff.rule)?.entry : undefined);
   // Follow-up: editing it inline in the transaction box.
   let fuEditing = $state(false);
   let fuNote = $state('');
@@ -46,8 +61,16 @@
         <span class="muted">{formatDate(tx.date)} · {tx.purpose}</span>
         {#if app.caseByTx.get(tx.id)}<span class="muted small" data-testid="tx-case">Erstattung: {app.caseByTx.get(tx.id)!.name}</span>{/if}
         {#if tx.virtual}<span class="muted small">Virtuell</span>{/if}
-        <span class="muted small" data-testid="tx-category">Kategorie: {eff ? `${eff.category}${eff.rule ? ' (Regel)' : ' (manuell)'}` : 'ohne'}</span>
+        <span class="muted small" data-testid="tx-category">Kategorie: {eff ? `${eff.category}${eff.rule ? ` (Regel: ${ruleOf ? whenLabel(ruleOf.when) : eff.rule})` : ' (manuell)'}` : 'ohne'}</span>
         {#if note}<span class="muted small note">{note}</span>{/if}
+        <dl class="fields" data-testid="tx-fields">
+          <dt>Buchungsdatum</dt>
+          <dd class="num">{formatDate(tx.date)}</dd>
+          {#each fields as f (f.label)}
+            <dt>{f.label}</dt>
+            <dd class:num={f.label === 'IBAN'}>{f.value}</dd>
+          {/each}
+        </dl>
         {#if fuEditing}
           <div class="fu-edit">
             <label class="field"><span>Nachverfolgen</span><input bind:value={fuNote} autocomplete="off" onkeydown={(e) => e.key === 'Enter' && saveFollowUp()} /></label>
@@ -113,6 +136,20 @@
   }
   .note {
     white-space: pre-line;
+  }
+  .fields {
+    margin: 4px 0 0;
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 2px 12px;
+    font-size: var(--text-secondary);
+  }
+  .fields dt {
+    color: var(--md-on-surface-variant);
+  }
+  .fields dd {
+    margin: 0;
+    overflow-wrap: anywhere;
   }
   .followup {
     margin: 0;
