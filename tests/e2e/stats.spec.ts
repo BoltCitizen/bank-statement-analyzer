@@ -30,7 +30,8 @@ test('totals per category and period, derived from the bookings', async ({ page 
 
   // A manual category moves the booking at once; nothing is stored for the statistics.
   await rows.nth(1).getByRole('button').first().click();
-  await rows.nth(1).getByRole('button', { name: /Kategorie für/ }).first().click();
+  await rows.nth(1).getByRole('button', { name: /Auswählen:/ }).first().click();
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
   await page.getByRole('dialog', { name: 'Kategorie' }).getByRole('button', { name: 'Ausgaben · Wohnen' }).click();
   await expect(rows.nth(1)).toContainText('−8.400,40 €');
 });

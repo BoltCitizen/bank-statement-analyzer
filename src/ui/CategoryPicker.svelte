@@ -33,7 +33,7 @@
   <div class="layer" role="dialog" aria-modal="true" aria-labelledby="pick-title">
     <header>
       <button class="icon-btn" aria-label="Schließen" onclick={() => (app.picking = null)}>✕</button>
-      <h1 id="pick-title">Kategorie</h1>
+      <h1 id="pick-title">Umsatz</h1>
     </header>
     <div class="content">
       <section class="box">

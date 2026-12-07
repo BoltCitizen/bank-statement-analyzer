@@ -17,7 +17,6 @@
     ctx,
     sel,
     toggle,
-    onpick,
     testid = 'tx',
     empty = 'Keine Umsätze.',
     filters = true,
@@ -28,7 +27,6 @@
     ctx: RowContext;
     sel: Set<string> | null;
     toggle: (id: string) => void;
-    onpick: (id: string) => void;
     testid?: string;
     empty?: string;
     /** Filter buttons in the headers (Umsätze only). */
@@ -172,12 +170,15 @@
           <li data-testid={testid}>
             <button
               class="tx grid"
-              style:grid-template-columns={grid.template}
+              style:grid-template-columns={sel ? `32px ${grid.template}` : grid.template}
               class:selected={sel?.has(t.id)}
+              class:selecting={!!sel}
               use:longpress={() => toggle(t.id)}
-              onclick={() => (sel ? toggle(t.id) : onpick(t.id))}
-              aria-label="Kategorie für {counterparty(t)}"
+              onclick={() => toggle(t.id)}
+              aria-pressed={sel ? sel.has(t.id) : undefined}
+              aria-label="Auswählen: {counterparty(t)}"
             >
+              {#if sel}<span class="check" aria-hidden="true">{sel.has(t.id) ? '☑' : '☐'}</span>{/if}
               {#each cols as c (c.key)}
                 {#if c.key === 'category'}
                   <span class="td" data-col={c.key} class:conflict={cat?.conflict} class:muted={eff?.rule}>{eff?.category ?? ''}{cat?.conflict ? ' ⚠' : ''}</span>
@@ -207,10 +208,13 @@
         <button
           class="tx"
           class:selected={sel?.has(t.id)}
+          class:selecting={!!sel}
           use:longpress={() => toggle(t.id)}
-          onclick={() => (sel ? toggle(t.id) : onpick(t.id))}
-          aria-label="Kategorie für {counterparty(t)}"
+          onclick={() => toggle(t.id)}
+          aria-pressed={sel ? sel.has(t.id) : undefined}
+          aria-label="Auswählen: {counterparty(t)}"
         >
+        {#if sel}<span class="check" aria-hidden="true">{sel.has(t.id) ? '☑' : '☐'}</span>{/if}
         <div class="name">
           <span class="party">{counterparty(t)}</span>
           <span class="muted small">{formatDate(t.date)} · {t.purpose}</span>
@@ -240,6 +244,10 @@
     cursor: pointer;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 0.7fr);
+  }
+  /* While selecting, the check box gets a column of its own in front. */
+  .tx.selecting {
+    grid-template-columns: 32px minmax(0, 1fr) auto minmax(0, 0.7fr);
     gap: 12px;
     align-items: center;
     padding: 8px 16px;
@@ -408,6 +416,13 @@
     white-space: pre-line;
     font-size: 1rem;
     color: var(--md-on-surface-variant);
+  }
+  .check {
+    font-size: 1.375rem;
+    line-height: 1;
+    flex: none;
+    width: 32px;
+    text-align: center;
   }
   .tx.selected {
     background: var(--md-secondary-container);

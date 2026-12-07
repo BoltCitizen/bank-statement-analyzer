@@ -7,6 +7,7 @@
   import Figures from './Figures.svelte';
   import { MIN_SPLIT, rowComparator, type RowContext } from '../lib/table';
   import TxTable from './TxTable.svelte';
+  import SelectionBar from './SelectionBar.svelte';
   import Help from './Help.svelte';
   let { app }: { app: App } = $props();
 
@@ -30,16 +31,9 @@
   const hasRule = $derived(!!(suggestCondition(members, app.folder?.state.exclusions ?? [], app.groupSettings) ?? group?.when));
 
   const sel = $derived(app.selection);
-  const chosen = $derived(sel ? members.filter((t) => sel.has(t.id)) : []);
-  function toggle(id: string) {
-    const next = new Set(sel ?? []);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    app.selection = next.size ? next : null;
-  }
   // A selection only holds members of the group shown; when the group changes, it ends.
   $effect(() => {
-    if (sel && !members.some((t) => sel.has(t.id))) app.selection = null;
+    if (sel?.size && !members.some((t) => sel.has(t.id))) app.selection = null;
   });
 
   // The border between the left column and the table, dragged like a column edge in Umsätze; stored with the table layout.
@@ -68,21 +62,9 @@
     handle.addEventListener('pointercancel', up);
   }
 
-  // A rule from chosen transactions starts with what they all share (Python: examples → suggested condition).
-  function ruleFor(txs: Transaction[]) {
-    const when = suggestCondition(txs, app.folder?.state.exclusions ?? [], app.groupSettings) ?? group?.when ?? '';
-    app.selection = null;
-    app.newRule(when);
-  }
 </script>
 
-{#if sel}
-  <div class="selbar" role="toolbar" aria-label="Auswahl">
-    <button class="icon-btn" aria-label="Auswahl beenden" onclick={() => (app.selection = null)}>✕</button>
-    <span class="count num" data-testid="selected-count">{chosen.length}</span>
-    <button class="btn text" onclick={() => (app.selection = new Set(members.map((t) => t.id)))}>Alle auswählen</button>
-  </div>
-{/if}
+<SelectionBar {app} all={members.map((t) => t.id)} skip onrule={(ids) => app.newRuleFrom(ids, group?.when ?? '')} />
 
 <div class="layout" class:empty={!members.length} bind:this={layoutEl} style:--split={app.tableView.split ? `${app.tableView.split}rem` : undefined} style:--cols={app.tableView.split ? `${app.tableView.split}rem minmax(0, 1fr)` : undefined}>
   {#if members.length}
@@ -158,7 +140,7 @@
         <h2>Umsätze der Gruppe</h2>
         <button class="icon-btn" aria-label="Tabelle" title="Spalten und Sortierung" onclick={() => (app.tableOpen = true)}><Icon name="columns" /></button>
       </div>
-      <TxTable {app} rows={rows} {ctx} {sel} {toggle} onpick={(id) => (app.picking = id)} testid="group-tx" filters={false} />
+      <TxTable {app} rows={rows} {ctx} {sel} toggle={(id) => app.toggleSelected(id)} testid="group-tx" filters={false} />
     </section>
 
   {:else}
@@ -167,14 +149,6 @@
     </section>
   {/if}
 </div>
-
-{#if sel}
-  <div class="actions" role="toolbar" aria-label="Aktionen für die Auswahl">
-    <button disabled={app.busy || !chosen.length} onclick={() => (app.pickingMany = chosen.map((t) => t.id))}><Icon name="category" /><span>Kategorie</span></button>
-    <button disabled={app.busy || !chosen.length} onclick={() => ruleFor(chosen)}><Icon name="filter" /><span>Regel erstellen</span></button>
-    <button disabled={!chosen.length} onclick={() => app.skip(chosen.map((t) => t.id))}><Icon name="skip" /><span>Überspringen</span></button>
-  </div>
-{/if}
 
 <style>
   p {
@@ -304,56 +278,5 @@
   }
   .split {
     display: none;
-  }
-  .selbar {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    z-index: 3;
-    min-height: 64px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 0 16px 0 4px;
-    background: var(--md-surface-container);
-  }
-  .count {
-    flex: 1;
-    font: var(--md-title-large);
-  }
-  .btn.text {
-    border: none;
-  }
-  .actions {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 3;
-    display: flex;
-    justify-content: center;
-    padding: 12px 0 calc(16px + env(safe-area-inset-bottom));
-    background: var(--md-surface-container);
-  }
-  .actions button {
-    flex: 0 1 120px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    border: none;
-    background: transparent;
-    font: var(--md-label-large);
-    min-height: 56px;
-    cursor: pointer;
-  }
-  .actions button:disabled {
-    opacity: 0.38;
-  }
-  .actions :global(svg) {
-    width: 24px;
-    height: 24px;
-    fill: currentColor;
   }
 </style>

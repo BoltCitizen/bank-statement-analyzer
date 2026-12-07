@@ -176,3 +176,19 @@ test('the Info box folds to its head line and stays folded', async ({ page }) =>
   await page.getByRole('button', { name: 'Info ausklappen' }).click();
   await expect(page.getByTestId('open-figures')).toBeVisible();
 });
+
+test('a tap only selects; the check box in the bar selects all or none', async ({ page }) => {
+  await nav(page, 'Kategorisieren').click();
+  const rows = page.getByTestId('group-tx');
+  await rows.first().getByRole('button').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0); // no dialog from a tap
+  await expect(page.getByTestId('selected-count')).toHaveText('1');
+  await expect(rows.first().getByRole('button')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('checkbox', { name: 'Alle auswählen' }).click();
+  await expect(page.getByTestId('selected-count')).toHaveText('4');
+  await page.getByRole('checkbox', { name: 'Keinen auswählen' }).click();
+  await expect(page.getByTestId('selected-count')).toHaveText('0');
+  await expect(page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Auswahl beenden' }).click();
+  await expect(page.getByTestId('selected-count')).toHaveCount(0);
+});
