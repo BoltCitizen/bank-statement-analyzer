@@ -28,6 +28,7 @@ Bank Statement Analyzer: an offline web app for DKB bank statements. It replaces
 
 - The UI is German. App-Präferenzen (Vincent's doc in claude.ai) applies in full: Material 3 Expressive, Roboto Flex / Roboto Mono, fixed "Rückgängig" button in the header, no confirmation toasts, errors only at the bottom, explicit over automatic, "≈" for estimated values.
 - **Alle Listen gleich (Vincent, 2026-12-07, a core rule):** every list of transactions in the app is the one shared component `src/ui/TxTable.svelte`, with the same layout and the same functions everywhere (Umsätze, Kategorisieren, Statistik, the rule editor, the Erstattung form). A tap only selects; a selected row shows by colour only, never by a check box; actions come from the selection bar. Never build a second transaction list.
+- **No ⓘ icons (Vincent, 2026-12-07):** the UI explains itself through its labels; add an explanation only where Vincent asks for one. Fix the label instead.
 - Category names use the enforced spelling (hyphen-joined, each word capitalized), see `src/lib/names.ts`.
 
 ## Security

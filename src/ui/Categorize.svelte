@@ -8,7 +8,6 @@
   import { MIN_SPLIT, rowComparator, type RowContext } from '../lib/table';
   import TxTable from './TxTable.svelte';
   import SelectionBar from './SelectionBar.svelte';
-  import Help from './Help.svelte';
   let { app }: { app: App } = $props();
 
   // Open: no category (manual or rule), no open follow-up, not skipped in this session.
@@ -106,30 +105,25 @@
             {#each GROUP_MODES as [mode, label] (mode)}<option value={mode}>{label}</option>{/each}
           </select>
         </label>
-        <Help term="Modus" text="Welche Gruppe gezeigt wird: die mit der größten Summe aller Beträge ohne Vorzeichen, der größten Summe der Einnahmen, der größten Summe der Ausgaben oder den meisten Umsätzen." />
       </div>
       <div class="crit">
-        <span class="term">Kriterium<Help term="Kriterium" text="Was diese Umsätze gemeinsam haben: ein Wort eines Namens oder des Verwendungszwecks oder ein ganzer Wert wie eine IBAN." /></span>
+        <span class="term">Kriterium</span>
         <span class="cond" data-testid="group-label">{group ? whenLabel(group.when) : 'Ohne gemeinsames Merkmal'}</span>
       </div>
       <Figures txs={members} testid="group-figures" />
       <div class="acts">
         <span class="act">
           <button class="btn" class:filled={hasRule} disabled={app.busy} onclick={() => (app.selection = new Set(members.map((t) => t.id)))}>Neue Regel</button>
-          <Help term="Neue Regel" text="Wie in der Python-App: erst die Umsätze wählen, die die Regel herleiten (alle sind vorgewählt, antippen nimmt einen heraus), dann unten „Regel erstellen“. Der Editor zeigt die betroffenen Umsätze, die Bedingung zum Ändern, Kategorie und Kommentar." />
         </span>
         <span class="act">
           <button class="btn" class:filled={!hasRule} disabled={app.busy} onclick={() => (app.selection = new Set(members.map((t) => t.id)))}>Manuell kategorisieren</button>
-          <Help term="Manuell kategorisieren" text="Wie in der Python-App: erst die Umsätze wählen (alle sind vorgewählt, antippen nimmt einen heraus), dann unten „Kategorie“. Ohne Regel; spätere Umsätze dieser Art sind nicht erfasst." />
         </span>
         <span class="act">
           <button class="btn" onclick={() => app.skip(members.map((t) => t.id))}>Überspringen</button>
-          <Help term="Überspringen" text="Legt diese Gruppe bis zum Schließen der App beiseite und zeigt die nächste. Nichts wird gespeichert; „Übersprungene zurückholen“ holt sie wieder." />
         </span>
         {#if group}
           <span class="act">
             <button class="btn" disabled={app.busy} onclick={() => app.ignoreGroup(group.column, group.value)}>Nie gruppieren</button>
-            <Help term="Nie gruppieren" text="Dieses Kriterium bildet nie wieder eine Gruppe, zum Beispiel ein Allerweltswort wie „GmbH“. Gespeichert; in den Einstellungen wieder zu entfernen. Die Umsätze bleiben offen." />
           </span>
         {/if}
       </div>
@@ -232,9 +226,6 @@
     justify-content: flex-start;
     align-items: flex-end;
     gap: 4px;
-  }
-  .row.wrap > :global(.help) {
-    margin-bottom: 12px;
   }
   .crit {
     display: flex;
