@@ -13,7 +13,7 @@ import { CSV_FOLDER_ERROR, findCsv } from './store/csvguard';
 import { caseOf, caseView, type CaseView } from './cases';
 import type { CaseEntry } from './log/types';
 import { compileRules, effectiveCategories, type CompiledRule, type Effective } from './rules/apply';
-import { DEFAULT_GROUP_SETTINGS, type GroupColumn, type GroupMode, type GroupSettings } from './group';
+import { DEFAULT_GROUP_SETTINGS, suggestCondition, type GroupColumn, type GroupMode, type GroupSettings } from './group';
 import { CpiFormatError, mergeCpi, parseCpiCsv, type Cpi } from './cpi';
 import { DEFAULT_VIEW, mergedComment, normalizeView, type ColumnKey, type TableView } from './table';
 
@@ -405,6 +405,22 @@ export class App {
   newRule(when: string): void {
     this.ruleDraft = { when, category: '' };
     this.editingRule = '';
+  }
+
+  /** "Regel erstellen" for chosen transactions: the editor starts with everything they share (Python: examples → suggested condition). */
+  newRuleFrom(ids: string[], fallback = ''): void {
+    const txs = this.transactions.filter((t) => ids.includes(t.id));
+    const when = suggestCondition(txs, this.folder?.state.exclusions ?? [], this.groupSettings) ?? fallback;
+    this.selection = null;
+    this.newRule(when);
+  }
+
+  /** A tap on a transaction: in or out of the selection. Taking the last one out keeps the mode (✕ ends it). */
+  toggleSelected(id: string): void {
+    const next = new Set(this.selection ?? []);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    this.selection = next;
   }
 
   /**

@@ -5,6 +5,7 @@
   import { CPI_SERIES, deflator, latestMonth, monthLabel } from '../lib/cpi';
   import { EXPORT_FORMATS, exportFile, statsSheet, type ExportFormat } from '../lib/export';
   import { counterparty } from '../lib/transactions';
+  import SelectionBar from './SelectionBar.svelte';
   import { formatCents, formatDate } from '../lib/format';
   let { app }: { app: App } = $props();
 
@@ -111,6 +112,8 @@
   ];
 </script>
 
+<SelectionBar {app} />
+
 <section class="box">
   <div class="btns" role="radiogroup" aria-label="Zeitraum">
     {#each kinds as [k, label] (k)}
@@ -187,7 +190,7 @@
               <ul class="txs">
                 {#each r.transactions as t (t.id)}
                   <li>
-                    <button class="tx" onclick={() => (app.picking = t.id)} aria-label="Kategorie für {counterparty(t)}">
+                    <button class="tx" class:selected={app.selection?.has(t.id)} aria-pressed={app.selection ? app.selection.has(t.id) : undefined} onclick={() => app.toggleSelected(t.id)} aria-label="Auswählen: {counterparty(t)}">
                       <span class="name"><span>{counterparty(t)}</span><span class="muted small">{formatDate(t.date)}</span></span>
                       <span class="num" class:income={t.amountCents > 0}>{t.pending ? '≈ ' : ''}{formatCents(t.amountCents)}</span>
                     </button>
@@ -327,6 +330,10 @@
   }
   .txs {
     padding-left: 32px;
+  }
+  .tx.selected {
+    background: var(--md-secondary-container);
+    color: var(--md-on-secondary-container);
   }
   .tx {
     width: 100%;

@@ -13,7 +13,8 @@ async function start(page: Page) {
 test('follow-up with a due date; the filter shows open ones until Erledigt', async ({ page }) => {
   await start(page);
   await page.getByTestId('tx').filter({ hasText: 'Firma/Ausland' }).getByRole('button').click();
-  const layer = page.getByRole('dialog', { name: 'Kategorie' });
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Details' }).click();
+  const layer = page.getByRole('dialog', { name: 'Umsatz' });
   await layer.getByRole('button', { name: 'Nachverfolgen' }).click();
   await layer.getByLabel('Nachverfolgen').fill('Beleg suchen');
   await layer.getByLabel('Bis').fill('2026-12-15');
@@ -26,6 +27,7 @@ test('follow-up with a due date; the filter shows open ones until Erledigt', asy
   await expect(page.getByTestId('tx')).toHaveCount(1);
 
   await page.getByTestId('tx').getByRole('button').click();
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Details' }).click();
   await layer.getByRole('button', { name: 'Erledigt' }).click();
   await layer.getByRole('button', { name: 'Schließen' }).click();
   await expect(page.getByTestId('tx')).toHaveCount(5);
@@ -48,7 +50,8 @@ test('a transaction entered by hand is marked "Virtuell", without ≈, and takes
   await expect(v).toContainText('Virtuell');
 
   await v.getByRole('button').click();
-  const layer = page.getByRole('dialog', { name: 'Kategorie' });
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Details' }).click();
+  const layer = page.getByRole('dialog', { name: 'Umsatz' });
   await expect(layer.getByRole('button', { name: 'Mit Buchung verknüpfen' })).toHaveCount(0);
   await layer.getByLabel('Suche').fill('#Einkauf');
   await layer.getByLabel('Suche').press('Enter');
