@@ -105,3 +105,43 @@ describe('DataFolder', () => {
     expect(await DataFolder.devices(store)).toEqual(['handy']);
   });
 });
+
+describe('log format version', () => {
+  it('writes "v" on every new line; lines without one are format 1', async () => {
+    const { DataFolder } = await import('../../src/lib/folder');
+    const { MemoryStore } = await import('../../src/lib/store/memory');
+    const { LOG_FORMAT } = await import('../../src/lib/log/types');
+    const store = new MemoryStore();
+    await store.write('log/pc.jsonl', JSON.stringify({ id: 'pc:1', device: 'pc', seq: 1, ts: '2026-01-01T00:00:00Z', action: 'pc:1', type: 'device', name: 'PC' }) + '\n');
+    const f = new DataFolder(store, 'handy', () => new Date('2026-02-01T00:00:00Z'), async () => {});
+    await f.load();
+    await f.register('Handy');
+    expect(f.problems).toEqual([]);
+    expect(f.state.devices.get('pc')).toBe('PC');
+    const line = JSON.parse((await store.read('log/handy.jsonl'))!.trim());
+    expect(line.v).toBe(LOG_FORMAT);
+  });
+
+  it('keeps lines of a newer format out and writes nothing until the app is updated', async () => {
+    const { DataFolder, NEWER_WRITE } = await import('../../src/lib/folder');
+    const { MemoryStore } = await import('../../src/lib/store/memory');
+    const { LOG_FORMAT } = await import('../../src/lib/log/types');
+    const store = new MemoryStore();
+    const base = { device: 'pc', ts: '2026-01-01T00:00:00Z' };
+    await store.write(
+      'log/pc.jsonl',
+      [
+        { ...base, id: 'pc:1', seq: 1, action: 'pc:1', type: 'device', name: 'PC', v: LOG_FORMAT },
+        { ...base, id: 'pc:2', seq: 2, action: 'pc:2', type: 'categorize', tx: 't1', category: 'Neu', prev: null, v: LOG_FORMAT + 1 },
+      ]
+        .map((e) => JSON.stringify(e) + '\n')
+        .join(''),
+    );
+    const f = new DataFolder(store, 'handy', undefined, async () => {});
+    await f.load();
+    expect(f.state.tx.has('t1')).toBe(false);
+    expect(f.problems.map((p) => p.message)).toEqual([expect.stringContaining('log/pc.jsonl: 1 Zeile einer neueren App-Version')]);
+    await expect(f.register('Handy')).rejects.toThrow(NEWER_WRITE);
+    expect(await store.read('log/handy.jsonl')).toBeNull();
+  });
+});

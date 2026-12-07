@@ -1,6 +1,7 @@
 import type { FileStore } from './store/types';
 import { mergeLogs, parseLog, type LogProblem, type State } from './log/merge';
-import type { LogEntry, NewEntry } from './log/types';
+import { LOG_FORMAT, type LogEntry, type NewEntry } from './log/types';
+import { NEWER_FORMAT } from './log/format';
 import { ruleFollowUps } from './rules/followup';
 
 export const LOG_DIR = 'log';
@@ -26,6 +27,7 @@ export function deviceIdFor(name: string): string {
 
 const OWN_READ_ATTEMPTS = 6;
 const OWN_READ_RETRY_MS = 1000;
+export const NEWER_WRITE = 'Im Datenordner sind Daten einer neueren App-Version. Bitte die App aktualisieren, bis dahin speichert sie nichts.';
 export const OWN_STALE = 'Die eigene Log-Datei ist noch nicht aktuell. Bitte in ein paar Sekunden neu öffnen.';
 
 export interface FolderProblem {
@@ -46,6 +48,8 @@ export class DataFolder {
   private own: LogEntry[] = [];
   state: State = mergeLogs([]);
   problems: FolderProblem[] = [];
+  /** Some log has lines of a newer format: nothing is written until the app is updated, so they are never lost. */
+  newer = false;
   /** Actions of this session, newest last, that "Rückgängig" can take back. */
   private undoStack: string[] = [];
 
@@ -86,6 +90,7 @@ export class DataFolder {
     const problems: FolderProblem[] = [];
     const logs: LogEntry[][] = [];
     let own: LogEntry[] = [];
+    let newer = false;
     for (const e of await this.store.list(LOG_DIR)) {
       if (e.kind !== 'file' || !e.name.endsWith('.jsonl')) continue;
       if (isConflictCopy(e.name)) {
@@ -97,6 +102,10 @@ export class DataFolder {
         ? await this.readOwn(Math.max(opts.expectSeq ?? 0, this.seq))
         : parseLog(`${LOG_DIR}/${e.name}`, (await this.store.read(`${LOG_DIR}/${e.name}`)) ?? '');
       problems.push(...parsed.problems.map(describe));
+      if (parsed.newer) {
+        newer = true;
+        problems.push({ message: NEWER_FORMAT(`${LOG_DIR}/${e.name}`, parsed.newer) });
+      }
       logs.push(parsed.entries);
       if (isOwn) own = parsed.entries;
     }
@@ -112,6 +121,7 @@ export class DataFolder {
       else logs.push(this.own);
       own = this.own;
     }
+    this.newer = newer;
     this.entries = logs;
     this.own = own;
     this.seq = own.reduce((m, e) => Math.max(m, e.seq), 0);
@@ -120,7 +130,7 @@ export class DataFolder {
     return { state: this.state, problems, ownSeq: this.seq };
   }
 
-  private async readOwn(expect: number): Promise<{ entries: LogEntry[]; problems: LogProblem[] }> {
+  private async readOwn(expect: number): Promise<{ entries: LogEntry[]; problems: LogProblem[]; newer: number }> {
     for (let attempt = 1; ; attempt++) {
       const parsed = parseLog(this.logPath, (await this.store.read(this.logPath)) ?? '');
       const seq = parsed.entries.reduce((m, x) => Math.max(m, x.seq), 0);
@@ -141,7 +151,7 @@ export class DataFolder {
     let seq = this.seq;
     const written: LogEntry[] = newEntries.map((n) => {
       seq += 1;
-      return { ...n, id: `${this.device}:${seq}`, device: this.device, seq, ts, action } as LogEntry;
+      return { ...n, id: `${this.device}:${seq}`, device: this.device, seq, ts, action, v: LOG_FORMAT } as LogEntry;
     });
     return { written, seq, action };
   }
@@ -163,6 +173,7 @@ export class DataFolder {
   }
 
   private async write(newEntries: NewEntry[], opts: { undoable?: boolean }): Promise<string> {
+    if (this.newer) throw new Error(NEWER_WRITE);
     // A rule's Nachverfolgen comes with the step that makes the rule categorize a transaction (rules/followup.ts).
     const notes = opts.undoable === false ? [] : ruleFollowUps(this.state, () => this.preview(newEntries), newEntries);
     const { written, seq, action } = this.build([...newEntries, ...notes]);

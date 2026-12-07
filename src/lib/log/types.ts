@@ -4,6 +4,13 @@
  */
 import type { TableView } from '../table';
 
+/**
+ * Format of the lines this app writes (field "v" on every line; a line without one is format 1, from before 2026-12-07).
+ * Raise it when the meaning of a line changes, and add the step that reads the older lines in log/format.ts. A device
+ * that finds lines of a newer format keeps them out and writes nothing until the app is updated.
+ */
+export const LOG_FORMAT = 1;
+
 export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CaseEntry | CategoryNoteEntry | ViewEntry | GroupIgnoreEntry | GroupColumnsEntry | RuleSettingsEntry | CpiEntry;
 
 interface Base {
@@ -16,6 +23,8 @@ interface Base {
   ts: string;
   /** All entries of one user action share it; undo works on whole actions. */
   action: string;
+  /** Format of the line (LOG_FORMAT when written); missing means 1. */
+  v?: number;
 }
 
 /** First entry of every device log: its display name. */
