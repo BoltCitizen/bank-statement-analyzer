@@ -35,6 +35,13 @@
   let typed = $state('');
   let focused = $state(false);
   let openChip = $state<number | null>(null);
+  // "Bedingung ändern" is its own screen (Vincent, 2026-12-07); the back gesture closes it through app.editingChip.
+  $effect(() => {
+    app.editingChip = openChip !== null;
+  });
+  $effect(() => {
+    if (!app.editingChip && openChip !== null) leaveChip();
+  });
   // The category is chosen on its own screen (Vincent, 2026-12-07: sub-steps are full screens, not inline).
   let catExact = $state<string | null>(existing?.category ?? (draft?.category ? typedPath(draft.category) : null) ?? null);
   const chooseCategory = () => (app.pickCategory = { current: catExact, onpick: (c) => (catExact = c) });
@@ -237,7 +244,12 @@
       {#if openChip !== null && chip(openChip)}
         {@const c = chip(openChip)!}
         {@const kind = fieldKind(c.field)}
-        <div class="chip-edit" role="group" aria-label="Bedingung ändern">
+        <div class="layer sub" role="dialog" aria-modal="true" aria-label="Bedingung ändern">
+          <header>
+            <button class="icon-btn" aria-label="Zurück" onclick={closeChip}>←</button>
+            <h1>Bedingung</h1>
+          </header>
+          <div class="content chip-edit">
           <label class="field">
             <span>Feld</span>
             <select value={c.field} onchange={(e) => setField(openChip!, (e.currentTarget as HTMLSelectElement).value as Field)}>
@@ -278,7 +290,8 @@
               </label>
             {/if}
           {/if}
-          <button class="btn" onclick={closeChip}>Fertig</button>
+          <button class="btn filled" onclick={closeChip}>Fertig</button>
+          </div>
         </div>
       {/if}
     </section>
@@ -473,11 +486,10 @@
     background: var(--md-surface-container-highest);
   }
   .chip-edit {
-    display: flex;
-    flex-direction: column;
     gap: 12px;
-    padding-left: 12px;
-    border-left: 2px solid var(--md-primary);
+  }
+  .layer.sub {
+    z-index: 11;
   }
   select {
     min-height: var(--md-button-height);
