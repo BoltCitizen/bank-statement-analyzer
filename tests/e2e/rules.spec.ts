@@ -41,8 +41,12 @@ test('builds a rule in the chip line and it categorizes', async ({ page }) => {
   await dialog.getByTestId('rule-category').click();
   const pick = page.getByRole('dialog', { name: 'Kategorie' });
   await pick.getByLabel('Suche').fill('wohnen');
-  await expect(pick.getByRole('button', { name: 'Neu anlegen: Wohnen' })).toBeVisible();
-  await pick.getByLabel('Suche').press('Enter');
+  await pick.getByRole('button', { name: 'Neu anlegen: Wohnen' }).click();
+  // Choosing only fills the field; only "Speichern" saves (Vincent, 2026-12-07).
+  await expect(pick).toBeHidden();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByTestId('rule-category')).toHaveText('Wohnen');
+  await expect(dialog.getByTestId('rule-problem')).toHaveText('');
   await save.click();
   await expect(dialog).toBeHidden();
   const row = page.getByTestId('rule');
