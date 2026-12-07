@@ -34,7 +34,7 @@ test('builds a rule in the chip line and it categorizes', async ({ page }) => {
   await dialog.getByLabel('Betrag in €').fill('0');
   await dialog.getByRole('button', { name: 'Fertig' }).click();
   await expect(dialog.getByTestId('cond-chip')).toHaveText(['Verwendungszweck enthält Contract', 'Betrag < 0']);
-  await expect(dialog.getByTestId('matches')).toHaveText('Trifft 4 Umsätze');
+  await expect(dialog.getByTestId('matches')).toHaveText('Trifft 4 Umsätze, davon 4 ohne Kategorie');
   await expect(dialog.getByTestId('rule-problem')).toHaveText('Kategorie aus der Liste wählen, neu mit #.');
   const cat = dialog.getByLabel('Kategorie', { exact: true });
   await cat.fill('#wohnen');

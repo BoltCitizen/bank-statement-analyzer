@@ -59,6 +59,10 @@
     return app.transactions.filter((t) => evaluate(node, { row: t.row, comment: st?.comments.get(t.id), followUp: st?.followUps.get(t.id) ?? null }));
   });
 
+  // Of the matches, those a new rule would actually categorize: it goes last, so only those without any category yet.
+  const fresh = $derived(existing ? null : (matches ?? []).filter((t) => !app.effective.get(t.id)));
+  let showMatches = $state(false);
+
   const problem = $derived(checked.message ?? (!catExact ? 'Kategorie aus der Liste wählen, neu mit #.' : null));
   const problemBad = $derived(checked.states.includes('bad'));
 
@@ -220,13 +224,28 @@
           <button class="btn" onclick={closeChip}>Fertig</button>
         </div>
       {/if}
-      <p class="muted" role="status" data-testid="matches">
-        {#if matches}Trifft {matches.length} {matches.length === 1 ? 'Umsatz' : 'Umsätze'}{/if}
+    </section>
+
+    <section class="box" aria-label="Betroffene Umsätze">
+      <div class="row">
+        <h2>Betroffene Umsätze</h2>
+        {#if matches?.length}<button class="btn text" aria-expanded={showMatches} onclick={() => (showMatches = !showMatches)}>{showMatches ? 'Zuklappen' : 'Alle zeigen'}</button>{/if}
+      </div>
+      <p role="status" data-testid="matches">
+        {#if matches}
+          Trifft <span class="num">{matches.length}</span> {matches.length === 1 ? 'Umsatz' : 'Umsätze'}{#if fresh}, davon <span class="num">{fresh.length}</span> ohne Kategorie{/if}
+        {:else}
+          <span class="muted">Bedingung noch unvollständig.</span>
+        {/if}
       </p>
       {#if matches?.length}
-        <ul class="samples">
-          {#each matches.slice(0, 3) as t (t.id)}
-            <li><span>{counterparty(t)} · {formatDate(t.date)}</span><span class="num" class:income={t.amountCents > 0}>{formatCents(t.amountCents)}</span></li>
+        <ul class="samples" aria-label="Treffer der Regel">
+          {#each showMatches ? matches : matches.slice(0, 3) as t (t.id)}
+            {@const eff = app.effective.get(t.id)}
+            <li>
+              <span class="name"><span>{counterparty(t)}</span><span class="muted">{formatDate(t.date)}{#if !existing} · {eff?.category ?? 'ohne Kategorie'}{/if}</span></span>
+              <span class="num" class:income={t.amountCents > 0}>{formatCents(t.amountCents)}</span>
+            </li>
           {/each}
         </ul>
       {/if}
@@ -398,14 +417,28 @@
     list-style: none;
     margin: 0;
     padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
+    max-height: 50vh;
+    overflow: auto;
   }
   .samples li {
     display: flex;
     justify-content: space-between;
+    align-items: center;
     gap: 16px;
+    min-height: 48px;
+    padding: 4px 0;
+  }
+  .samples li + li {
+    border-top: 1px solid var(--md-outline-variant);
+  }
+  .samples .name {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .btn.text {
+    border: none;
   }
   footer {
     padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
