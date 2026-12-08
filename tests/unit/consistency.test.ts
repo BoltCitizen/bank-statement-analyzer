@@ -34,7 +34,8 @@ describe('consistency', () => {
   });
 
   it('dates are typed in the one date field (TT.MM.JJJJ in every browser language), never the browser\'s own', () => {
-    for (const f of files) if (f.name !== 'DateField.svelte') expect(f.src, f.name).not.toMatch(/type="date"/);
+    // Not even its calendar: the app's own "Datum wählen" speaks German (Vincent, 2026-12-08).
+    for (const f of files) expect(f.src, f.name).not.toMatch(/type="date"|showPicker/);
   });
 
   it('one icon, one meaning: the funnel filters columns, "rule" is the rules, "label" Manuell, "list" the Umsätze view', () => {

@@ -46,7 +46,17 @@ test('a transaction entered by hand is marked "Virtuell", without ≈, and takes
   const form = page.getByRole('dialog', { name: 'Neuer virtueller Umsatz' });
   await expect(form.getByLabel('Erwartet')).toHaveCount(0);
   await form.getByLabel('Betrag in €').fill('28,29');
-  await form.getByLabel('Datum').fill('27.05.2026');
+  // The calendar of a field without bookings to keep to offers "Heute" (Vincent, 2026-12-08); a day is taken at once.
+  await form.getByRole('button', { name: 'Kalender öffnen' }).click();
+  const cal = page.getByRole('dialog', { name: 'Datum wählen' });
+  await expect(cal.getByRole('button', { name: 'Heute' })).toBeEnabled();
+  await expect(cal.getByRole('button', { name: /verfügbarer Tag/ })).toHaveCount(0);
+  await cal.getByRole('combobox', { name: 'Jahr' }).selectOption('2026');
+  await cal.getByRole('combobox', { name: 'Monat' }).selectOption({ label: 'Mai' });
+  await cal.getByRole('button', { name: 'Mittwoch, 27. Mai 2026' }).click();
+  await expect(cal).toBeHidden();
+  await expect(form).toBeVisible();
+  await expect(form.getByLabel('Datum')).toHaveValue('27.05.2026');
   await form.getByLabel('An').fill('Online-Shop');
   await form.getByRole('button', { name: 'Speichern' }).click();
   await expect(form).toBeHidden();
