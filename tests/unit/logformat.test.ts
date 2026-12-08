@@ -86,3 +86,24 @@ describe('log format 1 → 2: category names get their spelling back', () => {
     expect(last).toMatchObject({ type: 'categorize', tx: 't6', category: 'Ausgaben · BVE', v: LOG_FORMAT });
   });
 });
+
+describe('retired line types', () => {
+  it('skips an old "case" line of Erstattungen (Vincent, 2026-12-08) and keeps it in the file', async () => {
+    seq = 0;
+    const store = new MemoryStore();
+    const old = [
+      line({ type: 'device', name: 'PC', v: 3 }),
+      line({ type: 'case', cid: 'c_pc_2', name: 'Reise', expenses: ['t1'], reimbursements: ['t2'], expected: null, closed: false, v: 3 }),
+    ]
+      .map((e) => JSON.stringify(e) + '\n')
+      .join('');
+    await store.write('log/pc.jsonl', old);
+    const f = new DataFolder(store, 'pc', () => new Date('2026-12-08T10:00:00Z'), async () => {});
+    await f.load();
+    expect(Object.keys(f.state)).not.toContain('cases');
+    await f.categorize('t1', 'Ausgaben · Urlaub');
+    const text = (await store.read('log/pc.jsonl'))!;
+    expect(text.startsWith(old)).toBe(true);
+    expect(f.state.tx.get('t1')?.category).toBe('Ausgaben · Urlaub');
+  });
+});
