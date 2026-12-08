@@ -35,7 +35,9 @@
     flex-direction: column;
     font-size: var(--text-amount);
   }
+  /* A label and its value stay together on wide windows (--pair-w, like every .row.pair). */
   .fact {
+    max-width: var(--pair-w);
     display: flex;
     flex-wrap: wrap;
     align-items: center;

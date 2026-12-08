@@ -50,6 +50,11 @@ input {
   align-items: center;
   gap: 16px;
 }
+/* A label and its value (Kategorie, Umsätze, Summe …): the value right-aligned beside the label, never further away
+   than --pair-w on wide windows (Vincent, 2026-12-08); narrower boxes (the phone) spread it to the edge as before. */
+.row.pair {
+  max-width: var(--pair-w);
+}
 .muted {
   color: var(--md-on-surface-variant);
 }

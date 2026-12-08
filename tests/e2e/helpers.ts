@@ -93,3 +93,46 @@ export async function choosePeriod(page: Page, name: string, set?: (screen: Loca
   await screen.getByRole('button', { name: 'Übernehmen' }).click();
   await expect(screen).toBeHidden();
 }
+
+/**
+ * Label/value pairs on one line that stand too far apart (Vincent, 2026-12-08: not "Umsätze" at the far left and
+ * "16" at the far right). Looks only at the topmost layer, at texts outside buttons, fields and tables, and pairs each
+ * text with the next text to its right in the same box; returns those whose gap is wider than limit px.
+ */
+export async function farPairs(page: Page, limit: number): Promise<string[]> {
+  return page.evaluate((max) => {
+    const skip =
+      'button,a,select,option,input,textarea,table,[role=table],[role=grid],[role=row],[role=toolbar],[role=navigation],[role=menu],[role=switch],[role=tablist]';
+    // Dialogs on wide windows don't cover what lies below them: only the topmost layer counts.
+    let root: Element = document.body;
+    let z = -1;
+    for (const d of document.querySelectorAll('[role=dialog]')) {
+      if (!d.getClientRects().length) continue;
+      const dz = Number.parseInt(getComputedStyle(d).zIndex) || 0;
+      if (dz >= z) [root, z] = [d, dz];
+    }
+    const texts: { r: DOMRect; box: Element | null; text: string }[] = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const el = n.parentElement;
+      if (!n.textContent?.trim() || !el || el.closest(skip) || getComputedStyle(el).visibility === 'hidden') continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      for (const r of range.getClientRects()) {
+        if (r.width >= 1 && r.height >= 1 && r.bottom > 0 && r.top < innerHeight)
+          texts.push({ r, box: el.closest('.box,[role=dialog],main,section'), text: n.textContent.trim().slice(0, 40) });
+      }
+    }
+    const out: string[] = [];
+    for (const a of texts) {
+      let next: (typeof texts)[number] | null = null;
+      for (const b of texts) {
+        if (b === a || b.box !== a.box || b.r.left < a.r.right - 1) continue;
+        if (Math.abs(a.r.top + a.r.bottom - b.r.top - b.r.bottom) / 2 > Math.max(a.r.height, b.r.height) / 2) continue;
+        if (!next || b.r.left < next.r.left) next = b;
+      }
+      if (next && next.r.left - a.r.right > max) out.push(`„${a.text}“ … ${Math.round(next.r.left - a.r.right)} px … „${next.text}“`);
+    }
+    return out;
+  }, limit);
+}

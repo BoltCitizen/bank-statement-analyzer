@@ -320,8 +320,8 @@
     <PeriodChoices bind:c={choice} bind:nText {bookings} onchange={() => (step = 0)} />
   {/if}
   <!-- No "≈" and no "Saldo" (Vincent, 2026-12-08). -->
-  <div class="row"><span>Einnahmen</span><span class="num income" data-testid="income">{formatCents(stats.income)}</span></div>
-  <div class="row"><span>Ausgaben</span><span class="num" data-testid="expense">{formatCents(stats.expense)}</span></div>
+  <div class="row pair"><span>Einnahmen</span><span class="num income" data-testid="income">{formatCents(stats.income)}</span></div>
+  <div class="row pair"><span>Ausgaben</span><span class="num" data-testid="expense">{formatCents(stats.expense)}</span></div>
 </section>
 
 <section class="box inflation" aria-label="Inflation">
