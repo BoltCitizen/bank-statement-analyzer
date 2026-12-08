@@ -33,7 +33,7 @@
 </nav>
 
 <style>
-  /* During a selection or "Sortieren" the views stay where they are but can't be switched (the back gesture ends the
+  /* During a selection or "Reihenfolge" the views stay where they are but can't be switched (the back gesture ends the
      mode first); the selection's bar covers them on the phone. */
   nav.off {
     opacity: 0.38;

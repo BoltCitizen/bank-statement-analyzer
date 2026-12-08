@@ -118,9 +118,9 @@ test('header click sorts, drag and drop moves a column, columns can be hidden', 
   await table.getByLabel('Kommentar', { exact: true }).uncheck();
   await table.getByLabel('Regel', { exact: true }).uncheck();
   await table.getByLabel('IBAN', { exact: true }).check();
-  // In "Sortieren" the grip drags a column to its place, like the rules in Regeln; without the mode no grip.
+  // In "Reihenfolge" the grip drags a column to its place, like the rules in Regeln; without the mode no grip.
   await expect(table.locator('[data-grip]')).toHaveCount(0);
-  await table.getByRole('button', { name: 'Sortieren' }).click();
+  await table.getByRole('button', { name: 'Reihenfolge', exact: true }).click();
   await table.getByTestId('col-category').evaluate((el) => el.scrollIntoView({ block: 'start' }));
   const grip = (await table.getByRole('button', { name: 'Verschieben: IBAN' }).boundingBox())!;
   const cat = (await table.getByTestId('col-category').boundingBox())!;

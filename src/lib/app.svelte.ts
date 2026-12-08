@@ -179,7 +179,7 @@ export class App {
   /** Auswertung: the screen "Zeitraum" is open (Vincent, 2026-12-08: the period is chosen on its own screen). */
   periodOpen = $state(false);
   /**
-   * The list in the mode "Sortieren" (Vincent, 2026-12-08): only then do its rows have the grip, on the left. The back
+   * The list in the mode "Reihenfolge" (Vincent, 2026-12-08): only then do its rows have the grip, on the left. The back
    * gesture and Escape end it, like the selection.
    */
   sorting = $state<SortList | null>(null);
