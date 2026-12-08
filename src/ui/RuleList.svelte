@@ -4,6 +4,7 @@
   import type { CompiledRule } from '../lib/rules/apply';
   import { whenLabel } from '../lib/rules/chips';
   import CondText from './CondText.svelte';
+  import CategoryName from './CategoryName.svelte';
   import SelectAll from './SelectAll.svelte';
   import { longpress } from '../lib/longpress';
   import type { Snippet } from 'svelte';
@@ -100,7 +101,7 @@
           {#if r.error}<span class="small error">{r.error}</span>{:else if r.entry.comment}<span class="muted small">{r.entry.comment}</span>{/if}
         </div>
         <span class="num amount" aria-label="Umsätze">{app.ruleCounts.get(r.entry.rule) ?? 0}</span>
-        <span class="status">{r.entry.category}</span>
+        <span class="status"><CategoryName {app} path={r.entry.category} /></span>
       </button>
       <!-- While sorting the grip takes the trash icon's room, so the rows keep their width and their text its lines. -->
       {#if !sortable}

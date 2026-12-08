@@ -279,11 +279,6 @@
   .chip {
     flex: none;
   }
-  .chip.selected {
-    background: var(--md-primary);
-    color: var(--md-on-primary);
-    border-color: transparent;
-  }
   @media (min-width: 600px) and (min-height: 480px) {
     .layer {
       inset: 5vh 50%;

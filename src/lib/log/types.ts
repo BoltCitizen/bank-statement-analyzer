@@ -17,7 +17,7 @@ export const LOG_FORMAT = 3;
 /** The first format that stores category numbers: categories of older lines keep their automatic numbers. */
 export const NUMBERS_FORMAT = 3;
 
-export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CaseEntry | CategoryNoteEntry | CategoryNumberEntry | ViewEntry | GroupIgnoreEntry | GroupColumnsEntry | RuleSettingsEntry | CpiEntry;
+export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CaseEntry | CategoryNoteEntry | CategoryNumberEntry | CategoryVorgangEntry | ViewEntry | GroupIgnoreEntry | GroupColumnsEntry | RuleSettingsEntry | CpiEntry;
 
 interface Base {
   /** Unique: "<device>:<seq>". */
@@ -137,6 +137,19 @@ export interface CategoryNumberEntry extends Base {
 }
 
 /**
+ * A sub-category marked as a Vorgang (Vincent, 2026-12-08: a holiday, a refund still to come, money lent), "offen"
+ * (open) while bookings are still missing and "abgeschlossen" (closed) once it is complete. A closed one counts into its
+ * Oberkategorie in Auswertung without being shown (unless "Vorgänge" shows it), "Kategorie wählen" offers it only in
+ * "Manuell" after the chip "Abgeschlossene", and no rule may lead to it; its sub-categories are closed with it. The newest
+ * line per category (by key) wins; state null: no longer a Vorgang.
+ */
+export interface CategoryVorgangEntry extends Base {
+  type: 'categoryVorgang';
+  category: string;
+  state: 'open' | 'closed' | null;
+}
+
+/**
  * A word or value never used for grouping in "Kategorisieren" (the Python app's
  * ignored_volume_entries.csv). Words are stored casefolded.
  */
@@ -249,6 +262,7 @@ export type NewEntry =
   | Omit<ViewEntry, keyof Base>
   | Omit<CategoryNoteEntry, keyof Base>
   | Omit<CategoryNumberEntry, keyof Base>
+  | Omit<CategoryVorgangEntry, keyof Base>
   | Omit<CaseEntry, keyof Base>
   | Omit<ExclusionEntry, keyof Base>
   | Omit<FollowUpEntry, keyof Base>

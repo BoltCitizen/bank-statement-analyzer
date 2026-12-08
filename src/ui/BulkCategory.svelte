@@ -64,7 +64,7 @@
         <span class="num" class:income={sum > 0}>{formatCents(sum)}</span>
       </div>
     </section>
-    <CategoryFields {app} bind:category={chosen} bind:comment bind:followUp allowNone {autoOpen} />
+    <CategoryFields {app} bind:category={chosen} bind:comment bind:followUp allowNone archived {autoOpen} />
   </div>
   <DialogFooter {status} testid="bulk-chosen">
     <button class="btn" aria-keyshortcuts={KEY.delete} disabled={!manual.length || app.busy} onclick={() => app.deleteManual(manual.map((t) => t.id))}><Mn text="Löschen" k={KEY.delete} /></button>

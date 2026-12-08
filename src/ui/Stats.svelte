@@ -8,7 +8,8 @@
   import Icon from './Icon.svelte';
   import { untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
-  import { MEASURES, choicePeriod, computeStats, lastFullDay, measureValue, normalizeChoice, periodDates, periodName, type Bookings, type Measure, type PeriodChoice, type StatRow } from '../lib/stats';
+  import { MEASURES, choicePeriod, computeStats, lastFullDay, measureValue, normalizeChoice, periodDates, periodName, type Bookings, type Measure, type HideVorgaenge, type PeriodChoice, type StatRow } from '../lib/stats';
+  import { VORGANG_SHOWS, hiddenLevel, lastDate, type VorgangShow } from '../lib/vorgang';
   import { CPI_SERIES, deflator, latestMonth, monthLabel } from '../lib/cpi';
   import { EXPORT_FORMATS, exportFile, statsSheet, type ExportFormat } from '../lib/export';
   import SelectionBar from './SelectionBar.svelte';
@@ -17,6 +18,7 @@
   import PeriodChoices from './PeriodChoices.svelte';
   import SplitHandle from './SplitHandle.svelte';
   import SortToggle from './SortToggle.svelte';
+  import CategoryName from './CategoryName.svelte';
   import { formatCents, formatPercent } from '../lib/format';
   import { TreeReorder, type TreeRow } from './reorder.svelte';
   import { levelOf, numbersAfterDrop, type Place } from '../lib/categorynumbers';
@@ -25,7 +27,7 @@
 
   // Per-device view state; the browser may refuse storage, then it is just not remembered.
   const KEY = 'bsa.stats';
-  function load(): { expanded?: string[]; real?: boolean; measure?: Measure; years?: number; kind?: string; last?: unknown; from?: string; to?: string } {
+  function load(): { expanded?: string[]; real?: boolean; measure?: Measure; vorgaenge?: string; onlyVorgaenge?: boolean; years?: number; kind?: string; last?: unknown; from?: string; to?: string } {
     try {
       return JSON.parse(localStorage.getItem(KEY) ?? '{}');
     } catch {
@@ -45,12 +47,17 @@
   let real = $state(!!saved.real);
   // What the list shows per category (Vincent, 2026-12-08): Gesamt, per year, month, week or day, or a share.
   let measure = $state<Measure>(MEASURES.some(([m]) => m === saved.measure) ? saved.measure! : 'total');
+  // "Vorgänge" (Vincent, 2026-12-08): which Vorgänge stand on their own in the tree; the others count into their
+  // Oberkategorie (by default the closed ones). The export follows it. "Nur Vorgänge" lists just the shown ones, flat,
+  // with their last booking: what is still open, at a glance.
+  let vorgangShow = $state<VorgangShow>(VORGANG_SHOWS.find(([v]) => v === saved.vorgaenge)?.[0] ?? 'open');
+  let onlyVorgaenge = $state(!!saved.onlyVorgaenge);
   let help = $state(false);
   let exported = $state<ExportFormat | null>(null);
   let cpiInput = $state<HTMLInputElement>();
 
   $effect(() => {
-    const value = JSON.stringify({ expanded: [...expanded], real, measure, ...choice });
+    const value = JSON.stringify({ expanded: [...expanded], real, measure, vorgaenge: vorgangShow, onlyVorgaenge, ...choice });
     try {
       localStorage.setItem(KEY, value);
     } catch {
@@ -109,11 +116,29 @@
     if (choice.to !== to) choice.to = to;
   });
   const ref = $derived(latestMonth(app.cpi));
-  const stats = $derived(computeStats(app.transactions, app.effective, p, undefined, real && ref ? deflator(app.cpi, ref) : undefined, app.categoryNumbers));
+  const hide = $derived<HideVorgaenge | undefined>(
+    vorgangShow === 'all' ? undefined : { level: (c) => hiddenLevel(c, app.vorgaenge, vorgangShow), kind: vorgangShow === 'none' ? 'both' : vorgangShow === 'open' ? 'closed' : 'open' },
+  );
+  const stats = $derived(computeStats(app.transactions, app.effective, p, undefined, real && ref ? deflator(app.cpi, ref) : undefined, app.categoryNumbers, hide));
   // "Sortieren" (Vincent, 2026-12-08): the whole tree is open and every category has its grip on the left, where the
   // arrow to open it stands otherwise; the sums stay, as they matter for the order. Without the mode, no grips.
   const sorting = $derived(app.sorting === 'categories');
   const isOpen = (r: StatRow) => r.children.length > 0 && (sorting || expanded.has(r.path));
+  // "Nur Vorgänge": the Vorgänge the tree shows, flat, in its order (not while "Sortieren" orders the tree).
+  const flat = $derived(onlyVorgaenge && vorgangShow !== 'none' && !sorting && app.vorgaenge.size > 0);
+  const vorgangRows = $derived.by(() => {
+    const out: StatRow[] = [];
+    const walk = (rows: StatRow[]) => {
+      for (const r of rows) {
+        if (!r.rest && app.vorgangState(r.path)) out.push(r);
+        walk(r.children);
+      }
+    };
+    if (flat) walk(stats.rows);
+    return out;
+  });
+  // The last booking of a Vorgang and everything under it.
+  const lastOf = (r: StatRow): string | null => lastDate([...r.transactions.map((t) => t.date), ...r.children.map(lastOf).filter((d): d is string => !!d)]);
   // Each shown row with the category above it (null at the top), for "% der Oberkategorie".
   const visible = $derived.by(() => {
     const out: { r: StatRow; parent: StatRow | null }[] = [];
@@ -123,11 +148,13 @@
         if (isOpen(r)) walk(r.children, r);
       }
     };
+    if (flat) return vorgangRows.map((r) => ({ r, parent: null }));
     walk(stats.rows, null);
     return out;
   });
   // "Alle aufklappen" and "Alle zuklappen" (Vincent, 2026-12-08): every category of the tree that has sub-categories.
-  // Each is greyed out when it would change nothing, and in "Sortieren", where the whole tree is open anyway.
+  // Each is greyed out when it would change nothing: in "Sortieren", where the whole tree is open anyway, and with "Nur
+  // Vorgänge", a flat list.
   const nodes = $derived.by(() => {
     const out: string[] = [];
     const walk = (rows: StatRow[]) => {
@@ -140,8 +167,8 @@
     walk(stats.rows);
     return out;
   });
-  const canExpand = $derived(!sorting && nodes.some((n) => !expanded.has(n)));
-  const canCollapse = $derived(!sorting && nodes.some((n) => expanded.has(n)));
+  const canExpand = $derived(!sorting && !flat && nodes.some((n) => !expanded.has(n)));
+  const canCollapse = $derived(!sorting && !flat && nodes.some((n) => expanded.has(n)));
   const expandAll = () => (expanded = new Set([...expanded, ...nodes]));
   const collapseAll = () => (expanded = new Set());
   // The numbers stand in a column of their own, as wide as the longest one at that depth in the whole tree, so the
@@ -155,7 +182,8 @@
         walk(r.children);
       }
     };
-    walk(stats.rows);
+    if (flat) for (const r of vorgangRows) w[r.depth] = Math.max(w[r.depth] ?? 0, ...vorgangRows.map((v) => app.categoryNumbers.get(v.path)?.length ?? 0));
+    else walk(stats.rows);
     return w;
   });
   const measureLabel = $derived(MEASURES.find(([m]) => m === measure)![1]);
@@ -173,8 +201,9 @@
   }
   function download(format: ExportFormat) {
     const mode = real && ref ? `Real, in Preisen von ${monthLabel(ref)}${stats.estimated ? ' (teils geschätzt)' : ''}` : 'Nominal';
-    // What is shown (Vincent, 2026-12-08): a closed category with its own total only, without its sub-categories.
-    const blob = exportFile(statsSheet(stats, mode, isOpen), format);
+    // What is shown is exported (Vincent, 2026-12-08): the Vorgänge "Vorgänge" shows, with "Nur Vorgänge" only those;
+    // a closed category with its own total only, without its sub-categories.
+    const blob = exportFile(statsSheet(flat ? { ...stats, rows: vorgangRows.map((r) => ({ ...r, children: [] })) } : stats, mode, isOpen), format);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     // Chrome drops a file name with an en dash, so only letters, digits, dots and hyphens stay.
@@ -326,9 +355,24 @@
           {#each MEASURES as [m, label] (m)}<option value={m}>{label}</option>{/each}
         </select>
       </label>
-      <SortToggle {app} list="categories" />
+      {#if app.vorgaenge.size}
+        <label class="field">
+          <span>Vorgänge</span>
+          <select bind:value={vorgangShow} data-testid="stats-vorgaenge">
+            {#each VORGANG_SHOWS as [v, label] (v)}<option value={v}>{label}</option>{/each}
+          </select>
+        </label>
+      {/if}
+      <!-- With Vorgänge, "Nur Vorgänge" stands before "Sortieren"; where they don't fit beside the fields (the phone),
+           they go to the next line together, at the right. -->
+      <div class="tools">
+        {#if app.vorgaenge.size}
+          <button class="chip" class:selected={flat} aria-pressed={flat} disabled={vorgangShow === 'none' || sorting} data-testid="stats-only-vorgaenge" onclick={() => (onlyVorgaenge = !onlyVorgaenge)}>Nur Vorgänge</button>
+        {/if}
+        <SortToggle {app} list="categories" />
+      </div>
     </div>
-    <!-- Their own line above the tree, on every width (the line above is full once Vorgänge come); text and width never
+    <!-- Their own line above the tree, on every width (the line above holds Werte, Vorgänge and the tools); text and width never
          change, a button that would change nothing is greyed out. -->
     <div class="btns fold">
       <button class="btn" disabled={!canExpand} data-testid="expand-all" onclick={expandAll}><Icon name="expandAll" />Alle aufklappen</button>
@@ -339,7 +383,7 @@
       {#each visible as { r, parent } (rowKey(r))}
         {@const key = rowKey(r)}
         {@const path = categoryOf(r)}
-        <li data-testid="stat-row" data-key={key} style="--depth: {r.depth}" class:parent={r.children.length > 0} class:lifted={reorder.moving.has(key)} class:first={reorder.dragging === key} style:transform={moveOf(key)}>
+        <li data-testid="stat-row" data-key={key} style="--depth: {flat ? 0 : r.depth}" class:parent={r.children.length > 0} class:lifted={reorder.moving.has(key)} class:first={reorder.dragging === key} style:transform={moveOf(key)}>
           <div class="cat">
             {#if sorting && path}
               <button
@@ -360,7 +404,7 @@
               <span class="twist"></span>
             {/if}
             <button class="open" aria-haspopup="dialog" onclick={() => (app.statOpen = rowKey(r))}>
-              <span class="name" class:numbered={!!nrWidth[r.depth]} style:--nr-w={nrWidth[r.depth] ? `${nrWidth[r.depth]}ch` : undefined}>{#if nrWidth[r.depth]}<span class="nr" class:changed={!!preview?.has(r.path)} data-testid="stat-nr">{r.rest ? '' : (preview?.get(r.path) ?? app.categoryNumbers.get(r.path) ?? '')}</span>{/if}<span>{r.name}</span></span>
+              <span class="name" class:numbered={!!nrWidth[r.depth]} style:--nr-w={nrWidth[r.depth] ? `${nrWidth[r.depth]}ch` : undefined}>{#if nrWidth[r.depth]}<span class="nr" class:changed={!!preview?.has(r.path)} data-testid="stat-nr">{r.rest ? '' : (preview?.get(r.path) ?? app.categoryNumbers.get(r.path) ?? '')}</span>{/if}{#if flat}<span class="lines" title={r.path}><span><CategoryName {app} path={r.path} name={r.name} /></span><span class="last" data-testid="stat-last">Letzte Buchung {(lastOf(r) ?? '').split('-').reverse().join('.')}</span></span>{:else}<span><CategoryName {app} path={r.path} name={r.name} mark={r.hidden} /></span>{/if}</span>
               <span class="num amount" class:income={r.cents > 0} data-testid="stat-value">{shown(r, parent)}</span>
             </button>
           </div>
@@ -539,10 +583,25 @@
   .list > .row {
     padding: 0 16px 8px;
     align-items: flex-end;
+    flex-wrap: wrap;
+    row-gap: 8px;
   }
-  /* "Sortieren" on the line of the "Werte" field, not of its label. */
-  .list > .row > :global(.sort) {
-    align-self: flex-end;
+  /* "Nur Vorgänge": the Vorgang, and under it its last booking (the whole path is its title). */
+  .lines {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .last {
+    font-size: var(--text-secondary);
+    color: var(--md-on-surface-variant);
+  }
+  /* "Sortieren" (and "Nur Vorgänge") on the line of the "Werte" field, not of its label. */
+  .list > .row > .tools {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
     margin-bottom: calc((var(--md-field-height) - var(--md-button-height)) / 2);
   }
   .fold {

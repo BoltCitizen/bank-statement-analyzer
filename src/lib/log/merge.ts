@@ -2,6 +2,7 @@ import type { TableView } from '../table';
 import { LOG_FORMAT, NUMBERS_FORMAT, type CaseEntry, type CategorizeEntry, type ImportEntry, type LogEntry, type RuleEntry, type VirtualEntry } from './types';
 import { formatOf, upgradeAll } from './format';
 import { categoryKey } from '../names';
+import type { Vorgang } from '../vorgang';
 import { buildTransactions, type Transaction } from '../transactions';
 import { exclusionKey } from '../suggest';
 import { DEFAULT_GROUP_SETTINGS, groupColumnsOf, ignoreKey, pythonGroupSettings, pythonIgnored, type GroupSettings } from '../group';
@@ -85,6 +86,8 @@ export interface State {
   categoryNotes: Map<string, string>;
   /** Stored number of a category on its level, by categoryKey (null = taken away). */
   numbers: Map<string, number | null>;
+  /** Vorgänge: categoryKey → the category as its line wrote it and whether it is closed (archive.ts). */
+  vorgaenge: Map<string, Vorgang>;
   /** Categories in use as the lines older than format 3 leave them: they keep the automatic numbers of then. */
   legacyCategories: string[];
   /** Reimbursement cases by id (deleted ones left out). */
@@ -134,6 +137,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
   const cases = new Map<string, CaseEntry>();
   const categoryNotes = new Map<string, string>();
   const numbers = new Map<string, number | null>();
+  const vorgaenge = new Map<string, Vorgang>();
   // The categories the older lines alone give (manual ones and those of the rules), for their numbers.
   const olderTx = new Map<string, string | null>();
   const olderRules = new Map<string, RuleEntry>();
@@ -155,6 +159,10 @@ export function mergeLogs(logs: LogEntry[][]): State {
       rules.set(e.rule, e);
       if (older.has(e)) olderRules.set(e.rule, e);
     } else if (e.type === 'categoryNumber') numbers.set(categoryKey(e.category), e.n);
+    else if (e.type === 'categoryVorgang') {
+      if (e.state) vorgaenge.set(categoryKey(e.category), { category: e.category, closed: e.state === 'closed' });
+      else vorgaenge.delete(categoryKey(e.category));
+    }
     else if (e.type === 'followup') {
       if (e.rule) ruleNotes.add(ruleNoteKey(e.tx, e.rule));
       followUpDue.delete(e.tx);
@@ -197,7 +205,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
   const ordered = [...rules.values()]
     .filter((r) => !r.deleted)
     .sort((a, b) => a.pos - b.pos || (a.rule < b.rule ? -1 : 1));
-  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), imported: imports.map((i) => ({ day: localDay(i.ts), to: i.to })), rules: ordered, followUps, followUpDue, ruleNotes, comments, virtual, migrated, exclusions, groupIgnored, groupSettings, cases, categoryNotes, numbers, legacyCategories: [...legacy], view, cpi };
+  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), imported: imports.map((i) => ({ day: localDay(i.ts), to: i.to })), rules: ordered, followUps, followUpDue, ruleNotes, comments, virtual, migrated, exclusions, groupIgnored, groupSettings, cases, categoryNotes, numbers, vorgaenge, legacyCategories: [...legacy], view, cpi };
 }
 
 /** Key of one rule's note on one transaction. */

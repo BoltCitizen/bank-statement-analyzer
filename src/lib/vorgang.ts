@@ -1,0 +1,70 @@
+/**
+ * Vorgänge (Vincent, 2026-12-08, instead of Gruppen): a sub-category marked as a Vorgang, e.g. "Ausgaben · Urlaub ·
+ * Teneriffa 2026", a refund still to come or money lent; "offen" while bookings are still missing, "abgeschlossen" once
+ * it is complete. A closed one and everything below it count into its Oberkategorie in Auswertung without being shown
+ * there (unless "Vorgänge" shows them), are not offered in "Kategorie wählen" (only "Manuell" shows them after the chip
+ * "Abgeschlossene"), and no rule may lead to them. Only a sub-category can be a Vorgang: a top-level one has nothing to
+ * count into. In the code "archived" means closed.
+ */
+import { CATEGORY_SEP, categoryKey } from './names';
+
+/** A Vorgang as its line wrote it (the category's spelling) and whether it is closed. */
+export interface Vorgang {
+  category: string;
+  closed: boolean;
+}
+/** The Vorgänge by categoryKey. */
+export type VorgangMap = ReadonlyMap<string, Vorgang>;
+/** Which Vorgänge Auswertung shows on their own (Vincent, 2026-12-08); the others count into their Oberkategorie. */
+export type VorgangShow = 'none' | 'open' | 'closed' | 'all';
+
+/**
+ * The highest level of path, in its spelling, that is a Vorgang matching want (by default a closed one), or null:
+ * "Ausgaben · Urlaub · Teneriffa 2026 · Flug" → "Ausgaben · Urlaub · Teneriffa 2026". A top-level one is ignored.
+ */
+export function vorgangLevel(path: string, vorgaenge: VorgangMap, want: (v: Vorgang) => boolean = (v) => v.closed): string | null {
+  if (!vorgaenge.size || !path) return null;
+  const parts = path.split(CATEGORY_SEP);
+  for (let i = 2; i <= parts.length; i++) {
+    const level = parts.slice(0, i).join(CATEGORY_SEP);
+    const v = vorgaenge.get(categoryKey(level));
+    if (v && want(v)) return level;
+  }
+  return null;
+}
+
+/**
+ * How a category reads (CategoryName): split where its Vorgang starts, a closed one first, else the highest open one,
+ * e.g. { head: "Ausgaben · Urlaub · ", tail: "Teneriffa 2026", closed: true }; null outside every Vorgang.
+ */
+export function vorgangSplit(path: string, vorgaenge: VorgangMap): { head: string; tail: string; closed: boolean } | null {
+  const closed = vorgangLevel(path, vorgaenge);
+  const level = closed ?? vorgangLevel(path, vorgaenge, () => true);
+  if (!level) return null;
+  const at = level.lastIndexOf(CATEGORY_SEP) + CATEGORY_SEP.length;
+  return { head: path.slice(0, at), tail: path.slice(at), closed: !!closed };
+}
+
+/**
+ * Auswertung: the level at which a category counts into its Oberkategorie because show hides its kind of Vorgang
+ * ("Keine": every one; "Offene": the closed ones; "Abgeschlossene": the open ones; "Alle": none), or null.
+ */
+export function hiddenLevel(path: string, vorgaenge: VorgangMap, show: VorgangShow): string | null {
+  if (show === 'all') return null;
+  return vorgangLevel(path, vorgaenge, (v) => show === 'none' || (show === 'open' ? v.closed : !v.closed));
+}
+
+/** The choices of "Vorgänge" in Auswertung, the default first (Vincent, 2026-12-08). */
+export const VORGANG_SHOWS: [VorgangShow, string][] = [
+  ['open', 'Nur offene'],
+  ['all', 'Offene und abgeschlossene'],
+  ['closed', 'Nur abgeschlossene'],
+  ['none', 'Keine'],
+];
+
+/** The newest booking date among a list of bookings (TT.MM.JJJJ is the caller's), or null. */
+export function lastDate(dates: Iterable<string>): string | null {
+  let last: string | null = null;
+  for (const d of dates) if (!last || d > last) last = d;
+  return last;
+}
