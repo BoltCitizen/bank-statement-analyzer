@@ -87,11 +87,6 @@
     flex: 1 1 240px;
     min-width: 0;
   }
-  .chip.selected {
-    background: var(--md-primary);
-    color: var(--md-on-primary);
-    border-color: transparent;
-  }
   .actions {
     position: fixed;
     left: 0;

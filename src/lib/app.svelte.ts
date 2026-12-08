@@ -10,6 +10,7 @@ import type { NewEntry } from './log/types';
 import { CATEGORY_SEP, canonicalCategory, categoryKey, joinCategory, normalizeName, parentOf } from './names';
 import { looksLikeNumber } from './catsearch';
 import { dropNumbers, knownCategoriesOf, levelOf, newCategoryNumbers, numbersOf, type Place } from './categorynumbers';
+import { vorgangLevel, type Vorgang } from './vorgang';
 import { planMigration, type MigrationPlan } from './migration';
 import { CSV_FOLDER_ERROR, findCsv } from './store/csvguard';
 import { caseOf, caseView, type CaseView } from './cases';
@@ -80,7 +81,7 @@ export class App {
   /** Several transactions whose category is being chosen at once. */
   pickingMany = $state.raw<string[] | null>(null);
   /** The category search as its own screen for a form (rule editor): what is set now and who takes the pick. */
-  pickCategory = $state.raw<{ current: string | null | undefined; allowNone?: boolean; noneLabel?: string; title?: string; onpick: (category: string | null) => void } | null>(null);
+  pickCategory = $state.raw<{ current: string | null | undefined; allowNone?: boolean; noneLabel?: string; title?: string; archived?: boolean; onpick: (category: string | null) => void } | null>(null);
   /** Set by the open category search: goes up one level, false at the top (the back gesture then closes it). */
   categoryUp: (() => boolean) | null = null;
   /** The rule editor's "Bedingung ändern" is open as its own screen (for the back gesture). */
@@ -101,6 +102,8 @@ export class App {
   knownCategories = $state.raw<string[]>([]);
   /** Number of every category and level ("1.2"), fixed once a category is saved (categorynumbers.ts). */
   categoryNumbers = $state.raw<Map<string, string>>(new Map());
+  /** Vorgänge by categoryKey, as their line wrote them, open or closed (vorgang.ts). */
+  vorgaenge = $state.raw<Map<string, Vorgang>>(new Map());
   /** Category per transaction after manual choices and rules. */
   effective = $state.raw<Map<string, Effective>>(new Map());
   rules = $state.raw<CompiledRule[]>([]);
@@ -373,6 +376,23 @@ export class App {
     this.ruleCounts = counts;
     this.knownCategories = st ? knownCategoriesOf(st) : [];
     this.categoryNumbers = st ? numbersOf(st, this.knownCategories) : new Map();
+    this.vorgaenge = st ? new Map(st.vorgaenge) : new Map();
+  }
+
+  /** The closed Vorgang a category lies in (itself or an Oberkategorie), or null: see vorgang.ts. */
+  archivedLevel(path: string | null | undefined): string | null {
+    return path ? vorgangLevel(path, this.vorgaenge) : null;
+  }
+
+  /** Whether a category lies in a Vorgang, open or closed (its name then carries the Vorgang's symbol). */
+  inVorgang(path: string | null | undefined): boolean {
+    return !!path && !!vorgangLevel(path, this.vorgaenge, () => true);
+  }
+
+  /** Whether the category itself is a Vorgang, and which. */
+  vorgangState(path: string): 'open' | 'closed' | null {
+    const v = this.vorgaenge.get(categoryKey(path));
+    return v ? (v.closed ? 'closed' : 'open') : null;
   }
 
   /** Reads a picked statement. Writes at once unless some rows need the user's choice. */
@@ -583,6 +603,8 @@ export class App {
    * (DataFolder.write, rules/followup.ts).
    */
   async saveRule(r: { rule: string; when: string; category: string; comment: string; note: string; followUp: string; before?: string | null }): Promise<void> {
+    // No rule leads into a closed Vorgang (Vincent, 2026-12-08); the editor says so before.
+    if (this.archivedLevel(r.category)) return;
     await this.guard(async () => {
       const f = this.folder!;
       const category = canonicalCategory(r.category, this.knownCategories);
@@ -827,11 +849,62 @@ export class App {
         ...use.manual.map((tx): NewEntry => ({ type: 'categorize', tx, category: null, prev: f.state.tx.get(tx)?.by ?? null })),
         ...f.state.rules.filter((r) => rules.has(r.rule)).map(({ rule, when, category, comment, note, followUp, pos }): NewEntry => ({ type: 'rule', rule, when, category, comment, ...(note ? { note } : {}), ...(followUp ? { followUp } : {}), pos, deleted: true })),
         ...[...f.state.categoryNotes.keys()].filter((c) => c === path || (!only && c.startsWith(path + CATEGORY_SEP))).map((category): NewEntry => ({ type: 'categoryNote', category, note: '' })),
+        // A category made again under the same name later is no Vorgang.
+        ...(only ? [] : this.vorgaengeInside(path).map(({ category }): NewEntry => ({ type: 'categoryVorgang', category, state: null }))),
       ];
       this.statOpen = null;
       this.selection = null;
       if (!entries.length) return;
       await f.record(entries);
+      await this.saved();
+    });
+  }
+
+  /** The Vorgänge at or below path, as their lines wrote them. */
+  private vorgaengeInside(path: string): Vorgang[] {
+    const key = categoryKey(path);
+    return [...this.vorgaenge].filter(([k]) => k === key || k.startsWith(key + CATEGORY_SEP)).map(([, v]) => v);
+  }
+
+  /** Why a category can't be a Vorgang (or stop being one), or null: only a sub-category, and not while it is closed. */
+  vorgangProblem(path: string): string | null {
+    if (!path.includes(CATEGORY_SEP)) return 'Nur eine Unterkategorie kann ein Vorgang sein.';
+    const closed = this.archivedLevel(path);
+    if (closed) return closed === path ? 'Erst „Wieder öffnen“.' : `Abgeschlossen mit „${closed.split(CATEGORY_SEP).at(-1)}“.`;
+    return null;
+  }
+
+  /**
+   * Why a category can't be closed, or null (Vincent, 2026-12-08): only a Vorgang; only once every Vorgang below it is
+   * closed ("damit man nicht aus Versehen etwas archiviert, was nicht archiviert sein soll"; its other sub-categories
+   * are parts of it and close with it); and no rule may lead to it or below it ("Regeln können nichts mehr in eine
+   * archivierte Unterkategorie schieben").
+   */
+  closeProblem(path: string): string | null {
+    if (this.vorgangState(path) !== 'open') return 'Nur ein offener Vorgang lässt sich abschließen.';
+    if (this.vorgaengeInside(path).some((v) => !v.closed && categoryKey(v.category) !== categoryKey(path))) return 'Abschließen geht erst, wenn alle Vorgänge darunter abgeschlossen sind.';
+    const n = this.categoryUse(path).rules.length;
+    if (n) return `Abschließen geht nicht, solange ${n === 1 ? 'eine Regel' : `${n} Regeln`} hierher ${n === 1 ? 'führt' : 'führen'}.`;
+    return null;
+  }
+
+  /**
+   * Marks a sub-category as a Vorgang ('open'), closes it ("Abschließen"), opens it again ("Wieder öffnen", 'open') or
+   * takes the mark away (null), as one step for "Rückgängig" (Vincent, 2026-12-08). Closing leaves its screen: closed,
+   * it leaves the tree unless "Vorgänge" shows the closed ones.
+   */
+  async setVorgang(path: string, state: 'open' | 'closed' | null): Promise<void> {
+    const now = this.vorgangState(path);
+    if (state === now) return;
+    if (state === 'closed' ? this.closeProblem(path) : now !== 'closed' && this.vorgangProblem(path)) return;
+    if (state === null && now === 'closed') return;
+    await this.guard(async () => {
+      const f = this.folder!;
+      if (state === 'closed') {
+        this.statOpen = null;
+        this.selection = null;
+      }
+      await f.record([{ type: 'categoryVorgang', category: this.vorgaenge.get(categoryKey(path))?.category ?? path, state }]);
       await this.saved();
     });
   }
@@ -887,6 +960,7 @@ export class App {
   /** Why a category can't go below parent ('' = the top level), or null: not into itself, not onto a taken name. */
   moveProblem(path: string, parent: string): string | null {
     if (parent === path || parent.startsWith(path + CATEGORY_SEP)) return 'Eine Kategorie kann nicht unter sich selbst liegen.';
+    if (this.archivedLevel(parent) && this.categoryUse(path).rules.length) return 'Unter einen abgeschlossenen Vorgang nur ohne Regeln, die hierher führen.';
     return this.takenProblem(path, joinCategory(parent, path.split(CATEGORY_SEP).at(-1)!));
   }
 
@@ -915,6 +989,12 @@ export class App {
       }
       for (const [category, note] of f.state.categoryNotes) {
         if (inside(category)) entries.push({ type: 'categoryNote', category, note: '' }, { type: 'categoryNote', category: moved(category), note });
+      }
+      // A Vorgang stays one under its new path, open or closed; the old line is taken back first, as with the numbers.
+      for (const { category, closed } of this.vorgaengeInside(path)) {
+        entries.push({ type: 'categoryVorgang', category, state: null });
+        // Only a sub-category stays a Vorgang: one moved to the top level has nothing to count into.
+        if (moved(category).includes(CATEGORY_SEP)) entries.push({ type: 'categoryVorgang', category: moved(category), state: closed ? 'closed' : 'open' });
       }
       // The numbers go with the names: the old ones are taken away first, so a new spelling of the same name keeps one.
       const nodes = [...this.categoryNumbers.keys()].filter(inside);

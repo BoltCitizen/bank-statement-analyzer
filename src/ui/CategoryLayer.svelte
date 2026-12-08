@@ -22,7 +22,7 @@
     <h1 id="catpick-title">{req.title ?? 'Kategorie wählen'}</h1>
   </header>
   <div class="content">
-    <CategorySearch {app} current={req.current} allowNone={!!req.allowNone} noneLabel={req.noneLabel} onpick={pick} />
+    <CategorySearch {app} current={req.current} allowNone={!!req.allowNone} noneLabel={req.noneLabel} archived={!!req.archived} onpick={pick} />
   </div>
 </div>
 

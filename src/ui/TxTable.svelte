@@ -11,6 +11,7 @@
   import { longpress } from '../lib/longpress';
   import { tick } from 'svelte';
   import Icon from './Icon.svelte';
+  import CategoryName from './CategoryName.svelte';
   import SelectAll from './SelectAll.svelte';
   import { ROW, rememberRow } from '../lib/keys';
   import { MANUAL, NOTE_SOURCE, WIDE_QUERY, activeFilters, addSort, applyView, clickSort, filterLabel, fitWidths, freezeWidths, gridTemplate, withSomeWidths, isActive, moveColumn, setWidth, shownColumns, widthsOf, type ColumnDef, type ColumnKey, type RowContext, type TableView } from '../lib/table';
@@ -222,7 +223,10 @@
     const range = document.createRange();
     const contentWidth = (el: Element) => {
       range.selectNodeContents(el);
-      return range.getBoundingClientRect().width;
+      // A Vorgang's category shortens its parts inside the cell (CategoryName fit): add what they hide.
+      let hidden = 0;
+      for (const part of el.querySelectorAll<HTMLElement>('[data-fit] > *')) hidden += part.scrollWidth - part.clientWidth;
+      return range.getBoundingClientRect().width + hidden;
     };
     for (const el of tableEl.querySelectorAll<HTMLElement>(`[data-col="${key}"]`)) {
       const sort = el.querySelector('.sort');
@@ -240,7 +244,7 @@
     const rem = remPx();
     const g = document.createElement('canvas').getContext('2d')!;
     const range = document.createRange();
-    const SYMBOL = 20; // a note's or "Manuell"'s symbol with its gap, in px
+    const SYMBOL = 20; // a note's, "Manuell"'s or a Vorgang's symbol with its gap, in px
     const need: Partial<Record<ColumnKey, number>> = {};
     for (const c of cols) {
       let px = 0;
@@ -257,6 +261,7 @@
         for (const t of rows) {
           if (c.key === 'comment') for (const n of ctx.notes(t)) px = Math.max(px, SYMBOL + w(`${n.due ? `${formatDate(n.due)} · ` : ''}${n.text}`));
           else if (c.key === 'rule' && app.effective.get(t.id) && !app.effective.get(t.id)!.rule) px = Math.max(px, SYMBOL + w(MANUAL));
+          else if (c.key === 'category' && app.inVorgang(text(c, t))) px = Math.max(px, SYMBOL + w(text(c, t)));
           else px = Math.max(px, w(text(c, t)));
         }
       }
@@ -380,7 +385,7 @@
             >
               {#each cols as c (c.key)}
                 {#if c.key === 'category'}
-                  <span class="td" data-col={c.key} class:conflict={cat?.conflict} class:muted={eff?.rule}>{eff?.category ?? ''}{cat?.conflict ? ' ⚠' : ''}</span>
+                  <span class="td" data-col={c.key} class:conflict={cat?.conflict} class:muted={eff?.rule}>{#if eff}<CategoryName {app} path={eff.category} fit />{/if}{cat?.conflict ? ' ⚠' : ''}</span>
                 {:else if c.key === 'comment'}
                   <!-- One line per note, its source as a symbol in front (Vincent, 2026-12-08: not "Regel:"). -->
                   <span class="td note" data-col={c.key}>
@@ -476,11 +481,6 @@
     width: 18px;
     height: 18px;
     fill: currentColor;
-  }
-  .chip.selected {
-    background: var(--md-primary);
-    color: var(--md-on-primary);
-    border-color: transparent;
   }
   .chips {
     display: flex;

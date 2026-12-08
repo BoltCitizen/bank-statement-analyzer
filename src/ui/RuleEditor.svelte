@@ -152,7 +152,10 @@
   let layoutEl = $state<HTMLElement | null>(null);
   // Collapsed by default (Vincent, 2026-12-07); open, the shared table lists every match in the stored order.
 
-  const problem = $derived(checked.message ?? (!catExact ? 'Kategorie wählen.' : null));
+  // No rule leads into a closed Vorgang (Vincent, 2026-12-08: "Regeln können nichts mehr in eine archivierte
+  // Unterkategorie schieben"); "Kategorie wählen" doesn't offer them here, an older rule may still name one.
+  const archivedCat = $derived(app.archivedLevel(catExact));
+  const problem = $derived(checked.message ?? (!catExact ? 'Kategorie wählen.' : archivedCat ? `„${archivedCat.split(' · ').at(-1)}“ ist ein abgeschlossener Vorgang: keine Regel dorthin.` : null));
   const problemBad = $derived(checked.states.includes('bad'));
   // A saved rule can be deleted here too (Vincent, 2026-12-08: like a manual category in "Manuell"); the footer says
   // before what that does, unless something is missing for "Speichern".
