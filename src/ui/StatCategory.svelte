@@ -68,11 +68,11 @@
   </header>
   <div class="content" class:selecting={!!app.selection}>
     <section class="box">
-      <div class="row"><span>Kategorie</span><span>{#if kept}{target} · <CategoryName {app} path={path} name={row?.name ?? ''} mark={row?.hidden} />{:else}<CategoryName {app} {path} />{/if}</span></div>
-      <div class="row"><span>Zeitraum</span><span>{period}</span></div>
-      <div class="row"><span>Umsätze</span><span class="num">{row?.count ?? 0}</span></div>
+      <div class="row pair"><span>Kategorie</span><span>{#if kept}{target} · <CategoryName {app} path={path} name={row?.name ?? ''} mark={row?.hidden} />{:else}<CategoryName {app} {path} />{/if}</span></div>
+      <div class="row pair"><span>Zeitraum</span><span>{period}</span></div>
+      <div class="row pair"><span>Umsätze</span><span class="num">{row?.count ?? 0}</span></div>
       {#if sub}
-        <div class="row">
+        <div class="row pair">
           <span id="statcat-vorgang" class="top">Vorgang</span>
           <!-- "Abschließen" right under the switch (Vincent, 2026-12-08: in the footer he did not find it), on its own line
                on every width, so nothing moves when the state changes; the button keeps the width of "Wieder öffnen". -->
@@ -95,7 +95,7 @@
           </span>
         </div>
       {/if}
-      <div class="row"><span>Summe</span><span class="num" class:income={(row?.cents ?? 0) > 0}>{formatCents(row?.cents ?? 0)}</span></div>
+      <div class="row pair"><span>Summe</span><span class="num" class:income={(row?.cents ?? 0) > 0}>{formatCents(row?.cents ?? 0)}</span></div>
       {#if app.categoryNotes.get(path)}
         <p class="note" data-testid="category-note">{app.categoryNotes.get(path)}</p>
       {/if}

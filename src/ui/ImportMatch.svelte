@@ -25,7 +25,7 @@
   <div class="content">
     {#each open as o, i (o.row.key)}
       <section class="box">
-        <div class="row">
+        <div class="row pair">
           <span>{o.raw['Zahlungsempfänger*in'] || o.raw['Zahlungspflichtige*r']}</span>
           <span class="num">{o.raw['Betrag (€)']} €</span>
         </div>

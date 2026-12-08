@@ -22,7 +22,7 @@
   {:else if app.phase === 'permission'}
     <section class="box">
       <h2>Datenordner</h2>
-      <div class="row"><span>Ordner</span><span>{app.folderName}</span></div>
+      <div class="row pair"><span>Ordner</span><span>{app.folderName}</span></div>
       <div class="btns">
         <button class="btn filled" onclick={() => app.allowAccess()}>Zugriff erlauben</button>
         <button class="btn" onclick={() => app.pickFolder()}>Ordner wechseln</button>

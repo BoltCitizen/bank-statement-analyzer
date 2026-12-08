@@ -99,9 +99,12 @@
 </div>
 
 <style>
+  /* Each choice and the dates it gives stay together (Vincent, 2026-12-08): as wide as a label/value pair
+     (--pair-w), plus the radio's column and the padding; narrower windows (the phone) are unchanged. */
   .opts {
     gap: 0;
     padding: 4px 12px;
+    max-width: calc(var(--pair-w) + 72px);
   }
   /* A row of the list: the choice left, the value it gives at the right edge (App-Präferenzen). */
   .opt {
