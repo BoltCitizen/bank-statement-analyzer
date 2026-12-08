@@ -63,13 +63,20 @@ test('"Neue Regel" opens the editor with everything the group shares; preview, c
     await expect(editor.getByTestId('split')).toBeVisible();
   }
   await expect(editor.getByTestId('rule-tx')).toHaveCount(4);
-  // A tap on a row opens the Umsatz details above the editor; back returns to the editor.
-  await editor.getByTestId('rule-tx').first().getByRole('button').click();
+  // The list selects like every list (Vincent, 2026-12-08): a tap marks, "Details" opens the Umsatz details above the
+  // editor; back returns to the editor, the mark stays.
+  const first = editor.getByTestId('rule-tx').first().getByRole('button');
+  await expect(editor.getByRole('button', { name: 'Details' })).toBeDisabled();
+  await first.click();
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+  await editor.getByRole('button', { name: 'Details' }).click();
   const details = page.getByRole('dialog', { name: 'Umsatz' });
   await expect(details).toBeVisible();
   await page.goBack();
   await expect(details).toBeHidden();
   await expect(editor).toBeVisible();
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+  await first.click();
   await expect(editor.getByRole('button', { name: 'Speichern' })).toBeDisabled();
   // The category is chosen on its own screen; the search field has the keyboard, a level tap puts it away.
   await editor.getByTestId('category-field').click();
