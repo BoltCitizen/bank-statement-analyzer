@@ -64,6 +64,11 @@ export interface State {
   transactions: Map<string, Transaction>;
   /** Hashes of imported files. */
   files: Set<string>;
+  /**
+   * Each statement import: the local day it ran and the end of the statement's "Zeitraum" (if the file has one).
+   * Up to which day the bookings are complete is derived from them (stats.ts, lastFullDay).
+   */
+  imported: { day: string; to: string | null }[];
   /** Current rules in order (deleted ones left out). */
   rules: RuleEntry[];
   /** Open follow-up note per transaction id (done ones are left out). */
@@ -96,6 +101,12 @@ export interface State {
   view: TableView | null;
   /** Actions that are taken back. */
   undone: Set<string>;
+}
+
+/** The local calendar day of an ISO time. */
+function localDay(ts: string): string {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 export function mergeLogs(logs: LogEntry[][]): State {
@@ -186,7 +197,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
   const ordered = [...rules.values()]
     .filter((r) => !r.deleted)
     .sort((a, b) => a.pos - b.pos || (a.rule < b.rule ? -1 : 1));
-  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), rules: ordered, followUps, followUpDue, ruleNotes, comments, virtual, migrated, exclusions, groupIgnored, groupSettings, cases, categoryNotes, numbers, legacyCategories: [...legacy], view, cpi };
+  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), imported: imports.map((i) => ({ day: localDay(i.ts), to: i.to })), rules: ordered, followUps, followUpDue, ruleNotes, comments, virtual, migrated, exclusions, groupIgnored, groupSettings, cases, categoryNotes, numbers, legacyCategories: [...legacy], view, cpi };
 }
 
 /** Key of one rule's note on one transaction. */
