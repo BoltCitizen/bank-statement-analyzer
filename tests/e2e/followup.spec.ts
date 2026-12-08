@@ -19,7 +19,7 @@ test('follow-up from the selection; the details only show it; the filter shows o
   await expect(form.getByLabel('Notiz')).toBeFocused(); // ready to type (Vincent, 2026-12-08)
   await form.getByLabel('Notiz').fill('Beleg suchen');
   await form.getByRole('button', { name: 'Speichern' }).click();
-  await expect(page.getByTestId('tx').filter({ hasText: '⚑' })).toContainText('Beleg suchen');
+  await expect(page.getByTestId('tx').filter({ has: page.getByRole('img', { name: 'Nachverfolgen' }) })).toContainText('Beleg suchen');
 
   // "Details" shows them, read only (Vincent, 2026-12-07: every action from the selection; 2026-12-08: a tap marks).
   await row.getByRole('button').click();
@@ -63,7 +63,7 @@ test('a transaction entered by hand is marked "Virtuell", without ≈, and takes
   const v = page.getByTestId('tx').filter({ hasText: 'Online-Shop' });
   await expect(v).toContainText('−28,29 €');
   await expect(v).not.toContainText('≈');
-  await expect(v).toContainText('Virtuell');
+  await expect(v.locator('[data-col="comment"]').getByRole('img', { name: 'Virtuell' })).toHaveCount(1); // its symbol, no word
 
   await v.getByRole('button').click(); // marks it (Vincent, 2026-12-08)
   await (await barAction(page, 'Details')).click();
@@ -124,9 +124,9 @@ test('"Nachverfolgen" in the selection bar sets one note for all selected; Erled
   await layer.getByLabel('Notiz').fill('Beleg prüfen');
   await layer.getByRole('button', { name: 'Speichern' }).click();
   await expect(layer).toBeHidden();
-  await expect(rows.filter({ hasText: '⚑' })).toHaveCount(2);
+  await expect(rows.filter({ has: page.getByRole('img', { name: 'Nachverfolgen' }) })).toHaveCount(2);
   await expect(rows.nth(1)).toContainText('Beleg prüfen');
   // One step for Rückgängig.
   await page.getByRole('button', { name: 'Rückgängig' }).click();
-  await expect(rows.filter({ hasText: '⚑' })).toHaveCount(0);
+  await expect(rows.filter({ has: page.getByRole('img', { name: 'Nachverfolgen' }) })).toHaveCount(0);
 });

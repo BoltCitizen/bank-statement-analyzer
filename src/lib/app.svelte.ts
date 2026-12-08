@@ -21,7 +21,7 @@ import { evaluate } from './rules/evaluate';
 import type { Node } from './rules/ast';
 import { DEFAULT_GROUP_SETTINGS, suggestCondition, type GroupColumn, type GroupMode, type GroupSettings } from './group';
 import { CpiFormatError, mergeCpi, parseCpiCsv, type Cpi } from './cpi';
-import { DEFAULT_VIEW, MAIN_LIST, mergedComment, normalizeView, setFilter, type ColumnKey, type Filter, type RowContext, type TableList, type TableView } from './table';
+import { DEFAULT_VIEW, MAIN_LIST, MANUAL, noteParts, noteText, normalizeView, setFilter, type NotePart, type ColumnKey, type Filter, type RowContext, type TableList, type TableView } from './table';
 
 /** Result line of the last import, shown in the import box. */
 export interface ImportResult {
@@ -130,8 +130,8 @@ export class App {
   listing = $state.raw<{ kind: 'rules' | 'virtual'; ids: string[] } | null>(null);
   /** Transactions each rule decides (manual choices and earlier rules win). */
   ruleCounts = $state.raw<Map<string, number>>(new Map());
-  /** All notes per transaction, merged into one text (column "Kommentar"). */
-  notes = $state.raw<Map<string, string>>(new Map());
+  /** All notes per transaction, each with its source (column "Kommentar"). */
+  notes = $state.raw<Map<string, NotePart[]>>(new Map());
   /** Each rule's label in the column "Regel": its Name, or its condition when it has none. */
   ruleNames = $state.raw<Map<string, string>>(new Map());
   /** Each rule's number: its place in the order, from 1 (Vincent, 2026-12-08). Derived, never stored. */
@@ -143,14 +143,15 @@ export class App {
   readonly rowContext: RowContext = {
     category: (t) => this.effective.get(t.id)?.category ?? '',
     rule: (t) => this.ruleLabel(t.id),
-    comment: (t) => this.notes.get(t.id) ?? '',
+    comment: (t) => noteText(this.notes.get(t.id) ?? []),
+    notes: (t) => this.notes.get(t.id) ?? [],
   };
 
-  /** The column "Regel" (Vincent, 2026-12-07): the rule that gave the category, "manuell" (which wins over any rule), or "". */
+  /** The column "Regel" (Vincent, 2026-12-07): the rule that gave the category, "Manuell" (which wins over any rule), or "". */
   ruleLabel(tx: string): string {
     const e = this.effective.get(tx);
     if (!e) return '';
-    return e.rule ? (this.ruleNames.get(e.rule) ?? e.rule) : 'manuell';
+    return e.rule ? (this.ruleNames.get(e.rule) ?? e.rule) : MANUAL;
   }
   /** Consumer price index: bundled values with imported ones on top. */
   cpi = $state.raw<Cpi>(mergeCpi([]));
@@ -158,6 +159,8 @@ export class App {
   tableView = $state.raw<TableView>(DEFAULT_VIEW);
   /** Layer "Tabelle" (columns and sorting) is open, for this list and its rows. */
   tableOpen = $state.raw<TableList | null>(null);
+  /** Each shown list's "An Bildschirm anpassen", registered by its TxTable (it measures its own columns); false: doesn't fit. */
+  readonly fitters = new Map<string, () => boolean>();
   /** Column whose filter is being edited, in this list. */
   filtering = $state.raw<(TableList & { key: ColumnKey }) | null>(null);
   /** Auswertung: the category whose bookings are shown on their own screen (its row key, see Stats.svelte). */
@@ -337,13 +340,14 @@ export class App {
     if (this.groupSettings.mode !== this.storedMode) this.groupMode = this.storedMode = this.groupSettings.mode;
     this.cpi = mergeCpi(st?.cpi ?? []);
     this.effective = st ? effectiveCategories(this.transactions, st.tx, this.rules, { comments: st.comments, followUps: st.followUps }) : new Map();
-    const ruleComment = new Map(this.rules.map((r) => [r.entry.rule, r.entry.note || r.entry.comment]));
+    // Only the rule's Kommentar: its Name has the column "Regel" (Vincent, 2026-12-08: "Regel: HVV" stood in both).
+    const ruleComment = new Map(this.rules.map((r) => [r.entry.rule, r.entry.note]));
     this.ruleNames = new Map(this.rules.map((r) => [r.entry.rule, r.entry.comment || whenLabel(r.entry.when)]));
     this.ruleNumbers = new Map(this.rules.map((r, i) => [r.entry.rule, i + 1]));
-    const notes = new Map<string, string>();
+    const notes = new Map<string, NotePart[]>();
     for (const t of this.transactions) {
       const eff = this.effective.get(t.id);
-      const text = mergedComment({
+      const parts = noteParts({
         virtual: t.virtual,
         virtualComment: t.virtual ? st?.virtual.get(t.id)?.comment : undefined,
         categoryComment: eff && !eff.rule ? st?.comments.get(t.id) : undefined,
@@ -351,7 +355,7 @@ export class App {
         followUp: st?.followUps.get(t.id),
         followUpDue: st?.followUpDue.get(t.id),
       });
-      if (text) notes.set(t.id, text);
+      if (parts.length) notes.set(t.id, parts);
     }
     this.notes = notes;
     const counts = new Map<string, number>();

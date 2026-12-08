@@ -42,7 +42,7 @@ describe('consistency', () => {
     const users = (icon: string) => files.filter((f) => new RegExp(`(name="|icon: ')${icon}['"]`).test(f.src)).map((f) => f.name).sort();
     expect(users('filter')).toEqual(['TableSettings.svelte', 'TxTable.svelte']);
     expect(users('rule')).toEqual(['Nav.svelte', 'SelectionBar.svelte']);
-    expect(users('label')).toEqual(['SelectionBar.svelte']);
+    expect(users('label')).toEqual(['SelectionBar.svelte', 'TxTable.svelte']); // "Manuell" in the column Regel (2026-12-08)
     expect(users('list')).toEqual(['Nav.svelte']);
   });
 
