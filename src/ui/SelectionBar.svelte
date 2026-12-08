@@ -7,7 +7,8 @@
   /**
    * The selection's actions, in a bar at the bottom that lies over the page, so nothing moves (Vincent,
    * 2026-12-07: no bar on top; the count and "Alle" sit at the head of the list, see SelectAll).
-   * Every action on transactions starts from here; a tap outside selection mode only shows the details.
+   * Every action on transactions starts from here; a tap only marks, "Details" shows the one marked and keeps the
+   * selection (Vincent, 2026-12-08).
    * The selection ends when its last row is taken out, with "Alle" unchecked, the back gesture or Escape.
    * onrule: how a new rule starts from the chosen ones (Kategorisieren falls back to the group's Kriterium).
    */
@@ -58,7 +59,7 @@
       { icon: 'label', text: 'Manuell', k: KEY.manual, disabled: none, run: () => (app.pickingMany = ids) },
       { icon: 'rule', text: 'Regel', k: KEY.rule, disabled: none, run: () => (someRule ? (app.listing = { kind: 'rules', ids }) : onrule(ids)) },
       { icon: 'flag', text: 'Nachverfolgen', k: KEY.followUp, disabled: none, run: () => (app.followingUp = ids) },
-      { icon: 'receipt', text: 'Details', k: KEY.details, disabled: app.busy || !one, run: () => ((app.picking = ids[0] ?? null), (app.selection = null)) },
+      { icon: 'receipt', text: 'Details', k: KEY.details, disabled: app.busy || !one, run: () => (app.picking = ids[0] ?? null) },
     ];
     if (skip) out.push({ icon: 'skip', text: 'Überspringen', k: KEY.skip, disabled: !ids.length, run: () => app.skip(ids) });
     // The ones entered by hand, to change or delete them (Vincent, 2026-12-08).

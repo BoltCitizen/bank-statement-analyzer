@@ -11,8 +11,8 @@
   /**
    * A list for the selected transactions, opened from the selection bar (Vincent, 2026-12-08): "Regel" lists the
    * rules that decide them, under "Neue Regel" for a rule from all of them; "Virtuell" the ones entered by hand. Each
-   * list selects like every other one ("Alle", long press, the count at its head); a tap opens a rule in the editor or
-   * shows a transaction's details. "Löschen" deletes what is selected in one step and says before what it does; no
+   * list selects like every other one ("Alle", the count at its head); a tap opens a rule in the editor (a long press
+   * selects it) and marks a transaction ("Details" shows one). "Löschen" deletes what is selected in one step and says before what it does; no
    * question (Vincent, 2026-12-08: "Rückgängig" is enough). The list stays open afterwards, also under a rule's
    * editor, so the next one can be changed; the back arrow, the back gesture and Escape close it.
    */
@@ -97,6 +97,8 @@
   </div>
   <DialogFooter full {status} testid="listing-status">
     {#if kind === 'virtual'}
+      <!-- A tap only marks (Vincent, 2026-12-08), so the details open from here, as from the selection bar. -->
+      <button class="btn" aria-keyshortcuts={KEY.details} disabled={chosen?.size !== 1} onclick={() => chosen && (app.picking = [...chosen][0]!)}><Mn text="Details" k={KEY.details} /></button>
       <button class="btn" aria-keyshortcuts={KEY.edit} disabled={app.busy || chosen?.size !== 1} onclick={() => chosen && (app.editingVirtual = [...chosen][0]!)}><Mn text="Ändern" k={KEY.edit} /></button>
     {/if}
     <button class="btn" aria-keyshortcuts={KEY.delete} disabled={app.busy || !chosen} onclick={remove}><Mn text="Löschen" k={KEY.delete} /></button>

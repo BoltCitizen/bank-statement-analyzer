@@ -37,7 +37,7 @@
     empty?: string;
     /** Sets the whole selection; with it the list gets its small "Alle markieren" box (none: read-only list). */
     setSel?: (next: Set<string> | null) => void;
-    /** A tap outside selection mode opens this transaction (default: the "Umsatz" dialog). */
+    /** Opens a transaction: double click and Enter (default: the "Umsatz" dialog); a tap in a list that can't select. */
     onopen?: (id: string) => void;
   } = $props();
 
@@ -81,12 +81,24 @@
   }
   const openFilter = (key: ColumnKey) => (app.filtering = { list, rows: all, key });
 
-  // Material list pattern (Vincent, 2026-12-07): tap opens, long press (or "Alle markieren") starts selection, then a tap toggles.
-  const tap = (id: string) => (sel ? toggle(id) : onopen(id));
+  // A tap marks or unmarks the row (Vincent, 2026-12-08, chosen over Material's "tap opens": in this app one marks
+  // almost always). A long press does the same, as Android makes no tap of it. The details open from the bar's
+  // "Details"; on the PC also with a double click (its two clicks mark and unmark, so the selection stays) or Enter.
+  // No double tap on the phone: every tap would have to wait for a second one. A list that can't select (the rule
+  // editor's "Betroffene Umsätze") has nothing to mark, so a tap there opens the details.
+  const selectable = $derived(!!setSel);
+  const tap = (id: string) => (selectable ? toggle(id) : onopen(id));
+  let pointer = '';
+  const dblclick = (id: string) => selectable && pointer === 'mouse' && onopen(id);
 
   // Keys (Vincent, 2026-12-07): ↑/↓ move between rows, Shift adds the rows passed to the selection, Space selects or
-  // takes out the row, Enter is a tap, Home/End go to the first and last row.
+  // takes out the row, Enter opens the details, Home/End go to the first and last row.
   function rowKey(e: KeyboardEvent, i: number) {
+    if (e.key === 'Enter') {
+      e.preventDefault(); // not also a click, which marks
+      if (!e.repeat) onopen(rows[i]!.id);
+      return;
+    }
     const go = (j: number) => {
       if (j < 0 || j >= rows.length) return;
       if (e.shiftKey) {
@@ -283,12 +295,14 @@
               class="tx grid"
               style:grid-template-columns={grid.template}
               class:selected={sel?.has(t.id)}
-              use:longpress={() => toggle(t.id)}
+              use:longpress={() => selectable && toggle(t.id)}
+              onpointerdown={(e) => (pointer = e.pointerType)}
               onclick={() => tap(t.id)}
+              ondblclick={() => dblclick(t.id)}
               onkeydown={(e) => rowKey(e, i)}
               onkeyup={(e) => e.key === ' ' && e.preventDefault()}
               onfocus={(e) => rememberRow(e.currentTarget)}
-              aria-pressed={sel ? sel.has(t.id) : undefined}
+              aria-pressed={selectable ? !!sel?.has(t.id) : undefined}
               aria-label={counterparty(t)}
             >
               {#each cols as c (c.key)}

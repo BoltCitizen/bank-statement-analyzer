@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { categoryDialog, deviceLine, longPress, openWith, picker } from './helpers';
+import { barAction, categoryDialog, deviceLine, longPress, openWith, picker } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 
@@ -123,11 +123,13 @@ test('Kommentar and Nachverfolgen go with the category, as one step', async ({ p
   await expect(rows.nth(1)).toContainText('Wohnen');
   await expect(rows.filter({ hasText: '⚑' })).toHaveCount(2);
   await rows.nth(1).getByRole('button').click();
+  await (await barAction(page, 'Details')).click();
   const details = page.getByRole('dialog', { name: 'Umsatz' });
   await expect(details.getByTestId('tx-category')).toHaveText('Wohnen (manuell)');
   await expect(details.locator('dt:text-is("Kommentar") + dd')).toHaveText('Kaution');
   await expect(details.getByTestId('followup')).toHaveText('Beleg suchen');
   await details.getByRole('button', { name: 'Schließen' }).click();
+  await rows.nth(1).getByRole('button').click(); // unmarked: the selection ends
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(rows.filter({ hasText: '⚑' })).toHaveCount(0);
   await expect(page.getByText('Wohnen')).toHaveCount(0);

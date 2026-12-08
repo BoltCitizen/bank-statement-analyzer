@@ -67,7 +67,7 @@ test('long press deletes a case; Rückgängig brings it back', async ({ page }) 
   await expect(page.getByTestId('case')).toHaveCount(1);
 });
 
-test('the case form lists its transactions in the shared table; a long press selects, "Entfernen" takes them out', async ({ page }) => {
+test('the case form lists its transactions in the shared table; a tap marks, "Details" shows one, "Entfernen" takes them out', async ({ page }) => {
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
   await expect(page.getByTestId('tx')).toHaveCount(5);
@@ -79,10 +79,12 @@ test('the case form lists its transactions in the shared table; a long press sel
   await addExp.press('Enter');
   await expect(form.getByTestId('exp-tx')).toHaveCount(1);
   await expect(form.getByRole('button', { name: 'Entfernen' })).toBeDisabled();
-  await form.getByTestId('exp-tx').getByRole('button').click(); // a tap opens the details above the form
+  await expect(form.getByRole('button', { name: 'Details' })).toBeDisabled();
+  await form.getByTestId('exp-tx').getByRole('button').click(); // a tap marks (Vincent, 2026-12-08)
+  await expect(form.getByTestId('exp-tx').getByRole('button')).toHaveAttribute('aria-pressed', 'true');
+  await form.getByRole('button', { name: 'Details' }).click(); // the details above the form
   await expect(page.getByRole('dialog', { name: 'Umsatz' })).toBeVisible();
   await page.getByRole('dialog', { name: 'Umsatz' }).getByRole('button', { name: 'Schließen' }).click();
-  await longPress(page, form.getByTestId('exp-tx').getByRole('button'));
   await expect(form.getByTestId('exp-tx').getByRole('button')).toHaveAttribute('aria-pressed', 'true');
   await form.getByRole('button', { name: 'Entfernen' }).click();
   await expect(form.getByTestId('exp-tx')).toHaveCount(0);

@@ -52,7 +52,7 @@
   const expMatches = $derived(focus === 'exp' ? matches(qExp, -1) : []);
   const refMatches = $derived(focus === 'ref' ? matches(qRef, 1) : []);
 
-  // The case's transactions in the shared table; a long press selects (a tap shows the details), "Entfernen" takes the selected out of the case.
+  // The case's transactions in the shared table; a tap marks, "Details" shows one, "Entfernen" takes the marked out of the case.
   let chosen = $state<Set<string> | null>(null);
   const listed = (ids: string[]) => ids.map((id) => byId.get(id)).filter((t): t is Transaction => !!t);
   function toggleChosen(id: string) {
@@ -114,11 +114,14 @@
         <h2>{title}</h2>
         {#if ids.length}
           {@const missing = ids.filter((id) => !byId.has(id)).length}
+          {@const one = chosen?.size === 1 && ids.some((id) => chosen?.has(id))}
           <div class="txs" data-testid="{kind}-list">
             <TxTable {app} rows={listed(ids)} ctx={app.rowContext} sel={chosen} toggle={toggleChosen} setSel={(n) => (chosen = n)} testid="{kind}-tx" />
           </div>
           {#if missing}<p class="muted">{missing} nicht mehr vorhanden.</p>{/if}
           <div class="row">
+            <!-- A tap only marks (Vincent, 2026-12-08), so the details open from here, as from the selection bar. -->
+            <button class="btn" aria-keyshortcuts={one ? KEY.details : undefined} disabled={!one} onclick={() => chosen && (app.picking = [...chosen][0]!)}><Icon name="receipt" /><Mn text="Details" k={one ? KEY.details : ''} /></button>
             <button class="btn" disabled={!ids.some((id) => chosen?.has(id))} onclick={() => removeChosen(kind)}><Icon name="delete" />Entfernen</button>
           </div>
         {/if}

@@ -27,7 +27,7 @@ export async function storeFiles(page: Page): Promise<Record<string, string>> {
   );
 }
 
-/** Long press (500 ms) on a row: starts selection mode (a tap opens the "Umsatz" details). */
+/** Long press (500 ms): in lists of transactions it marks like a tap (Vincent, 2026-12-08); elsewhere it starts selection mode. */
 export async function longPress(page: Page, target: Locator): Promise<void> {
   await target.hover();
   await page.mouse.down();

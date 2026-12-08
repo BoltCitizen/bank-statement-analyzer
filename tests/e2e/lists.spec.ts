@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { choosePeriod, deviceLine, openWith, syntheticCsv } from './helpers';
+import { barAction, choosePeriod, deviceLine, openWith, syntheticCsv } from './helpers';
 
 // "Alle Listen gleich" (Vincent, 2026-12-07): every transaction list is the same table with the same head row and functions.
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
@@ -109,6 +109,48 @@ test('widening a column keeps the other columns; the table grows and scrolls sid
   const group = page.getByTestId('group-tx-list');
   await expect(group.getByTestId('th-party')).toBeVisible();
   expect(Math.abs((await group.getByTestId('th-party').boundingBox())!.width - party)).toBeLessThan(2);
+});
+
+test('a tap marks and unmarks; "Details" shows the one marked and keeps it; on the PC a double click opens it too', async ({ page }, info) => {
+  // Vincent, 2026-12-08 (chosen over Material's "a tap opens"): in this app one marks almost always.
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
+  const rows = page.getByTestId('tx');
+  await expect(rows).toHaveCount(5);
+  const phone = info.project.name === 'phone';
+  const tap = (l: Locator) => (phone ? l.tap() : l.click());
+  const row = rows.nth(1).getByRole('button');
+  const details = page.getByRole('dialog', { name: 'Umsatz' });
+  const bar = page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' });
+
+  await tap(row);
+  await expect(row).toHaveAttribute('aria-pressed', 'true');
+  await expect(details).toBeHidden();
+  await expect(page.getByTestId('selected-count')).toHaveText('1');
+  await (await barAction(page, 'Details')).click();
+  await expect(details).toBeVisible();
+  await details.getByRole('button', { name: 'Schließen' }).click();
+  await expect(row).toHaveAttribute('aria-pressed', 'true'); // the selection stays
+  await tap(row);
+  await expect(row).toHaveAttribute('aria-pressed', 'false');
+  await expect(bar).toHaveCount(0);
+
+  if (phone) {
+    // No double tap on the phone: two taps mark and unmark, nothing opens.
+    await row.tap();
+    await row.tap();
+    await expect(row).toHaveAttribute('aria-pressed', 'false');
+    await expect(details).toBeHidden();
+    return;
+  }
+  // PC: a double click opens the details; its two clicks mark and unmark, so the selection is as before.
+  await rows.nth(3).getByRole('button').click();
+  await row.dblclick();
+  await expect(details).toBeVisible();
+  await details.getByRole('button', { name: 'Schließen' }).click();
+  await expect(row).toHaveAttribute('aria-pressed', 'false');
+  await expect(rows.nth(3).getByRole('button')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('selected-count')).toHaveText('1');
 });
 
 test('nothing moves when a selection starts or ends (Vincent, 2026-12-07)', async ({ page }) => {
