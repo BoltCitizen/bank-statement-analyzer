@@ -5,7 +5,7 @@
   import Mn from './Mn.svelte';
   import { onMount } from 'svelte';
   /**
-   * Kategorie, Kommentar and Nachverfolgen, in this order, the same in the "Kategorie" dialog and the rule
+   * Kategorie, Kommentar and Nachverfolgen, in this order, the same in the "Manuell" dialog and the rule
    * editor (Vincent, 2026-12-07: "Bei Regel sind Kommentare unten, bei manuellem Kategorisieren oben. Das
    * verwirrt."). The category is chosen on its own screen ("Kategorie wählen"); choosing only fills the
    * field, "Speichern" of the dialog saves everything as one step.

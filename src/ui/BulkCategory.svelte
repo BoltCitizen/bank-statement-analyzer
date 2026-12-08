@@ -7,6 +7,11 @@
   import CategoryFields from './CategoryFields.svelte';
   import { untrack } from 'svelte';
   import { formatCents } from '../lib/format';
+  import { manualDeleteEffect } from '../lib/rules/conflicts';
+  /**
+   * "Manuell" (Vincent, 2026-12-08): the category set by hand for the selected ones. "Speichern" sets the chosen one,
+   * "Löschen" takes it away from those that have one (a rule or none applies again), like a rule in its editor.
+   */
   let { app }: { app: App } = $props();
 
   const ids = $derived(app.pickingMany ?? []);
@@ -33,15 +38,23 @@
   $effect(() => {
     if (typeof current === 'string') chosen = current;
   });
-  // The dialog is there to choose one: "Kategorie wählen" opens at once unless they already share one.
-  const autoOpen = untrack(() => typeof current !== 'string');
+  // Those with a manual category, for "Löschen", and what applies to them afterwards: the footer says it before.
+  const manual = $derived(txs.filter((t) => !!app.categories.get(t.id)?.category));
+  const after = $derived(manualDeleteEffect(manual, app.rules, { comments: app.folder?.state.comments, followUps: app.folder?.state.followUps }));
+  const status = $derived.by(() => {
+    if (!manual.length) return chosen === undefined ? 'Kategorie wählen.' : '';
+    const text = [after.rule ? `${after.rule} mit Regel` : '', after.none ? `${after.none} ohne Kategorie` : ''].filter(Boolean).join(', ');
+    return `Löschen: ${manual.length} manuell, danach ${text}.`;
+  });
+  // Without a manual one there is only choosing: "Kategorie wählen" opens at once. Otherwise "Löschen" may be the aim.
+  const autoOpen = untrack(() => !manual.length);
   const save = () => chosen !== undefined && app.categorizeMany(ids, chosen, { comment, followUp });
 </script>
 
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="bulk-title">
   <header>
     <button class="icon-btn" aria-label="Schließen" onclick={() => (app.pickingMany = null)}><Icon name="close" /></button>
-    <h1 id="bulk-title">Kategorie · <span class="num">{ids.length}</span> {ids.length === 1 ? 'Umsatz' : 'Umsätze'}</h1>
+    <h1 id="bulk-title">Manuell · <span class="num">{ids.length}</span> {ids.length === 1 ? 'Umsatz' : 'Umsätze'}</h1>
   </header>
   <div class="content">
     <section class="box">
@@ -52,7 +65,8 @@
     </section>
     <CategoryFields {app} bind:category={chosen} bind:comment bind:followUp allowNone {autoOpen} />
   </div>
-  <DialogFooter status={chosen === undefined ? 'Kategorie wählen.' : ''} testid="bulk-chosen">
+  <DialogFooter {status} testid="bulk-chosen">
+    <button class="btn" aria-keyshortcuts={KEY.delete} disabled={!manual.length || app.busy} onclick={() => app.deleteManual(manual.map((t) => t.id))}><Mn text="Löschen" k={KEY.delete} /></button>
     <button class="btn filled" aria-keyshortcuts={primary(KEY.save)} title="Strg+Enter" disabled={chosen === undefined || app.busy} onclick={save}><Mn text="Speichern" k={KEY.save} /></button>
   </DialogFooter>
 </div>

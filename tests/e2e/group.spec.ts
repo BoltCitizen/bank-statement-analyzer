@@ -20,8 +20,8 @@ test('Kategorisieren shows the largest group; "Manuell kategorisieren" sets one 
   // Like the Python app: first pick the transactions (all preselected), then the category.
   await page.getByRole('checkbox', { name: 'Alle markieren' }).click();
   await expect(page.getByTestId('selected-count')).toHaveText('4');
-  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
-  const dialog = page.getByRole('dialog', { name: /Kategorie · 4 Umsätze/ });
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Manuell' }).click();
+  const dialog = page.getByRole('dialog', { name: /Manuell · 4 Umsätze/ });
   await picker(page).getByLabel('Suche').fill('#Wohnen');
   await picker(page).getByLabel('Suche').press('Enter');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
@@ -38,11 +38,11 @@ test('"Neue Regel" opens the editor with everything the group shares; preview, c
   await nav(page, 'Kategorisieren').click();
   await expect(page.getByTestId('group-label')).toHaveText(/usher/);
   await expect(page.getByRole('region', { name: 'Regel' })).toHaveCount(0); // no rule preview on the start screen
-  // "Alle markieren" on the list selects the whole group; "Regel erstellen" in the bar opens the editor.
+  // "Alle markieren" on the list selects the whole group; "Regel" in the bar opens the editor.
   await expect(page.getByTestId('group-label')).toHaveText(/ enthält "usher"/i); // texts in quotes (Vincent, 2026-12-07)
   await page.getByRole('checkbox', { name: 'Alle markieren' }).click();
   await expect(page.getByTestId('selected-count')).toHaveText('4');
-  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Regel erstellen' }).click();
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Regel' }).click();
   const editor = page.getByRole('dialog', { name: 'Neue Regel' });
   // The rule starts with everything the group's transactions share, like the Python app.
   await expect(editor.getByTestId('cond-chip')).toHaveCount(6); // no Umsatztyp unless Einstellungen ask for it
@@ -111,7 +111,7 @@ test('a rule from chosen transactions starts with everything they share', async 
   await nav(page, 'Kategorisieren').click();
   await longPress(page, page.getByTestId('group-tx').first().getByRole('button'));
   await page.getByTestId('group-tx').nth(1).getByRole('button').click();
-  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Regel erstellen' }).click();
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Regel' }).click();
   const editor = page.getByRole('dialog', { name: 'Neue Regel' });
   await expect(editor.getByTestId('cond-chip')).toHaveCount(6); // no Umsatztyp unless Einstellungen ask for it
   await expect(editor.getByTestId('cond-chip').first()).toHaveText(/usher/i);
@@ -147,7 +147,7 @@ test('a rule from chosen transactions starts with everything they share', async 
   await page.getByRole('button', { name: 'Zurück' }).click(); // back to Kategorisieren
   await longPress(page, page.getByTestId('group-tx').first().getByRole('button'));
   await page.getByTestId('group-tx').nth(1).getByRole('button').click();
-  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Regel erstellen' }).click();
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Regel' }).click();
   await expect(editor.getByTestId('cond-chip')).toHaveCount(7);
   await expect(editor.getByTestId('cond-chip').filter({ hasText: 'Umsatztyp' })).toHaveCount(1);
 });
@@ -193,8 +193,8 @@ test('long press picks some transactions of the group for a category', async ({ 
   await longPress(page, page.getByTestId('group-tx').first().getByRole('button'));
   await page.getByTestId('group-tx').nth(1).getByRole('button').click();
   await expect(page.getByTestId('selected-count')).toHaveText('2');
-  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
-  const dialog = page.getByRole('dialog', { name: /Kategorie · 2 Umsätze/ });
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Manuell' }).click();
+  const dialog = page.getByRole('dialog', { name: /Manuell · 2 Umsätze/ });
   await picker(page).getByLabel('Suche').fill('#Wohnen');
   await picker(page).getByLabel('Suche').press('Enter');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
@@ -209,24 +209,24 @@ test('Umsätze: long press selects any transactions for one category', async ({ 
   await expect(page.getByTestId('selected-count')).toHaveText('2');
   const bar = page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' });
   await expect(await barAction(page, 'Virtuell')).toBeDisabled(); // statement bookings only
-  await expect(await barAction(page, 'Manuell')).toBeDisabled(); // nothing set by hand yet
-  await expect(await barAction(page, 'Regeln')).toBeDisabled(); // no rule decides them
   if (await page.getByRole('menu').count()) await page.getByRole('button', { name: 'Menü schließen' }).click();
-  await bar.getByRole('button', { name: 'Kategorie' }).click();
-  const dialog = page.getByRole('dialog', { name: /Kategorie · 2 Umsätze/ });
+  await bar.getByRole('button', { name: 'Manuell' }).click();
+  const dialog = page.getByRole('dialog', { name: /Manuell · 2 Umsätze/ });
   await picker(page).getByLabel('Suche').fill('#Wohnen');
   await picker(page).getByLabel('Suche').press('Enter');
+  await expect(dialog.getByRole('button', { name: 'Löschen' })).toBeDisabled(); // nothing set by hand yet
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByText('Wohnen')).toHaveCount(2);
-  // "Löschen" in the list "Manuell" takes the manual category away again (Vincent, 2026-12-08); a rule or none applies.
+  // "Löschen" in "Manuell" takes the manual category away again (Vincent, 2026-12-08); a rule or none applies.
   await longPress(page, rows.nth(1).getByRole('button'));
-  await (await barAction(page, 'Manuell')).click();
-  const list = page.getByRole('dialog', { name: /^Manuell · / });
-  await list.getByLabel('Alle markieren').check();
-  await list.getByRole('contentinfo').getByRole('button', { name: 'Löschen' }).click();
-  await list.getByRole('button', { name: 'Zurück' }).click();
+  await bar.getByRole('button', { name: 'Manuell' }).click();
+  await expect(picker(page)).toHaveCount(0); // it has one, so "Löschen" may be the aim: the search doesn't open by itself
+  const one = page.getByRole('dialog', { name: /Manuell · 1 Umsatz/ });
+  await expect(one.getByTestId('bulk-chosen')).toHaveText('Löschen: 1 manuell, danach 1 ohne Kategorie.');
+  await one.getByRole('button', { name: 'Löschen' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByText('Wohnen')).toHaveCount(1);
-  await expect(page.getByTestId('selected-count')).toHaveText('1');
+  await expect(page.getByTestId('selected-count')).toHaveCount(0); // like "Speichern", it ends the selection
 });
 
 test('laptop: the border between the left column and the table can be dragged and is remembered', async ({ page }, info) => {

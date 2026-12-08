@@ -68,7 +68,7 @@ test('arrows, Space and A select; K, a typed category, ↓ and Ctrl+Enter catego
   await expect(page.getByTestId('selected-count')).toHaveText('1');
   unique(await letters(page));
   await page.keyboard.press('k');
-  const dialog = page.getByRole('dialog', { name: /Kategorie · 1/ });
+  const dialog = page.getByRole('dialog', { name: /Manuell · 1/ });
   await expect(picker(page).getByLabel('Suche')).toBeFocused();
   await page.keyboard.type('#Wohnen');
   await page.keyboard.press('Enter');

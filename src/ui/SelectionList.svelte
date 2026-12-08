@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { App } from '../lib/app.svelte';
-  import { manualDeleteEffect, ruleDeleteEffect, rulesDeciding } from '../lib/rules/conflicts';
+  import { ruleDeleteEffect, rulesDeciding } from '../lib/rules/conflicts';
   import { KEY } from '../lib/shortcuts';
   import DialogFooter from './DialogFooter.svelte';
   import Icon from './Icon.svelte';
@@ -9,12 +9,12 @@
   import TxTable from './TxTable.svelte';
   import { untrack } from 'svelte';
   /**
-   * A list for the selected transactions, opened from the selection bar (Vincent, 2026-12-08: separate actions, each
-   * on its own): "Regeln" lists the rules that decide them, "Manuell" the ones categorized by hand, "Virtuell" the
-   * ones entered by hand. Each list selects like every other one ("Alle", long press, the count at its head); a tap
-   * opens a rule in the editor or shows a transaction's details. "Löschen" deletes what is selected in one step and
-   * says before what it does; no question (Vincent, 2026-12-08: "Rückgängig" is enough). The list stays open
-   * afterwards, so the next one can be changed; the back arrow, the back gesture and Escape close it.
+   * A list for the selected transactions, opened from the selection bar (Vincent, 2026-12-08): "Regel" lists the
+   * rules that decide them, under "Neue Regel" for a rule from all of them; "Virtuell" the ones entered by hand. Each
+   * list selects like every other one ("Alle", long press, the count at its head); a tap opens a rule in the editor or
+   * shows a transaction's details. "Löschen" deletes what is selected in one step and says before what it does; no
+   * question (Vincent, 2026-12-08: "Rückgängig" is enough). The list stays open afterwards, also under a rule's
+   * editor, so the next one can be changed; the back arrow, the back gesture and Escape close it.
    */
   let { app }: { app: App } = $props();
 
@@ -23,21 +23,11 @@
   const notes = $derived({ comments: app.folder?.state.comments, followUps: app.folder?.state.followUps });
 
   const rules = $derived(kind === 'rules' ? rulesDeciding(ids, app.effective, app.rules) : []);
-  const rows = $derived(
-    kind === 'manual'
-      ? app.transactions.filter((t) => ids.has(t.id) && !!app.categories.get(t.id)?.category)
-      : kind === 'virtual'
-        ? app.transactions.filter((t) => ids.has(t.id) && t.virtual)
-        : [],
-  );
-  // How many of the selected ones the list holds: decided by a rule, categorized or entered by hand.
-  const count = $derived(kind === 'rules' ? [...ids].filter((id) => !!app.effective.get(id)?.rule).length : rows.length);
-  const title = { rules: 'Regeln', manual: 'Manuell', virtual: 'Virtuell' }[kind];
-  const empty = {
-    rules: 'Keine Regel entscheidet diese Umsätze.',
-    manual: 'Keiner dieser Umsätze ist manuell kategorisiert.',
-    virtual: 'Keiner dieser Umsätze ist virtuell.',
-  }[kind];
+  const rows = $derived(kind === 'virtual' ? app.transactions.filter((t) => ids.has(t.id) && t.virtual) : []);
+  // "Regel" counts the selected ones, as "Manuell" does (a new rule is made from all of them); "Virtuell" the ones it holds.
+  const count = $derived(kind === 'rules' ? ids.size : rows.length);
+  const title = { rules: 'Regel', virtual: 'Virtuell' }[kind];
+  const empty = { rules: 'Keine Regel entscheidet diese Umsätze.', virtual: 'Keiner dieser Umsätze ist virtuell.' }[kind];
 
   // The list's own selection (like the case form's lists); it ends with the last one taken out.
   let chosen = $state<Set<string> | null>(null);
@@ -60,20 +50,12 @@
   // What "Löschen" does, before it is pressed (Vincent, 2026-12-08: no question, the footer says it).
   const status = $derived.by(() => {
     if (!chosen) return kind === 'rules' ? 'Regeln auswählen.' : 'Umsätze auswählen.';
-    if (kind === 'virtual') return `Löschen entfernt ${n(chosen.size, 'virtuellen Umsatz', 'virtuelle Umsätze')}.`;
     if (kind === 'rules') {
       const e = ruleDeleteEffect(app.transactions, app.effective, app.rules, chosen, notes);
       const after = [e.none ? `${e.none} ohne Kategorie` : '', e.other ? `${e.other} mit anderer Regel` : ''].filter(Boolean).join(', ');
       return `Löschen entfernt ${n(chosen.size, 'Regel', 'Regeln')}${after ? `; danach ${after}` : ''}.`;
     }
-    const sel = chosen;
-    const e = manualDeleteEffect(
-      rows.filter((t) => sel.has(t.id)),
-      app.rules,
-      notes,
-    );
-    const after = [e.rule ? `${e.rule} mit Regel` : '', e.none ? `${e.none} ohne Kategorie` : ''].filter(Boolean).join(', ');
-    return `Löschen entfernt ${n(chosen.size, 'manuelle Zuordnung', 'manuelle Zuordnungen')}; danach ${after}.`;
+    return `Löschen entfernt ${n(chosen.size, 'virtuellen Umsatz', 'virtuelle Umsätze')}.`;
   });
 
   async function remove() {
@@ -81,7 +63,6 @@
     if (!sel) return;
     chosen = null;
     if (kind === 'rules') await app.deleteRules(sel, false);
-    else if (kind === 'manual') await app.deleteManual(sel);
     else await app.deleteVirtual(sel);
   }
 </script>
@@ -93,6 +74,12 @@
   </header>
   <div class="content">
     {#if kind === 'rules'}
+      <!-- A new rule from all selected ones, the same button as in Regeln; it goes before the rules below by default. -->
+      <section class="box">
+        <div class="row">
+          <button class="btn" disabled={app.busy || !!chosen} aria-keyshortcuts={KEY.rule} onclick={() => app.newRuleFrom([...ids], '', '', false)}><Icon name="add" /><Mn text="Neue Regel" k={KEY.rule} /></button>
+        </div>
+      </section>
       <section class="box list" aria-label="Regeln dieser Umsätze">
         {#if rules.length}
           <RuleList {app} {rules} sel={chosen} setSel={(next) => (chosen = next)} ondelete={(id) => app.deleteRules(new Set([id]), false)} />
@@ -109,9 +96,7 @@
     {/if}
   </div>
   <DialogFooter full {status} testid="listing-status">
-    {#if kind === 'manual'}
-      <button class="btn" aria-keyshortcuts={KEY.category} disabled={app.busy || !chosen} onclick={() => chosen && (app.pickingMany = [...chosen])}><Mn text="Kategorie" k={KEY.category} /></button>
-    {:else if kind === 'virtual'}
+    {#if kind === 'virtual'}
       <button class="btn" aria-keyshortcuts={KEY.edit} disabled={app.busy || chosen?.size !== 1} onclick={() => chosen && (app.editingVirtual = [...chosen][0]!)}><Mn text="Ändern" k={KEY.edit} /></button>
     {/if}
     <button class="btn" aria-keyshortcuts={KEY.delete} disabled={app.busy || !chosen} onclick={remove}><Mn text="Löschen" k={KEY.delete} /></button>
