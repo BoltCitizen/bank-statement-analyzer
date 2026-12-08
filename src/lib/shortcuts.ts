@@ -34,8 +34,10 @@ export const KEY = {
    * lists "Regel" and "Virtuell", a category). The transactions' bar has none (Vincent, 2026-12-08).
    */
   delete: 'L',
-  /** CSV importieren, and "Importieren" when matches are asked. */
-  importCsv: 'I',
+  /** CSV importieren, and "Importieren" when matches are asked (P since 2026-12-08: I went to "Archivieren"). */
+  importCsv: 'P',
+  /** Archivieren of a sub-category, and "Archivierung aufheben" (its screen in Auswertung). */
+  archive: 'I',
   /**
    * Virtuell: transactions entered by hand. "+ Virtuell" adds one; in selection mode the bar's "Virtuell" lists the
    * selected ones to change or delete them, and "+ Virtuell" gives up the key (like "Überspringen").

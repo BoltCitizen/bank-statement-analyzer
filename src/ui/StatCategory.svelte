@@ -7,6 +7,7 @@
   import DialogFooter from './DialogFooter.svelte';
   import Icon from './Icon.svelte';
   import Mn from './Mn.svelte';
+  import CategoryName from './CategoryName.svelte';
   import SelectionBar from './SelectionBar.svelte';
   import TxTable from './TxTable.svelte';
   /**
@@ -15,7 +16,9 @@
    * "Name & Nummer ändern" (Vincent, 2026-12-08: "Ändern" alone did not say what) gives it a new Name or number
    * (CategoryRename, app.renameCategory); "Verschieben" puts it below another Oberkategorie (CategoryMove,
    * app.moveCategory); "Löschen" deletes the category (his choice
-   * "Zuordnungen entfernen", see app.deleteCategory).
+   * "Zuordnungen entfernen", see app.deleteCategory). "Archivieren" puts a finished sub-category away (Vincent,
+   * 2026-12-08), "Archivierung aufheben" takes it back (app.archiveCategory); the row "Archiviert" holds the hidden
+   * archived sub-categories' bookings and changes nothing.
    */
   let { app, row, path, period }: { app: App; row: StatRow | null; path: string; period: string } = $props();
 
@@ -32,23 +35,36 @@
   // "Ohne Unterkategorie" stands for the bookings on its parent itself; "Ohne Kategorie" has nothing to delete.
   const only = $derived(!!row?.rest);
   const target = $derived(only ? path.slice(0, path.lastIndexOf(' · ')) : path);
-  const use = $derived(app.categoryUse(target, only));
+  const kept = $derived(!!row?.archived);
+  const use = $derived(kept ? { manual: [], rules: [] } : app.categoryUse(target, only));
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  // Archived itself ("Archivierung aufheben"), or only with an Oberkategorie (then that one takes it back).
+  const level = $derived(only ? null : app.archivedLevel(target));
+  const archivedHere = $derived(!!level && level === target);
+  const archiveProblem = $derived(only || level ? null : app.archiveProblem(target));
   const status = $derived(
-    use.manual.length || use.rules.length
-      ? `Löschen entfernt ${plural(use.manual.length, 'manuelle Zuordnung', 'manuelle Zuordnungen')} und ${plural(use.rules.length, 'Regel', 'Regeln')}.`
-      : 'Keine manuelle Zuordnung und keine Regel.',
+    kept
+      ? 'Archivierte Unterkategorien. „Archivierte“ zeigt sie einzeln.'
+      : [
+          use.manual.length || use.rules.length
+            ? `Löschen entfernt ${plural(use.manual.length, 'manuelle Zuordnung', 'manuelle Zuordnungen')} und ${plural(use.rules.length, 'Regel', 'Regeln')}.`
+            : 'Keine manuelle Zuordnung und keine Regel.',
+          // Why "Archivieren" is greyed out; a top category simply can't be archived.
+          level && !archivedHere ? `Archiviert mit „${level.split(' · ').at(-1)}“.` : archiveProblem && target.includes(' · ') ? archiveProblem : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
   );
 </script>
 
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="statcat-title">
   <header>
     <button class="icon-btn" aria-label="Zurück" onclick={() => (app.statOpen = null)}><Icon name="back" /></button>
-    <h1 id="statcat-title">{#if app.categoryNumbers.get(path)}<span class="nr">{app.categoryNumbers.get(path)}</span>{' '}{/if}{row?.name ?? path.split(' · ').at(-1)}</h1>
+    <h1 id="statcat-title">{#if app.categoryNumbers.get(path)}<span class="nr">{app.categoryNumbers.get(path)}</span>{' '}{/if}<CategoryName {app} path={path} name={row?.name ?? path.split(' · ').at(-1)} mark={kept} /></h1>
   </header>
   <div class="content" class:selecting={!!app.selection}>
     <section class="box">
-      <div class="row"><span>Kategorie</span><span>{path}</span></div>
+      <div class="row"><span>Kategorie</span><span>{#if kept}{target} · <CategoryName {app} path={path} name={row?.name ?? ''} mark />{:else}<CategoryName {app} {path} />{/if}</span></div>
       <div class="row"><span>Zeitraum</span><span>{period}</span></div>
       <div class="row"><span>Umsätze</span><span class="num">{row?.count ?? 0}</span></div>
       <div class="row"><span>Summe</span><span class="num" class:income={(row?.cents ?? 0) > 0}>{formatCents(row?.cents ?? 0)}</span></div>
@@ -66,6 +82,9 @@
     </button>
     <button class="btn" aria-keyshortcuts={KEY.move} aria-haspopup="dialog" disabled={app.busy || !!app.selection || only || !app.categoryNumbers.has(target)} onclick={() => (app.movingCategory = target)}>
       <Mn text="Verschieben" k={KEY.move} />
+    </button>
+    <button class="btn" aria-keyshortcuts={KEY.archive} data-testid="archive" disabled={app.busy || !!app.selection || only || !app.categoryNumbers.has(target) || (level ? !archivedHere : !!archiveProblem)} onclick={() => app.archiveCategory(target, !archivedHere)}>
+      <Mn text={level ? 'Archivierung aufheben' : 'Archivieren'} k={KEY.archive} />
     </button>
     <button class="btn" aria-keyshortcuts={KEY.delete} disabled={app.busy || !!app.selection || (!use.manual.length && !use.rules.length)} onclick={() => app.deleteCategory(target, only)}>
       <Mn text="Löschen" k={KEY.delete} />

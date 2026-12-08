@@ -11,6 +11,7 @@
   import { longpress } from '../lib/longpress';
   import { tick } from 'svelte';
   import Icon from './Icon.svelte';
+  import CategoryName from './CategoryName.svelte';
   import SelectAll from './SelectAll.svelte';
   import { ROW, rememberRow } from '../lib/keys';
   import { MANUAL, NOTE_SOURCE, WIDE_QUERY, activeFilters, addSort, applyView, clickSort, filterLabel, fitWidths, freezeWidths, gridTemplate, withSomeWidths, isActive, moveColumn, setWidth, shownColumns, widthsOf, type ColumnDef, type ColumnKey, type RowContext, type TableView } from '../lib/table';
@@ -380,7 +381,7 @@
             >
               {#each cols as c (c.key)}
                 {#if c.key === 'category'}
-                  <span class="td" data-col={c.key} class:conflict={cat?.conflict} class:muted={eff?.rule}>{eff?.category ?? ''}{cat?.conflict ? ' ⚠' : ''}</span>
+                  <span class="td" data-col={c.key} class:conflict={cat?.conflict} class:muted={eff?.rule}>{#if eff}<CategoryName {app} path={eff.category} />{/if}{cat?.conflict ? ' ⚠' : ''}</span>
                 {:else if c.key === 'comment'}
                   <!-- One line per note, its source as a symbol in front (Vincent, 2026-12-08: not "Regel:"). -->
                   <span class="td note" data-col={c.key}>
@@ -476,11 +477,6 @@
     width: 18px;
     height: 18px;
     fill: currentColor;
-  }
-  .chip.selected {
-    background: var(--md-primary);
-    color: var(--md-on-primary);
-    border-color: transparent;
   }
   .chips {
     display: flex;

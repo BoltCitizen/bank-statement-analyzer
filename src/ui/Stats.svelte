@@ -17,6 +17,7 @@
   import PeriodChoices from './PeriodChoices.svelte';
   import SplitHandle from './SplitHandle.svelte';
   import SortToggle from './SortToggle.svelte';
+  import CategoryName from './CategoryName.svelte';
   import { formatCents, formatPercent } from '../lib/format';
   import { TreeReorder, type TreeRow } from './reorder.svelte';
   import { levelOf, numbersAfterDrop, type Place } from '../lib/categorynumbers';
@@ -25,7 +26,7 @@
 
   // Per-device view state; the browser may refuse storage, then it is just not remembered.
   const KEY = 'bsa.stats';
-  function load(): { expanded?: string[]; real?: boolean; measure?: Measure; years?: number; kind?: string; last?: unknown; from?: string; to?: string } {
+  function load(): { expanded?: string[]; real?: boolean; measure?: Measure; archived?: boolean; years?: number; kind?: string; last?: unknown; from?: string; to?: string } {
     try {
       return JSON.parse(localStorage.getItem(KEY) ?? '{}');
     } catch {
@@ -45,12 +46,15 @@
   let real = $state(!!saved.real);
   // What the list shows per category (Vincent, 2026-12-08): Gesamt, per year, month, week or day, or a share.
   let measure = $state<Measure>(MEASURES.some(([m]) => m === saved.measure) ? saved.measure! : 'total');
+  // "Archivierte" (Vincent, 2026-12-08): archived sub-categories count into their Oberkategorie and are not shown
+  // separately, unless this chip is on; then they stand in the tree, marked, to open and take back.
+  let showArchived = $state(!!saved.archived);
   let help = $state(false);
   let exported = $state<ExportFormat | null>(null);
   let cpiInput = $state<HTMLInputElement>();
 
   $effect(() => {
-    const value = JSON.stringify({ expanded: [...expanded], real, measure, ...choice });
+    const value = JSON.stringify({ expanded: [...expanded], real, measure, archived: showArchived, ...choice });
     try {
       localStorage.setItem(KEY, value);
     } catch {
@@ -109,7 +113,7 @@
     if (choice.to !== to) choice.to = to;
   });
   const ref = $derived(latestMonth(app.cpi));
-  const stats = $derived(computeStats(app.transactions, app.effective, p, undefined, real && ref ? deflator(app.cpi, ref) : undefined, app.categoryNumbers));
+  const stats = $derived(computeStats(app.transactions, app.effective, p, undefined, real && ref ? deflator(app.cpi, ref) : undefined, app.categoryNumbers, showArchived ? undefined : (c) => app.archivedLevel(c)));
   // "Sortieren" (Vincent, 2026-12-08): the whole tree is open and every category has its grip on the left, where the
   // arrow to open it stands otherwise; the sums stay, as they matter for the order. Without the mode, no grips.
   const sorting = $derived(app.sorting === 'categories');
@@ -307,7 +311,14 @@
           {#each MEASURES as [m, label] (m)}<option value={m}>{label}</option>{/each}
         </select>
       </label>
-      <SortToggle {app} list="categories" />
+      <!-- With archived categories, "Archivierte" stands before "Sortieren"; where both don't fit beside "Werte" (the
+           phone), they go to the next line together, at the right. -->
+      <div class="tools">
+        {#if app.archived.size}
+          <button class="chip" class:selected={showArchived} aria-pressed={showArchived} data-testid="stats-archived" onclick={() => (showArchived = !showArchived)}>Archivierte</button>
+        {/if}
+        <SortToggle {app} list="categories" />
+      </div>
     </div>
     <div class="head"><span></span><span>Kategorie</span><span>{measure === 'total' ? 'Summe' : measureLabel}</span></div>
     <ul bind:this={treeEl} class:dragging={!!reorder.dragging} class:dropping={reorder.dropping}>
@@ -335,7 +346,7 @@
               <span class="twist"></span>
             {/if}
             <button class="open" aria-haspopup="dialog" onclick={() => (app.statOpen = rowKey(r))}>
-              <span class="name" class:numbered={!!nrWidth[r.depth]} style:--nr-w={nrWidth[r.depth] ? `${nrWidth[r.depth]}ch` : undefined}>{#if nrWidth[r.depth]}<span class="nr" class:changed={!!preview?.has(r.path)} data-testid="stat-nr">{r.rest ? '' : (preview?.get(r.path) ?? app.categoryNumbers.get(r.path) ?? '')}</span>{/if}<span>{r.name}</span></span>
+              <span class="name" class:numbered={!!nrWidth[r.depth]} style:--nr-w={nrWidth[r.depth] ? `${nrWidth[r.depth]}ch` : undefined}>{#if nrWidth[r.depth]}<span class="nr" class:changed={!!preview?.has(r.path)} data-testid="stat-nr">{r.rest ? '' : (preview?.get(r.path) ?? app.categoryNumbers.get(r.path) ?? '')}</span>{/if}<span><CategoryName {app} path={r.path} name={r.name} mark={!!r.archived} /></span></span>
               <span class="num amount" class:income={r.cents > 0} data-testid="stat-value">{shown(r, parent)}</span>
             </button>
           </div>
@@ -514,10 +525,15 @@
   .list > .row {
     padding: 0 16px 8px;
     align-items: flex-end;
+    flex-wrap: wrap;
+    row-gap: 8px;
   }
-  /* "Sortieren" on the line of the "Werte" field, not of its label. */
-  .list > .row > :global(.sort) {
-    align-self: flex-end;
+  /* "Sortieren" (and "Archivierte") on the line of the "Werte" field, not of its label. */
+  .list > .row > .tools {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
     margin-bottom: calc((var(--md-field-height) - var(--md-button-height)) / 2);
   }
   ul {

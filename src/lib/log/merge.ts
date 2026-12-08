@@ -85,6 +85,8 @@ export interface State {
   categoryNotes: Map<string, string>;
   /** Stored number of a category on its level, by categoryKey (null = taken away). */
   numbers: Map<string, number | null>;
+  /** Archived categories: categoryKey → the category as its line wrote it (archive.ts). */
+  archived: Map<string, string>;
   /** Categories in use as the lines older than format 3 leave them: they keep the automatic numbers of then. */
   legacyCategories: string[];
   /** Reimbursement cases by id (deleted ones left out). */
@@ -134,6 +136,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
   const cases = new Map<string, CaseEntry>();
   const categoryNotes = new Map<string, string>();
   const numbers = new Map<string, number | null>();
+  const archived = new Map<string, string>();
   // The categories the older lines alone give (manual ones and those of the rules), for their numbers.
   const olderTx = new Map<string, string | null>();
   const olderRules = new Map<string, RuleEntry>();
@@ -155,6 +158,10 @@ export function mergeLogs(logs: LogEntry[][]): State {
       rules.set(e.rule, e);
       if (older.has(e)) olderRules.set(e.rule, e);
     } else if (e.type === 'categoryNumber') numbers.set(categoryKey(e.category), e.n);
+    else if (e.type === 'categoryArchive') {
+      if (e.archived) archived.set(categoryKey(e.category), e.category);
+      else archived.delete(categoryKey(e.category));
+    }
     else if (e.type === 'followup') {
       if (e.rule) ruleNotes.add(ruleNoteKey(e.tx, e.rule));
       followUpDue.delete(e.tx);
@@ -197,7 +204,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
   const ordered = [...rules.values()]
     .filter((r) => !r.deleted)
     .sort((a, b) => a.pos - b.pos || (a.rule < b.rule ? -1 : 1));
-  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), imported: imports.map((i) => ({ day: localDay(i.ts), to: i.to })), rules: ordered, followUps, followUpDue, ruleNotes, comments, virtual, migrated, exclusions, groupIgnored, groupSettings, cases, categoryNotes, numbers, legacyCategories: [...legacy], view, cpi };
+  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), imported: imports.map((i) => ({ day: localDay(i.ts), to: i.to })), rules: ordered, followUps, followUpDue, ruleNotes, comments, virtual, migrated, exclusions, groupIgnored, groupSettings, cases, categoryNotes, numbers, archived, legacyCategories: [...legacy], view, cpi };
 }
 
 /** Key of one rule's note on one transaction. */

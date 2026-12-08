@@ -100,6 +100,12 @@ button.chip::after {
   align-items: center;
   gap: 6px;
 }
+/* A chosen chip (filter, "Ohne", "Archivierte"): one look everywhere. */
+.chip.selected {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  border-color: transparent;
+}
 .btns {
   display: flex;
   flex-wrap: wrap;

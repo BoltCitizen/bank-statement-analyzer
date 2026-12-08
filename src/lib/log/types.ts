@@ -17,7 +17,7 @@ export const LOG_FORMAT = 3;
 /** The first format that stores category numbers: categories of older lines keep their automatic numbers. */
 export const NUMBERS_FORMAT = 3;
 
-export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CaseEntry | CategoryNoteEntry | CategoryNumberEntry | ViewEntry | GroupIgnoreEntry | GroupColumnsEntry | RuleSettingsEntry | CpiEntry;
+export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CaseEntry | CategoryNoteEntry | CategoryNumberEntry | CategoryArchiveEntry | ViewEntry | GroupIgnoreEntry | GroupColumnsEntry | RuleSettingsEntry | CpiEntry;
 
 interface Base {
   /** Unique: "<device>:<seq>". */
@@ -137,6 +137,18 @@ export interface CategoryNumberEntry extends Base {
 }
 
 /**
+ * A finished sub-category put away (Vincent, 2026-12-08: "Archivieren", e.g. "Ausgaben · Urlaub · Teneriffa 2026"):
+ * Auswertung counts it into its Oberkategorie without showing it, "Kategorie wählen" offers it only in "Manuell" after
+ * the chip "Archivierte", and no rule may lead to it. Its sub-categories are archived with it. The newest line per
+ * category (by key) wins; archived false takes it back ("Archivierung aufheben").
+ */
+export interface CategoryArchiveEntry extends Base {
+  type: 'categoryArchive';
+  category: string;
+  archived: boolean;
+}
+
+/**
  * A word or value never used for grouping in "Kategorisieren" (the Python app's
  * ignored_volume_entries.csv). Words are stored casefolded.
  */
@@ -249,6 +261,7 @@ export type NewEntry =
   | Omit<ViewEntry, keyof Base>
   | Omit<CategoryNoteEntry, keyof Base>
   | Omit<CategoryNumberEntry, keyof Base>
+  | Omit<CategoryArchiveEntry, keyof Base>
   | Omit<CaseEntry, keyof Base>
   | Omit<ExclusionEntry, keyof Base>
   | Omit<FollowUpEntry, keyof Base>

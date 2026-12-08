@@ -6,6 +6,7 @@
   import { COLUMN, NOTE_SOURCE, NOTE_SOURCES, choiceValues, emptyFilter, isActive, noteValues, type Filter, type NoteSource } from '../lib/table';
   import { parseAmountInput } from '../lib/rules/chips';
   import Icon from './Icon.svelte';
+  import CategoryName from './CategoryName.svelte';
   let { app }: { app: App } = $props();
 
   // Changes apply at once, like sorting and columns.
@@ -155,7 +156,7 @@
       {:else}
         {#each f.values as v (v)}
           <div class="vchip" data-testid="value-chip">
-            <span class="grow">{v}</span>
+            <span class="grow">{#if def.key === 'category'}<CategoryName {app} path={v} />{:else}{v}{/if}</span>
             <button class="icon-btn" aria-label="Entfernen: {v}" onclick={() => remove(v)}><Icon name="delete" /></button>
           </div>
         {/each}
@@ -187,7 +188,7 @@
         </div>
         <ul class="list" aria-label="Werte">
           {#each offered as v (v)}
-            <li><button class="item" onclick={() => add(v)}>{v}</button></li>
+            <li><button class="item" onclick={() => add(v)}>{#if def.key === 'category'}<CategoryName {app} path={v} />{:else}{v}{/if}</button></li>
           {:else}
             <li class="muted empty">Nichts passt.</li>
           {/each}
@@ -260,6 +261,7 @@
     font: var(--md-label-large);
     cursor: pointer;
   }
+  /* Its own chip above sets the background again: chosen, it still looks like every chosen chip. */
   .chip.selected {
     background: var(--md-primary);
     color: var(--md-on-primary);
