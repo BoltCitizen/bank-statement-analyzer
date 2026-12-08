@@ -281,8 +281,11 @@ test('"Name & Nummer ändern" gives a category a new Name and Nummer; its uses a
   const rows = page.getByTestId('stat-row');
   await expect(rows.first().locator('.nr')).toHaveText('1');
   await rows.first().getByRole('button').first().click();
-  await expect(rows.nth(1).locator('.nr')).toHaveText('1.2');
-  await rows.nth(1).getByRole('button').first().click();
+  // "Miete" has no booking and shows with 0 all the same (Vincent, 2026-12-08: the numbers never skip one).
+  await expect(rows.nth(1)).toContainText('Miete');
+  await expect(rows.nth(1).getByTestId('stat-value')).toHaveText('0,00 €');
+  await expect(rows.nth(2).locator('.nr')).toHaveText('1.2');
+  await rows.nth(2).getByRole('button').first().click();
   const screen = page.getByRole('dialog', { name: 'Wohnen' });
   await screen.getByRole('button', { name: 'Name & Nummer ändern' }).click();
   const rename = page.getByRole('dialog', { name: 'Name & Nummer ändern' });
@@ -311,9 +314,9 @@ test('"Name & Nummer ändern" gives a category a new Name and Nummer; its uses a
   await expect(rows.nth(1)).toContainText('Wohnen & Energie');
   await expect(rows.nth(1).locator('.nr')).toHaveText('1.1');
   await page.getByRole('button', { name: 'Rückgängig' }).click();
-  await expect(rows.nth(1)).toContainText('Wohnen');
-  await expect(rows.nth(1)).not.toContainText('Energie');
-  await expect(rows.nth(1).locator('.nr')).toHaveText('1.2');
+  await expect(rows.nth(2)).toContainText('Wohnen');
+  await expect(rows.nth(2)).not.toContainText('Energie');
+  await expect(rows.nth(2).locator('.nr')).toHaveText('1.2');
 });
 
 test('"Verschieben" puts a category below another Oberkategorie, also a new one; its uses follow, one step', async ({ page }) => {
@@ -326,8 +329,8 @@ test('"Verschieben" puts a category below another Oberkategorie, also a new one;
   await choosePeriod(page, 'Alles');
   const rows = page.getByTestId('stat-row');
   await rows.first().getByRole('button').first().click();
-  await expect(rows.nth(1).locator('.nr')).toHaveText('1.2');
-  await rows.nth(1).getByRole('button').first().click();
+  await expect(rows.nth(2).locator('.nr')).toHaveText('1.2');
+  await rows.nth(2).getByRole('button').first().click();
   await page.getByRole('dialog', { name: 'Wohnen' }).getByRole('button', { name: 'Verschieben' }).click();
   // The Oberkategorie is chosen on its own screen, which opens at once.
   const picker = page.getByRole('dialog', { name: 'Oberkategorie wählen' });
@@ -353,11 +356,11 @@ test('"Verschieben" puts a category below another Oberkategorie, also a new one;
   await expect(moved).toContainText('Ausgaben · Haus · Wohnen');
   await expect(moved.locator('h1 .nr')).toHaveText('1.2.1');
   await moved.getByRole('button', { name: 'Zurück' }).click();
-  await expect(rows.nth(1)).toContainText('Haus');
-  await expect(rows.nth(1).locator('.nr')).toHaveText('1.2');
+  await expect(rows.nth(2)).toContainText('Haus');
+  await expect(rows.nth(2).locator('.nr')).toHaveText('1.2');
   await page.getByRole('button', { name: 'Rückgängig' }).click();
-  await expect(rows.nth(1)).toContainText('Wohnen');
-  await expect(rows.nth(1).locator('.nr')).toHaveText('1.2');
+  await expect(rows.nth(2)).toContainText('Wohnen');
+  await expect(rows.nth(2).locator('.nr')).toHaveText('1.2');
 });
 
 test('PC: the choices stay open in the left pane and apply at once', async ({ page }) => {
@@ -505,6 +508,33 @@ test('a category that is gone leaves no gap: the ones after it move up, in the s
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await page.getByRole('button', { name: 'Reihenfolge', exact: true }).click();
   expect(await tree(page)).toEqual(ALL);
+});
+
+test('every category shows, also one without bookings in the period: the numbers never skip one (Vincent, 2026-12-08)', async ({ page }) => {
+  // "Oberkategorien sind 1 bis 3 und dann kommt direkt die 6": 4 and 5 exist through their rules, which decide no booking.
+  const tops = ['Wohnen', 'Freizeit', 'Mobilität', 'Reisen', 'Spenden', 'Gehalt'];
+  let seq = 2;
+  const line = (o: Record<string, unknown>) => JSON.stringify({ ...o, id: `handy:${seq}`, device: 'handy', seq, ts: `2026-01-01T10:00:${String(seq).padStart(2, '0')}.000Z`, action: `handy:${seq++}`, v: 3 }) + '\n';
+  let log = deviceLine('handy', 'Handy');
+  tops.forEach((c, i) => (log += line({ type: 'rule', rule: `r${i}`, when: `verwendungszweck contains "${c}"`, category: c, comment: '', pos: i })));
+  tops.forEach((c, i) => (log += line({ type: 'categoryNumber', category: c, n: i + 1 })));
+  await openWith(page, { 'log/handy.jsonl': log }, 'handy');
+  const head =
+    '"Girokonto";"DE123"\n"Zeitraum:";"01.01.2026 – 31.01.2026";\n"Kontostand vom 31.01.2026:";"9.999,99 €"\n""\n' +
+    '"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"\n';
+  const rows = ['Wohnen', 'Freizeit', 'Mobilität', 'Gehalt'].map((w, i) => `"0${i + 2}.01.26";"0${i + 2}.01.26";"Gebucht";"Kim Muster";"Laden ${i}";"${w} Januar";"Ausgang";"DE00${1000 + i}";"-${10 + i},00";"";"";"KR${i}"`);
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: Buffer.from(head + rows.join('\n') + '\n') });
+  await expect(page.getByTestId('tx')).toHaveCount(4);
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+  await choosePeriod(page, 'Alles');
+  expect(await tree(page)).toEqual(['1 Wohnen', '2 Freizeit', '3 Mobilität', '4 Reisen', '5 Spenden', '6 Gehalt']);
+  await expect(page.getByTestId('stat-row').filter({ hasText: 'Reisen' }).getByTestId('stat-value')).toHaveText('0,00 €');
+  // Its screen opens like any other: here it can be deleted, and then the numbers close up.
+  await openCategory(page, '4');
+  const screen = page.getByRole('dialog', { name: '4 Reisen' });
+  await expect(screen.getByTestId('stat-tx')).toHaveCount(0);
+  await screen.getByRole('button', { name: 'Löschen' }).click();
+  expect(await tree(page)).toEqual(['1 Wohnen', '2 Freizeit', '3 Mobilität', '4 Spenden', '5 Gehalt']);
 });
 
 test('"Zusammenführen" puts a category into another one that is there, one step; the picker makes none new', async ({ page }) => {

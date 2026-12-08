@@ -2,7 +2,7 @@
  * Statistics: totals per category and period. Derived from the transactions
  * and their effective categories every time; nothing here is stored.
  */
-import { CATEGORY_SEP } from './names';
+import { CATEGORY_SEP, categoryKey, parentOf } from './names';
 import type { Effective } from './rules/apply';
 import type { Transaction } from './transactions';
 
@@ -370,7 +370,8 @@ export function monthsBetween(start: string, end: string): number {
  * With hide, those Vorgänge are not shown: their bookings count into the
  * Oberkategorie of the hidden level, in its child HIDDEN_ROW when it has
  * other sub-categories, else as its own.
- * Rows are sorted by the size of their total.
+ * With numbers, every numbered category has its row, with 0 when it has no bookings in the period.
+ * Rows are sorted by their numbers, else by the size of their total.
  */
 export function computeStats(
   transactions: Iterable<Transaction>,
@@ -432,6 +433,23 @@ export function computeStats(
       }
       parent = row;
     });
+  }
+  // Every category there is shows, also without bookings in the period, with 0 (Vincent, 2026-12-08: "Oberkategorien
+  // sind 1 bis 3 und dann kommt direkt die 6"): a category exists through its uses, a rule too, so the numbers never
+  // seem to skip one, and its screen stays reachable. Not those a hidden Vorgang holds.
+  if (numbers) {
+    const byKey = new Map([...byPath].map(([path, row]) => [categoryKey(path), row]));
+    const paths = [...numbers.keys()].sort((a, b) => a.split(CATEGORY_SEP).length - b.split(CATEGORY_SEP).length);
+    for (const path of paths) {
+      const key = categoryKey(path);
+      if (byKey.has(key) || hide?.level(path)) continue;
+      const up = parentOf(path);
+      const parent = up ? byKey.get(categoryKey(up)) : root;
+      if (!parent) continue;
+      const row: StatRow = { path, name: path.split(CATEGORY_SEP).at(-1)!, depth: parent.depth + 1, cents: 0, count: 0, perMonth: 0, children: [], transactions: [], estimated: false };
+      byKey.set(key, row);
+      parent.children.push(row);
+    }
   }
   // Months the averages divide by: a month or year counts whole, the running one up to today;
   // "Alles" runs from the first to the last booking.
