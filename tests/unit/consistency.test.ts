@@ -24,6 +24,10 @@ describe('consistency', () => {
     for (const f of files.filter((x) => x.src.includes('<TxTable'))) expect(f.src, f.name).toContain('ctx={app.rowContext}');
   });
 
+  it('dates are typed in the one date field (TT.MM.JJJJ in every browser language), never the browser\'s own', () => {
+    for (const f of files) if (f.name !== 'DateField.svelte') expect(f.src, f.name).not.toMatch(/type="date"/);
+  });
+
   it('back arrows and close icons are icons, never characters', () => {
     for (const f of files) expect(f.src, f.name).not.toMatch(/aria-label="(Zurück|Schließen)"[^>]*>[←×✕]/);
   });

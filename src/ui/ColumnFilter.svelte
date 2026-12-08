@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DateField from './DateField.svelte';
   import DialogFooter from './DialogFooter.svelte';
   import { onMount, untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
@@ -97,8 +98,8 @@
         <p class="problem" role="status">{badMin || badMax ? 'Kein Betrag, wird nicht angewendet.' : ''}</p>
       {:else if f.kind === 'date'}
         <div class="pair">
-          <label class="field"><span>Ab</span><input type="date" value={f.from ?? ''} oninput={(e) => { if (f.kind === 'date') f.from = e.currentTarget.value || null; apply(); }} /></label>
-          <label class="field"><span>Bis</span><input type="date" value={f.to ?? ''} oninput={(e) => { if (f.kind === 'date') f.to = e.currentTarget.value || null; apply(); }} /></label>
+          <DateField label="Ab" value={f.from ?? ''} onchange={(v) => { if (f.kind === 'date') f.from = v || null; apply(); }} />
+          <DateField label="Bis" value={f.to ?? ''} onchange={(v) => { if (f.kind === 'date') f.to = v || null; apply(); }} />
         </div>
       {:else}
         {#each f.values as v (v)}

@@ -6,7 +6,7 @@ import { CATEGORY_SEP } from './names';
 import type { Effective } from './rules/apply';
 import type { Transaction } from './transactions';
 
-export type PeriodKind = 'month' | 'year' | 'all' | 'range';
+export type PeriodKind = 'month' | 'year' | 'last' | 'all' | 'range';
 
 export interface Period {
   kind: PeriodKind;
@@ -19,7 +19,7 @@ export interface Period {
 const MONTHS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 
 /** The period of this kind that contains the anchor date (ISO), moved by step periods. */
-export function period(kind: Exclude<PeriodKind, 'range'>, anchor: string, step = 0): Period {
+export function period(kind: Exclude<PeriodKind, 'range' | 'last'>, anchor: string, step = 0): Period {
   if (kind === 'all') return { kind, from: null, to: null, label: 'Alles' };
   let y = Number(anchor.slice(0, 4));
   if (kind === 'year') {
@@ -39,6 +39,29 @@ const toDay = (iso: string) => Date.UTC(Number(iso.slice(0, 4)), Number(iso.slic
 const fromDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const dmy = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
 
+/**
+ * The last n full months (Vincent, 2026-12-08: whole years keep seasonal effects; "die letzten x vollen Monate"):
+ * they end with the month before today's, or with the month of the newest booking when that is earlier, and move by
+ * step times n months.
+ */
+export function lastMonthsPeriod(n: number, newest: string, today: string, step = 0): Period {
+  const before = period('month', today, -1);
+  const end = period('month', newest < before.from! ? newest : before.from!, step * n);
+  const start = period('month', end.from!, 1 - n);
+  return { kind: 'last', from: start.from, to: end.to, label: n === 1 ? end.label : `${start.label}–${end.label}` };
+}
+
+/**
+ * "Letzte x Jahre" asks for whole years (Vincent, 2026-12-08: "die Eingabe soll in Jahren sein"); with fewer years of
+ * bookings it takes the whole years there are (at least 1). A first month that starts after its 1st is not full.
+ */
+export function wholeYears(first: string, newest: string, today: string): number {
+  const end = lastMonthsPeriod(1, newest, today);
+  const start = first.slice(8, 10) === '01' ? first : period('month', first, 1).from!;
+  const months = (Number(end.to!.slice(0, 4)) - Number(start.slice(0, 4))) * 12 + Number(end.to!.slice(5, 7)) - Number(start.slice(5, 7)) + 1;
+  return Math.max(1, Math.floor(months / 12));
+}
+
 /** Exact dates from–to (both inclusive), moved by step times its own length. */
 export function rangePeriod(from: string, to: string, step = 0): Period {
   if (to < from) [from, to] = [to, from];
@@ -49,6 +72,8 @@ export function rangePeriod(from: string, to: string, step = 0): Period {
 }
 
 export const UNCATEGORIZED = 'Ohne Kategorie';
+/** The row for bookings put on a category that has sub-categories (Vincent, 2026-12-08: "soll nicht, aber passiert"). */
+export const NO_SUBCATEGORY = 'Ohne Unterkategorie';
 
 export interface StatRow {
   /** Full category path ("Ausgaben · Wohnen"). */
@@ -64,6 +89,8 @@ export interface StatRow {
   transactions: Transaction[];
   /** Real values: some month had no index value, so its nearest one was used. */
   estimated: boolean;
+  /** "Ohne Unterkategorie": the bookings put on its parent itself; its path is the parent's plus that name. */
+  rest?: boolean;
 }
 
 /** Converts a booking into prices of a reference month (see cpi.ts deflator). */
@@ -76,6 +103,8 @@ export interface Stats {
   count: number;
   /** Months the data in the period covers (at least 1). */
   months: number;
+  /** Days the data in the period covers (at least 1), for the values per week and per day. */
+  days: number;
   /** Real values: some month had no index value. */
   estimated: boolean;
   rows: StatRow[];
@@ -92,7 +121,9 @@ export function monthsBetween(start: string, end: string): number {
 /**
  * Totals per category for the period. Parents add up their children; a
  * transaction without category goes to "Ohne Kategorie · Einnahmen" or
- * "· Ausgaben". Rows are sorted by the size of their total.
+ * "· Ausgaben". Bookings on a category that has sub-categories go to its own
+ * child "Ohne Unterkategorie", so the children always add up to the parent.
+ * Rows are sorted by the size of their total.
  */
 export function computeStats(
   transactions: Iterable<Transaction>,
@@ -105,6 +136,8 @@ export function computeStats(
   const inside = [...transactions].filter((t) => (!p.from || t.date >= p.from) && (!p.to || t.date <= p.to));
   const root: StatRow = { path: '', name: '', depth: -1, cents: 0, count: 0, perMonth: 0, children: [], transactions: [], estimated: false };
   const byPath = new Map<string, StatRow>();
+  // The bookings put on each category itself: their sum and whether a value was estimated.
+  const own = new Map<StatRow, { cents: number; estimated: boolean }>();
   let income = 0;
   let expense = 0;
   let estimated = false;
@@ -129,7 +162,13 @@ export function computeStats(
       row.cents += cents;
       row.count += 1;
       row.estimated ||= est;
-      if (i === parts.length - 1) row.transactions.push(t);
+      if (i === parts.length - 1) {
+        row.transactions.push(t);
+        const o = own.get(row) ?? { cents: 0, estimated: false };
+        o.cents += cents;
+        o.estimated ||= est;
+        own.set(row, o);
+      }
       parent = row;
     });
   }
@@ -142,8 +181,16 @@ export function computeStats(
     start = dates[0] ?? null;
     end = dates.at(-1) ?? null;
   }
-  const months = start && end && end >= start ? Math.max(1, monthsBetween(start, end)) : 1;
+  const covered = !!(start && end && end >= start);
+  const months = covered ? Math.max(1, monthsBetween(start!, end!)) : 1;
+  const days = covered ? Math.max(1, (Date.parse(end!) - Date.parse(start!)) / 86_400_000 + 1) : 1;
   const finish = (rows: StatRow[]) => {
+    for (const r of rows) {
+      if (!r.children.length || !r.transactions.length) continue;
+      const o = own.get(r)!;
+      r.children.push({ path: `${r.path}${CATEGORY_SEP}${NO_SUBCATEGORY}`, name: NO_SUBCATEGORY, depth: r.depth + 1, cents: o.cents, count: r.transactions.length, perMonth: 0, children: [], transactions: r.transactions, estimated: o.estimated, rest: true });
+      r.transactions = [];
+    }
     rows.sort((a, b) => Math.abs(b.cents) - Math.abs(a.cents) || a.name.localeCompare(b.name, 'de'));
     for (const r of rows) {
       r.perMonth = Math.round(r.cents / months);
@@ -152,5 +199,43 @@ export function computeStats(
     }
   };
   finish(root.children);
-  return { period: p, income, expense, count: inside.length, months, rows: root.children, estimated };
+  return { period: p, income, expense, count: inside.length, months, days, rows: root.children, estimated };
+}
+
+/** What the list shows per category (Vincent, 2026-12-08): the total, an average per time unit, or a share. */
+export type Measure = 'total' | 'year' | 'month' | 'week' | 'day' | 'parent' | 'share';
+export const MEASURES: [Measure, string][] = [
+  ['total', 'Gesamt'],
+  ['year', 'pro Jahr'],
+  ['month', 'pro Monat'],
+  ['week', 'pro Woche'],
+  ['day', 'pro Tag'],
+  ['parent', '% der Oberkategorie'],
+  ['share', '% an Gesamt'],
+];
+
+/**
+ * A row's value: cents for the total and the averages (a year is 12 of the period's months, a week 7 of its days),
+ * a percentage for the shares. "% der Oberkategorie" divides by the category above (a top category by the total of its
+ * side); "% an Gesamt" by all income or all expenses, as the row is one or the other. null: nothing to divide by.
+ */
+export function measureValue(r: StatRow, parent: StatRow | null, s: Stats, m: Measure): number | null {
+  const side = r.cents >= 0 ? s.income : s.expense;
+  switch (m) {
+    case 'total':
+      return r.cents;
+    case 'year':
+      return Math.round((r.cents * 12) / s.months);
+    case 'month':
+      return r.perMonth;
+    case 'week':
+      return Math.round((r.cents * 7) / s.days);
+    case 'day':
+      return Math.round(r.cents / s.days);
+    case 'parent':
+    case 'share': {
+      const whole = m === 'parent' && parent ? parent.cents : side;
+      return whole ? (r.cents / whole) * 100 : null;
+    }
+  }
 }

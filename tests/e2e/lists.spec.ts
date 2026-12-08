@@ -59,8 +59,9 @@ test('every list has the same table; each list filters its own rows', async ({ p
   await nav(page, 'Statistik').click();
   await page.getByRole('radio', { name: 'Alles' }).click();
   await page.getByTestId('stat-row').first().getByRole('button').first().click(); // Ohne Kategorie
-  await page.getByTestId('stat-row').nth(1).getByRole('button').first().click(); // · Ausgaben, with its transactions
-  await sameTable(page.getByTestId('stat-tx-list').first());
+  await page.getByTestId('stat-row').nth(1).getByRole('button').first().click(); // · Ausgaben, its bookings on their own screen
+  await sameTable(page.getByRole('dialog', { name: 'Ausgaben' }).getByTestId('stat-tx-list'));
+  await page.getByRole('dialog', { name: 'Ausgaben' }).getByRole('button', { name: 'Zurück' }).click();
 
   // Erstattungen: the form's list.
   await nav(page, 'Erstattungen').click();

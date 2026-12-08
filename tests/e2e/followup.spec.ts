@@ -45,7 +45,7 @@ test('a transaction entered by hand is marked "Virtuell", without ≈, and takes
   const form = page.getByRole('dialog', { name: 'Neuer virtueller Umsatz' });
   await expect(form.getByLabel('Erwartet')).toHaveCount(0);
   await form.getByLabel('Betrag in €').fill('28,29');
-  await form.getByLabel('Datum').fill('2026-05-27');
+  await form.getByLabel('Datum').fill('27.05.2026');
   await form.getByLabel('An').fill('Online-Shop');
   await form.getByRole('button', { name: 'Speichern' }).click();
   await expect(form).toBeHidden();

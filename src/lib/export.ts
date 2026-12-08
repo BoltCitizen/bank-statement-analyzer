@@ -30,7 +30,6 @@ export function statsSheet(stats: Stats, mode: string): Sheet {
     ['Beträge', mode],
     ['Einnahmen', euros(stats.income)],
     ['Ausgaben', euros(stats.expense)],
-    ['Saldo', euros(stats.income + stats.expense)],
     [],
     ['Kategorie', 'Ebene', 'Pfad', 'Summe', ...(avg ? ['Ø/Monat'] : []), 'Umsätze'],
   ];
