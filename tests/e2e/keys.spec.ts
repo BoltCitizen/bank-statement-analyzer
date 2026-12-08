@@ -292,7 +292,7 @@ test('Auswertung: U merges a category into another one; its dialog has its lette
   }
   await page.keyboard.press('3');
   await choosePeriod(page, 'Alles');
-  await page.getByRole('button', { name: 'Unterkategorien zeigen: Ausgaben' }).click();
+  await page.getByRole('button', { name: 'Aufklappen: Ausgaben' }).click();
   await page.getByTestId('stat-row').filter({ hasText: 'BVE' }).getByRole('button').first().click();
   const screen = page.getByRole('dialog', { name: 'BVE' });
   await expect(screen).toBeVisible();

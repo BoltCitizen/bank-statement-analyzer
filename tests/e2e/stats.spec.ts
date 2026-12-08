@@ -484,7 +484,7 @@ const openCategory = (page: Page, nr: string) => page.getByTestId('stat-row').fi
 test('"Zusammenführen" puts a category into another one that is there, one step; the picker makes none new', async ({ page }) => {
   // Vincent, 2026-12-08: "alle, die jetzt bei Geschenke sind, zu Mischwaren hinzufügen".
   await openTree(page, false);
-  await page.getByRole('button', { name: 'Unterkategorien zeigen: Ausgaben' }).click();
+  await page.getByRole('button', { name: 'Aufklappen: Ausgaben' }).click();
   await openCategory(page, '1.3');
   const screen = page.getByRole('dialog', { name: '1.3 Internet' });
   await screen.getByRole('button', { name: 'Zusammenführen' }).click();
@@ -520,7 +520,7 @@ test('"Zusammenführen" puts a category into another one that is there, one step
 
 test('"Zusammenführen" of a node: a sub-category of the same Name meets its namesake, the others come new; only known lines', async ({ page }) => {
   await openTree(page, false);
-  await page.getByRole('button', { name: 'Unterkategorien zeigen: Ausgaben' }).click();
+  await page.getByRole('button', { name: 'Aufklappen: Ausgaben' }).click();
   await openCategory(page, '1.1');
   await page.getByRole('dialog', { name: '1.1 Wohnen' }).getByRole('button', { name: 'Zusammenführen' }).click();
   const picker = page.getByRole('dialog', { name: 'Zielkategorie wählen' });
