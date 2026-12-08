@@ -52,3 +52,18 @@ export async function barAction(page: Page, name: string): Promise<Locator> {
 export const picker = (page: Page): Locator => page.getByRole('dialog', { name: 'Kategorie wählen' });
 /** The "Kategorie" dialog for the selection. */
 export const categoryDialog = (page: Page): Locator => page.getByRole('dialog', { name: /^Kategorie · / });
+
+/** A synthetic DKB statement with n made-up transactions (no real data), for long lists. */
+export function syntheticCsv(n: number): Buffer {
+  const head =
+    '"Girokonto";"DE123"\n"Zeitraum:";"01.01.2016 – 31.12.2026";\n"Kontostand vom 29.05.2026:";"9.999,99 €"\n""\n' +
+    '"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"\n';
+  const lines: string[] = [];
+  for (let i = 0; i < n; i++) {
+    const d = new Date(Date.UTC(2016, 0, 1) + i * 86400000 * 0.9);
+    const ds = `${String(d.getUTCDate()).padStart(2, '0')}.${String(d.getUTCMonth() + 1).padStart(2, '0')}.${String(d.getUTCFullYear()).slice(2)}`;
+    const cents = String(i % 100).padStart(2, '0');
+    lines.push(`"${ds}";"${ds}";"Gebucht";"Kim Muster";"Laden ${i % 150}";"Einkauf ${i}";"Ausgang";"DE${1000 + (i % 150)}";"-${(i % 97) + 1},${cents}";"";"";"KR${i}"`);
+  }
+  return Buffer.from(head + lines.join('\n') + '\n');
+}

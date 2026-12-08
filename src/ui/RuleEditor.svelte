@@ -59,12 +59,26 @@
   // follows the condition until the Name is edited by hand (Vincent, 2026-12-07). It looks at the transactions the
   // rule was made from, else at the ones it matches.
   let nameTouched = $state(!!existing);
-  $effect(() => {
+  const suggestion = $derived.by(() => {
     const ids = draft?.ids ? new Set(draft.ids) : null;
     const txs = ids ? app.transactions.filter((t) => ids.has(t.id)) : (matches ?? []);
-    const name = suggestedName(tokens, txs) ?? draft?.comment ?? '';
+    return suggestedName(tokens, txs) ?? draft?.comment ?? '';
+  });
+  $effect(() => {
+    const name = suggestion;
     if (!untrack(() => nameTouched)) comment = name;
   });
+  // "Zurücksetzen" for the Name too (Vincent, 2026-12-08), like the condition's: a new rule's Name follows the
+  // suggestion again, a saved rule's goes back to its saved Name.
+  const startName = existing?.comment ?? '';
+  const nameChanged = $derived(existing ? comment !== startName : nameTouched);
+  function resetName() {
+    if (existing) comment = startName;
+    else {
+      nameTouched = false;
+      comment = suggestion;
+    }
+  }
   let note = $state(existing?.note ?? '');
   // The rule's Nachverfolgen: every transaction it starts to categorize gets it, now and with later imports; it then
   // belongs to the transaction and stays when the rule changes (Vincent, 2026-12-07, "Variante 2").
@@ -245,7 +259,7 @@
       <!-- "Zurücksetzen" in the head: the suggestions under the line never cover it. -->
       <div class="row">
         <h2 id="cond-label">Bedingung</h2>
-        {#if start.length}<button class="btn" disabled={!changed} onclick={resetCondition}>Zurücksetzen</button>{/if}
+        {#if start.length}<button class="btn" aria-label="Bedingung zurücksetzen" disabled={!changed} onclick={resetCondition}>Zurücksetzen</button>{/if}
       </div>
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <!-- One input element for the whole line, placed between the tokens with flex "order": moving the cursor or deleting a chip never recreates it, so the phone keyboard stays open. -->
@@ -366,7 +380,10 @@
     </section>
 
     <section class="box rulebox" aria-label="Regel">
-      <h2>Regel</h2>
+      <div class="row">
+        <h2>Regel</h2>
+        <button class="btn" aria-label="Name zurücksetzen" disabled={!nameChanged} onclick={resetName}>Zurücksetzen</button>
+      </div>
       <label class="field">
         <span>Name</span>
         <input bind:value={comment} oninput={() => (nameTouched = true)} autocomplete="off" placeholder="Name der Regel, falls nötig" />

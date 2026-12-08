@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { deviceLine, openWith } from './helpers';
+import { deviceLine, openWith, syntheticCsv } from './helpers';
 
 // "Alle Listen gleich" (Vincent, 2026-12-07): every transaction list is the same table with the same head row and functions.
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
@@ -130,4 +130,31 @@ test('nothing moves when a selection starts or ends (Vincent, 2026-12-07)', asyn
     await expect(page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' })).toHaveCount(0);
     expect(await at()).toEqual(before);
   }
+});
+
+test('a long list builds its rows in steps; scrolling, End and A still reach all of them', async ({ page }, info) => {
+  // Vincent, 2026-12-08: 5300 transactions took 10 to 15 s to show, because every row was built at once.
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: syntheticCsv(600) });
+  const rows = page.getByTestId('tx');
+  await expect(rows).toHaveCount(200);
+  // Scrolling towards the end builds the next rows before the end is reached.
+  await expect(async () => {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    expect(await rows.count()).toBe(600);
+  }).toPass();
+  await expect(rows.last()).toContainText('01.01.2016'); // newest first: the oldest is last
+  if (info.project.name !== 'laptop') return;
+
+  // A fresh list starts with the first step again; End builds up to the last row and goes there, A takes all of them.
+  await nav(page, 'Kategorisieren').click();
+  await nav(page, 'Umsätze').click();
+  await expect(rows).toHaveCount(200);
+  await page.locator('body').click({ position: { x: 1, y: 1 } });
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('End');
+  await expect(rows.last().getByRole('button')).toBeFocused();
+  await expect(rows).toHaveCount(600);
+  await page.keyboard.press('a');
+  await expect(page.getByTestId('selected-count')).toHaveText('600');
 });
