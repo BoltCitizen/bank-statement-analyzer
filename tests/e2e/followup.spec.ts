@@ -17,6 +17,7 @@ test('follow-up from the selection; the details only show it; the filter shows o
   await longPress(page, row.getByRole('button'));
   await bar.getByRole('button', { name: 'Nachverfolgen' }).click();
   const form = page.getByRole('dialog', { name: /Nachverfolgen · 1/ });
+  await expect(form.getByLabel('Notiz')).toBeFocused(); // ready to type (Vincent, 2026-12-08)
   await form.getByLabel('Notiz').fill('Beleg suchen');
   await form.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByTestId('tx').filter({ hasText: '⚑' })).toContainText('Beleg suchen');
