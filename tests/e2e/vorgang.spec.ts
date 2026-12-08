@@ -129,7 +129,6 @@ test('a Vorgang is closed with the switch "Abgeschlossen": hidden in Auswertung,
 });
 
 test('lists mark a Vorgang, open or closed; "Manuell" offers a closed one only after "Abgeschlossene", a rule never', async ({ page }) => {
-  // A Vorgang a rule leads to can't be closed (Vincent, 2026-12-08: "Regeln können nichts mehr in eine archivierte Unterkategorie schieben").
   await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
   await choosePeriod(page, 'Alles');
   const rows = page.getByTestId('stat-row');
@@ -137,16 +136,9 @@ test('lists mark a Vorgang, open or closed; "Manuell" offers a closed one only a
   await rows.filter({ hasText: 'Wohnen' }).getByRole('button', { name: /Wohnen/ }).click();
   const wohnen = page.getByRole('dialog', { name: 'Wohnen' });
   await wohnen.getByTestId('vorgang-switch').click();
-  await expect(wohnen.getByTestId('closed-switch')).toBeDisabled();
-  // The rule is named under the switch and opens in its editor; closing it comes back here.
-  const why = wohnen.getByTestId('vorgang-why');
-  await expect(why).toHaveText('Abschließen geht nicht, solange Regel 1 hierher führt.');
-  await why.getByRole('button', { name: 'Regel 1' }).click();
-  const ruleEditor = page.getByRole('dialog', { name: /^Regel \d+$/ });
-  await expect(ruleEditor).toBeVisible();
-  await ruleEditor.getByRole('button', { name: 'Schließen' }).click();
-  await expect(ruleEditor).toBeHidden();
-  await expect(wohnen).toBeVisible();
+  // A rule leading here doesn't block (Vincent, 2026-12-08): closing asks first, see the test below.
+  await expect(wohnen.getByTestId('closed-switch')).toBeEnabled();
+  await expect(wohnen.getByTestId('vorgang-why')).toHaveCount(0);
   await wohnen.getByRole('button', { name: 'Zurück' }).click();
 
   // An open Vorgang in the list: the path above as usual, the Vorgang with its symbol in its own colour (not the grey
@@ -210,4 +202,57 @@ test('lists mark a Vorgang, open or closed; "Manuell" offers a closed one only a
   await pick.getByLabel('Suche').fill('Ausgaben > Urlaub > Teneriffa 2026 > Flug');
   await expect(pick.getByTestId('archived-hint')).toHaveText('„Teneriffa 2026“ ist abgeschlossen.');
   await expect(pick.getByRole('button', { name: 'Neue Kategorie' })).toBeDisabled();
+});
+
+test('closing a Vorgang that a rule leads to asks; "Löschen und abschließen" deletes the rule, its transactions stay as manual ones, one step', async ({ page }) => {
+  // Vincent, 2026-12-08: "Ich kann abschließen, aber dann … wird [die Regel] gelöscht", choice 2 with a question.
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+  await choosePeriod(page, 'Alles');
+  const rows = page.getByTestId('stat-row');
+  await rows.filter({ hasText: 'Ausgaben' }).first().getByRole('button', { name: /^Aufklappen: Ausgaben$/ }).click();
+  await rows.filter({ hasText: 'Wohnen' }).getByRole('button', { name: /Wohnen/ }).click();
+  const wohnen = page.getByRole('dialog', { name: 'Wohnen' });
+  await wohnen.getByTestId('vorgang-switch').click();
+  const before = (await storeFiles(page))['log/handy.jsonl']!;
+  await wohnen.getByTestId('closed-switch').click();
+  const question = page.getByRole('dialog', { name: '„Wohnen“ abschließen?' });
+  await expect(question).toHaveText(/Regel 1 führt hierher\. Abschließen löscht sie; die 4 Umsätze, die sie zuordnen, bleiben, wo sie sind, manuell zugeordnet\./);
+  // "Abbrechen" changes nothing, nor does Escape.
+  await question.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(question).toBeHidden();
+  await expect(wohnen.getByTestId('closed-switch')).toHaveAttribute('aria-checked', 'false');
+  expect((await storeFiles(page))['log/handy.jsonl']).toBe(before);
+  await wohnen.getByTestId('closed-switch').click();
+  await expect(question).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(question).toBeHidden();
+  await expect(wohnen).toBeVisible();
+  expect((await storeFiles(page))['log/handy.jsonl']).toBe(before);
+
+  await wohnen.getByTestId('closed-switch').click();
+  // On the PC Ctrl+Enter confirms, like every dialog's primary button (its letter L, "Löschen").
+  if (test.info().project.name === 'laptop') {
+    await expect(question.getByRole('button', { name: 'Löschen und abschließen' })).toHaveAttribute('aria-keyshortcuts', 'Control+Enter L');
+    await page.keyboard.press('Control+Enter');
+  } else await question.getByRole('button', { name: 'Löschen und abschließen' }).click();
+  await expect(question).toBeHidden();
+  await expect(wohnen).toBeHidden();
+  await expect(rows.filter({ hasText: 'Wohnen' })).toHaveCount(0);
+  const log = (await storeFiles(page))['log/handy.jsonl']!.trim().split('\n').map((l) => JSON.parse(l));
+  const step = log.filter((l) => l.action === log.at(-1).action);
+  expect(step.filter((l) => l.type === 'categorize')).toHaveLength(4);
+  expect(step.filter((l) => l.type === 'categorize').every((l) => l.category === 'Ausgaben · Wohnen')).toBe(true);
+  expect(step.find((l) => l.type === 'rule')).toMatchObject({ rule: 'r_a', deleted: true });
+  expect(step.at(-1)).toMatchObject({ type: 'categoryVorgang', category: 'Ausgaben · Wohnen', state: 'closed' });
+  // The transactions keep their category, now set by hand.
+  const nav = page.getByRole('navigation', { name: 'Ansichten' });
+  await nav.getByRole('button', { name: 'Umsätze' }).click();
+  const wohnenRows = page.getByTestId('tx').filter({ hasText: 'Wohnen' });
+  await expect(wohnenRows).toHaveCount(4);
+  await expect(wohnenRows.locator('[data-vorgang="closed"]')).toHaveCount(4);
+  // One step: Rückgängig brings the rule back and opens the Vorgang again.
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(wohnenRows.locator('[data-vorgang="open"]')).toHaveCount(4);
+  await nav.getByRole('button', { name: 'Regeln' }).click();
+  await expect(page.getByTestId('rule-nr')).toHaveCount(1);
 });

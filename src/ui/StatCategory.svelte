@@ -19,7 +19,8 @@
    * "Löschen" deletes the category (his choice
    * "Zuordnungen entfernen", see app.deleteCategory). The switch "Vorgang" marks a sub-category as a Vorgang (Vincent,
    * 2026-12-08); the switch "Abgeschlossen" under it closes it once it is complete and opens it again (app.setVorgang);
-   * what keeps it from closing is named under them, leading to the rule or the Vorgang. A row of
+   * an open Vorgang below that keeps it from closing is named under them, leading there; rules leading here are deleted
+   * after a question (CloseVorgang). A row of
    * Vorgänge that "Vorgänge" does not show holds their bookings and changes nothing.
    */
   let { app, row, path, period }: { app: App; row: StatRow | null; path: string; period: string } = $props();
@@ -50,13 +51,9 @@
   const closeProblem = $derived(state === 'open' ? app.closeProblem(target) : null);
   // What keeps an open Vorgang from closing, named under "Abgeschlossen" and leading there (Vincent, 2026-12-08:
   // "Abschließen ist ausgegraut. Warum?").
-  const blockers = $derived(state === 'open' ? app.closeBlockers(target) : { vorgaenge: [], rules: [] });
+  // Rules leading here don't block: closing asks and deletes them (Vincent, 2026-12-08, CloseVorgang).
+  const blockers = $derived(state === 'open' ? app.closeBlockers(target) : []);
   const below = (p: string) => p.slice(target.length + ' · '.length);
-  // A rule as its editor names it, with its Name if it has one: "Regel 3 „HVV“".
-  const ruleLabel = (r: string) => {
-    const name = app.rules.find((x) => x.entry.rule === r)?.entry.comment;
-    return `Regel ${app.ruleNumbers.get(r) ?? ''}`.trim() + (name ? ` „${name}“` : '');
-  };
   const status = $derived(
     kept
       ? 'Vorgänge, die „Vorgänge“ nicht einzeln zeigt.'
@@ -72,9 +69,8 @@
   );
 </script>
 
-<!-- What keeps a Vorgang from closing leads there: a Vorgang below to its screen, a rule to its editor. -->
+<!-- What keeps a Vorgang from closing leads there: an open Vorgang below to its screen. -->
 {#snippet vorgang(v: string)}<button class="link" aria-haspopup="dialog" onclick={() => app.openStatFrom(v)}>„{below(v)}“</button>{/snippet}
-{#snippet rule(r: string)}<button class="link" aria-haspopup="dialog" onclick={() => (app.editingRule = r)}>{ruleLabel(r)}</button>{/snippet}
 
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="statcat-title">
   <header>
@@ -120,22 +116,11 @@
         </div>
         {#if closedAbove}
           <p class="why" id="statcat-why" data-testid="vorgang-why">Abgeschlossen mit „{level!.split(' · ').at(-1)}“.</p>
-        {:else if blockers.vorgaenge.length || blockers.rules.length}
+        {:else if blockers.length}
+          {@const n = blockers.length}
           <p class="why" id="statcat-why" data-testid="vorgang-why">
-            {#if blockers.vorgaenge.length}
-              {@const n = blockers.vorgaenge.length}
-              <span
-                >Abschließen geht erst, wenn {#if n === 1}der Vorgang {@render vorgang(blockers.vorgaenge[0]!)} darunter abgeschlossen ist{:else}diese {n} Vorgänge darunter abgeschlossen sind:
-                  {#each blockers.vorgaenge as v, i (v)}{#if i}, {/if}{@render vorgang(v)}{/each}{/if}.</span
-              >
-            {/if}
-            {#if blockers.rules.length}
-              {@const n = blockers.rules.length}
-              <span
-                >Abschließen geht nicht, solange {#if n === 1}{@render rule(blockers.rules[0]!)} hierher führt{:else}diese {n} Regeln hierher führen:
-                  {#each blockers.rules as r, i (r)}{#if i}, {/if}{@render rule(r)}{/each}{/if}.</span
-              >
-            {/if}
+            Abschließen geht erst, wenn {#if n === 1}der Vorgang {@render vorgang(blockers[0]!)} darunter abgeschlossen ist{:else}diese {n} Vorgänge darunter abgeschlossen sind:
+              {#each blockers as v, i (v)}{#if i}, {/if}{@render vorgang(v)}{/each}{/if}.
           </p>
         {/if}
       {/if}
@@ -203,9 +188,6 @@
   .why {
     margin: 0;
     max-width: var(--pair-w);
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
     font-size: var(--text-secondary);
     color: var(--md-on-surface-variant);
   }
