@@ -190,3 +190,71 @@ export function deeperOptions(query: string, known: readonly string[]): { name: 
     .map((o) => ({ name: o.name, query: o.levels.join(' > ') + ' > ', path: o.levels.join(CATEGORY_SEP), leaf: o.leaf }))
     .sort((a, b) => a.name.localeCompare(b.name, 'de'));
 }
+
+/**
+ * Number of every category and every level above one, like the Python app's tree ids ("1", "1.2"; Vincent,
+ * 2026-12-08: "Zahlen kürzel für schnellere Eingabe"): per level its children in the list's order (alphabetical),
+ * counted from 1. Derived from the known categories, never stored, so a new category can shift its later siblings.
+ */
+export function categoryNumbers(known: readonly string[]): Map<string, string> {
+  const children = new Map<string, Map<string, string>>(); // parent path → child key → child path
+  for (const c of known) {
+    const levels = c.split(CATEGORY_SEP);
+    for (let i = 0; i < levels.length; i++) {
+      const parent = levels.slice(0, i).join(CATEGORY_SEP);
+      const path = levels.slice(0, i + 1).join(CATEGORY_SEP);
+      let kids = children.get(parent);
+      if (!kids) children.set(parent, (kids = new Map()));
+      const key = categoryKey(levels[i]!);
+      if (!kids.has(key)) kids.set(key, path);
+    }
+  }
+  const out = new Map<string, string>();
+  const walk = (parent: string, prefix: string) => {
+    const kids = [...(children.get(parent)?.values() ?? [])].sort((a, b) => a.split(CATEGORY_SEP).at(-1)!.localeCompare(b.split(CATEGORY_SEP).at(-1)!, 'de'));
+    kids.forEach((path, i) => {
+      const nr = prefix ? `${prefix}.${i + 1}` : String(i + 1);
+      out.set(path, nr);
+      walk(path, nr);
+    });
+  };
+  walk('', '');
+  return out;
+}
+
+/** Text that starts with a number: "1.2", "1.2.", "1.2 Strom", "1.2 > Strom" (a new category below 1.2). */
+const NUMBER_QUERY = /^\s*(\d+(?:\.\d+)*)\.?(?:(?:\s*[>·]\s*|\s+)(.*))?$/u;
+
+/** Whether a name would be read as a number (so it can't be one: "2026", "1.2 Strom"). */
+export function looksLikeNumber(name: string): boolean {
+  return NUMBER_QUERY.test(name);
+}
+
+/**
+ * A typed number: the category it names (null = no category has it) and the text after it ("" = only the number).
+ * Null when the text does not start with a number.
+ */
+export function numberQuery(text: string, numbers: ReadonlyMap<string, string>): { nr: string; path: string | null; rest: string } | null {
+  const m = NUMBER_QUERY.exec(text);
+  if (!m) return null;
+  const nr = m[1]!;
+  let path: string | null = null;
+  for (const [p, n] of numbers) if (n === nr) path = p;
+  return { nr, path, rest: (m[2] ?? '').trim() };
+}
+
+/** The known categories with this number or below it, in the order of their numbers. */
+export function numberMatches(nr: string, numbers: ReadonlyMap<string, string>, known: readonly string[]): string[] {
+  const parts = (n: string) => n.split('.').map(Number);
+  return known
+    .filter((c) => {
+      const n = numbers.get(c);
+      return n !== undefined && (n === nr || n.startsWith(nr + '.'));
+    })
+    .sort((a, b) => {
+      const x = parts(numbers.get(a)!);
+      const y = parts(numbers.get(b)!);
+      for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i]! - y[i]!;
+      return x.length - y.length;
+    });
+}

@@ -38,7 +38,7 @@ test('"Neue Kategorie" creates what is typed, then it is offered for the next on
   await pick.getByRole('group', { name: 'Ebene' }).getByRole('button', { name: 'Ausgaben ›' }).click();
   await expect(pick.getByTestId('category-path')).toHaveText(/Alle\s*›\s*Ausgaben/);
   await expect(pick.getByLabel('Suche')).not.toBeFocused(); // a tap on a level puts the keyboard away
-  await pick.getByRole('group', { name: 'Ebene' }).getByRole('button', { name: 'Wohnen', exact: true }).click();
+  await pick.getByRole('group', { name: 'Ebene' }).getByRole('button', { name: '1.1 Wohnen', exact: true }).click();
   await expect(pick).toBeHidden();
   await expect(dialog.getByTestId('category-value')).toHaveText('Ausgaben · Wohnen');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
@@ -183,4 +183,47 @@ test('the back gesture closes the picker, then the dialog, without a change', as
   await page.goBack();
   await expect(page.getByRole('dialog')).toBeHidden();
   await expect(page.getByRole('button', { name: 'Rückgängig' })).toBeEnabled(); // the import is still the last step
+});
+
+test('names keep case and spaces; a number chooses a category like in the Python app (Vincent, 2026-12-08)', async ({ page }) => {
+  const rows = page.getByTestId('tx');
+  const dialog = categoryDialog(page);
+  const pick = picker(page);
+  const search = pick.getByLabel('Suche');
+  const choose = async (row: number, typed: string, how: 'new' | 'Enter') => {
+    await longPress(page, rows.nth(row).getByRole('button'));
+    await bar(page).getByRole('button', { name: 'Kategorie' }).click();
+    await search.fill(typed);
+    if (how === 'new') await pick.getByRole('button', { name: 'Neue Kategorie' }).click();
+    else await search.press('Enter');
+    await expect(pick).toBeHidden();
+  };
+  await choose(1, 'freizeit > Sport & Gesundheit', 'new');
+  await expect(dialog.getByTestId('category-value')).toHaveText('Freizeit · Sport & Gesundheit');
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await choose(2, 'Ausgaben > BVE', 'new');
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expect(rows.nth(1)).toContainText('Freizeit · Sport & Gesundheit');
+  await expect(rows.nth(2)).toContainText('Ausgaben · BVE');
+
+  // Every category shows its number (alphabetical per level); "2.1" and Enter choose it.
+  await longPress(page, rows.nth(3).getByRole('button'));
+  await bar(page).getByRole('button', { name: 'Kategorie' }).click();
+  const list = pick.getByRole('list', { name: 'Kategorien' });
+  await expect(list.getByRole('button')).toHaveText(['1.1 Ausgaben · BVE', '2.1 Freizeit · Sport & Gesundheit']);
+  // The old hyphenated spelling is the same category, not a new one.
+  await search.fill('freizeit > sport-&-gesundheit');
+  await expect(pick.getByRole('button', { name: 'Neue Kategorie' })).toBeDisabled();
+  await search.fill('7');
+  await expect(list).toHaveText('Keine Kategorie hat die Nummer 7.');
+  await expect(pick.getByRole('button', { name: 'Neue Kategorie' })).toBeDisabled();
+  // A number and a name: a new category below it.
+  await search.fill('1 Kultur');
+  await expect(pick.getByTestId('new-category')).toHaveText('Ausgaben · Kultur');
+  await search.fill('2.1');
+  await expect(list.getByRole('button')).toHaveText(['2.1 Freizeit · Sport & Gesundheit']);
+  await search.press('Enter');
+  await expect(dialog.getByTestId('category-value')).toHaveText('Freizeit · Sport & Gesundheit');
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expect(rows.nth(3)).toContainText('Freizeit · Sport & Gesundheit');
 });

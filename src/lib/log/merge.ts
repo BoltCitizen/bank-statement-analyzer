@@ -1,6 +1,6 @@
 import type { TableView } from '../table';
 import { LOG_FORMAT, type CaseEntry, type CategorizeEntry, type ImportEntry, type LogEntry, type RuleEntry, type VirtualEntry } from './types';
-import { formatOf, upgrade } from './format';
+import { formatOf, upgradeAll } from './format';
 import { buildTransactions, type Transaction } from '../transactions';
 import { exclusionKey } from '../suggest';
 import { DEFAULT_GROUP_SETTINGS, groupColumnsOf, ignoreKey, pythonGroupSettings, pythonIgnored, type GroupSettings } from '../group';
@@ -12,8 +12,9 @@ export interface LogProblem {
 }
 
 /**
- * Parses one device log. A broken line is reported, never dropped silently. Older formats are read as the current one;
- * lines of a newer format (a newer app on another device) are counted in "newer" and kept out.
+ * Parses one device log. A broken line is reported, never dropped silently. Lines stay as written (older formats are
+ * upgraded only for merging, so this device's own file is written back unchanged); lines of a newer format (a newer app
+ * on another device) are counted in "newer" and kept out.
  */
 export function parseLog(file: string, text: string): { entries: LogEntry[]; problems: LogProblem[]; newer: number } {
   const entries: LogEntry[] = [];
@@ -31,7 +32,7 @@ export function parseLog(file: string, text: string): { entries: LogEntry[]; pro
       const v = formatOf(e);
       if (Number.isNaN(v)) throw new Error('Formatversion ungültig');
       if (v > LOG_FORMAT) newer++;
-      else entries.push(upgrade(e));
+      else entries.push(e);
     } catch (err) {
       problems.push({ file, line: i + 1, message: err instanceof Error ? err.message : String(err) });
     }
@@ -93,7 +94,8 @@ export interface State {
 }
 
 export function mergeLogs(logs: LogEntry[][]): State {
-  const all = logs.flat().sort(compareEntries);
+  // Older lines are read as the current format; the files keep them as they are.
+  const all = upgradeAll(logs.flat()).sort(compareEntries);
   const undone = new Set<string>();
   for (const e of all) if (e.type === 'undo') undone.add(e.undoes);
 

@@ -84,7 +84,7 @@ test('arrows, Space and A select; K, a typed category, ↓ and Ctrl+Enter catego
   await page.keyboard.press('k');
   await page.keyboard.type('woh');
   await page.keyboard.press('ArrowDown');
-  await expect(picker(page).getByRole('list', { name: 'Kategorien' }).getByRole('button', { name: 'Wohnen', exact: true })).toHaveClass(/active/);
+  await expect(picker(page).getByRole('list', { name: 'Kategorien' }).getByRole('button', { name: '1 Wohnen', exact: true })).toHaveClass(/active/);
   await page.keyboard.press('Enter');
   await page.keyboard.press('Control+Enter');
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -238,4 +238,30 @@ test('phone: no letters underlined (Vincent, 2026-12-07: PC only)', async ({ pag
   const k = page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).locator('.mn').first();
   await expect(k).toHaveText('K');
   await expect(k).toHaveCSS('text-decoration-line', 'none');
+});
+
+test('Statistik: Ä changes the Name of a category; its dialog has its letters', async ({ page }) => {
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Space');
+  await page.keyboard.press('k');
+  await page.keyboard.type('Ausgaben > BVE');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Control+Enter');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.keyboard.press('3');
+  await page.getByRole('radio', { name: 'Alles' }).click();
+  await page.getByRole('button', { name: 'Unterkategorien zeigen: Ausgaben' }).click();
+  await page.getByTestId('stat-row').filter({ hasText: 'BVE' }).getByRole('button').first().click();
+  const screen = page.getByRole('dialog', { name: 'BVE' });
+  await expect(screen).toBeVisible();
+  unique(await letters(page));
+  // A German keyboard's Ä key (Playwright's keyboard knows US keys only).
+  await page.evaluate(() => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'ä', code: 'Quote', bubbles: true, cancelable: true })));
+  const rename = page.getByRole('dialog', { name: 'Kategorie ändern' });
+  await expect(rename.getByLabel('Name')).toBeFocused();
+  unique(await letters(page));
+  await page.keyboard.type('BVE Beitrag');
+  await page.keyboard.press('Control+Enter');
+  await expect(rename).toBeHidden();
+  await expect(page.getByRole('dialog', { name: 'BVE Beitrag' })).toBeVisible();
 });
