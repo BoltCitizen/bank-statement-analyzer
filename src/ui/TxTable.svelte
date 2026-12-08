@@ -9,6 +9,7 @@
   import { counterparty } from '../lib/transactions';
   import { formatCents, formatDate } from '../lib/format';
   import { longpress } from '../lib/longpress';
+  import { tick } from 'svelte';
   import Icon from './Icon.svelte';
   import SelectAll from './SelectAll.svelte';
   import { ROW, rememberRow } from '../lib/keys';
@@ -51,6 +52,33 @@
     if (!followUps.length) onlyFollowUp = false;
   });
   const rows = $derived(applyView(onlyFollowUp ? followUps : all, view, ctx, filters));
+  // Long lists build their rows in steps (Vincent, 2026-12-08: 5300 transactions took 10 to 15 s to show): STEP at
+  // once, the next STEP when a marker LOOKAHEAD rows before the end comes near the screen, and as many as a key needs.
+  const STEP = 200;
+  const LOOKAHEAD = 50;
+  let shown = $state(STEP);
+  const visible = $derived(rows.length > shown ? rows.slice(0, shown) : rows);
+  const marker = $derived(rows.length > shown ? shown - LOOKAHEAD : -1);
+  function more(node: HTMLElement) {
+    // On every scroll (of the page or of a dialog's content): the marker near the screen, or already passed after a
+    // jump, builds the next step. It is checked once at the start too, so a tall window fills up at once.
+    let frame = 0;
+    const check = () => {
+      frame = 0;
+      const box = node.getClientRects()[0]; // none while the list is hidden
+      if (!box || box.top > window.innerHeight + 800) return;
+      stop();
+      shown += STEP;
+    };
+    const onScroll = () => (frame ||= requestAnimationFrame(check));
+    const stop = () => {
+      document.removeEventListener('scroll', onScroll, true);
+      cancelAnimationFrame(frame);
+    };
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    onScroll();
+    return { destroy: stop };
+  }
   const openFilter = (key: ColumnKey) => (app.filtering = { list, rows: all, key });
 
   // Material list pattern (Vincent, 2026-12-07): tap opens, long press (or "Alle markieren") starts selection, then a tap toggles.
@@ -60,12 +88,14 @@
   // takes out the row, Enter is a tap, Home/End go to the first and last row.
   function rowKey(e: KeyboardEvent, i: number) {
     const go = (j: number) => {
-      const el = tableEl?.querySelectorAll<HTMLElement>(ROW)[j];
-      if (!el) return;
+      if (j < 0 || j >= rows.length) return;
       if (e.shiftKey) {
         for (const id of [rows[i]!.id, rows[j]!.id]) if (!sel?.has(id)) toggle(id);
       }
-      el.focus();
+      const focus = () => tableEl?.querySelectorAll<HTMLElement>(ROW)[j]?.focus();
+      if (j < shown) return focus();
+      shown = j + 1; // a row not built yet (End, or ↓ past the last one): build up to it first
+      void tick().then(focus);
     };
     if (e.key === ' ') {
       e.preventDefault();
@@ -245,7 +275,7 @@
         {/each}
       </div>
       <ul>
-        {#each rows as t, i (t.id)}
+        {#each visible as t, i (t.id)}
           {@const cat = app.categories.get(t.id)}
           {@const eff = app.effective.get(t.id)}
           <li data-testid={testid}>
@@ -274,6 +304,7 @@
               {/each}
             </button>
           </li>
+          {#if i === marker}<li class="more" aria-hidden="true" use:more></li>{/if}
         {:else}
           <li class="muted empty">{all.length ? 'Kein Umsatz passt zu den Filtern.' : empty}</li>
         {/each}
@@ -358,8 +389,16 @@
     gap: 4px 8px;
     min-width: 0;
   }
+  /* Rows off the screen skip layout and paint until they come near it (estimated at one row's height). */
   li {
     display: block;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 49px;
+  }
+  li.more {
+    content-visibility: visible;
+    height: 0;
+    border: none;
   }
   li + li {
     border-top: 1px solid var(--md-outline-variant);
