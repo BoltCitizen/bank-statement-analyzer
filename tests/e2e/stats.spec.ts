@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { categoryDialog, choosePeriod, deviceLine, longPress, openWith, picker } from './helpers';
+import { categoryDialog, choosePeriod, deviceLine, longPress, narrowLaptop, openWith, picker } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 const rule = JSON.stringify({ id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r_a', when: 'verwendungszweck contains "Contract"', category: 'Ausgaben · Wohnen', comment: '', pos: 0 }) + '\n';
@@ -75,6 +75,7 @@ test('totals per category and period, derived from the bookings', async ({ page 
 });
 
 test('tree, exact dates, export and real values', async ({ page }) => {
+  await narrowLaptop(page); // the screen "Zeitraum"; from 1000 px see 'PC: the choices stay open'
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + rule }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
   await expect(page.getByTestId('tx')).toHaveCount(5);
@@ -186,6 +187,7 @@ test('tree, exact dates, export and real values', async ({ page }) => {
 });
 
 test('Letzte x: unit, where it ends, whole years; the view stays and nothing moves', async ({ page }) => {
+  await narrowLaptop(page); // the screen "Zeitraum"; from 1000 px see 'PC: the choices stay open'
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
   await expect(page.getByTestId('tx')).toHaveCount(5);
@@ -333,4 +335,57 @@ test('"Verschieben" puts a category below another Oberkategorie, also a new one;
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(rows.nth(1)).toContainText('Wohnen');
   await expect(rows.nth(1).locator('.nr')).toHaveText('1.2');
+});
+
+test('PC: the choices stay open in the left pane and apply at once', async ({ page }) => {
+  test.skip(test.info().project.name !== 'laptop', 'wide windows only');
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
+  await expect(page.getByTestId('tx')).toHaveCount(5);
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+  // No field and no screen from 1000 px (Vincent, 2026-12-08: "am Laptop braucht Zeitraum nicht noch ein Untermenü").
+  const pane = page.getByRole('region', { name: 'Zeitraum' });
+  await expect(page.getByTestId('period-field')).toHaveCount(0);
+  await expect(pane.getByRole('radio')).toHaveCount(3);
+  await expect(pane.getByRole('radio', { name: 'Letzte' })).toBeChecked();
+  await expect(page.getByTestId('period')).toHaveText('Letzte 5 Jahre');
+  const back = page.getByRole('button', { name: 'Zeitraum davor' });
+  const at = await back.boundingBox();
+
+  await pane.getByRole('radio', { name: 'Alles' }).check();
+  await expect(page.getByTestId('period')).toHaveText('Alles');
+  await expect(page.getByTestId('expense')).toHaveText('−8.428,69 €');
+  // Von–Bis starts from the period shown.
+  const von = pane.getByRole('textbox', { name: 'Von' });
+  const bis = pane.getByRole('textbox', { name: 'Bis' });
+  await expect(von).toHaveValue('01.01.2026');
+  await expect(bis).toHaveValue('29.05.2026');
+  await von.fill('1.4.26');
+  await von.press('Enter');
+  await expect(pane.getByRole('radio', { name: 'Von–Bis' })).toBeChecked();
+  await bis.fill('30.04.2026');
+  await bis.press('Enter');
+  await expect(page.getByTestId('period')).toHaveText('Von–Bis');
+  await expect(page.getByTestId('period-dates')).toHaveText('01.04.2026 – 30.04.2026');
+  await expect(page.getByTestId('expense')).toHaveText('−2.200,20 €');
+  // ‹ › move Von–Bis, and its fields show where.
+  await page.getByRole('button', { name: 'Zeitraum danach' }).click();
+  await expect(page.getByTestId('period-dates')).toHaveText('01.05.2026 – 30.05.2026');
+  await expect(von).toHaveValue('01.05.2026');
+  await expect(bis).toHaveValue('30.05.2026');
+  // The calendar works here too.
+  await pane.getByRole('button', { name: 'Kalender öffnen' }).first().click();
+  await page.getByRole('dialog', { name: 'Datum wählen' }).getByRole('button', { name: 'Erster verfügbarer Tag' }).click();
+  await expect(von).toHaveValue('01.01.2026');
+  await expect(page.getByTestId('period-dates')).toHaveText('01.01.2026 – 30.05.2026');
+
+  // Letzte: applies while typing; a count that is no number keeps the last one.
+  await pane.getByTestId('last-n').fill('1');
+  await pane.getByTestId('last-unit').selectOption({ label: 'Monate' });
+  await expect(page.getByTestId('period')).toHaveText('Letzter Monat');
+  await expect(page.getByTestId('period-dates')).toHaveText('01.05.2026 – 31.05.2026');
+  await pane.getByTestId('last-n').fill('');
+  await expect(pane.getByTestId('last-n')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByTestId('period')).toHaveText('Letzter Monat');
+  expect(await back.boundingBox()).toEqual(at); // nothing moves
 });

@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 export const deviceLine = (id: string, name: string, seq = 1) =>
   JSON.stringify({ id: `${id}:${seq}`, device: id, seq, ts: '2026-01-01T10:00:00.000Z', action: `${id}:${seq}`, type: 'device', name }) + '\n';
@@ -72,8 +72,21 @@ export function syntheticCsv(n: number): Buffer {
  * Chooses a period in Auswertung on the screen "Zeitraum" (Vincent, 2026-12-08) and applies it with "Übernehmen";
  * set may fill the fields of "Letzte" or "Von–Bis" first.
  */
+/** On the laptop, a window under 1000 px, where Auswertung's "Zeitraum" is a field that opens its screen. */
+export async function narrowLaptop(page: Page): Promise<void> {
+  if (test.info().project.name === 'laptop') await page.setViewportSize({ width: 900, height: 800 });
+}
+
 export async function choosePeriod(page: Page, name: string, set?: (screen: Locator) => Promise<void>): Promise<void> {
-  await page.getByTestId('period-field').click();
+  // From 1000 px the choices stand open in Auswertung and apply at once; narrower, on the screen "Zeitraum".
+  const field = page.getByTestId('period-field');
+  if (!(await field.isVisible())) {
+    const pane = page.getByRole('region', { name: 'Zeitraum' });
+    await pane.getByRole('radio', { name, exact: true }).check();
+    if (set) await set(pane);
+    return;
+  }
+  await field.click();
   const screen = page.getByRole('dialog', { name: 'Zeitraum' });
   await screen.getByRole('radio', { name, exact: true }).check();
   if (set) await set(screen);

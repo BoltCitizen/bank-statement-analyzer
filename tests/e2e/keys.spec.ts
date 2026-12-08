@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { choosePeriod, deviceLine, openWith, picker } from './helpers';
+import { choosePeriod, deviceLine, narrowLaptop, openWith, picker } from './helpers';
 
 // Keyboard work on the PC (Vincent, 2026-12-07): arrows, Space, A ("Alle", Vincent 2026-12-08: not Ctrl+A), letters underlined in the label, Ctrl+Enter, Escape.
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
@@ -207,6 +207,7 @@ test('Auswertung: the category screen has its letters; Escape ends the selection
 });
 
 test('Auswertung: the screen "Zeitraum" has its letters; Ctrl+Enter applies, Escape discards', async ({ page }) => {
+  await narrowLaptop(page); // from 1000 px the choices stand open instead
   await page.keyboard.press('3');
   await page.getByTestId('period-field').click();
   const screen = page.getByRole('dialog', { name: 'Zeitraum' });
