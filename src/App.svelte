@@ -26,19 +26,22 @@
   import type { App } from './lib/app.svelte';
   import { tick } from 'svelte';
   import { KEY } from './lib/shortcuts';
+  import { datePick } from './lib/datepick.svelte';
+  import DatePicker from './ui/DatePicker.svelte';
   import { altLetter, isTyping, keyScope, selectAllBox, shortcutTarget, startRow, usable } from './lib/keys';
 
   let { app, testBuild = false }: { app: App; testBuild?: boolean } = $props();
 
   // Every full-screen layer; sub-screens (Umsatz details, Kategorie for a form, a column's filter) sit above the one they came from.
   const isOpen = () =>
-    !!app.pendingImport || !!app.picking || !!app.pickingMany || !!app.pickCategory || app.editingChip || !!app.followingUp || !!app.pendingMigration || app.editingRule !== null || !!app.listing || !!app.selection || app.editingVirtual !== null || app.editingCase !== null || !!app.tableOpen || !!app.filtering || !!app.statOpen || !!app.renamingCategory || !!app.movingCategory || app.periodOpen;
+    !!app.pendingImport || !!app.picking || !!app.pickingMany || !!app.pickCategory || app.editingChip || !!app.followingUp || !!app.pendingMigration || app.editingRule !== null || !!app.listing || !!app.selection || app.editingVirtual !== null || app.editingCase !== null || !!app.tableOpen || !!app.filtering || !!app.statOpen || !!app.renamingCategory || !!app.movingCategory || app.periodOpen || !!datePick.req;
 
   $effect(() => {
     // The back gesture closes the topmost layer instead of leaving the app.
     const onPop = () => {
       if (closingLayer) return void (closingLayer = false); // our own history.back() after a layer closed
-      if (app.editingVirtual !== null) app.editingVirtual = null;
+      if (datePick.req) datePick.req = null; // the calendar lies above every other layer
+      else if (app.editingVirtual !== null) app.editingVirtual = null;
       else if (app.picking) app.picking = null;
       else if (app.editingChip) app.editingChip = false;
       else if (app.pickCategory) {
@@ -142,7 +145,7 @@
 
   // Focus: a layer takes it when it opens; when it closes, it goes back where it was (else to a row), so the keys go on.
   const depth = () =>
-    [app.pendingImport, app.listing, app.pickingMany, app.followingUp, app.editingCase !== null, app.editingVirtual !== null, app.editingRule !== null, app.pendingMigration, app.tableOpen, app.filtering, app.pickCategory, app.editingChip, app.picking, app.statOpen, app.renamingCategory, app.movingCategory, app.periodOpen].filter(Boolean).length;
+    [app.pendingImport, app.listing, app.pickingMany, app.followingUp, app.editingCase !== null, app.editingVirtual !== null, app.editingRule !== null, app.pendingMigration, app.tableOpen, app.filtering, app.pickCategory, app.editingChip, app.picking, app.statOpen, app.renamingCategory, app.movingCategory, app.periodOpen, datePick.req].filter(Boolean).length;
   let shownDepth = 0;
   const focusStack: (Element | null)[] = [];
   $effect(() => {
@@ -264,6 +267,9 @@
   {/if}
   {#if app.picking}
     <CategoryPicker {app} />
+  {/if}
+  {#if datePick.req}
+    {#key datePick.req}<DatePicker req={datePick.req} />{/key}
   {/if}
 {:else}
   <Setup {app} />

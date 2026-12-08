@@ -1,11 +1,14 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import Icon from './Icon.svelte';
+  import { datePick } from '../lib/datepick.svelte';
   /**
    * A date, always shown as TT.MM.JJJJ whatever the browser's language (Vincent, 2026-12-08: "Daten sollen mit Punkt
    * sein"); the browser's own date field shows its language's format. Typed (also "1.2.26", "01022026" or with ",") or
-   * picked in the calendar behind the icon (the browser's own picker; Material's date input with a calendar). min and
-   * max keep it inside, e.g. the dates with bookings in Auswertung. value is ISO ("2026-05-29"), "" for none.
+   * picked in the calendar behind the icon (Material's date input with a calendar; the app's own "Datum wählen", since
+   * the browser's spoke its own language, Vincent 2026-12-08). min and max keep it inside, e.g. the dates with bookings
+   * in Auswertung; first and last (the first and newest booking) give the calendar "Erster/Letzter verfügbarer Tag".
+   * value is ISO ("2026-05-29"), "" for none.
    */
   let {
     label,
@@ -13,6 +16,8 @@
     onchange,
     min,
     max,
+    first,
+    last,
   }: {
     label: string;
     value?: string;
@@ -20,6 +25,8 @@
     onchange?: (iso: string) => void;
     min?: string;
     max?: string;
+    first?: string;
+    last?: string;
   } = $props();
 
   const uid = $props.id();
@@ -27,7 +34,6 @@
   let text = $state(untrack(() => show(value)));
   let editing = false;
   let bad = $state(false);
-  let picker = $state<HTMLInputElement>();
   $effect(() => {
     const v = value;
     if (!untrack(() => editing)) text = show(v);
@@ -59,17 +65,25 @@
     onchange?.(iso);
   }
   function openPicker() {
-    try {
-      picker?.showPicker();
-    } catch {
-      picker?.focus();
-    }
+    commit(true);
+    datePick.req = {
+      label,
+      value,
+      min,
+      max,
+      first,
+      last,
+      pick: (iso) => {
+        text = show(iso);
+        commit(true);
+      },
+    };
   }
 </script>
 
 <!-- The label names the typed field only, not the calendar button beside it. -->
 <div class="field">
-  <label for={uid}>{label}</label>
+  <label id="{uid}-label" for={uid}>{label}</label>
   <span class="date">
     <input
       id={uid}
@@ -87,21 +101,7 @@
       }}
       onkeydown={(e) => e.key === 'Enter' && commit(true)}
     />
-    <button class="icon-btn" type="button" aria-label="Kalender öffnen" onclick={openPicker}><Icon name="calendar" /></button>
-    <input
-      bind:this={picker}
-      class="picker"
-      type="date"
-      tabindex="-1"
-      aria-hidden="true"
-      {value}
-      {min}
-      {max}
-      onchange={(e) => {
-        text = show(e.currentTarget.value);
-        commit(true);
-      }}
-    />
+    <button class="icon-btn" type="button" aria-label="Kalender öffnen" aria-describedby="{uid}-label" aria-haspopup="dialog" onclick={openPicker}><Icon name="calendar" /></button>
   </span>
   {#if bad}<small id="{uid}-error">Datum als TT.MM.JJJJ</small>{/if}
 </div>
@@ -124,19 +124,6 @@
     right: 4px;
     top: 50%;
     transform: translateY(-50%);
-  }
-  /* The browser's picker opens from here; the field itself is never seen. */
-  .picker {
-    position: absolute;
-    right: 0;
-    bottom: 0;
-    width: 1px;
-    height: 1px;
-    min-height: 0;
-    padding: 0;
-    border: 0;
-    opacity: 0;
-    pointer-events: none;
   }
   small {
     color: var(--md-error) !important;

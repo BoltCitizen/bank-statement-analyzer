@@ -11,12 +11,21 @@ test('totals per category and period, derived from the bookings', async ({ page 
   await expect(page.getByTestId('tx')).toHaveCount(5);
   await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
 
-  // Opens on the month of the newest booking.
-  await expect(page.getByTestId('period')).toHaveText('Monat · Mai 2026');
+  // Opens on the last 5 years up to the last full month (here the newest booking's), so all bookings.
+  await expect(page.getByTestId('period')).toHaveText('Letzte 5 Jahre');
+  await expect(page.getByTestId('expense')).toHaveText('−8.428,69 €');
+  // A calendar month is "Letzter Monat", ending with the last full month; ‹ › move by it.
+  await choosePeriod(page, 'Letzte', async (s) => {
+    await s.getByTestId('last-n').fill('1');
+    await s.getByTestId('last-unit').selectOption({ label: 'Monate' });
+    await expect(s.getByTestId('last-end')).toHaveValue('month');
+  });
+  await expect(page.getByTestId('period')).toHaveText('Letzter Monat');
+  await expect(page.getByTestId('period-dates')).toHaveText('01.05.2026 – 31.05.2026');
   await expect(page.getByTestId('expense')).toHaveText('−28,29 €');
   await expect(page.getByRole('button', { name: 'Zeitraum danach' })).toBeDisabled(); // no bookings after it
   await page.getByRole('button', { name: 'Zeitraum davor' }).click();
-  await expect(page.getByTestId('period')).toHaveText('Monat · Apr 2026');
+  await expect(page.getByTestId('period')).toHaveText('1 Monat');
   await expect(page.getByTestId('expense')).toHaveText('−2.200,20 €');
 
   await choosePeriod(page, 'Alles');
@@ -105,6 +114,39 @@ test('tree, exact dates, export and real values', async ({ page }) => {
   await expect(von).toHaveValue('01.04.2026');
   await bis.fill('30.04.2026');
   await expect(bis).toHaveAttribute('aria-invalid', 'false');
+  // The calendar is the app's own, in German (Vincent, 2026-12-08: the browser's said "Clear" and "Today"): Von and
+  // Bis both offer the first and the last day with bookings, no "Heute"; a day is taken at once.
+  await screen.getByRole('button', { name: 'Kalender öffnen' }).nth(1).click();
+  const cal = page.getByRole('dialog', { name: 'Datum wählen' });
+  await expect(cal).toContainText('Bis: 30.04.2026');
+  await expect(cal.getByRole('button', { name: 'Heute' })).toHaveCount(0);
+  await expect(cal.getByRole('button', { name: 'Clear' })).toHaveCount(0);
+  await expect(cal.getByRole('button', { name: 'Donnerstag, 30. April 2026' })).toHaveAttribute('aria-pressed', 'true');
+  await cal.getByRole('button', { name: 'Letzter verfügbarer Tag' }).click();
+  await expect(cal).toBeHidden();
+  await expect(bis).toHaveValue('29.05.2026');
+  await screen.getByRole('button', { name: 'Kalender öffnen' }).nth(1).click();
+  await expect(cal.getByRole('button', { name: 'Freitag, 29. Mai 2026' })).toBeFocused();
+  // Only days with bookings: none after 29.05.2026, no month after May.
+  await expect(cal.getByRole('button', { name: 'Samstag, 30. Mai 2026' })).toBeDisabled();
+  await expect(cal.getByRole('button', { name: 'Monat danach' })).toBeDisabled();
+  await cal.getByRole('combobox', { name: 'Monat' }).selectOption({ label: 'April' });
+  // Keys: the arrows move the focus from day to day, Enter takes it.
+  await cal.getByRole('button', { name: 'Mittwoch, 29. April 2026' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(cal.getByRole('button', { name: 'Donnerstag, 30. April 2026' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(cal).toBeHidden();
+  await expect(bis).toHaveValue('30.04.2026');
+  // Escape closes only the calendar.
+  await screen.getByRole('button', { name: 'Kalender öffnen' }).first().click();
+  await expect(cal.getByRole('button', { name: 'Erster verfügbarer Tag' })).toBeEnabled();
+  await cal.getByRole('combobox', { name: 'Monat' }).selectOption({ label: 'Januar' });
+  await expect(cal.getByRole('button', { name: 'Monat davor' })).toBeDisabled(); // no bookings before 01.01.2026
+  await page.keyboard.press('Escape');
+  await expect(cal).toBeHidden();
+  await expect(screen).toBeVisible();
+  await expect(von).toHaveValue('01.04.2026');
   // Nothing changes before "Übernehmen".
   await expect(page.getByTestId('period')).toHaveText('Alles');
   await screen.getByRole('button', { name: 'Übernehmen' }).click();
@@ -193,14 +235,16 @@ test('Letzte x: unit, where it ends, whole years; the view stays and nothing mov
   await page.reload();
   await nav.getByRole('button', { name: 'Auswertung' }).click();
   await expect(page.getByTestId('period')).toHaveText('Letzte 3 Monate');
-  await choosePeriod(page, 'Jahr');
-  await expect(page.getByTestId('period')).toHaveText('Jahr · 2026');
+  await choosePeriod(page, 'Alles');
+  await expect(page.getByTestId('period')).toHaveText('Alles');
   expect(await back.boundingBox()).toEqual(at);
-  // ✕ discards.
+  // Only Alles, Letzte and Von–Bis (Vincent, 2026-12-08: the running week, month, quarter and year went out).
   await page.getByTestId('period-field').click();
-  await screen.getByRole('radio', { name: 'Quartal' }).check();
+  await expect(screen.getByRole('radio')).toHaveCount(3);
+  // ✕ discards.
+  await screen.getByRole('radio', { name: 'Von–Bis' }).check();
   await screen.getByRole('button', { name: 'Schließen' }).click();
-  await expect(page.getByTestId('period')).toHaveText('Jahr · 2026');
+  await expect(page.getByTestId('period')).toHaveText('Alles');
 });
 
 test('"Name & Nummer ändern" gives a category a new Name and Nummer; its uses and numbers move along, one step', async ({ page }) => {
