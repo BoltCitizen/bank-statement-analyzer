@@ -27,6 +27,7 @@
   import { fieldKind, type Field } from '../lib/rules/ast';
   import { parseCondition } from '../lib/rules/parse';
   import { evaluate } from '../lib/rules/evaluate';
+  import { placesFor } from '../lib/rules/conflicts';
   import TxTable from './TxTable.svelte';
   import { typedPath } from '../lib/catsearch';
   let { app }: { app: App } = $props();
@@ -105,8 +106,16 @@
     return app.transactions.filter((t) => evaluate(node, { row: t.row, comment: st?.comments.get(t.id), followUp: st?.followUps.get(t.id) ?? null }));
   });
 
-  // Of the matches, those a new rule would actually categorize: it goes last, so only those without any category yet.
+  // Of the matches, those without any category yet.
   const fresh = $derived(existing ? null : (matches ?? []).filter((t) => !app.effective.get(t.id)));
+  // "Reihenfolge" (Vincent, 2026-12-08): when rules already decide some of the transactions a new rule is made from
+  // (the chosen ones, else all it matches), it can go before any of them or at the end, each with what it decides
+  // there. Preselected: before the first one, so it decides what it was made for; at the end it can't change them.
+  const chosenIds = draft?.ids ? new Set(draft.ids) : null;
+  const places = $derived(existing || !matches ? [] : placesFor(matches, chosenIds, app.effective, app.rules));
+  let placeChoice = $state<string | null | undefined>(undefined);
+  const place = $derived(places.some((p) => p.before === placeChoice) ? placeChoice! : (places[0]?.before ?? null));
+  const ruleName = (id: string) => app.ruleNames.get(id) ?? id;
   let showMatches = $state(false);
   // Two panes from 1000 px, like Kategorisieren; the border between them is the same (SplitHandle).
   const wideQuery = window.matchMedia('(min-width: 1000px)');
@@ -243,7 +252,7 @@
 
   async function save() {
     if (!checked.when || !catExact) return;
-    await app.saveRule({ rule: id, when: checked.when, category: catExact, comment: comment.trim(), note: note.trim(), followUp });
+    await app.saveRule({ rule: id, when: checked.when, category: catExact, comment: comment.trim(), note: note.trim(), followUp, before: place });
   }
 </script>
 
@@ -389,6 +398,25 @@
     </section>
 
     <div class="catbox"><CategoryFields {app} bind:category={catExact} bind:comment={note} bind:followUp followUpHint="Für jeden Umsatz, den die Regel neu kategorisiert, auch künftige" /></div>
+
+    <!-- Last in the column: when it comes or goes with the condition, nothing above it moves. -->
+    {#if places.length}
+      <section class="box placebox" aria-labelledby="place-label">
+        <h2 id="place-label">Reihenfolge</h2>
+        <div class="places" role="radiogroup" aria-labelledby="place-label">
+          {#each places as p (p.before ?? '')}
+            <label class="place">
+              <input type="radio" name="rule-place" checked={place === p.before} onchange={() => (placeChoice = p.before)} />
+              <span class="what">{p.before ? `Vor „${ruleName(p.before)}“` : 'Am Ende'}</span>
+              <span class="effect" data-testid="place-effect">
+                <span class="num">{p.decides}</span>
+                {p.decides === 1 ? 'Umsatz' : 'Umsätze'}{#if p.unchosen}, davon <span class="num">{p.unchosen}</span> nicht ausgewählt{/if}
+              </span>
+            </label>
+          {/each}
+        </div>
+      </section>
+    {/if}
     </div>
   </div>
   <DialogFooter full status={problem ?? ''} bad={problemBad} testid="rule-problem">
@@ -604,12 +632,41 @@
   .catbox {
     display: contents;
   }
+  .places {
+    display: flex;
+    flex-direction: column;
+  }
+  /* Material radio list: the choice left, what it decides there right. */
+  .place {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    min-height: 48px;
+    cursor: pointer;
+  }
+  .place input {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    accent-color: var(--md-primary);
+    cursor: pointer;
+  }
+  .place .what {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .place .effect {
+    color: var(--md-on-surface-variant);
+    font-size: var(--text-secondary);
+  }
   @media (min-width: 1000px) {
     .layout {
       display: grid;
       grid-template-columns: var(--cols, minmax(0, 2fr) minmax(0, 3fr));
-      grid-template-areas: 'cond list' 'rule list' 'cat list' '. list';
-      grid-template-rows: auto auto auto 1fr;
+      grid-template-areas: 'cond list' 'rule list' 'cat list' 'place list' '. list';
+      grid-template-rows: auto auto auto auto 1fr;
       align-items: start;
       position: relative;
     }
@@ -622,6 +679,9 @@
     .catbox {
       display: block;
       grid-area: cat;
+    }
+    .placebox {
+      grid-area: place;
     }
     /* Stays in view while the fields scroll. */
     .affected {

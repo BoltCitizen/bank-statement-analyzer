@@ -20,6 +20,7 @@
   import CaseForm from './ui/CaseForm.svelte';
   import TableSettings from './ui/TableSettings.svelte';
   import ColumnFilter from './ui/ColumnFilter.svelte';
+  import SelectionList from './ui/SelectionList.svelte';
   import type { App } from './lib/app.svelte';
   import { tick } from 'svelte';
   import { KEY } from './lib/shortcuts';
@@ -29,7 +30,7 @@
 
   // Every full-screen layer; sub-screens (Umsatz details, Kategorie for a form, a column's filter) sit above the one they came from.
   const isOpen = () =>
-    !!app.pendingImport || !!app.picking || !!app.pickingMany || !!app.pickCategory || app.editingChip || !!app.followingUp || !!app.pendingMigration || app.editingRule !== null || !!app.selection || app.editingVirtual !== null || app.editingCase !== null || !!app.tableOpen || !!app.filtering || !!app.statOpen;
+    !!app.pendingImport || !!app.picking || !!app.pickingMany || !!app.pickCategory || app.editingChip || !!app.followingUp || !!app.pendingMigration || app.editingRule !== null || !!app.listing || !!app.selection || app.editingVirtual !== null || app.editingCase !== null || !!app.tableOpen || !!app.filtering || !!app.statOpen;
 
   $effect(() => {
     // The back gesture closes the topmost layer instead of leaving the app.
@@ -47,6 +48,7 @@
       else if (app.pickingMany) app.pickingMany = null;
       else if (app.followingUp) app.followingUp = null;
       else if (app.editingRule !== null) app.closeRuleEditor();
+      else if (app.listing) app.listing = null;
       else if (app.selection) app.selection = null;
       else if (app.statOpen) app.statOpen = null;
       else if (app.pendingMigration) app.cancelMigration();
@@ -135,7 +137,7 @@
 
   // Focus: a layer takes it when it opens; when it closes, it goes back where it was (else to a row), so the keys go on.
   const depth = () =>
-    [app.pendingImport, app.pickingMany, app.followingUp, app.editingCase !== null, app.editingVirtual !== null, app.editingRule !== null, app.pendingMigration, app.tableOpen, app.filtering, app.pickCategory, app.editingChip, app.picking, app.statOpen].filter(Boolean).length;
+    [app.pendingImport, app.listing, app.pickingMany, app.followingUp, app.editingCase !== null, app.editingVirtual !== null, app.editingRule !== null, app.pendingMigration, app.tableOpen, app.filtering, app.pickCategory, app.editingChip, app.picking, app.statOpen].filter(Boolean).length;
   let shownDepth = 0;
   const focusStack: (Element | null)[] = [];
   $effect(() => {
@@ -208,6 +210,10 @@
   </main>
   {#if app.pendingImport}
     <ImportMatch {app} />
+  {/if}
+  <!-- The selection's lists ("Regeln", "Manuell", "Virtuell") lie below what opens from them: the rule editor, "Kategorie", "Virtuell", the details. -->
+  {#if app.listing}
+    {#key app.listing}<SelectionList {app} />{/key}
   {/if}
   {#if app.pickingMany}
     <BulkCategory {app} />

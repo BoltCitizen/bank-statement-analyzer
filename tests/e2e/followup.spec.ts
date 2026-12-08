@@ -58,13 +58,16 @@ test('a transaction entered by hand is marked "Virtuell", without ≈, and takes
   const layer = page.getByRole('dialog', { name: 'Umsatz' });
   await expect(layer.getByRole('button', { name: 'Ändern' })).toHaveCount(0); // details only
   await layer.getByRole('button', { name: 'Schließen' }).click();
-  // "Ändern" is in the selection bar (under "Mehr" where it doesn't fit), for one transaction entered by hand.
+  // "Ändern" is in the selection's list "Virtuell" (Vincent, 2026-12-08), for one transaction entered by hand.
   await longPress(page, v.getByRole('button'));
-  await (await barAction(page, 'Ändern')).click();
-  const edit = page.getByRole('dialog', { name: /virtuell/i });
+  await (await barAction(page, 'Virtuell')).click();
+  const list = page.getByRole('dialog', { name: /^Virtuell · / });
+  await list.getByLabel('Alle markieren').check();
+  await list.getByRole('contentinfo').getByRole('button', { name: 'Ändern' }).click();
+  const edit = page.getByRole('dialog', { name: 'Virtuellen Umsatz ändern' });
   await expect(edit.getByLabel('An')).toHaveValue('Online-Shop');
   await edit.getByRole('button', { name: 'Schließen' }).click();
-  await longPress(page, v.getByRole('button'));
+  await list.getByRole('button', { name: 'Zurück' }).click();
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
   const dialog = page.getByRole('dialog', { name: /Kategorie · 1/ });
   await picker(page).getByLabel('Suche').fill('#Einkauf');
@@ -74,7 +77,7 @@ test('a transaction entered by hand is marked "Virtuell", without ≈, and takes
   await expect(v).toContainText('Einkauf');
 });
 
-test('long press selects hand-entered transactions to delete', async ({ page }) => {
+test('long press selects hand-entered transactions to delete them in the list "Virtuell"', async ({ page }) => {
   await start(page);
   await page.getByRole('button', { name: 'Virtuell', exact: true }).click();
   const form = page.getByRole('dialog', { name: 'Neuer virtueller Umsatz' });
@@ -84,7 +87,11 @@ test('long press selects hand-entered transactions to delete', async ({ page }) 
   await expect(page.getByTestId('tx')).toHaveCount(6);
   await longPress(page, page.getByTestId('tx').filter({ hasText: 'Bargeld Kiosk' }).getByRole('button'));
   await expect(page.getByTestId('selected-count')).toHaveText('1');
-  await (await barAction(page, 'Löschen')).click();
+  await (await barAction(page, 'Virtuell')).click();
+  const list = page.getByRole('dialog', { name: /^Virtuell · / });
+  await list.getByLabel('Alle markieren').check();
+  await list.getByRole('contentinfo').getByRole('button', { name: 'Löschen' }).click();
+  await list.getByRole('button', { name: 'Zurück' }).click();
   await expect(page.getByTestId('tx')).toHaveCount(5);
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(page.getByTestId('tx')).toHaveCount(6);

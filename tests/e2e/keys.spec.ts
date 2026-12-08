@@ -133,17 +133,17 @@ test('Enter that saves or closes from a field opens nothing behind it; fields ha
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-test('M opens "Mehr", Escape closes the menu first, then ends the selection; N with Ctrl+Enter follows up', async ({ page }) => {
+test('H opens "Mehr", Escape closes the menu first, then ends the selection; N with Ctrl+Enter follows up', async ({ page }) => {
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Space');
   // The bar shows every action that fits (Vincent, 2026-12-07: "am PC nicht unter Mehr"); a narrow window puts the rest under "Mehr".
   const bar = page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' });
   await expect(bar.getByRole('button', { name: 'Mehr' })).toHaveCount(0);
-  await expect(bar.getByRole('button', { name: 'Manuell entfernen' })).toBeVisible();
+  await expect(bar.getByRole('button', { name: 'Manuell' })).toBeVisible();
   unique(await letters(page));
   await page.setViewportSize({ width: 600, height: 720 });
   await expect(bar.getByRole('button', { name: 'Mehr' })).toBeVisible();
-  await page.keyboard.press('h'); // "Mehr" (M is "Manuell entfernen")
+  await page.keyboard.press('h'); // "Mehr" (M is "Manuell")
   const menu = page.getByRole('menu', { name: 'Weitere Aktionen' });
   await expect(menu).toBeVisible();
   unique(await letters(page));
@@ -202,6 +202,33 @@ test('Statistik: the category screen has its letters; Escape ends the selection 
   await expect(screen).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(screen).toBeHidden();
+});
+
+test('M opens the selection\'s list "Manuell"; in it A selects and L deletes; Escape closes it, then ends the selection', async ({ page }) => {
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Space');
+  await page.keyboard.press('k');
+  await picker(page).getByLabel('Suche').fill('#Wohnen');
+  await picker(page).getByLabel('Suche').press('Enter');
+  await page.keyboard.press('Control+Enter');
+  await expect(page.getByTestId('tx').filter({ hasText: 'Wohnen' })).toHaveCount(1);
+  await page.keyboard.press('Space');
+  await expect(page.getByTestId('selected-count')).toHaveText('1');
+  unique(await letters(page));
+  await page.keyboard.press('m');
+  const list = page.getByRole('dialog', { name: /^Manuell · / });
+  await expect(list).toBeVisible();
+  await page.keyboard.press('a');
+  await expect(list.getByTestId('selected-count')).toHaveText('1');
+  unique(await letters(page));
+  await page.keyboard.press('l');
+  await expect(list.getByText('Keiner dieser Umsätze ist manuell kategorisiert.')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(list).toBeHidden();
+  await expect(page.getByTestId('selected-count')).toHaveText('1');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('selected-count')).toHaveCount(0);
+  await expect(page.getByTestId('tx').filter({ hasText: 'Wohnen' })).toHaveCount(0);
 });
 
 test('phone: no letters underlined (Vincent, 2026-12-07: PC only)', async ({ page }) => {

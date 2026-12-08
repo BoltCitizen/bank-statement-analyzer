@@ -208,8 +208,9 @@ test('Umsätze: long press selects any transactions for one category', async ({ 
   await rows.nth(2).getByRole('button').click();
   await expect(page.getByTestId('selected-count')).toHaveText('2');
   const bar = page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' });
-  await expect(await barAction(page, 'Löschen')).toBeDisabled(); // statement bookings can't be deleted
-  await expect(await barAction(page, 'Manuell entfernen')).toBeDisabled(); // nothing set by hand yet
+  await expect(await barAction(page, 'Virtuell')).toBeDisabled(); // statement bookings only
+  await expect(await barAction(page, 'Manuell')).toBeDisabled(); // nothing set by hand yet
+  await expect(await barAction(page, 'Regeln')).toBeDisabled(); // no rule decides them
   if (await page.getByRole('menu').count()) await page.getByRole('button', { name: 'Menü schließen' }).click();
   await bar.getByRole('button', { name: 'Kategorie' }).click();
   const dialog = page.getByRole('dialog', { name: /Kategorie · 2 Umsätze/ });
@@ -217,11 +218,15 @@ test('Umsätze: long press selects any transactions for one category', async ({ 
   await picker(page).getByLabel('Suche').press('Enter');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByText('Wohnen')).toHaveCount(2);
-  // "Manuell entfernen" takes the manual category away again (Vincent, 2026-12-07); a rule or none applies.
+  // "Löschen" in the list "Manuell" takes the manual category away again (Vincent, 2026-12-08); a rule or none applies.
   await longPress(page, rows.nth(1).getByRole('button'));
-  await (await barAction(page, 'Manuell entfernen')).click();
+  await (await barAction(page, 'Manuell')).click();
+  const list = page.getByRole('dialog', { name: /^Manuell · / });
+  await list.getByLabel('Alle markieren').check();
+  await list.getByRole('contentinfo').getByRole('button', { name: 'Löschen' }).click();
+  await list.getByRole('button', { name: 'Zurück' }).click();
   await expect(page.getByText('Wohnen')).toHaveCount(1);
-  await expect(page.getByTestId('selected-count')).toHaveCount(0);
+  await expect(page.getByTestId('selected-count')).toHaveText('1');
 });
 
 test('laptop: the border between the left column and the table can be dragged and is remembered', async ({ page }, info) => {

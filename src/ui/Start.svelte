@@ -25,7 +25,8 @@
   <div class="row">
     <div class="btns">
       <button class="btn" disabled={app.busy} aria-keyshortcuts={KEY.importCsv} onclick={() => input.click()}><Mn text="CSV importieren" k={KEY.importCsv} /></button>
-      <button class="btn" disabled={app.busy} aria-keyshortcuts={KEY.virtual} onclick={() => (app.editingVirtual = '')}><Icon name="add" /><Mn text="Virtuell" k={KEY.virtual} /></button>
+      <!-- In selection mode V belongs to the bar's "Virtuell" (like "Überspringen" in Kategorisieren). -->
+      <button class="btn" disabled={app.busy} aria-keyshortcuts={sel ? undefined : KEY.virtual} onclick={() => (app.editingVirtual = '')}><Icon name="add" /><Mn text="Virtuell" k={sel ? '' : KEY.virtual} /></button>
     </div>
   </div>
   <input
@@ -44,7 +45,7 @@
   <p class="muted result" role="status">{result}</p>
 </section>
 
-<SelectionBar {app} del />
+<SelectionBar {app} />
 
 <section class="box list" aria-label="Umsätze">
   {#if app.transactions.length === 0}
