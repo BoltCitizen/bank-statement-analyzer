@@ -96,7 +96,7 @@ describe('numbers in the log', () => {
     // What app.moveCategory writes for "Ausgaben · Wohnen" (1.2) → "Ausgaben · Haus · Wohnen".
     const { store, f } = await open();
     await f.record([
-      { type: 'categorize', tx: 't1', category: 'Ausgaben · Haus · Wohnen', prev: 'manual' },
+      { type: 'categorize', tx: 't1', category: 'Ausgaben · Haus · Wohnen', prev: 'pc:2' },
       { type: 'categoryNumber', category: 'Ausgaben · Wohnen', n: null },
       { type: 'categoryNumber', category: 'Ausgaben · Haus · Wohnen', n: 1 },
     ]);
