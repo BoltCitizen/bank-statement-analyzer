@@ -1,9 +1,10 @@
 <script lang="ts">
   import type { App } from '../lib/app.svelte';
-  import { CATEGORY_SEP } from '../lib/names';
+  import { CATEGORY_SEP, categoryKey } from '../lib/names';
   import { deeperOptions, exactCategory, looksLikeNumber, numberMatches, numberQuery, pathParts, searchCategories, similarCategories, typedPath } from '../lib/catsearch';
   import Icon from './Icon.svelte';
-  import { onMount } from 'svelte';
+  import CategoryName from './CategoryName.svelte';
+  import { onMount, untrack } from 'svelte';
   /**
    * Search or create a category, in one field (Vincent, 2026-12-07). Levels are typed with ">" or opened
    * with the "Ebene" chips; a leaf is chosen at once, a node opens its level. The path above the field
@@ -15,12 +16,15 @@
    * Every category shows its number, and a typed number chooses it, like the Python app (Vincent, 2026-12-08:
    * "Zahlen kürzel für schnellere Eingabe"): "1.2" lists 1.2 and what is below it, Enter takes the first;
    * "1.2 Strom" (or "1.2 > Strom") names a category below 1.2. Numbers are always the whole tree's, also in a level.
+   * Closed Vorgänge are not offered (Vincent, 2026-12-08); with archived (only "Manuell") the chip "Abgeschlossene"
+   * adds them. Typed, a hidden closed one is named instead of being made new, so it never comes twice.
    */
   let {
     app,
     current = undefined,
     allowNone = true,
     noneLabel = 'Ohne',
+    archived = false,
     onpick,
   }: {
     app: App;
@@ -30,12 +34,16 @@
     allowNone?: boolean;
     /** The words of that chip ("Oberste Ebene" when a parent is chosen). */
     noneLabel?: string;
+    /** Offer the chip "Abgeschlossene" (Vincent, 2026-12-08: only manual categorizing may go into a closed Vorgang). */
+    archived?: boolean;
     onpick: (category: string | null) => void;
   } = $props();
   // The open level (its names) and what is typed below it.
   let node = $state<string[]>([]);
   let text = $state('');
-  const known = $derived(app.knownCategories);
+  // Closed Vorgänge only after the chip; it starts on when the current category is in one, so it can be seen.
+  let showArchived = $state(untrack(() => archived && !!app.archivedLevel(current)));
+  const known = $derived(showArchived ? app.knownCategories : app.knownCategories.filter((c) => !app.archivedLevel(c)));
   const numbers = $derived(app.categoryNumbers);
   // A typed number: only the number lists its category and those below it; with a name after it, that name below it.
   const num = $derived(numberQuery(text, numbers));
@@ -55,6 +63,21 @@
   });
 
   const typed = $derived(byNumber || badNumber ? null : typedPath(query));
+  // What is typed is a hidden closed Vorgang, lies below one, or has the Name of one or of a level below it: it is
+  // named, and never made new (a second "Teneriffa 2026" at the top would be a near-duplicate).
+  const hidden = $derived.by(() => {
+    if (showArchived) return null;
+    const direct = app.archivedLevel(num?.path && !num.rest ? num.path : typed);
+    if (direct || !typed) return direct;
+    const name = categoryKey(typed.split(CATEGORY_SEP).at(-1)!);
+    for (const c of app.knownCategories) {
+      const level = app.archivedLevel(c);
+      if (!level) continue;
+      const parts = c.split(CATEGORY_SEP);
+      for (let i = level.split(CATEGORY_SEP).length; i <= parts.length; i++) if (categoryKey(parts[i - 1]!) === name) return parts.slice(0, i).join(CATEGORY_SEP);
+    }
+    return null;
+  });
   const exact = $derived(byNumber ? (known.includes(num!.path!) ? num!.path : null) : badNumber ? null : exactCategory(query, known));
   const matches = $derived(
     badNumber
@@ -69,7 +92,7 @@
   const similar = $derived(typed && !exact && !byNumber && text.trim() ? similarCategories(query, known).slice(0, 2) : []);
   const deeper = $derived(badNumber ? [] : deeperOptions(byNumber ? pathQuery(num!.path!) : query, known, numbers));
   // "Neue Kategorie": what is typed, under the open level, unless it exists; a new level is never a number.
-  const fresh = $derived(text.trim() && typed && !exact && !pathParts(typed, known).some((p) => p.isNew && looksLikeNumber(p.name)) ? typed : null);
+  const fresh = $derived(text.trim() && typed && !exact && !hidden && !pathParts(typed, known).some((p) => p.isNew && looksLikeNumber(p.name)) ? typed : null);
   const parts = $derived(fresh ? pathParts(fresh, known) : []);
   function pick(c: string | null) {
     input?.blur();
@@ -112,7 +135,7 @@
       return;
     }
     if (!((e.key === 'Tab' && text.trim()) || e.key === 'Enter')) return;
-    const first = exact ?? matches[0] ?? (typed && !similar.length ? typed : null);
+    const first = exact ?? matches[0] ?? (typed && !similar.length && !hidden ? typed : null);
     if (!first) return;
     e.preventDefault();
     pick(first);
@@ -152,6 +175,9 @@
   {#if allowNone}
     <button class="chip" class:selected={current === null} onclick={() => pick(null)}>{noneLabel}</button>
   {/if}
+  {#if archived}
+    <button class="chip" class:selected={showArchived} aria-pressed={showArchived} data-testid="show-archived" onmousedown={noSel} onclick={() => (showArchived = !showArchived)}>Abgeschlossene</button>
+  {/if}
   <button class="btn" disabled={!fresh} onmousedown={noSel} onclick={() => fresh && pick(fresh)}><Icon name="add" />Neue Kategorie</button>
   {#if fresh}
     <span class="fresh" data-testid="new-category">{#each parts as p, i (i)}{#if i}{CATEGORY_SEP}{/if}<span class:new={p.isNew}>{p.name}</span>{/each}</span>
@@ -161,24 +187,27 @@
   {#if deeper.length}
     <div class="deeper" role="group" aria-label="Ebene">
       {#each deeper as d (d.name)}
-        <button class="lvl" onmousedown={noSel} onclick={() => level(d)}>{#if numbers.get(d.path)}<span class="nr">{numbers.get(d.path)}</span>{' '}{/if}{d.leaf ? d.name : `${d.name} ›`}</button>
+        <button class="lvl" onmousedown={noSel} onclick={() => level(d)}>{#if numbers.get(d.path)}<span class="nr">{numbers.get(d.path)}</span>{' '}{/if}<CategoryName {app} path={d.path} name={d.leaf ? d.name : `${d.name} ›`} /></button>
       {/each}
     </div>
   {/if}
   <ul id="cs-options" aria-label="Kategorien">
     {#each matches as c, i (c)}
-      <li><button id="cs-opt-{i}" class="item" class:selected={current === c} class:active={active === i} onmousedown={noSel} onclick={() => pick(c)}>{#if numbers.get(c)}<span class="nr">{numbers.get(c)}</span>{' '}{/if}{c}</button></li>
+      <li><button id="cs-opt-{i}" class="item" class:selected={current === c} class:active={active === i} onmousedown={noSel} onclick={() => pick(c)}>{#if numbers.get(c)}<span class="nr">{numbers.get(c)}</span>{' '}{/if}<CategoryName {app} path={c} /></button></li>
     {/each}
     {#if similar.length}
       <li class="hint" data-testid="meintest-du">
         <span class="muted">Meintest du</span>
         {#each similar as c, j (c)}
-          <button id="cs-opt-{matches.length + j}" class="lvl" class:active={active === matches.length + j} onmousedown={noSel} onclick={() => pick(c)}>{c}</button>
+          <button id="cs-opt-{matches.length + j}" class="lvl" class:active={active === matches.length + j} onmousedown={noSel} onclick={() => pick(c)}><CategoryName {app} path={c} /></button>
         {/each}
         <span class="muted">?</span>
       </li>
     {/if}
-    {#if !matches.length && !similar.length}
+    {#if hidden}
+      <li class="muted empty" data-testid="archived-hint">„{hidden.split(CATEGORY_SEP).at(-1)}“ ist abgeschlossen.{archived ? ' „Abgeschlossene“ zeigt es.' : ''}</li>
+    {/if}
+    {#if !hidden && !matches.length && !similar.length}
       <li class="muted empty">{badNumber ? `Keine Kategorie hat die Nummer ${num?.nr}.` : 'Keine Kategorie passt.'}</li>
     {/if}
   </ul>
@@ -220,7 +249,6 @@
   .fresh {
     overflow-wrap: anywhere;
   }
-  .chip.selected,
   .item.selected {
     background: var(--md-primary);
     color: var(--md-on-primary);

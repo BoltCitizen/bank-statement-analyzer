@@ -5,6 +5,7 @@
   import { COLUMN } from '../lib/table';
   import type { ColumnKey } from '../lib/table';
   import CondText from './CondText.svelte';
+  import CategoryName from './CategoryName.svelte';
   let { app }: { app: App } = $props();
 
   const tx = $derived(app.transactions.find((t) => t.id === app.picking));
@@ -22,6 +23,8 @@
     income?: boolean;
     testid?: string;
     warn?: boolean;
+    /** A category: its value shown with its Vorgang marked (CategoryName). */
+    category?: string;
   }
 
   // One plain list, field name left and value right, no exceptions; empty fields are left out (Vincent, 2026-12-07).
@@ -38,7 +41,7 @@
       else if (c.kind === 'date') out.push({ label: c.label, value: v ? formatDate(String(v)) : '', num: true });
       else out.push({ label: c.label, value: String(v ?? ''), num: key === 'iban' });
     }
-    out.push({ label: 'Kategorie', value: eff ? `${eff.category}${eff.rule ? '' : ' (manuell)'}` : 'ohne', testid: 'tx-category' });
+    out.push({ label: 'Kategorie', value: eff ? `${eff.category}${eff.rule ? '' : ' (manuell)'}` : 'ohne', category: eff?.category, testid: 'tx-category' });
     if (eff?.rule) out.push({ label: 'Regel', value: ruleOf?.comment || (ruleOf ? '' : eff.rule), when: ruleOf && !ruleOf.comment ? ruleOf.when : undefined });
     const comment = [tx.virtual ? st?.virtual.get(tx.id)?.comment?.trim() : '', eff && !eff.rule ? st?.comments.get(tx.id)?.trim() : ruleOf?.note?.trim()].filter(Boolean).join('\n');
     out.push({ label: 'Kommentar', value: comment });
@@ -72,7 +75,7 @@
         <dl class="fields" data-testid="tx-fields">
           {#each fields as f (f.label)}
             <dt>{f.label}</dt>
-            <dd class:num={f.num} class:income={f.income} class:warn={f.warn} data-testid={f.testid}>{#if f.when}<CondText when={f.when} />{:else}{f.value}{/if}</dd>
+            <dd class:num={f.num} class:income={f.income} class:warn={f.warn} data-testid={f.testid}>{#if f.when}<CondText when={f.when} />{:else if f.category}<CategoryName {app} path={f.category} />{f.value.slice(f.category.length)}{:else}{f.value}{/if}</dd>
           {/each}
         </dl>
       </section>
