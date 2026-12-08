@@ -13,10 +13,12 @@ export const KEY = {
   /** Regel erstellen, Neue Regel. */
   rule: 'R',
   followUp: 'N',
-  /** Mehr: the selection bar's overflow menu. */
-  more: 'M',
+  /** Mehr: the selection bar's overflow menu (only on narrow windows; M went to "Manuell entfernen", 2026-12-08). */
+  more: 'H',
   /** Manuell entfernen: the manual category goes, a rule or none applies again. */
-  unsetManual: 'A',
+  unsetManual: 'M',
+  /** Alle: the "Alle" box of the list with the focus (Vincent, 2026-12-08: "einfach nur A, nicht Strg A"). */
+  selectAll: 'A',
   details: 'D',
   /** Überspringen: a group, or the selected transactions. */
   skip: 'Ü',
@@ -42,7 +44,6 @@ export const KEY = {
   /** Übernehmen: the migration from the Python app. */
   adopt: 'B',
   undo: 'Control+Z',
-  selectAll: 'Control+A',
   /** The dialog's primary button (with its own letter). */
   primary: 'Control+Enter',
 } as const;

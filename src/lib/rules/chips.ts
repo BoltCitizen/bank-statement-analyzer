@@ -293,8 +293,10 @@ function lookedFor(tokens: Token[], field: Field): string | null {
  * txs: the transactions the rule was made from (else the ones it matches).
  */
 export function suggestedName(tokens: Token[], txs: Pick<Transaction, 'amountCents' | 'payer' | 'payee' | 'purpose'>[]): string | null {
+  // A Partei condition can look for the account holder too (it matches either side): that is never the Name (Vincent, 2026-12-08).
+  const own = new Set(txs.map((t) => (t.amountCents < 0 ? t.payer : t.payee).trim().toLocaleLowerCase('de')).filter(Boolean));
   const party = lookedFor(tokens, 'zahlungspartei');
-  if (party) return party;
+  if (party && !party.split(' / ').some((v) => own.has(v.toLocaleLowerCase('de')))) return party;
   if (!txs.length) return null;
   // The same Name in any case ("Landlord", "LANDLORD"): as the first one writes it.
   const names = new Set(txs.map((t) => counterparty(t).trim().toLocaleLowerCase('de')));

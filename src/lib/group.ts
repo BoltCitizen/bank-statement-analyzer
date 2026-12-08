@@ -355,8 +355,13 @@ function fieldConditions(field: TextField, column: keyof RawRow, txs: Transactio
   return dedupe(sharedWordSequences(opts, [], blocked).flatMap((w) => sharedWordsConditions(field, w, opts, s)));
 }
 
+/**
+ * "Partei" conditions: what the other party of every example shares, wherever it stands (Zahlungspflichtige*r or
+ * Zahlungsempfänger*in). Only the other party, the one the column "Name" shows: never the account holder, who is on the
+ * other side of every booking (Vincent, 2026-12-08: a payment to a shop and its refund proposed "Partei ist <holder>").
+ */
 function partyConditions(txs: Transaction[], s: RuleMins): string[] {
-  const rows = txs.map((t) => [t.row['Zahlungspflichtige*r'] ?? '', t.row['Zahlungsempfänger*in'] ?? '']);
+  const rows = txs.map((t) => [(t.amountCents < 0 ? t.row['Zahlungsempfänger*in'] : t.row['Zahlungspflichtige*r']) ?? '']);
   if (!rows.length) return [];
   let shared = new Set(rows[0]!.map(casefold));
   for (const r of rows.slice(1)) {

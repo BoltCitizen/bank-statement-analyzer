@@ -84,6 +84,10 @@ describe('suggested rule name', () => {
     // A "Partei" condition names the other party in either direction.
     expect(suggestedName(toTokens('verwendungszweck contains "Abo" AND zahlungspartei contains ("Netflix" OR "Spotify")'), [])).toBe('Netflix / Spotify');
     expect(suggestedName(toTokens('NOT zahlungspartei is "Bank" AND zahlungsempfaenger contains "Rewe"'), [out('Rewe Markt 1'), out('Rewe Markt 2')])).toBe('Rewe');
+    // A Partei condition on the account holder (a payment and its refund) is not the Name: the other party is (Vincent, 2026-12-08).
+    const refund = { amountCents: 1500, payer: 'Zahldienst AG', payee: 'Max Muster', purpose: 'Erstattung' };
+    const paid = { amountCents: -1500, payer: 'Max Muster', payee: 'Zahldienst AG', purpose: 'Einkauf' };
+    expect(suggestedName(toTokens('zahlungspartei is "Max Muster" AND zahlungspartei is "Zahldienst AG"'), [paid, refund])).toBe('Zahldienst AG');
     expect(suggestedName(toTokens('verwendungszweck contains "Miete"'), [])).toBeNull();
     // The group's Kriterium as fallback: only its value.
     expect(firstValue('verwendungszweck contains "eutin"')).toBe('eutin');
