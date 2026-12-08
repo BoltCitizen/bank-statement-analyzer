@@ -45,11 +45,11 @@
   </button>
   <label class="field">
     <span>Kommentar</span>
-    <input bind:value={comment} autocomplete="off" placeholder="Falls nötig" />
+    <input bind:value={comment} autocomplete="off" placeholder="optional" />
   </label>
   <label class="field">
     <span>Nachverfolgen</span>
-    <input bind:value={followUp} autocomplete="off" placeholder="Notiz, falls nötig" aria-describedby={followUpHint ? hintId : undefined} />
+    <input bind:value={followUp} autocomplete="off" placeholder="optional" aria-describedby={followUpHint ? hintId : undefined} />
     {#if followUpHint}<small id={hintId} data-testid="followup-hint">{followUpHint}</small>{/if}
   </label>
 </section>

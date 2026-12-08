@@ -31,7 +31,7 @@ test('a new rule from transactions an older rule decides goes before it, so it d
   const editor = page.getByRole('dialog', { name: 'Neue Regel' });
   // Before the old rule it decides all four; at the end none (the old rule comes first). Before is preselected.
   const order = editor.getByRole('radiogroup', { name: 'Reihenfolge' });
-  await expect(order.getByRole('radio', { name: /Vor „Muster AG“/ })).toBeChecked();
+  await expect(order.getByRole('radio', { name: /Vor Regel 1 „Muster AG“/ })).toBeChecked();
   await expect(editor.getByTestId('place-effect')).toHaveText(['4 Umsätze', '0 Umsätze']);
   await editor.getByTestId('category-field').click();
   await picker(page).getByLabel('Suche').fill('Sonstige');
@@ -75,7 +75,7 @@ test('"Regeln" lists the rules that decide the selection: a tap opens one, the s
   await expect(rules).toHaveText([/Contract.*Muster AG.*4.*Muster-AG/]);
   // A tap opens the rule; closing the editor comes back to the list (Vincent, 2026-12-08).
   await rules.getByRole('button').first().click();
-  const editor = page.getByRole('dialog', { name: 'Regel', exact: true });
+  const editor = page.getByRole('dialog', { name: /^Regel \d+$/ });
   await expect(editor.getByRole('textbox', { name: 'Name' })).toHaveValue('Muster AG');
   await editor.getByRole('button', { name: 'Schließen' }).click();
   await expect(list).toBeVisible();

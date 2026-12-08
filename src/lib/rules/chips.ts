@@ -306,6 +306,34 @@ export function suggestedName(tokens: Token[], txs: Pick<Transaction, 'amountCen
   return null;
 }
 
+/** Fields whose values read as a name; a rule without other hint takes the first one as its Name. */
+const NAMING_FIELDS: ReadonlySet<Field> = new Set(['zahlungspartei', 'zahlungsempfaenger', 'zahlungspflichtiger', 'verwendungszweck', 'text']);
+
+/**
+ * "Namen vorschlagen" for a saved rule (Vincent, 2026-12-08: rules without a Name, e.g. from the Python app): the same
+ * as for a new rule (suggestedName) from the transactions its condition matches; else, as the group's Kriterium does
+ * for a new rule, what its first condition on a party, the Verwendungszweck or the whole text looks for, never the
+ * account holder. Null without one; an unreadable condition has none.
+ */
+export function ruleNameSuggestion(when: string, matches: Pick<Transaction, 'amountCents' | 'payer' | 'payee' | 'purpose'>[]): string | null {
+  let tokens: Token[];
+  try {
+    tokens = toTokens(when);
+  } catch {
+    return null;
+  }
+  const name = suggestedName(tokens, matches);
+  if (name) return name;
+  const own = new Set(matches.map((t) => (t.amountCents < 0 ? t.payer : t.payee).trim().toLocaleLowerCase('de')).filter(Boolean));
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i]!;
+    if (t.t !== 'cond' || tokens[i - 1]?.t === 'not' || !NAMING_FIELDS.has(t.c.field) || !NAME_OPS.includes(t.c.op)) continue;
+    const vals = t.c.values.map((v) => v.trim()).filter(Boolean);
+    if (vals.length && !vals.some((v) => own.has(v.toLocaleLowerCase('de')))) return vals.join(' / ');
+  }
+  return null;
+}
+
 /** Only the value(s) of a condition's first part, e.g. the group's Kriterium as a rule's Name: "eutin" (Vincent, 2026-12-07). */
 export function firstValue(when: string): string {
   let tokens: Token[];

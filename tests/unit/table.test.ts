@@ -19,7 +19,7 @@ import {
   moveColumn,
   normalizeView,
   setFilter,
-  stepColumn,
+  placeColumns,
   toggleColumn,
   type RowContext,
   type TableView,
@@ -135,9 +135,11 @@ describe('columns', () => {
     expect(v.columns.slice(0, 3).map((c) => c.key)).toEqual(['amount', 'date', 'party']);
   });
 
-  it('up and down skip hidden columns; the last shown column stays', () => {
-    const v = stepColumn(DEFAULT_VIEW, 'comment', 1);
-    expect(v).toEqual(DEFAULT_VIEW); // the next ones are all hidden
+  it('the grip in "Tabelle" puts a column before or after another; the last shown column stays', () => {
+    expect(placeColumns(DEFAULT_VIEW, new Set(['amount']), 'date', 'before').columns.slice(0, 3).map((c) => c.key)).toEqual(['amount', 'date', 'party']);
+    expect(placeColumns(DEFAULT_VIEW, new Set(['date']), 'party', 'after').columns.slice(0, 3).map((c) => c.key)).toEqual(['party', 'date', DEFAULT_VIEW.columns[2]!.key]);
+    expect(placeColumns(DEFAULT_VIEW, new Set(['date']), 'date', 'after')).toBe(DEFAULT_VIEW);
+    expect(placeColumns(DEFAULT_VIEW, new Set(['date']), 'party', 'before')).toBe(DEFAULT_VIEW);
     let only = DEFAULT_VIEW;
     for (const c of DEFAULT_VIEW.columns) if (c.shown && c.key !== 'date') only = toggleColumn(only, c.key);
     expect(toggleColumn(only, 'date')).toBe(only);

@@ -1,4 +1,5 @@
 import type { Transaction } from './transactions';
+import { moveTo, type Where } from './order';
 import { counterparty } from './transactions';
 import { parseDate } from './dkb/statement';
 import { formatCents, formatDate } from './format';
@@ -442,15 +443,11 @@ export function moveColumn(view: TableView, key: ColumnKey, to: ColumnKey, compa
   return withColumns(view, compact, cols);
 }
 
-/** Moves a column one place among the shown columns (or among all, when it is hidden). */
-export function stepColumn(view: TableView, key: ColumnKey, dir: -1 | 1, compact = false): TableView {
+/** "Tabelle": the columns dragged by their grip (one or more) before or after another one (lib/order.ts). */
+export function placeColumns(view: TableView, keys: ReadonlySet<string>, target: string, where: Where, compact = false): TableView {
   const cols = columnsOf(view, compact);
-  const i = cols.findIndex((c) => c.key === key);
-  if (i < 0) return view;
-  let j = i + dir;
-  while (j >= 0 && j < cols.length && cols[i]!.shown && !cols[j]!.shown) j += dir;
-  if (j < 0 || j >= cols.length) return view;
-  return moveColumn(view, key, cols[j]!.key, compact);
+  const next = moveTo(cols, (c) => c.key, keys, target, where);
+  return next.every((c, i) => c === cols[i]) ? view : withColumns(view, compact, next);
 }
 
 export function toggleColumn(view: TableView, key: ColumnKey, compact = false): TableView {

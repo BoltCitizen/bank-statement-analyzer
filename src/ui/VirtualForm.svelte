@@ -47,7 +47,7 @@
       <DateField label="Datum" bind:value={date} />
       <label class="field"><span>{income ? 'Von' : 'An'}</span><input bind:value={party} autocomplete="off" /></label>
       <label class="field"><span>Verwendungszweck</span><input bind:value={purpose} autocomplete="off" /></label>
-      <label class="field"><span>Kommentar</span><input bind:value={comment} autocomplete="off" placeholder="Falls nötig" /></label>
+      <label class="field"><span>Kommentar</span><input bind:value={comment} autocomplete="off" placeholder="optional" /></label>
     </section>
   </div>
   <DialogFooter status={problem ?? ''}>
