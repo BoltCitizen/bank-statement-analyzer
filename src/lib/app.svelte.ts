@@ -9,7 +9,7 @@ import type { TxState } from './log/merge';
 import type { NewEntry } from './log/types';
 import { CATEGORY_SEP, canonicalCategory, categoryKey, joinCategory, normalizeName, parentOf } from './names';
 import { looksLikeNumber } from './catsearch';
-import { knownCategoriesOf, newCategoryNumbers, numbersOf } from './categorynumbers';
+import { dropNumbers, knownCategoriesOf, levelOf, newCategoryNumbers, numbersOf, type Place } from './categorynumbers';
 import { planMigration, type MigrationPlan } from './migration';
 import { CSV_FOLDER_ERROR, findCsv } from './store/csvguard';
 import { caseOf, caseView, type CaseView } from './cases';
@@ -914,11 +914,11 @@ export class App {
     return entries;
   }
 
-  /** Writes a relocation as one undoable step; the category's screen follows it. */
-  private async relocate(path: string, next: string, number: number): Promise<void> {
+  /** Writes a relocation (and extra lines of the same step) as one undoable step; the category's screen follows it. */
+  private async relocate(path: string, next: string, number: number, extra: NewEntry[] = []): Promise<void> {
     await this.guard(async () => {
       const f = this.folder!;
-      const entries = this.relocation(path, next, number);
+      const entries = [...this.relocation(path, next, number), ...extra];
       this.renamingCategory = null;
       this.movingCategory = null;
       if (!entries.length) return;
@@ -941,6 +941,38 @@ export class App {
   async moveCategory(path: string, parent: string): Promise<void> {
     if (this.moveProblem(path, parent) || parent === parentOf(path)) return;
     await this.relocate(path, joinCategory(parent, path.split(CATEGORY_SEP).at(-1)!), this.freeNumber(parent));
+  }
+
+  /**
+   * Why a category can't be dropped at this place in Auswertung, or null: as with "Verschieben" (not into itself, not
+   * onto a Name the level has), and only after a category of that level.
+   */
+  dropProblem(path: string, place: Place): string | null {
+    if (place.parent !== parentOf(path)) {
+      const problem = this.moveProblem(path, place.parent);
+      if (problem) return problem;
+    }
+    if (place.after !== null && (place.after === path || !levelOf(this.categoryNumbers, place.parent).includes(place.after))) return 'Dort kann die Kategorie nicht hin.';
+    return null;
+  }
+
+  /**
+   * A category dragged to another place in the tree of Auswertung (Vincent, 2026-12-08), leaf or node, on its level or
+   * into another branch: one step. Every level it leaves or enters is numbered 1, 2, 3 … in its order (his choice);
+   * into another branch, its uses move along like with "Verschieben".
+   */
+  async dropCategory(path: string, place: Place): Promise<void> {
+    if (this.dropProblem(path, place)) return;
+    const next = joinCategory(place.parent, path.split(CATEGORY_SEP).at(-1)!);
+    const changes = dropNumbers(this.categoryNumbers, path, place);
+    const lines = (skip: string | null): NewEntry[] =>
+      [...changes].filter(([c]) => c !== skip).map(([category, n]) => ({ type: 'categoryNumber', category, n }));
+    if (next !== path) return this.relocate(path, next, changes.get(next)!, lines(next));
+    if (!changes.size) return;
+    await this.guard(async () => {
+      await this.folder!.record(lines(null));
+      await this.saved();
+    });
   }
 
   /**

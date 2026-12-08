@@ -1,12 +1,13 @@
 /**
  * Fixed category numbers (Vincent, 2026-12-08): a new category gets the lowest free number on its level when it is
- * first saved, and keeps it; only "Name & Nummer ändern" changes it. Categories of the lines before numbers were stored keep the
- * automatic numbers they showed then (catsearch.ts legacyNumbers).
+ * first saved, and keeps it; only "Name & Nummer ändern", "Verschieben" and dragging in Auswertung change it.
+ * Categories of the lines before numbers were stored keep the automatic numbers they showed then (catsearch.ts
+ * legacyNumbers).
  */
 import { categoryNumbers, legacyNumbers } from './catsearch';
 import type { State } from './log/merge';
 import type { NewEntry } from './log/types';
-import { CATEGORY_SEP, categoryKey } from './names';
+import { CATEGORY_SEP, categoryKey, joinCategory, parentOf } from './names';
 
 /** All categories in use, sorted: the manual ones and those of the rules. */
 export function knownCategoriesOf(st: State): string[] {
@@ -68,6 +69,78 @@ export function newCategoryNumbers(st: State, entries: readonly NewEntry[]): New
     if (done.has(k) || !nr) continue;
     done.add(k);
     out.push({ type: 'categoryNumber', category: path, n: Number(nr.split('.').at(-1)) });
+  }
+  return out;
+}
+
+/** A place in the category tree: below parent ('' = the top level), right after the category after (null = first). */
+export interface Place {
+  parent: string;
+  after: string | null;
+}
+
+/** A category's own number on its level (the last part of "1.2"). */
+function local(numbers: ReadonlyMap<string, string>, path: string): number {
+  return Number(numbers.get(path)?.split('.').at(-1) ?? 0);
+}
+
+/** The categories directly below parent ('' = the top level), in number order. */
+export function levelOf(numbers: ReadonlyMap<string, string>, parent: string): string[] {
+  const depth = parent ? parent.split(CATEGORY_SEP).length + 1 : 1;
+  return [...numbers.keys()]
+    .filter((c) => c.split(CATEGORY_SEP).length === depth && parentOf(c) === parent)
+    .sort((a, b) => local(numbers, a) - local(numbers, b));
+}
+
+/** A category's path after it (or one of its parents) went from path to next. */
+function movedPath(c: string, path: string, next: string): string {
+  return c === path || c.startsWith(path + CATEGORY_SEP) ? next + c.slice(path.length) : c;
+}
+
+/**
+ * The own numbers a drop gives (Vincent, 2026-12-08: dragging a category in Auswertung renumbers every level it leaves
+ * or enters 1, 2, 3 … in its order, without gaps; his choice over moving only the ones in between). The dropped one
+ * goes right after place.after, or first. Returns each category on those levels whose number changes (the dropped one
+ * always when its parent changes), by its path after the drop. Sub-categories keep their own numbers.
+ */
+export function dropNumbers(numbers: ReadonlyMap<string, string>, path: string, place: Place): Map<string, number> {
+  const next = joinCategory(place.parent, path.split(CATEGORY_SEP).at(-1)!);
+  const out = new Map<string, number>();
+  const level = levelOf(numbers, place.parent).filter((c) => c !== path);
+  level.splice(place.after === null ? 0 : level.indexOf(place.after) + 1, 0, path);
+  level.forEach((c, i) => {
+    if (c === path ? next !== path || local(numbers, c) !== i + 1 : local(numbers, c) !== i + 1) out.set(c === path ? next : c, i + 1);
+  });
+  if (parentOf(path) !== place.parent) {
+    levelOf(numbers, parentOf(path))
+      .filter((c) => c !== path)
+      .forEach((c, i) => {
+        if (local(numbers, c) !== i + 1) out.set(c, i + 1);
+      });
+  }
+  return out;
+}
+
+/**
+ * The full numbers a drop would change, by the categories' paths now ("1.1.3" → "1.3.2"): the live numbers while a
+ * category is dragged. Sub-categories follow their parent.
+ */
+export function numbersAfterDrop(numbers: ReadonlyMap<string, string>, path: string, place: Place): Map<string, string> {
+  const next = joinCategory(place.parent, path.split(CATEGORY_SEP).at(-1)!);
+  const changes = dropNumbers(numbers, path, place);
+  const own = new Map<string, number>();
+  for (const c of numbers.keys()) {
+    const p = movedPath(c, path, next);
+    own.set(p, changes.get(p) ?? local(numbers, c));
+  }
+  const full = (p: string): string => {
+    const up = parentOf(p);
+    return (up ? `${full(up)}.` : '') + own.get(p);
+  };
+  const out = new Map<string, string>();
+  for (const [c, nr] of numbers) {
+    const nf = full(movedPath(c, path, next));
+    if (nf !== nr) out.set(c, nf);
   }
   return out;
 }
