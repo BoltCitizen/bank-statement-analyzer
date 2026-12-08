@@ -6,6 +6,7 @@
 
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import { untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { MEASURES, choicePeriod, computeStats, measureValue, normalizeChoice, periodDates, periodName, type Bookings, type Measure, type PeriodChoice, type StatRow } from '../lib/stats';
   import { CPI_SERIES, deflator, latestMonth, monthLabel } from '../lib/cpi';
@@ -13,6 +14,7 @@
   import SelectionBar from './SelectionBar.svelte';
   import StatCategory from './StatCategory.svelte';
   import PeriodLayer from './PeriodLayer.svelte';
+  import PeriodChoices from './PeriodChoices.svelte';
   import SplitHandle from './SplitHandle.svelte';
   import { formatCents, formatPercent } from '../lib/format';
   let { app }: { app: App } = $props();
@@ -70,6 +72,38 @@
     step = 0;
     app.periodOpen = false;
   }
+  // ‹ ›: Von–Bis takes the moved dates as its own, so its fields show them; the others keep a step until the app closes.
+  function move(d: number) {
+    if (choice.kind !== 'range') return void (step += d);
+    const q = choicePeriod(choice, bookings, d);
+    choice.from = q.from!;
+    choice.to = q.to!;
+  }
+
+  // From 1000 px the choices stay open in the left pane and apply at once (Vincent, 2026-12-08: "am Laptop braucht
+  // Zeitraum nicht noch ein Untermenü"); narrower, the field opens the screen "Zeitraum".
+  const wideQuery = window.matchMedia('(min-width: 1000px)');
+  let wide = $state(wideQuery.matches);
+  $effect(() => {
+    const on = () => (wide = wideQuery.matches);
+    wideQuery.addEventListener('change', on);
+    return () => wideQuery.removeEventListener('change', on);
+  });
+  let nText = $state(untrack(() => String(choice.last.n)));
+  $effect(() => {
+    // A count applied on the screen "Zeitraum" shows here too; one being typed (empty, not a number) stays.
+    const n = choice.last.n;
+    if (/^\d+$/.test(untrack(() => nText)) && Number(untrack(() => nText)) !== n) nText = String(n);
+  });
+  // Von–Bis starts from the period shown, as on the screen: while another kind is chosen, its dates follow it.
+  const clamp = (d: string) => (d < bookings.first ? bookings.first : d > bookings.newest ? bookings.newest : d);
+  $effect(() => {
+    if (!wide || choice.kind === 'range') return;
+    const from = clamp(p.from ?? bookings.first);
+    const to = clamp(p.to ?? bookings.newest);
+    if (choice.from !== from) choice.from = from;
+    if (choice.to !== to) choice.to = to;
+  });
   const ref = $derived(latestMonth(app.cpi));
   const stats = $derived(computeStats(app.transactions, app.effective, p, undefined, real && ref ? deflator(app.cpi, ref) : undefined, app.categoryNumbers));
   // Each shown row with the category above it (null at the top), for "% der Oberkategorie".
@@ -164,17 +198,25 @@
 <section class="box period" aria-label="Zeitraum">
   <!-- One field that opens "Zeitraum", ‹ › beside it (Material: what belongs together stands together). Its text never
        changes the width of anything (Vincent, 2026-12-08: buttons must not move); the exact dates are always under it. -->
-  <div class="pick">
-    <div class="field">
-      <span id="period-label">Zeitraum</span>
-      <button class="select" aria-haspopup="dialog" data-testid="period-field" aria-labelledby="period-label period-value" onclick={() => (app.periodOpen = true)}>
-        <span class="value" id="period-value" data-testid="period">{periodName(choice, p, step)}</span><Icon name="expand" />
-      </button>
-    </div>
-    <button class="icon-btn" aria-label="Zeitraum davor" disabled={!canBack} onclick={() => step--}><Icon name="left" /></button>
-    <button class="icon-btn" aria-label="Zeitraum danach" disabled={!canOn} onclick={() => step++}><Icon name="right" /></button>
+  <div class="pick" class:wide>
+    {#if wide}
+      <!-- Wide: the choices are open below; here what they give, to move with ‹ ›. -->
+      <div class="shown"><span class="muted">Zeitraum</span><span class="value" data-testid="period">{periodName(choice, p, step)}</span></div>
+    {:else}
+      <div class="field">
+        <span id="period-label">Zeitraum</span>
+        <button class="select" aria-haspopup="dialog" data-testid="period-field" aria-labelledby="period-label period-value" onclick={() => (app.periodOpen = true)}>
+          <span class="value" id="period-value" data-testid="period">{periodName(choice, p, step)}</span><Icon name="expand" />
+        </button>
+      </div>
+    {/if}
+    <button class="icon-btn" aria-label="Zeitraum davor" disabled={!canBack} onclick={() => move(-1)}><Icon name="left" /></button>
+    <button class="icon-btn" aria-label="Zeitraum danach" disabled={!canOn} onclick={() => move(1)}><Icon name="right" /></button>
   </div>
-  <small class="dates" data-testid="period-dates">{periodDates(choice, p, bookings)}</small>
+  <small class="dates" class:flush={wide} data-testid="period-dates">{periodDates(choice, p, bookings)}</small>
+  {#if wide}
+    <PeriodChoices bind:c={choice} bind:nText {bookings} onchange={() => (step = 0)} />
+  {/if}
   <!-- No "≈" and no "Saldo" (Vincent, 2026-12-08). -->
   <div class="row"><span>Einnahmen</span><span class="num income" data-testid="income">{formatCents(stats.income)}</span></div>
   <div class="row"><span>Ausgaben</span><span class="num" data-testid="expense">{formatCents(stats.expense)}</span></div>
@@ -298,6 +340,31 @@
   .pick > .icon-btn {
     flex: none;
     margin-bottom: 4px;
+  }
+  .pick.wide {
+    align-items: center;
+  }
+  .pick.wide > .icon-btn {
+    margin-bottom: 0;
+  }
+  .shown {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .shown .value {
+    font: var(--md-title-medium);
+  }
+  /* Under the name, not under a field: no inset. */
+  .dates.flush {
+    padding: 0;
+  }
+  /* The list of choices sits inside the box, without a second box around it. */
+  .period :global(.opts) {
+    padding: 0;
+    background: transparent;
   }
   /* Looks like the "Werte" field: outlined, the value and the arrow of a drop-down. */
   .select {
