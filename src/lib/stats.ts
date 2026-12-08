@@ -283,12 +283,12 @@ export function periodName(c: PeriodChoice, p: Period, step: number): string {
 }
 
 /**
- * The exact dates under the field, always shown; "Letzte" says when there are fewer bookings than asked for
- * (Vincent asked for "(2 Jahre, weniger Daten vorhanden)", 2026-12-08). "Alles" runs from the first to the newest booking.
+ * The exact dates under the field, always shown; "Letzte" says on the line below when there are fewer bookings than asked
+ * for (Vincent asked for "2 Jahre, weniger Daten vorhanden", 2026-12-08, then for its own line without brackets).
+ * "Alles" runs from the first to the newest booking.
  */
-export function periodDates(c: PeriodChoice, p: Period, b: Bookings): string {
-  const note = periodNote(c, p, b);
-  return `${periodRange(p, b)}${note ? ` (${note})` : ''}`;
+export function periodDates(c: PeriodChoice, p: Period, b: Bookings): { range: string; note: string } {
+  return { range: periodRange(p, b), note: periodNote(c, p, b) };
 }
 /** From – to of a period; "Alles" from the first to the newest booking. */
 export function periodRange(p: Period, b: Bookings): string {

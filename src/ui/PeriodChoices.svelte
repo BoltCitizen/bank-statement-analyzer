@@ -2,7 +2,7 @@
   import DateField from './DateField.svelte';
   import Icon from './Icon.svelte';
   import { info } from '../lib/info.svelte';
-  import { LAST_ENDS, LAST_UNITS, choicePeriod, dmy, endHelp, endLabel, fitEnd, periodNote, periodRange, type Bookings, type LastUnit, type PeriodChoice } from '../lib/stats';
+  import { LAST_ENDS, LAST_UNITS, choicePeriod, dmy, endHelp, endLabel, fitEnd, periodDates, type Bookings, type LastUnit, type PeriodChoice } from '../lib/stats';
   /**
    * The choices of "Zeitraum" (Vincent, 2026-12-08): Alles, "Letzte x" with "Endet", Von–Bis, each with the value it
    * gives. The fields always stand there, so nothing moves, and using one chooses its row. One list for the screen
@@ -28,7 +28,7 @@
   const lastShown = $derived.by(() => {
     const l = { ...c, kind: 'last' as const, last: { ...c.last, n: n ?? 1 } };
     const p = choicePeriod(l, bookings);
-    return { range: periodRange(p, bookings), note: periodNote(l, p, bookings) };
+    return periodDates(l, p, bookings);
   });
   function explain() {
     info.req = {
@@ -81,7 +81,8 @@
         {#each LAST_ENDS[c.last.unit] as e (e)}<option value={e}>{endLabel(e, bookings)}</option>{/each}
       </select>
     </div>
-    <p class="val result" data-testid="last-dates"><span class="num">{lastShown.range}</span>{#if lastShown.note}{' '}<span>({lastShown.note})</span>{/if}</p>
+    <!-- The hint stands on its own line under the dates, without brackets (Vincent, 2026-12-08). -->
+    <p class="val result"><span class="num" data-testid="last-dates">{lastShown.range}</span>{#if lastShown.note}<span data-testid="last-note">{lastShown.note}</span>{/if}</p>
   </div>
   <label class="opt sub-head">
     <input type="radio" name="period-{uid}" value="range" bind:group={c.kind} onchange={changed} />
@@ -177,6 +178,9 @@
   .result {
     margin: 8px 0 0;
     min-height: 3rem;
+  }
+  .result span {
+    display: block;
   }
   .dates {
     display: flex;
