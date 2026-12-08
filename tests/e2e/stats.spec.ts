@@ -549,8 +549,8 @@ test('"Alle aufklappen" and "Alle zuklappen"; the export holds exactly the rows 
   await collapse.click();
   expect(await tree(page)).toEqual(['1 Ausgaben', '2 Einnahmen']);
   await expect(collapse).toBeDisabled();
-  // In "Sortieren" the whole tree is open anyway: both are greyed out, and the export holds every row.
-  await page.getByRole('button', { name: 'Sortieren' }).click();
+  // In "Reihenfolge" the whole tree is open anyway: both are greyed out, and the export holds every row.
+  await page.getByRole('button', { name: 'Reihenfolge' }).click();
   await expect(expand).toBeDisabled();
   await expect(collapse).toBeDisabled();
   expect(await exported()).toEqual(all);

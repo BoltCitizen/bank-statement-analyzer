@@ -153,7 +153,7 @@
     return out;
   });
   // "Alle aufklappen" and "Alle zuklappen" (Vincent, 2026-12-08): every category of the tree that has sub-categories.
-  // Each is greyed out when it would change nothing: in "Sortieren", where the whole tree is open anyway, and with "Nur
+  // Each is greyed out when it would change nothing: in "Reihenfolge", where the whole tree is open anyway, and with "Nur
   // Vorgänge", a flat list.
   const nodes = $derived.by(() => {
     const out: string[] = [];
