@@ -31,7 +31,8 @@ export type ColumnKey =
 export type Kind = 'date' | 'text' | 'amount' | 'choice';
 
 export type Filter =
-  | { kind: 'text'; text: string }
+  /** Text contains every word. The Kommentar column also narrows by source and by exact notes (Vincent, 2026-12-08). */
+  | { kind: 'text'; text: string; sources?: NoteSource[]; values?: string[] }
   | { kind: 'amount'; sign: 'all' | 'pos' | 'neg'; min: number | null; max: number | null }
   | { kind: 'date'; from: string | null; to: string | null }
   | { kind: 'choice'; values: string[]; none: boolean };
@@ -63,12 +64,18 @@ export interface SortLevel {
   abs?: boolean;
 }
 
+/** The column "Regel" for a category set by hand (the same word as the bar's "Manuell"). */
+export const MANUAL = 'Manuell';
+
 /** What a row shows beyond the bank columns. */
 export interface RowContext {
   category(t: Transaction): string;
-  /** How the category came about: the rule's Name (its condition without one), "manuell", or "" without category. */
+  /** How the category came about: the rule's Name (its condition without one), MANUAL, or "" without category. */
   rule(t: Transaction): string;
+  /** The notes as one text (sorting, and the text filter of other uses). */
   comment(t: Transaction): string;
+  /** The notes one by one, each with where it comes from (column "Kommentar"). */
+  notes(t: Transaction): NotePart[];
 }
 
 export interface ColumnDef {
@@ -107,7 +114,8 @@ export const COLUMNS: ColumnDef[] = [
   { key: 'mref', label: 'Mandatsreferenz', kind: 'text', min: 9, grow: 1, get: cell('Mandatsreferenz') },
   { key: 'kref', label: 'Kundenreferenz', kind: 'text', min: 9, grow: 1, get: cell('Kundenreferenz') },
   { key: 'category', label: 'Kategorie', kind: 'choice', min: 9, grow: 2, get: (t, c) => c.category(t) },
-  // Which rule gave the category, or "manuell" (Vincent, 2026-12-07: filter for every manual categorization).
+  // Which rule gave the category, or "Manuell" (Vincent, 2026-12-07: filter for every manual categorization).
+  // The table shows "Manuell" with its symbol and colour, set apart from rule names (Vincent, 2026-12-08).
   { key: 'rule', label: 'Regel', kind: 'choice', min: 8, grow: 1, get: (t, c) => c.rule(t) },
   { key: 'comment', label: 'Kommentar', kind: 'text', min: 10, grow: 3, get: (t, c) => c.comment(t) },
   // From a statement or entered in the app.
@@ -182,7 +190,10 @@ export function normalizeView(raw: unknown): TableView {
   const filters: TableView['filters'] = {};
   for (const [key, f] of Object.entries(v.filters && typeof v.filters === 'object' ? v.filters : {})) {
     const def = COLUMN.get(key as ColumnKey);
-    if (def && f && (f as Filter).kind === def.kind) filters[def.key] = f as Filter;
+    if (!def || !f || (f as Filter).kind !== def.kind) continue;
+    // Until 2026-12-08 the value was written "manuell".
+    const ff = f as Filter;
+    filters[def.key] = def.key === 'rule' && ff.kind === 'choice' ? { ...ff, values: ff.values.map((x) => (x === 'manuell' ? MANUAL : x)) } : ff;
   }
   const readWidths = (raw: unknown): TableView['widths'] => {
     const widths: TableView['widths'] = {};
@@ -256,6 +267,53 @@ export function freezeWidths(view: TableView, current: Partial<Record<ColumnKey,
   return withWidths(view, compact, widths);
 }
 
+/**
+ * "An Bildschirm anpassen" (Vincent, 2026-12-08): widths (rem) for the shown columns that fill `avail` rem. Columns that
+ * don't grow (dates, amounts, …) get what their content needs (`need`, rem). The others share the rest: one whose
+ * content needs less gets just that, the wide ones split what is left by their share (grow), none below FIT_FLOOR; when
+ * everything fits, the room left over goes to them by share. fits: false when even that is too wide; the table then
+ * keeps scrolling sideways. Widths are rounded down to 0.1 rem, so the sum never exceeds `avail`.
+ */
+export const FIT_FLOOR = 6;
+export function fitWidths(cols: ColumnDef[], need: Partial<Record<ColumnKey, number>>, avail: number): { widths: Partial<Record<ColumnKey, number>>; fits: boolean } {
+  const down = (rem: number) => Math.max(MIN_WIDTH, Math.floor(rem * 10) / 10);
+  const widths: Partial<Record<ColumnKey, number>> = {};
+  let rest = avail;
+  for (const c of cols.filter((c) => !c.grow)) {
+    widths[c.key] = down(Math.max(MIN_WIDTH, need[c.key] ?? c.min));
+    rest -= widths[c.key]!;
+  }
+  const flex = cols.filter((c) => c.grow).map((c) => {
+    const n = Math.max(MIN_WIDTH, need[c.key] ?? c.min);
+    return { c, n, floor: Math.min(n, FIT_FLOOR) };
+  });
+  const floors = flex.reduce((s, x) => s + x.floor, 0);
+  const needs = flex.reduce((s, x) => s + x.n, 0);
+  const grows = flex.reduce((s, x) => s + x.c.grow, 0);
+  let at: (x: (typeof flex)[number]) => number;
+  if (rest < floors) at = (x) => x.floor;
+  else if (rest >= needs) at = (x) => x.n + ((rest - needs) * x.c.grow) / grows;
+  else {
+    // Water filling: the level where the columns, each between its floor and its need, fill the rest exactly.
+    const fill = (level: number) => flex.reduce((s, x) => s + Math.min(x.n, Math.max(x.floor, level * x.c.grow)), 0);
+    let lo = 0;
+    let hi = Math.max(...flex.map((x) => x.n / x.c.grow));
+    for (let i = 0; i < 60; i++) {
+      const mid = (lo + hi) / 2;
+      if (fill(mid) > rest) hi = mid;
+      else lo = mid;
+    }
+    at = (x) => Math.min(x.n, Math.max(x.floor, lo * x.c.grow));
+  }
+  for (const x of flex) widths[x.c.key] = down(at(x));
+  return { widths, fits: rest >= floors };
+}
+
+/** Sets the widths of some columns of a size class at once, keeping the others'. */
+export function withSomeWidths(view: TableView, widths: Partial<Record<ColumnKey, number>>, compact = false): TableView {
+  return withWidths(view, compact, { ...widthsOf(view, compact), ...widths });
+}
+
 /** Resets the hand-set widths of a size class. */
 export function resetWidths(view: TableView, compact = false): TableView {
   if (!compact) return { ...view, widths: {} };
@@ -274,7 +332,7 @@ export function emptyFilter(kind: Kind): Filter {
 
 export function isActive(f: Filter | undefined): f is Filter {
   if (!f) return false;
-  if (f.kind === 'text') return f.text.trim() !== '';
+  if (f.kind === 'text') return f.text.trim() !== '' || !!f.sources?.length || !!f.values?.length;
   if (f.kind === 'amount') return f.sign !== 'all' || f.min !== null || f.max !== null;
   if (f.kind === 'date') return !!f.from || !!f.to;
   return f.values.length > 0 || f.none;
@@ -289,6 +347,7 @@ function choiceMatches(key: ColumnKey, value: string, f: Extract<Filter, { kind:
 }
 
 export function passes(def: ColumnDef, f: Filter, t: Transaction, ctx: RowContext): boolean {
+  if (f.kind === 'text' && def.key === 'comment') return notePasses(f, ctx.notes(t));
   const v = def.get(t, ctx);
   if (f.kind === 'text') {
     const text = fold(String(v));
@@ -325,7 +384,15 @@ const isoToDe = (iso: string) => formatDate(iso);
 /** Short text for a filter chip, e.g. "Betrag: positiv". */
 export function filterLabel(def: ColumnDef, f: Filter): string {
   let what = '';
-  if (f.kind === 'text') what = `„${f.text.trim()}“`;
+  if (f.kind === 'text') {
+    const vals = f.values ?? [];
+    const parts = [
+      ...(f.sources ?? []).map((src) => NOTE_SOURCE[src].label),
+      ...(vals.length > 2 ? [...vals.slice(0, 2), `+${vals.length - 2}`] : vals),
+      ...(f.text.trim() ? [`„${f.text.trim()}“`] : []),
+    ];
+    what = parts.join(', ');
+  }
   else if (f.kind === 'amount') {
     const parts: string[] = [];
     if (f.sign === 'pos') parts.push('positiv');
@@ -465,30 +532,86 @@ export function setFilter(view: TableView, key: ColumnKey, f: Filter | null): Ta
 
 // ---------- Comment ----------
 
+/** Where a note comes from. */
+export type NoteSource = 'virtual' | 'manual' | 'rule' | 'followUp';
+
+/**
+ * Each source's name and icon (Vincent, 2026-12-08: a symbol in front instead of "Regel:"), the same as the action that
+ * sets it: "Virtuell", "Manuell", "Regel", "Nachverfolgen". In this order in the column and in the filter.
+ */
+export const NOTE_SOURCE: Record<NoteSource, { label: string; icon: 'note' | 'label' | 'rule' | 'flag' }> = {
+  virtual: { label: 'Virtuell', icon: 'note' },
+  manual: { label: 'Manuell', icon: 'label' },
+  rule: { label: 'Regel', icon: 'rule' },
+  followUp: { label: 'Nachverfolgen', icon: 'flag' },
+};
+export const NOTE_SOURCES = Object.keys(NOTE_SOURCE) as NoteSource[];
+
+export interface NotePart {
+  source: NoteSource;
+  text: string;
+  /** Nachverfolgen only: its date. */
+  due?: string;
+}
+
 export interface CommentParts {
   /** Virtual transaction ("Virtuell"), with the comment given there. */
   virtual?: boolean;
   virtualComment?: string;
   /** Note of the manual categorization. */
   categoryComment?: string;
-  /** Comment of the rule that gave the category (only without a manual note). */
+  /** Kommentar of the rule that gave the category (only without a manual note); never its Name. */
   ruleComment?: string;
   followUp?: string;
   followUpDue?: string;
 }
 
 /**
- * All notes on a transaction in one column, one line each, as the Python app
- * merged them: hand-entered, then categorization (or else the rule), then follow-up.
+ * All notes on a transaction for the column "Kommentar", one per source, as the Python app merged them: hand-entered,
+ * then categorization (or else the rule), then follow-up. A virtual transaction and a follow-up show even without text.
  */
-export function mergedComment(p: CommentParts): string {
-  const lines: string[] = [];
-  const v = p.virtualComment?.trim();
-  if (p.virtual) lines.push(v ? `Virtuell: ${v}` : 'Virtuell');
+export function noteParts(p: CommentParts): NotePart[] {
+  const out: NotePart[] = [];
+  if (p.virtual) out.push({ source: 'virtual', text: p.virtualComment?.trim() ?? '' });
   const mc = p.categoryComment?.trim();
   const rc = p.ruleComment?.trim();
-  if (mc) lines.push(`Kategorie: ${mc}`);
-  else if (rc) lines.push(`Regel: ${rc}`);
-  if (p.followUp !== undefined) lines.push(`⚑ ${p.followUpDue ? `${formatDate(p.followUpDue)} · ` : ''}${p.followUp.trim()}`);
-  return lines.join('\n');
+  if (mc) out.push({ source: 'manual', text: mc });
+  else if (rc) out.push({ source: 'rule', text: rc });
+  if (p.followUp !== undefined) out.push({ source: 'followUp', text: p.followUp.trim(), ...(p.followUpDue ? { due: p.followUpDue } : {}) });
+  return out;
+}
+
+/** The notes as one text: for sorting, and the words "Enthält" looks for. */
+export const noteText = (parts: NotePart[]): string => parts.map((n) => n.text).filter(Boolean).join('\n');
+
+/**
+ * The Kommentar filter (Vincent, 2026-12-08: only the follow-ups noted "Nuts"): the chosen sources (none = all), then the
+ * notes ticked (exact, case ignored), then the words of "Enthält", each only among the notes of the chosen sources.
+ */
+export function notePasses(f: Extract<Filter, { kind: 'text' }>, all: NotePart[]): boolean {
+  const parts = f.sources?.length ? all.filter((n) => f.sources!.includes(n.source)) : all;
+  if (f.sources?.length && !parts.length) return false;
+  if (f.values?.length) {
+    const want = new Set(f.values.map(fold));
+    if (!parts.some((n) => want.has(fold(n.text)))) return false;
+  }
+  const text = fold(noteText(parts));
+  return fold(f.text)
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((w) => text.includes(w));
+}
+
+/** The notes to tick in the Kommentar filter: every text of the chosen sources (none = all), most used first. */
+export function noteValues(rows: Transaction[], ctx: RowContext, sources: NoteSource[] = []): { text: string; n: number }[] {
+  const count = new Map<string, { text: string; n: number }>();
+  for (const t of rows)
+    for (const n of ctx.notes(t)) {
+      if (!n.text || (sources.length && !sources.includes(n.source))) continue;
+      const k = fold(n.text);
+      const c = count.get(k);
+      if (c) c.n++;
+      else count.set(k, { text: n.text, n: 1 });
+    }
+  return [...count.values()].sort((a, b) => b.n - a.n || a.text.localeCompare(b.text, 'de'));
 }

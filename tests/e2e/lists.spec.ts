@@ -7,7 +7,7 @@ const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB
 const nav = (page: Page, name: string) => page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name });
 
 async function sameTable(list: Locator) {
-  // "Regel" (the rule's Name or "manuell", Vincent 2026-12-07) is shown by default on wide windows; the phone can add it in "Tabelle".
+  // "Regel" (the rule's Name or "Manuell", Vincent 2026-12-07) is shown by default on wide windows; the phone can add it in "Tabelle".
   const wide = list.page().viewportSize()!.width >= 600;
   const keys = wide ? ['date', 'party', 'purpose', 'amount', 'category', 'rule', 'comment'] : ['date', 'party', 'purpose', 'amount', 'category', 'comment'];
   const heads = wide ? ['Buchungsdatum', 'Name', 'Verwendungszweck', 'Betrag', 'Kategorie', 'Regel', 'Kommentar'] : ['Buchungsdatum', 'Name', 'Verwendungszweck', 'Betrag', 'Kategorie', 'Kommentar'];
@@ -151,6 +151,111 @@ test('a tap marks and unmarks; "Details" shows the one marked and keeps it; on t
   await expect(row).toHaveAttribute('aria-pressed', 'false');
   await expect(rows.nth(3).getByRole('button')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('selected-count')).toHaveText('1');
+});
+
+test('Kommentar: a symbol per source; its filter narrows by source and ticked notes; "Regel" shows "Manuell"', async ({ page }, info) => {
+  // Vincent, 2026-12-08: only the follow-ups noted "Nuts"; a short note like "V" must not hit everything with a v.
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
+  const rows = page.getByTestId('tx');
+  await expect(rows).toHaveCount(5);
+  const follow = async (i: number, text: string) => {
+    await rows.nth(i).getByRole('button').click();
+    await (await barAction(page, 'Nachverfolgen')).click();
+    const form = page.getByRole('dialog', { name: /Nachverfolgen · 1/ });
+    await form.getByLabel('Notiz').fill(text);
+    await form.getByRole('button', { name: 'Speichern' }).click();
+    await expect(form).toBeHidden();
+  };
+  await follow(1, 'Nuts');
+  await follow(2, 'V');
+  await follow(3, 'Nuts');
+  // A manual category with a Kommentar that holds a v.
+  await rows.nth(4).getByRole('button').click();
+  await (await barAction(page, 'Manuell')).click();
+  await page.getByRole('dialog', { name: 'Kategorie wählen' }).getByLabel('Suche').fill('#Wohnen');
+  await page.getByRole('dialog', { name: 'Kategorie wählen' }).getByLabel('Suche').press('Enter');
+  const manual = page.getByRole('dialog', { name: /^Manuell · / });
+  await manual.getByLabel('Kommentar').fill('Vertrag');
+  await manual.getByRole('button', { name: 'Speichern' }).click();
+  await expect(manual).toBeHidden();
+  const note = rows.nth(4).locator('[data-col="comment"]');
+  await expect(note).toHaveText('Vertrag');
+  await expect(note.getByRole('img', { name: 'Manuell' })).toHaveCount(1);
+  await expect(rows.nth(1).locator('[data-col="comment"]').getByRole('img', { name: 'Nachverfolgen' })).toHaveCount(1);
+  if (info.project.name === 'laptop') await expect(rows.nth(4).locator('[data-col="rule"]')).toHaveText('Manuell'); // symbol and word
+
+  await page.getByRole('button', { name: 'Filter Kommentar' }).click();
+  const filter = page.getByRole('dialog', { name: 'Filter · Kommentar' });
+  await expect(filter.getByLabel('Enthält')).not.toBeFocused(); // mostly ticked: no keyboard
+  await filter.getByRole('group', { name: 'Quelle' }).getByRole('button', { name: 'Nachverfolgen' }).click();
+  const notes = filter.getByRole('list', { name: 'Notizen' }).getByRole('button');
+  await expect(notes).toHaveText(['Nuts2', 'V1']); // most used first, with the count
+  await notes.filter({ hasText: 'V' }).click();
+  await expect(notes.filter({ hasText: 'V' })).toHaveAttribute('aria-pressed', 'true');
+  await filter.getByRole('button', { name: 'Schließen' }).click();
+  await expect(rows).toHaveCount(1); // only the follow-up "V", not "Vertrag" nor every v
+  await expect(page.getByTestId('filter-chip')).toHaveText('Kommentar: Nachverfolgen, V');
+  await page.getByTestId('filter-chip').getByRole('button', { name: 'Kommentar: Nachverfolgen, V' }).click();
+  await filter.getByRole('list', { name: 'Notizen' }).getByRole('button').filter({ hasText: 'V' }).click();
+  await filter.getByRole('list', { name: 'Notizen' }).getByRole('button').filter({ hasText: 'Nuts' }).click();
+  await filter.getByRole('button', { name: 'Schließen' }).click();
+  await expect(rows).toHaveCount(2);
+});
+
+test('PC: a table wider than the window has a scroll bar at the bottom of the window; ←/→ move it too', async ({ page }, info) => {
+  // Vincent, 2026-12-08: "nicht nach rechts und links scrollen am Rechner"; the table's own bar sat at the end of the list.
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: syntheticCsv(300) });
+  const bar = page.getByTestId('tx-hbar');
+  if (info.project.name === 'phone') {
+    await expect(bar).toBeHidden(); // the phone swipes
+    return;
+  }
+  await expect(bar).toHaveCount(0); // fits: no bar
+  await page.setViewportSize({ width: 800, height: 600 });
+  await expect(bar).toBeVisible();
+  const scroller = page.getByTestId('tx-list').locator('.scroll');
+  const left = () => scroller.evaluate((el) => el.scrollLeft);
+  const bottom = async () => Math.round((await bar.boundingBox())!.y + (await bar.boundingBox())!.height);
+  expect(await bottom()).toBe(600); // at the bottom of the window, not after the 300 rows
+  await bar.evaluate((el) => (el.scrollLeft = 200));
+  await expect.poll(left).toBe(200);
+  await page.getByTestId('tx').first().getByRole('button').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(left).toBeGreaterThan(200);
+  await expect.poll(() => bar.evaluate((el) => el.scrollLeft)).toBeGreaterThan(200); // the bar follows
+  // While selecting, it stays above the selection bar.
+  await page.keyboard.press('Space');
+  const actions = page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' });
+  await expect(actions).toBeVisible();
+  await expect.poll(bottom).toBe(Math.round((await actions.boundingBox())!.y));
+});
+
+test('"An Bildschirm anpassen" in Tabelle fits the shown columns into the window, or says it can\'t', async ({ page }, info) => {
+  // Vincent, 2026-12-08: the widths so that the shown columns just fit the screen, sensibly shared.
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
+  await expect(page.getByTestId('tx')).toHaveCount(5);
+  const phone = info.project.name === 'phone';
+  if (!phone) await page.setViewportSize({ width: 1024, height: 600 }); // too narrow for the default widths, wide enough to fit
+  const scroller = page.getByTestId('tx-list').locator('.scroll');
+  const over = () => scroller.evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(await over()).toBeGreaterThan(0);
+  await page.getByTestId('tx-list').getByRole('button', { name: 'Tabelle' }).click();
+  const table = page.getByRole('dialog', { name: 'Tabelle' });
+  await table.getByRole('button', { name: 'An Bildschirm anpassen' }).click();
+  if (phone) {
+    // Six columns are too many for a phone: it says so, and the table still scrolls sideways.
+    await expect(table.getByRole('status')).toHaveText('Passt nicht ganz: Die Tabelle scrollt seitlich.');
+    return;
+  }
+  await expect(table.getByRole('status')).toHaveCount(0);
+  await table.getByRole('button', { name: 'Schließen' }).click();
+  await expect.poll(over).toBe(0);
+  const free = await scroller.evaluate((el) => el.clientWidth - el.querySelector('.thead')!.scrollWidth);
+  expect(free).toBeLessThan(16); // filled up to less than a rem
+  await expect(page.getByTestId('tx-hbar')).toHaveCount(0);
 });
 
 test('nothing moves when a selection starts or ends (Vincent, 2026-12-07)', async ({ page }) => {

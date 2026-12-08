@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { deviceLine, openWith, storeFiles } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
-const RULE = JSON.stringify({ id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r1', when: 'verwendungszweck contains "Contract"', category: 'Wohnen', comment: 'Miete', pos: 0 }) + '\n';
+const RULE = JSON.stringify({ id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r1', when: 'verwendungszweck contains "Contract"', category: 'Wohnen', comment: 'Miete', note: 'Kaution separat', pos: 0 }) + '\n';
 
 async function start(page: Page, files: Record<string, string> = { 'log/handy.jsonl': deviceLine('handy', 'Handy') + RULE }) {
   await openWith(page, files, 'handy');
@@ -14,9 +14,12 @@ async function start(page: Page, files: Record<string, string> = { 'log/handy.js
 test('filters per column, several sort levels, kept in the data folder and not undone', async ({ page, browser }) => {
   await start(page);
   const rows = page.getByTestId('tx');
-  // The rule's comment shows in the merged comment column.
+  // The rule's Kommentar shows in the column Kommentar with the rule's symbol, its Name only in "Regel" (Vincent, 2026-12-08).
   await expect(rows.first()).toContainText('Firma/Ausland');
-  await expect(rows.nth(1)).toContainText('Regel: Miete');
+  const note = rows.nth(1).locator('[data-col="comment"]');
+  await expect(note).toHaveText('Kaution separat');
+  await expect(note.getByRole('img', { name: 'Regel' })).toHaveCount(1);
+  await expect(rows.nth(1)).not.toContainText('Regel:');
 
   await page.getByRole('button', { name: 'Tabelle' }).click();
   const table = page.getByRole('dialog', { name: 'Tabelle' });

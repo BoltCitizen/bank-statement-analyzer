@@ -120,7 +120,7 @@ test('Enter that saves or closes from a field opens nothing behind it; fields ha
   await page.keyboard.type('Beleg suchen');
   await page.keyboard.press('Enter');
   await expect(form).toBeHidden();
-  await expect(rows.filter({ hasText: '⚑' })).toHaveCount(2);
+  await expect(rows.filter({ has: page.getByRole('img', { name: 'Nachverfolgen' }) })).toHaveCount(2);
   await expect(rows.nth(1).getByRole('button')).toBeFocused();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
@@ -157,7 +157,7 @@ test('H opens "Mehr", Escape closes the menu first, then ends the selection; N w
   await form.getByLabel('Notiz').fill('Beleg suchen');
   await page.keyboard.press('Control+Enter');
   await expect(form).toBeHidden();
-  await expect(page.getByTestId('tx').filter({ hasText: '⚑' })).toHaveCount(1);
+  await expect(page.getByTestId('tx').filter({ has: page.getByRole('img', { name: 'Nachverfolgen' }) })).toHaveCount(1);
   await expect(page.getByTestId('selected-count')).toHaveCount(0);
   await page.keyboard.press('Escape'); // nothing open: nothing happens
   await expect(page.getByTestId('tx')).toHaveCount(5);
