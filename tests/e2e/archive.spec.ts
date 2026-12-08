@@ -95,9 +95,22 @@ test('lists mark an archived category; "Manuell" offers it only after "Archivier
 
   await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Umsätze' }).click();
   const tx = page.getByTestId('tx');
-  // Marked in the list: the archived part has the archive symbol, not the grey of a rule.
-  await expect(tx.first().locator('[data-col="category"]')).toHaveText(TRIP);
-  await expect(tx.first().locator('[data-col="category"] [data-archived]')).toHaveText('Teneriffa 2026');
+  // Marked in the list: the active part as usual, the archived part with the archive symbol in its own colour (not
+  // the grey of a rule); in a narrow cell the active part gives way, the archived part stays whole.
+  const cell = tx.first().locator('[data-col="category"]');
+  await expect(cell).toHaveText(TRIP);
+  await expect(cell.locator('[data-archived]')).toHaveText('Teneriffa 2026');
+  const [cellColor, archColor, whole] = await cell.evaluate((el) => {
+    const arch = el.querySelector('[data-archived]') as HTMLElement;
+    return [getComputedStyle(el).color, getComputedStyle(arch).color, arch.scrollWidth <= arch.clientWidth];
+  });
+  expect(archColor).not.toBe(cellColor);
+  expect(whole).toBe(true);
+  // A double-click on the column's edge fits it: then nothing of the path is cut (the symbol and hidden parts count).
+  await page.getByTestId('resize-category').dblclick();
+  await expect
+    .poll(() => cell.evaluate((el) => [...el.querySelectorAll('[data-fit] > *')].every((p) => p.scrollWidth <= p.clientWidth)))
+    .toBe(true);
 
   // "Manuell": not offered; typed, it is named and never made new; the chip shows it.
   await longPress(page, tx.nth(1).getByRole('button'));
