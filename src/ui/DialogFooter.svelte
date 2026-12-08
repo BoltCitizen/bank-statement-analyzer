@@ -26,14 +26,17 @@
   {#if status !== undefined}
     <p class="status" class:bad role="status" data-testid={testid}>{status ?? ''}</p>
   {:else}
-    <span class="status"></span>
+    <span class="status none"></span>
   {/if}
   <div class="btns">{@render children()}</div>
 </footer>
 
 <style>
+  /* Narrow window with wide buttons: the status gets its own line above them instead of a thin column. The break
+     depends on the basis, not the text, so a changing status never moves the buttons. */
   footer {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px 16px;
     padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
@@ -45,11 +48,14 @@
     max-width: none;
   }
   .status {
-    flex: 1;
+    flex: 1 1 10rem;
     margin: 0;
     min-width: 0;
     overflow-wrap: anywhere;
     color: var(--md-on-surface-variant);
+  }
+  .status.none {
+    flex-basis: 0;
   }
   .status.bad {
     color: var(--md-error);
@@ -58,6 +64,7 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
+    margin-left: auto;
     gap: 8px;
   }
   @media (min-width: 600px) and (min-height: 480px) {

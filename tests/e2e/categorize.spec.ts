@@ -185,7 +185,7 @@ test('the back gesture closes the picker, then the dialog, without a change', as
   await expect(page.getByRole('button', { name: 'Rückgängig' })).toBeEnabled(); // the import is still the last step
 });
 
-test('names keep case and spaces; a number chooses a category like in the Python app (Vincent, 2026-12-08)', async ({ page }) => {
+test('names keep case and spaces; a number chooses a category; new ones get the next free number (Vincent, 2026-12-08)', async ({ page }) => {
   const rows = page.getByTestId('tx');
   const dialog = categoryDialog(page);
   const pick = picker(page);
@@ -206,11 +206,12 @@ test('names keep case and spaces; a number chooses a category like in the Python
   await expect(rows.nth(1)).toContainText('Freizeit · Sport & Gesundheit');
   await expect(rows.nth(2)).toContainText('Ausgaben · BVE');
 
-  // Every category shows its number (alphabetical per level); "2.1" and Enter choose it.
+  // Every category shows its number, fixed when it was first saved: the next free one on its level; "1.1" and Enter
+  // choose it. Nothing typed: the list in the order of the numbers.
   await longPress(page, rows.nth(3).getByRole('button'));
   await bar(page).getByRole('button', { name: 'Manuell' }).click();
   const list = pick.getByRole('list', { name: 'Kategorien' });
-  await expect(list.getByRole('button')).toHaveText(['1.1 Ausgaben · BVE', '2.1 Freizeit · Sport & Gesundheit']);
+  await expect(list.getByRole('button')).toHaveText(['1.1 Freizeit · Sport & Gesundheit', '2.1 Ausgaben · BVE']);
   // The old hyphenated spelling is the same category, not a new one.
   await search.fill('freizeit > sport-&-gesundheit');
   await expect(pick.getByRole('button', { name: 'Neue Kategorie' })).toBeDisabled();
@@ -218,10 +219,10 @@ test('names keep case and spaces; a number chooses a category like in the Python
   await expect(list).toHaveText('Keine Kategorie hat die Nummer 7.');
   await expect(pick.getByRole('button', { name: 'Neue Kategorie' })).toBeDisabled();
   // A number and a name: a new category below it.
-  await search.fill('1 Kultur');
+  await search.fill('2 Kultur');
   await expect(pick.getByTestId('new-category')).toHaveText('Ausgaben · Kultur');
-  await search.fill('2.1');
-  await expect(list.getByRole('button')).toHaveText(['2.1 Freizeit · Sport & Gesundheit']);
+  await search.fill('1.1');
+  await expect(list.getByRole('button')).toHaveText(['1.1 Freizeit · Sport & Gesundheit']);
   await search.press('Enter');
   await expect(dialog.getByTestId('category-value')).toHaveText('Freizeit · Sport & Gesundheit');
   await dialog.getByRole('button', { name: 'Speichern' }).click();

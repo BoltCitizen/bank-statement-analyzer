@@ -20,6 +20,7 @@
     app,
     current = undefined,
     allowNone = true,
+    noneLabel = 'Ohne',
     onpick,
   }: {
     app: App;
@@ -27,6 +28,8 @@
     current?: string | null | undefined;
     /** Offer "Ohne" (clears the category). */
     allowNone?: boolean;
+    /** The words of that chip ("Oberste Ebene" when a parent is chosen). */
+    noneLabel?: string;
     onpick: (category: string | null) => void;
   } = $props();
   // The open level (its names) and what is typed below it.
@@ -54,10 +57,17 @@
   const typed = $derived(byNumber || badNumber ? null : typedPath(query));
   const exact = $derived(byNumber ? (known.includes(num!.path!) ? num!.path : null) : badNumber ? null : exactCategory(query, known));
   const matches = $derived(
-    badNumber ? [] : byNumber ? numberMatches(num!.nr, numbers, known).slice(0, 60) : searchCategories(query, known).slice(0, 60).map((m) => m.category),
+    badNumber
+      ? []
+      : byNumber
+        ? numberMatches(num!.nr, numbers, known).slice(0, 60)
+        : !text.trim()
+          ? // Nothing typed: the level's categories in the order of their numbers.
+            numberMatches('', numbers, searchCategories(query, known).map((m) => m.category)).slice(0, 60)
+          : searchCategories(query, known).slice(0, 60).map((m) => m.category),
   );
   const similar = $derived(typed && !exact && !byNumber && text.trim() ? similarCategories(query, known).slice(0, 2) : []);
-  const deeper = $derived(badNumber ? [] : deeperOptions(byNumber ? pathQuery(num!.path!) : query, known));
+  const deeper = $derived(badNumber ? [] : deeperOptions(byNumber ? pathQuery(num!.path!) : query, known, numbers));
   // "Neue Kategorie": what is typed, under the open level, unless it exists; a new level is never a number.
   const fresh = $derived(text.trim() && typed && !exact && !pathParts(typed, known).some((p) => p.isNew && looksLikeNumber(p.name)) ? typed : null);
   const parts = $derived(fresh ? pathParts(fresh, known) : []);
@@ -140,7 +150,7 @@
 </label>
 <div class="acts">
   {#if allowNone}
-    <button class="chip" class:selected={current === null} onclick={() => pick(null)}>Ohne</button>
+    <button class="chip" class:selected={current === null} onclick={() => pick(null)}>{noneLabel}</button>
   {/if}
   <button class="btn" disabled={!fresh} onmousedown={noSel} onclick={() => fresh && pick(fresh)}><Icon name="add" />Neue Kategorie</button>
   {#if fresh}

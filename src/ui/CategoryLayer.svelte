@@ -19,10 +19,10 @@
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="catpick-title">
   <header>
     <button class="icon-btn" aria-label="Zurück" onclick={back}><Icon name="back" /></button>
-    <h1 id="catpick-title">Kategorie wählen</h1>
+    <h1 id="catpick-title">{req.title ?? 'Kategorie wählen'}</h1>
   </header>
   <div class="content">
-    <CategorySearch {app} current={req.current} allowNone={!!req.allowNone} onpick={pick} />
+    <CategorySearch {app} current={req.current} allowNone={!!req.allowNone} noneLabel={req.noneLabel} onpick={pick} />
   </div>
 </div>
 

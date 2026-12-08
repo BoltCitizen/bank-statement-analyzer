@@ -9,10 +9,15 @@ import type { TableView } from '../table';
  * Raise it when the meaning of a line changes, and add the step that reads the older lines in log/format.ts. A device
  * that finds lines of a newer format keeps them out and writes nothing until the app is updated.
  * 2 (2026-12-08): category names keep case and spaces as typed; format 1 had them hyphen-joined and capitalized.
+ * 3 (2026-12-08): category numbers are stored ("categoryNumber"); categories named in older lines keep the automatic
+ * numbers those lines give (catsearch.ts legacyNumbers).
  */
-export const LOG_FORMAT = 2;
+export const LOG_FORMAT = 3;
 
-export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CaseEntry | CategoryNoteEntry | ViewEntry | GroupIgnoreEntry | GroupColumnsEntry | RuleSettingsEntry | CpiEntry;
+/** The first format that stores category numbers: categories of older lines keep their automatic numbers. */
+export const NUMBERS_FORMAT = 3;
+
+export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CaseEntry | CategoryNoteEntry | CategoryNumberEntry | ViewEntry | GroupIgnoreEntry | GroupColumnsEntry | RuleSettingsEntry | CpiEntry;
 
 interface Base {
   /** Unique: "<device>:<seq>". */
@@ -118,6 +123,17 @@ export interface CategoryNoteEntry extends Base {
   category: string;
   note: string;
   migrated?: boolean;
+}
+
+/**
+ * A category's number on its level (Vincent, 2026-12-08: fixed, set automatically for a new category, changed only by
+ * hand in "Name & Nummer ändern"): its full number is its parent's, a dot and n ("1.2"). The newest one per category (by key) wins;
+ * n null takes it away (the category was renamed).
+ */
+export interface CategoryNumberEntry extends Base {
+  type: 'categoryNumber';
+  category: string;
+  n: number | null;
 }
 
 /**
@@ -232,6 +248,7 @@ export type NewEntry =
   | Omit<GroupIgnoreEntry, keyof Base>
   | Omit<ViewEntry, keyof Base>
   | Omit<CategoryNoteEntry, keyof Base>
+  | Omit<CategoryNumberEntry, keyof Base>
   | Omit<CaseEntry, keyof Base>
   | Omit<ExclusionEntry, keyof Base>
   | Omit<FollowUpEntry, keyof Base>

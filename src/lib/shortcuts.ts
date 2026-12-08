@@ -25,8 +25,10 @@ export const KEY = {
   /** Übersprungene zurückholen. */
   unskip: 'Z',
   neverGroup: 'G',
-  /** Ändern: a hand-entered transaction, a category's Name (Auswertung). */
+  /** Ändern: a hand-entered transaction; "Name & Nummer ändern" of a category (Auswertung). */
   edit: 'Ä',
+  /** Verschieben: a category, below another parent (its screen in Auswertung). */
+  move: 'C',
   /**
    * Löschen: the selected rules or cases (their bar), and inside the dialogs for transactions (Manuell, a rule, the
    * lists "Regel" and "Virtuell", a category). The transactions' bar has none (Vincent, 2026-12-08).

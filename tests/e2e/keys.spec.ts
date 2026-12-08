@@ -268,7 +268,7 @@ test('Auswertung: Ä changes the Name of a category; its dialog has its letters'
   unique(await letters(page));
   // A German keyboard's Ä key (Playwright's keyboard knows US keys only).
   await page.evaluate(() => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'ä', code: 'Quote', bubbles: true, cancelable: true })));
-  const rename = page.getByRole('dialog', { name: 'Kategorie ändern' });
+  const rename = page.getByRole('dialog', { name: 'Name & Nummer ändern' });
   await expect(rename.getByLabel('Name')).toBeFocused();
   unique(await letters(page));
   await page.keyboard.type('BVE Beitrag');
