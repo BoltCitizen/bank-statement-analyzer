@@ -29,6 +29,8 @@ export const KEY = {
   edit: 'Ä',
   /** Verschieben: a category, below another parent (its screen in Auswertung). */
   move: 'C',
+  /** Zusammenführen: a category into another one (its screen in Auswertung). */
+  merge: 'U',
   /**
    * Löschen: the selected rules (their bar), and inside the dialogs for transactions (Manuell, a rule, the
    * lists "Regel" and "Virtuell", a category). The transactions' bar has none (Vincent, 2026-12-08).

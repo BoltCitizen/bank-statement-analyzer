@@ -11,6 +11,7 @@ import { CATEGORY_SEP, canonicalCategory, categoryKey, joinCategory, normalizeNa
 import { looksLikeNumber } from './catsearch';
 import { dropNumbers, knownCategoriesOf, levelOf, newCategoryNumbers, numbersOf, type Place } from './categorynumbers';
 import { vorgangLevel, type Vorgang } from './vorgang';
+import { mergePlan, within } from './catmerge';
 import { planMigration, type MigrationPlan } from './migration';
 import { CSV_FOLDER_ERROR, findCsv } from './store/csvguard';
 import type { RuleEntry } from './log/types';
@@ -85,7 +86,7 @@ export class App {
   /** Several transactions whose category is being chosen at once. */
   pickingMany = $state.raw<string[] | null>(null);
   /** The category search as its own screen for a form (rule editor): what is set now and who takes the pick. */
-  pickCategory = $state.raw<{ current: string | null | undefined; allowNone?: boolean; noneLabel?: string; title?: string; archived?: boolean; onpick: (category: string | null) => void } | null>(null);
+  pickCategory = $state.raw<{ current: string | null | undefined; allowNone?: boolean; noneLabel?: string; title?: string; archived?: boolean; allowNew?: boolean; onpick: (category: string | null) => void } | null>(null);
   /** Set by the open category search: goes up one level, false at the top (the back gesture then closes it). */
   categoryUp: (() => boolean) | null = null;
   /** The rule editor's "Bedingung ändern" is open as its own screen (for the back gesture). */
@@ -174,6 +175,8 @@ export class App {
   renamingCategory = $state<string | null>(null);
   /** "Verschieben": the category being put under another parent (from its screen in Auswertung). */
   movingCategory = $state<string | null>(null);
+  /** "Zusammenführen": the category being merged into another one (from its screen in Auswertung). */
+  mergingCategory = $state<string | null>(null);
   /** Auswertung: the screen "Zeitraum" is open (Vincent, 2026-12-08: the period is chosen on its own screen). */
   periodOpen = $state(false);
   /**
@@ -992,6 +995,115 @@ export class App {
   async moveCategory(path: string, parent: string): Promise<void> {
     if (this.moveProblem(path, parent) || parent === parentOf(path)) return;
     await this.relocate(path, joinCategory(parent, path.split(CATEGORY_SEP).at(-1)!), this.freeNumber(parent));
+  }
+
+  /** A category or level as the numbers spell it, found by key; null if there is none. */
+  existingCategory(path: string): string | null {
+    const key = categoryKey(path);
+    for (const c of this.categoryNumbers.keys()) if (categoryKey(c) === key) return c;
+    return null;
+  }
+
+  /** Where every category at or below path goes when it is merged into target (see catmerge.ts), by any spelling. */
+  private mergeMap(path: string, target: string): { to: (c: string) => string; into: (c: string) => boolean; plan: ReturnType<typeof mergePlan> } {
+    const plan = mergePlan(this.categoryNumbers, path, target);
+    const byKey = new Map([...plan.paths].map(([c, next]) => [categoryKey(c), next]));
+    const into = new Set([...plan.into].map(categoryKey));
+    return {
+      plan,
+      to: (c) => plan.paths.get(c) ?? byKey.get(categoryKey(c)) ?? target + c.slice(path.length),
+      into: (c) => into.has(categoryKey(c)),
+    };
+  }
+
+  /**
+   * Why a category can't be merged into target, or null: target exists and lies outside it, and no rule would then
+   * lead into a closed Vorgang (as with "Verschieben").
+   */
+  mergeProblem(path: string, target: string): string | null {
+    const key = categoryKey(path);
+    const t = categoryKey(target);
+    if (t === key || t.startsWith(key + CATEGORY_SEP)) return 'Nicht mit sich selbst oder einer eigenen Unterkategorie.';
+    const into = this.existingCategory(target);
+    if (!into) return `„${target}“ gibt es nicht.`;
+    const { to } = this.mergeMap(path, into);
+    if (this.rules.some((r) => within(r.entry.category, path) && this.archivedLevel(to(r.entry.category)))) return 'In einen abgeschlossenen Vorgang nur ohne Regeln, die hierher führen.';
+    return null;
+  }
+
+  /**
+   * The lines of "Zusammenführen" (Vincent, 2026-12-08): everything that names the category or a sub-category goes to
+   * where it goes (catmerge.ts): manual categorizations (with their Kommentar), rules (their place in the order stays),
+   * notes (one that meets a note there goes below it) and numbers (those of the ones that come new). A Vorgang that comes
+   * new stays one, open or closed; one that goes into a category that is there already ends there, as that one keeps
+   * what it is. Afterwards nothing names the category, so it is gone. Only existing line types (format 3 stays).
+   */
+  private mergeEntries(path: string, target: string): NewEntry[] {
+    const f = this.folder!;
+    const { plan, to, into } = this.mergeMap(path, target);
+    const entries: NewEntry[] = [];
+    for (const [tx, t] of f.state.tx) {
+      if (!within(t.category, path)) continue;
+      const comment = f.state.comments.get(tx);
+      entries.push({ type: 'categorize', tx, category: to(t.category!), prev: t.by, ...(comment ? { comment } : {}) });
+    }
+    for (const { rule, when, category, comment, note, followUp, pos } of f.state.rules) {
+      if (within(category, path)) entries.push({ type: 'rule', rule, when, category: to(category), comment, ...(note ? { note } : {}), ...(followUp ? { followUp } : {}), pos });
+    }
+    const notes = new Map<string, string>();
+    for (const [category, note] of f.state.categoryNotes) {
+      if (!within(category, path)) continue;
+      entries.push({ type: 'categoryNote', category, note: '' });
+      const next = to(category);
+      const had = notes.get(next) ?? f.state.categoryNotes.get(next);
+      notes.set(next, had && had !== note ? `${had}\n${note}` : note);
+    }
+    for (const [category, note] of notes) entries.push({ type: 'categoryNote', category, note });
+    for (const { category, closed } of this.vorgaengeInside(path)) {
+      entries.push({ type: 'categoryVorgang', category, state: null });
+      if (!into(category) && to(category).includes(CATEGORY_SEP)) entries.push({ type: 'categoryVorgang', category: to(category), state: closed ? 'closed' : 'open' });
+    }
+    const nodes = [...this.categoryNumbers.keys()].filter((c) => within(c, path));
+    for (const c of nodes) entries.push({ type: 'categoryNumber', category: c, n: null });
+    for (const [category, n] of plan.numbers) entries.push({ type: 'categoryNumber', category, n });
+    return entries;
+  }
+
+  /** What "Zusammenführen" does to the sub-categories: each one's path afterwards and whether it goes into one that is there. */
+  mergedSubcategories(path: string, target: string): { from: string; to: string; into: boolean }[] {
+    const into = this.existingCategory(target);
+    if (!into || this.mergeProblem(path, target)) return [];
+    const { plan } = this.mergeMap(path, into);
+    return [...plan.paths].filter(([c]) => c !== path).map(([from, to]) => ({ from, to, into: plan.into.has(from) }));
+  }
+
+  /** The full number a category will have after "Zusammenführen" (its own number from the plan, the rest from now). */
+  mergedNumber(path: string, target: string, next: string): string {
+    const into = this.existingCategory(target);
+    if (!into) return '';
+    const { plan } = this.mergeMap(path, into);
+    const parts = next.split(CATEGORY_SEP);
+    return parts.map((_, i) => {
+      const level = parts.slice(0, i + 1).join(CATEGORY_SEP);
+      return plan.numbers.get(level) ?? this.localNumber(level);
+    }).join('.');
+  }
+
+  /**
+   * "Zusammenführen" of a category (Vincent, 2026-12-08: "Geschenke" into "Mischwaren"): everything of it and its
+   * sub-categories goes into target, as one step for "Rückgängig" (see mergeEntries). The category's screen follows
+   * it to target, unless that one is closed and not shown.
+   */
+  async mergeCategory(path: string, target: string): Promise<void> {
+    if (this.mergeProblem(path, target)) return;
+    const into = this.existingCategory(target)!;
+    await this.guard(async () => {
+      const entries = this.mergeEntries(path, into);
+      this.mergingCategory = null;
+      await this.folder!.record(entries);
+      if (this.statOpen === path) this.statOpen = this.archivedLevel(into) ? null : into;
+      await this.saved();
+    });
   }
 
   /**

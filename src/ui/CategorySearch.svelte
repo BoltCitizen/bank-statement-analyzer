@@ -18,6 +18,9 @@
    * "1.2 Strom" (or "1.2 > Strom") names a category below 1.2. Numbers are always the whole tree's, also in a level.
    * Closed Vorgänge are not offered (Vincent, 2026-12-08); with archived (only "Manuell") the chip "Abgeschlossene"
    * adds them. Typed, a hidden closed one is named instead of being made new, so it never comes twice.
+   * Without allowNew ("Zusammenführen": only into a category that is there) it never makes one, and a level without
+   * bookings of its own (one with sub-categories) can be chosen too: typed, by its number, or as the first row of its
+   * open level.
    */
   let {
     app,
@@ -25,6 +28,7 @@
     allowNone = true,
     noneLabel = 'Ohne',
     archived = false,
+    allowNew = true,
     onpick,
   }: {
     app: App;
@@ -36,6 +40,8 @@
     noneLabel?: string;
     /** Offer the chip "Abgeschlossene" (Vincent, 2026-12-08: only manual categorizing may go into a closed Vorgang). */
     archived?: boolean;
+    /** Offer "Neue Kategorie"; without it only categories and levels that are there can be chosen. */
+    allowNew?: boolean;
     onpick: (category: string | null) => void;
   } = $props();
   // The open level (its names) and what is typed below it.
@@ -78,7 +84,9 @@
     }
     return null;
   });
-  const exact = $derived(byNumber ? (known.includes(num!.path!) ? num!.path : null) : badNumber ? null : exactCategory(query, known));
+  // What can be chosen by its exact path or number: the known categories, without allowNew also every level.
+  const pickable = $derived(allowNew ? known : [...new Set([...known, ...[...numbers.keys()].filter((c) => showArchived || !app.archivedLevel(c))])]);
+  const exact = $derived(byNumber ? (pickable.includes(num!.path!) ? num!.path : null) : badNumber ? null : exactCategory(query, pickable));
   const matches = $derived(
     badNumber
       ? []
@@ -89,10 +97,12 @@
             numberMatches('', numbers, searchCategories(query, known).map((m) => m.category)).slice(0, 60)
           : searchCategories(query, known).slice(0, 60).map((m) => m.category),
   );
+  // Without allowNew a level that is named exactly heads the list, so a tap can choose it.
+  const offers = $derived(!allowNew && exact && !matches.includes(exact) ? [exact, ...matches] : matches);
   const similar = $derived(typed && !exact && !byNumber && text.trim() ? similarCategories(query, known).slice(0, 2) : []);
   const deeper = $derived(badNumber ? [] : deeperOptions(byNumber ? pathQuery(num!.path!) : query, known, numbers));
   // "Neue Kategorie": what is typed, under the open level, unless it exists; a new level is never a number.
-  const fresh = $derived(text.trim() && typed && !exact && !hidden && !pathParts(typed, known).some((p) => p.isNew && looksLikeNumber(p.name)) ? typed : null);
+  const fresh = $derived(allowNew && text.trim() && typed && !exact && !hidden && !pathParts(typed, known).some((p) => p.isNew && looksLikeNumber(p.name)) ? typed : null);
   const parts = $derived(fresh ? pathParts(fresh, known) : []);
   function pick(c: string | null) {
     input?.blur();
@@ -108,7 +118,7 @@
     else open(d.path.split(CATEGORY_SEP));
   }
   // ↑/↓ go through the offers (Vincent, 2026-12-07: by keyboard); Enter takes the marked one.
-  const options = $derived<string[]>([...matches, ...similar]);
+  const options = $derived<string[]>([...offers, ...similar]);
   let active = $state(-1);
   $effect(() => {
     void query;
@@ -135,7 +145,7 @@
       return;
     }
     if (!((e.key === 'Tab' && text.trim()) || e.key === 'Enter')) return;
-    const first = exact ?? matches[0] ?? (typed && !similar.length && !hidden ? typed : null);
+    const first = exact ?? matches[0] ?? (allowNew && typed && !similar.length && !hidden ? typed : null);
     if (!first) return;
     e.preventDefault();
     pick(first);
@@ -171,18 +181,22 @@
     onkeydown={onKey}
   />
 </label>
-<div class="acts">
-  {#if allowNone}
-    <button class="chip" class:selected={current === null} onclick={() => pick(null)}>{noneLabel}</button>
-  {/if}
-  {#if archived}
-    <button class="chip" class:selected={showArchived} aria-pressed={showArchived} data-testid="show-archived" onmousedown={noSel} onclick={() => (showArchived = !showArchived)}>Abgeschlossene</button>
-  {/if}
-  <button class="btn" disabled={!fresh} onmousedown={noSel} onclick={() => fresh && pick(fresh)}><Icon name="add" />Neue Kategorie</button>
-  {#if fresh}
-    <span class="fresh" data-testid="new-category">{#each parts as p, i (i)}{#if i}{CATEGORY_SEP}{/if}<span class:new={p.isNew}>{p.name}</span>{/each}</span>
-  {/if}
-</div>
+{#if allowNone || archived || allowNew}
+  <div class="acts">
+    {#if allowNone}
+      <button class="chip" class:selected={current === null} onclick={() => pick(null)}>{noneLabel}</button>
+    {/if}
+    {#if archived}
+      <button class="chip" class:selected={showArchived} aria-pressed={showArchived} data-testid="show-archived" onmousedown={noSel} onclick={() => (showArchived = !showArchived)}>Abgeschlossene</button>
+    {/if}
+    {#if allowNew}
+      <button class="btn" disabled={!fresh} onmousedown={noSel} onclick={() => fresh && pick(fresh)}><Icon name="add" />Neue Kategorie</button>
+    {/if}
+    {#if fresh}
+      <span class="fresh" data-testid="new-category">{#each parts as p, i (i)}{#if i}{CATEGORY_SEP}{/if}<span class:new={p.isNew}>{p.name}</span>{/each}</span>
+    {/if}
+  </div>
+{/if}
 <div class="box list">
   {#if deeper.length}
     <div class="deeper" role="group" aria-label="Ebene">
@@ -192,14 +206,14 @@
     </div>
   {/if}
   <ul id="cs-options" aria-label="Kategorien">
-    {#each matches as c, i (c)}
+    {#each offers as c, i (c)}
       <li><button id="cs-opt-{i}" class="item" class:selected={current === c} class:active={active === i} onmousedown={noSel} onclick={() => pick(c)}>{#if numbers.get(c)}<span class="nr">{numbers.get(c)}</span>{' '}{/if}<CategoryName {app} path={c} /></button></li>
     {/each}
     {#if similar.length}
       <li class="hint" data-testid="meintest-du">
         <span class="muted">Meintest du</span>
         {#each similar as c, j (c)}
-          <button id="cs-opt-{matches.length + j}" class="lvl" class:active={active === matches.length + j} onmousedown={noSel} onclick={() => pick(c)}><CategoryName {app} path={c} /></button>
+          <button id="cs-opt-{offers.length + j}" class="lvl" class:active={active === offers.length + j} onmousedown={noSel} onclick={() => pick(c)}><CategoryName {app} path={c} /></button>
         {/each}
         <span class="muted">?</span>
       </li>
@@ -207,7 +221,7 @@
     {#if hidden}
       <li class="muted empty" data-testid="archived-hint">„{hidden.split(CATEGORY_SEP).at(-1)}“ ist abgeschlossen.{archived ? ' „Abgeschlossene“ zeigt es.' : ''}</li>
     {/if}
-    {#if !hidden && !matches.length && !similar.length}
+    {#if !hidden && !offers.length && !similar.length}
       <li class="muted empty">{badNumber ? `Keine Kategorie hat die Nummer ${num?.nr}.` : 'Keine Kategorie passt.'}</li>
     {/if}
   </ul>

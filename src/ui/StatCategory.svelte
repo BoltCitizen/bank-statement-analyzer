@@ -15,7 +15,8 @@
    * close again; sub-steps are screens of their own). The back arrow, the back gesture and Escape close it.
    * "Name & Nummer ändern" (Vincent, 2026-12-08: "Ändern" alone did not say what) gives it a new Name or number
    * (CategoryRename, app.renameCategory); "Verschieben" puts it below another Oberkategorie (CategoryMove,
-   * app.moveCategory); "Löschen" deletes the category (his choice
+   * app.moveCategory); "Zusammenführen" puts everything of it into another one (CategoryMerge, app.mergeCategory);
+   * "Löschen" deletes the category (his choice
    * "Zuordnungen entfernen", see app.deleteCategory). The switch "Vorgang" marks a sub-category as a Vorgang (Vincent,
    * 2026-12-08); "Abschließen" closes it once it is complete, "Wieder öffnen" opens it again (app.setVorgang). A row of
    * Vorgänge that "Vorgänge" does not show holds their bookings and changes nothing.
@@ -101,6 +102,9 @@
     </button>
     <button class="btn" aria-keyshortcuts={KEY.move} aria-haspopup="dialog" disabled={app.busy || !!app.selection || only || !app.categoryNumbers.has(target)} onclick={() => (app.movingCategory = target)}>
       <Mn text="Verschieben" k={KEY.move} />
+    </button>
+    <button class="btn" aria-keyshortcuts={KEY.merge} aria-haspopup="dialog" disabled={app.busy || !!app.selection || only || !app.categoryNumbers.has(target)} onclick={() => (app.mergingCategory = target)}>
+      <Mn text="Zusammenführen" k={KEY.merge} />
     </button>
     <button class="btn" aria-keyshortcuts={KEY.closeVorgang} data-testid="close-vorgang" disabled={app.busy || !!app.selection || !state || (state === 'open' && !!closeProblem)} onclick={() => app.setVorgang(target, closedHere ? 'open' : 'closed')}>
       <Mn text={closedHere ? 'Wieder öffnen' : 'Abschließen'} k={KEY.closeVorgang} />
