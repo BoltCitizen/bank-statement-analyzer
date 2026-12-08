@@ -220,7 +220,7 @@ test('Umsätze: long press selects any transactions for one category', async ({ 
   // "Löschen" in "Manuell" takes the manual category away again (Vincent, 2026-12-08); a rule or none applies.
   await longPress(page, rows.nth(1).getByRole('button'));
   await bar.getByRole('button', { name: 'Manuell' }).click();
-  await expect(picker(page)).toHaveCount(0); // it has one, so "Löschen" may be the aim: the search doesn't open by itself
+  await expect(picker(page)).toHaveCount(0); // it has one already, so the search doesn't open by itself
   const one = page.getByRole('dialog', { name: /Manuell · 1 Umsatz/ });
   await expect(one.getByTestId('bulk-chosen')).toHaveText('Löschen: 1 manuell, danach 1 ohne Kategorie.');
   await one.getByRole('button', { name: 'Löschen' }).click();

@@ -139,7 +139,7 @@ test('"Manuell" sets the category by hand and deletes it, with what follows in t
   await (await barAction(page, 'Manuell')).click();
   const dialog = categoryDialog(page);
   await expect(dialog.getByRole('heading', { level: 1 })).toHaveText('Manuell · 4 Umsätze');
-  await expect(picker(page)).toHaveCount(0); // one has a category set by hand, so the search doesn't open by itself
+  await picker(page).getByRole('button', { name: 'Zurück' }).click(); // they don't share one, so the search opened
   await expect(dialog.getByTestId('bulk-chosen')).toHaveText('Löschen: 1 manuell, danach 1 mit Regel.');
   await dialog.getByRole('contentinfo').getByRole('button', { name: 'Löschen' }).click();
   await expect(dialog).toBeHidden();

@@ -46,8 +46,9 @@
     const text = [after.rule ? `${after.rule} mit Regel` : '', after.none ? `${after.none} ohne Kategorie` : ''].filter(Boolean).join(', ');
     return `Löschen: ${manual.length} manuell, danach ${text}.`;
   });
-  // Without a manual one there is only choosing: "Kategorie wählen" opens at once. Otherwise "Löschen" may be the aim.
-  const autoOpen = untrack(() => !manual.length);
+  // Choosing is the usual aim: "Kategorie wählen" opens at once unless they share one category set by hand (then
+  // "Löschen" may be the aim; its back arrow leads to "Löschen" in any case).
+  const autoOpen = untrack(() => typeof current !== 'string');
   const save = () => chosen !== undefined && app.categorizeMany(ids, chosen, { comment, followUp });
 </script>
 
