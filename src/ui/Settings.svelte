@@ -48,8 +48,8 @@
     {/each}
   </div>
 </section>
-<section class="box" aria-label="Regel erstellen">
-  <h2>Regel erstellen</h2>
+<section class="box" aria-label="Neue Regel">
+  <h2>Neue Regel</h2>
   <div class="switchrow">
     <span id="rule-umsatztyp">Umsatztyp vorschlagen</span>
     <button

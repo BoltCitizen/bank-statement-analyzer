@@ -50,8 +50,8 @@ export async function barAction(page: Page, name: string): Promise<Locator> {
 
 /** "Kategorie wählen", the category's own screen above the Kategorie dialog or the rule editor. */
 export const picker = (page: Page): Locator => page.getByRole('dialog', { name: 'Kategorie wählen' });
-/** The "Kategorie" dialog for the selection. */
-export const categoryDialog = (page: Page): Locator => page.getByRole('dialog', { name: /^Kategorie · / });
+/** The "Manuell" dialog for the selection (its category set by hand). */
+export const categoryDialog = (page: Page): Locator => page.getByRole('dialog', { name: /^Manuell · / });
 
 /** A synthetic DKB statement with n made-up transactions (no real data), for long lists. */
 export function syntheticCsv(n: number): Buffer {

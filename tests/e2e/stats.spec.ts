@@ -45,7 +45,7 @@ test('totals per category and period, derived from the bookings', async ({ page 
   const screen = page.getByRole('dialog', { name: 'Wohnen' });
   await expect(screen).toContainText('Ausgaben · Wohnen');
   await longPress(page, screen.getByTestId('stat-tx').first().getByRole('button'));
-  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Manuell' }).click();
   await picker(page).getByRole('button', { name: 'Ausgaben · Wohnen' }).click();
   await categoryDialog(page).getByRole('button', { name: 'Speichern' }).click();
   await expect(rows.nth(1)).toContainText('−8.400,40 €');

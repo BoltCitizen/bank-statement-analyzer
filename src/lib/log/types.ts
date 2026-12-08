@@ -139,7 +139,7 @@ export interface GroupColumnsEntry extends Base {
   columns: string[];
 }
 
-/** Einstellungen → "Regel erstellen": whether proposals include the Umsatztyp. The newest one wins. */
+/** Einstellungen → "Neue Regel": whether proposals include the Umsatztyp. The newest one wins. */
 export interface RuleSettingsEntry extends Base {
   type: 'ruleSettings';
   umsatztyp: boolean;

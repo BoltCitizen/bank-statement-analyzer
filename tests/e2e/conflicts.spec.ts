@@ -2,8 +2,17 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { barAction, categoryDialog, deviceLine, longPress, openWith, picker } from './helpers';
 
-// Transactions already decided by a rule or by hand (Vincent, 2026-12-08): "Reihenfolge" for a new rule, and the
-// selection's own lists "Regeln", "Manuell" and "Virtuell" to change or delete what decides them.
+/** "Regel" in the bar: the list of the rules deciding the selected ones, then "Neue Regel" in it. */
+async function newRuleFromList(page: Page) {
+  await (await barAction(page, 'Regel')).click();
+  const list = page.getByRole('dialog', { name: /^Regel · / });
+  await list.getByRole('button', { name: 'Neue Regel' }).click();
+  return list;
+}
+
+// Transactions already decided by a rule or by hand (Vincent, 2026-12-08): "Regel" lists the rules deciding them under
+// "Neue Regel" ("Reihenfolge" puts a new one before them), "Manuell" sets or deletes the category set by hand,
+// "Virtuell" lists the ones entered by hand.
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 // A rule with a Name, like the "BVE" one of the report: every "Contract" booking goes to one category.
 const OLD =
@@ -27,17 +36,22 @@ test('a new rule from transactions an older rule decides goes before it, so it d
   await start(page);
   await expect(page.getByTestId('tx').filter({ hasText: 'Muster-AG' })).toHaveCount(4);
   await selectContract(page);
-  await (await barAction(page, 'Regel erstellen')).click();
+  const list = await newRuleFromList(page);
   const editor = page.getByRole('dialog', { name: 'Neue Regel' });
   // Before the old rule it decides all four; at the end none (the old rule comes first). Before is preselected.
   const order = editor.getByRole('radiogroup', { name: 'Reihenfolge' });
-  await expect(order.getByRole('radio', { name: /Vor „Muster AG“/ })).toBeChecked();
+  await expect(order.getByRole('radio', { name: /Vor Regel 1 „Muster AG“/ })).toBeChecked();
   await expect(editor.getByTestId('place-effect')).toHaveText(['4 Umsätze', '0 Umsätze']);
   await editor.getByTestId('category-field').click();
   await picker(page).getByLabel('Suche').fill('Sonstige');
   await picker(page).getByRole('button', { name: 'Neue Kategorie' }).click();
   await editor.getByRole('button', { name: 'Speichern' }).click();
   await expect(editor).toBeHidden();
+  // Back in the list, only the new rule decides them now; the selection is still there behind it.
+  await expect(list.getByTestId('rule')).toHaveText([/Sonstige/]);
+  await list.getByRole('button', { name: 'Zurück' }).click();
+  await expect(page.getByTestId('selected-count')).toHaveText('4');
+  await page.keyboard.press('Escape');
   await expect(page.getByTestId('tx').filter({ hasText: 'Sonstige' })).toHaveCount(4);
   await expect(page.getByTestId('tx').filter({ hasText: 'Muster-AG' })).toHaveCount(0);
   // In Regeln the new one stands first and decides the four; the old one decides none now.
@@ -55,28 +69,31 @@ test('a new rule from transactions an older rule decides goes before it, so it d
 test('"Am Ende" leaves the older rule deciding', async ({ page }) => {
   await start(page);
   await selectContract(page);
-  await (await barAction(page, 'Regel erstellen')).click();
+  const list = await newRuleFromList(page);
   const editor = page.getByRole('dialog', { name: 'Neue Regel' });
   await editor.getByRole('radio', { name: /Am Ende/ }).check();
   await editor.getByTestId('category-field').click();
   await picker(page).getByLabel('Suche').fill('Sonstige');
   await picker(page).getByRole('button', { name: 'Neue Kategorie' }).click();
   await editor.getByRole('button', { name: 'Speichern' }).click();
+  await expect(list.getByTestId('rule')).toHaveText([/Muster-AG/]); // the old one still decides them
+  await list.getByRole('button', { name: 'Zurück' }).click();
   await expect(page.getByTestId('tx').filter({ hasText: 'Muster-AG' })).toHaveCount(4);
 });
 
-test('"Regeln" lists the rules that decide the selection: a tap opens one, the selected ones are deleted', async ({ page }) => {
+test('"Regel" lists the rules that decide the selection: a tap opens one, the selected ones are deleted', async ({ page }) => {
   await start(page);
   await selectContract(page);
-  await (await barAction(page, 'Regeln')).click();
-  const list = page.getByRole('dialog', { name: /^Regeln · / });
-  await expect(list.getByRole('heading', { level: 1 })).toHaveText('Regeln · 4 Umsätze'); // the selected ones a rule decides
+  await (await barAction(page, 'Regel')).click();
+  const list = page.getByRole('dialog', { name: /^Regel · / });
+  await expect(list.getByRole('heading', { level: 1 })).toHaveText('Regel · 4 Umsätze');
   const rules = list.getByTestId('rule');
   await expect(rules).toHaveText([/Contract.*Muster AG.*4.*Muster-AG/]);
   // A tap opens the rule; closing the editor comes back to the list (Vincent, 2026-12-08).
   await rules.getByRole('button').first().click();
-  const editor = page.getByRole('dialog', { name: 'Regel', exact: true });
+  const editor = page.getByRole('dialog', { name: /^Regel \d+$/ });
   await expect(editor.getByRole('textbox', { name: 'Name' })).toHaveValue('Muster AG');
+  await expect(editor.getByTestId('rule-problem')).toHaveText('Löschen: danach 4 ohne Kategorie.');
   await editor.getByRole('button', { name: 'Schließen' }).click();
   await expect(list).toBeVisible();
   // "Löschen" says what it does before, and asks nothing.
@@ -85,48 +102,51 @@ test('"Regeln" lists the rules that decide the selection: a tap opens one, the s
   await expect(list.getByTestId('listing-status')).toHaveText('Löschen entfernt 1 Regel; danach 4 ohne Kategorie.');
   await list.getByRole('contentinfo').getByRole('button', { name: 'Löschen' }).click();
   await expect(list.getByText('Keine Regel entscheidet diese Umsätze.')).toBeVisible();
-  await expect(list.getByRole('heading', { level: 1 })).toHaveText('Regeln · 0 Umsätze');
   await list.getByRole('button', { name: 'Zurück' }).click();
   await expect(page.getByTestId('selected-count')).toHaveText('4'); // the selection stays
   await expect(page.getByTestId('tx').filter({ hasText: 'Muster-AG' })).toHaveCount(0);
-  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(page.getByTestId('tx').filter({ hasText: 'Muster-AG' })).toHaveCount(4);
+  // The editor deletes its rule too and comes back to the list.
+  await (await barAction(page, 'Regel')).click();
+  await rules.getByRole('button').first().click();
+  await editor.getByRole('button', { name: 'Löschen' }).click();
+  await expect(editor).toBeHidden();
+  await expect(list.getByText('Keine Regel entscheidet diese Umsätze.')).toBeVisible();
 });
 
-test('"Manuell" lists the selected ones categorized by hand: change with Kategorie, delete with Löschen', async ({ page }) => {
+test('"Regel" opens the editor at once when no rule decides the selected ones', async ({ page }) => {
+  await start(page);
+  await longPress(page, page.getByTestId('tx').first().getByRole('button'));
+  await (await barAction(page, 'Regel')).click();
+  await expect(page.getByRole('dialog', { name: 'Neue Regel' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: /^Regel · / })).toHaveCount(0);
+});
+
+test('"Manuell" sets the category by hand and deletes it, with what follows in the footer', async ({ page }) => {
   await start(page);
   const rows = page.getByTestId('tx');
-  const bar = page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' });
   await longPress(page, rows.nth(1).getByRole('button'));
-  await expect(await barAction(page, 'Manuell')).toBeDisabled(); // nothing set by hand yet
-  if (await page.getByRole('menu').count()) await page.getByRole('button', { name: 'Menü schließen' }).click();
-  await bar.getByRole('button', { name: 'Kategorie' }).click();
+  await (await barAction(page, 'Manuell')).click();
+  // Nothing set by hand yet: the search opens at once and "Löschen" is greyed out.
   await picker(page).getByLabel('Suche').fill('Haushalt');
   await picker(page).getByRole('button', { name: 'Neue Kategorie' }).click();
+  await expect(categoryDialog(page).getByRole('button', { name: 'Löschen' })).toBeDisabled();
   await categoryDialog(page).getByRole('button', { name: 'Speichern' }).click();
   await expect(rows.filter({ hasText: 'Haushalt' })).toHaveCount(1);
 
   await selectContract(page);
   await (await barAction(page, 'Manuell')).click();
-  const list = page.getByRole('dialog', { name: /^Manuell · / });
-  await expect(list.getByRole('heading', { level: 1 })).toHaveText('Manuell · 1 Umsatz'); // of the four selected
-  await expect(list.getByTestId('listing-tx')).toHaveCount(1);
-  await list.getByLabel('Alle markieren').check();
-  await expect(list.getByTestId('listing-status')).toHaveText('Löschen entfernt 1 manuelle Zuordnung; danach 1 mit Regel.');
-  // Kategorie changes the selected ones' category, above the list.
-  await list.getByRole('contentinfo').getByRole('button', { name: 'Kategorie' }).click();
-  await categoryDialog(page).getByTestId('category-field').click(); // it has one already, so the search doesn't open by itself
-  await picker(page).getByLabel('Suche').fill('Garten');
-  await picker(page).getByRole('button', { name: 'Neue Kategorie' }).click();
-  await categoryDialog(page).getByRole('button', { name: 'Speichern' }).click();
-  await expect(list.getByTestId('listing-tx')).toContainText('Garten');
-  await expect(list.getByTestId('selected-count')).toHaveText('1'); // still selected in the list
-  await list.getByRole('contentinfo').getByRole('button', { name: 'Löschen' }).click();
-  await expect(list.getByText('Keiner dieser Umsätze ist manuell kategorisiert.')).toBeVisible();
-  await page.goBack(); // the back gesture closes the list
-  await expect(list).toBeHidden();
+  const dialog = categoryDialog(page);
+  await expect(dialog.getByRole('heading', { level: 1 })).toHaveText('Manuell · 4 Umsätze');
+  await picker(page).getByRole('button', { name: 'Zurück' }).click(); // they don't share one, so the search opened
+  await expect(dialog.getByTestId('bulk-chosen')).toHaveText('Löschen: 1 manuell, danach 1 mit Regel.');
+  await dialog.getByRole('contentinfo').getByRole('button', { name: 'Löschen' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId('selected-count')).toHaveCount(0);
   await expect(rows.filter({ hasText: 'Muster-AG' })).toHaveCount(4); // the rule decides again
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(rows.filter({ hasText: 'Haushalt' })).toHaveCount(1);
 });
 
 test('"Virtuell" lists the selected ones entered by hand: Ändern for one, Löschen; the bar has no Löschen', async ({ page }) => {

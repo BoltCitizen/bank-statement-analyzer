@@ -43,7 +43,7 @@ test('every list has the same table; each list filters its own rows', async ({ p
   await nav(page, 'Kategorisieren').click();
   await group.getByTestId('filter-chip').getByRole('button', { name: 'Filter entfernen: Betrag' }).click();
   await page.getByRole('checkbox', { name: 'Alle markieren' }).click();
-  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Regel erstellen' }).click();
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Regel' }).click();
   const editor = page.getByRole('dialog', { name: 'Neue Regel' });
   if (info.project.name === 'phone') await editor.getByRole('button', { name: /Betroffene Umsätze/ }).click(); // open beside the fields on wide windows
   await sameTable(editor.getByTestId('rule-tx-list'));

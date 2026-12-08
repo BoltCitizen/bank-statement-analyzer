@@ -2,7 +2,7 @@
  * Consumer price index for Germany (VPI, Statistisches Bundesamt), 2020 = 100, monthly.
  * Taken from the Bundesbank time series BBDP1.M.DE.N.VPI.C.A00000.I20.A (source: Destatis),
  * as of 30.11.2026 15:33:20 Uhr. Values the Bundesbank marks as its own estimate are left out.
- * Newer months come in by importing that series as CSV (Statistik → Inflation),
+ * Newer months come in by importing that series as CSV (Auswertung → Inflation),
  * and by the monthly update (scripts/update-cpi.mjs).
  */
 export const BUNDLED_CPI: readonly (readonly [string, number])[] = [

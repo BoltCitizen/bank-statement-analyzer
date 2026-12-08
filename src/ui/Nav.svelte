@@ -2,12 +2,12 @@
   import Icon from './Icon.svelte';
   import type { App, View } from '../lib/app.svelte';
   let { app }: { app: App } = $props();
-  const items: { view: View; label: string; icon: 'list' | 'filter' | 'chart' | 'refund' | 'category' }[] = [
+  const items: { view: View; label: string; icon: 'list' | 'rule' | 'chart' | 'refund' | 'category' }[] = [
     { view: 'start', label: 'Umsätze', icon: 'list' },
     { view: 'categorize', label: 'Kategorisieren', icon: 'category' },
     { view: 'stats', label: 'Auswertung', icon: 'chart' },
     { view: 'cases', label: 'Erstattungen', icon: 'refund' },
-    { view: 'rules', label: 'Regeln', icon: 'filter' },
+    { view: 'rules', label: 'Regeln', icon: 'rule' },
   ];
 
   function go(view: View) {

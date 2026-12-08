@@ -51,7 +51,7 @@ export interface GroupSettings {
   /** The same for words in proposed rules. */
   ruleMinLetters: number;
   ruleMinDigits: number;
-  /** "Regel erstellen" proposes the Umsatztyp too (Vincent, 2026-12-07: off by default; it can always be added by hand). */
+  /** A new rule's proposal has the Umsatztyp too (Vincent, 2026-12-07: off by default; it can always be added by hand). */
   ruleUmsatztyp: boolean;
 }
 
