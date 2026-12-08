@@ -262,7 +262,7 @@ test('Auswertung: Ä changes the Name of a category; its dialog has its letters'
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.keyboard.press('3');
   await choosePeriod(page, 'Alles');
-  await page.getByRole('button', { name: 'Unterkategorien zeigen: Ausgaben' }).click();
+  await page.getByRole('button', { name: 'Aufklappen: Ausgaben' }).click();
   await page.getByTestId('stat-row').filter({ hasText: 'BVE' }).getByRole('button').first().click();
   const screen = page.getByRole('dialog', { name: 'BVE' });
   await expect(screen).toBeVisible();
