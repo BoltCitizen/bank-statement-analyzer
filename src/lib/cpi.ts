@@ -8,7 +8,7 @@ import { BUNDLED_CPI } from './cpi-data';
 /** Month "YYYY-MM" → index value. */
 export type Cpi = Map<string, number>;
 
-/** Where to get the file; shown behind "?" in Statistik. */
+/** Where to get the file; shown behind "?" in Auswertung. */
 export const CPI_SERIES = 'BBDP1.M.DE.N.VPI.C.A00000.I20.A';
 
 export class CpiFormatError extends Error {

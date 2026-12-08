@@ -115,7 +115,15 @@ test('header click sorts, drag and drop moves a column, columns can be hidden', 
   await table.getByLabel('Kommentar', { exact: true }).uncheck();
   await table.getByLabel('Regel', { exact: true }).uncheck();
   await table.getByLabel('IBAN', { exact: true }).check();
-  await table.getByRole('button', { name: 'IBAN nach oben' }).click();
+  // The grip drags a column to its place, like the rules in Regeln (App-Präferenzen).
+  await table.getByTestId('col-category').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  const grip = (await table.getByRole('button', { name: 'Verschieben: IBAN' }).boundingBox())!;
+  const cat = (await table.getByTestId('col-category').boundingBox())!;
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + grip.width / 2, cat.y + cat.height * 0.2, { steps: 8 });
+  await page.mouse.up();
+  await expect(table.getByTestId(/^col-/).nth(4)).toHaveAttribute('data-testid', 'col-iban');
   await table.getByRole('button', { name: 'Schließen' }).click();
   await expect(headers.last()).toHaveText(/^Kategorie/);
   await expect(headers.nth(4)).toHaveText(/^IBAN/);

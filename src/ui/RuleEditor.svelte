@@ -19,7 +19,9 @@
     opsFor,
     suggest,
     suggestedName,
+    ruleNameSuggestion,
     toTokens,
+    whenLabel,
     type Cond,
     type Suggestion,
     type Token,
@@ -27,7 +29,7 @@
   import { fieldKind, type Field } from '../lib/rules/ast';
   import { parseCondition } from '../lib/rules/parse';
   import { evaluate } from '../lib/rules/evaluate';
-  import { placesFor } from '../lib/rules/conflicts';
+  import { placesFor, ruleDeleteEffect } from '../lib/rules/conflicts';
   import TxTable from './TxTable.svelte';
   import { typedPath } from '../lib/catsearch';
   let { app }: { app: App } = $props();
@@ -53,7 +55,7 @@
     if (!app.editingChip && openChip !== null) leaveChip();
   });
   // The category is chosen on its own screen (Vincent, 2026-12-07: sub-steps are full screens, not inline).
-  // Kategorie, Kommentar, Nachverfolgen: the same fields in the same order as the "Kategorie" dialog (CategoryFields, Vincent, 2026-12-07).
+  // Kategorie, Kommentar, Nachverfolgen: the same fields in the same order as the "Manuell" dialog (CategoryFields, Vincent, 2026-12-07).
   let catExact = $state<string | null | undefined>(existing?.category ?? (draft?.category ? typedPath(draft.category) : null) ?? undefined);
   // The rule's own Name (stored as "comment", the Python app's rule_comment) and its Kommentar (Vincent, 2026-12-07: two fields).
   let comment = $state(existing?.comment ?? draft?.comment ?? '');
@@ -108,6 +110,12 @@
 
   // Of the matches, those without any category yet.
   const fresh = $derived(existing ? null : (matches ?? []).filter((t) => !app.effective.get(t.id)));
+  // "Vorschlagen" for a saved rule (Vincent, 2026-12-08: "für Regeln ohne Namen, Namen vorschlagen"): the same Name a
+  // new rule would get, from what its condition matches. A new rule has none: its Name follows the suggestion, and
+  // "Zurücksetzen" brings it back.
+  const named = $derived(existing && checked.when ? ruleNameSuggestion(checked.when, matches ?? []) : null);
+  // Its number: its place in the order (Vincent, 2026-12-08).
+  const nr = $derived(app.ruleNumbers.get(id));
   // "Reihenfolge" (Vincent, 2026-12-08): when rules already decide some of the transactions a new rule is made from
   // (the chosen ones, else all it matches), it can go before any of them or at the end, each with what it decides
   // there. Preselected: before the first one, so it decides what it was made for; at the end it can't change them.
@@ -130,6 +138,18 @@
 
   const problem = $derived(checked.message ?? (!catExact ? 'Kategorie wählen.' : null));
   const problemBad = $derived(checked.states.includes('bad'));
+  // A saved rule can be deleted here too (Vincent, 2026-12-08: like a manual category in "Manuell"); the footer says
+  // before what that does, unless something is missing for "Speichern".
+  const deleteText = $derived.by(() => {
+    if (!existing) return '';
+    const e = ruleDeleteEffect(app.transactions, app.effective, app.rules, new Set([id]), { comments: app.folder?.state.comments, followUps: app.folder?.state.followUps });
+    const after = [e.none ? `${e.none} ohne Kategorie` : '', e.other ? `${e.other} mit anderer Regel` : ''].filter(Boolean).join(', ');
+    return after ? `Löschen: danach ${after}.` : 'Löschen ändert keinen Umsatz.';
+  });
+  async function remove() {
+    app.closeRuleEditor();
+    await app.deleteRules(new Set([id]), false);
+  }
 
   async function focusLine() {
     await tick();
@@ -259,7 +279,7 @@
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="rule-title">
   <header>
     <button class="icon-btn" aria-label="Schließen" onclick={() => app.closeRuleEditor()}><Icon name="close" /></button>
-    <h1 id="rule-title">{existing ? 'Regel' : 'Neue Regel'}</h1>
+    <h1 id="rule-title">{existing ? `Regel ${nr ?? ''}`.trim() : 'Neue Regel'}</h1>
   </header>
   <div class="content">
     <!-- Wide windows: the fields left, "Betroffene Umsätze" right and always open, like Kategorisieren (Vincent, 2026-12-07). -->
@@ -389,11 +409,15 @@
     <section class="box rulebox" aria-label="Regel">
       <div class="row">
         <h2>Regel</h2>
-        <button class="btn" aria-label="Name zurücksetzen" disabled={!nameChanged} onclick={resetName}>Zurücksetzen</button>
+        <span class="btns">
+          {#if existing}<button class="btn" aria-label="Namen vorschlagen" aria-keyshortcuts={KEY.suggestName} disabled={!named || comment.trim() === named} onclick={() => (comment = named ?? comment)}><Mn text="Vorschlagen" k={KEY.suggestName} /></button>{/if}
+          <button class="btn" aria-label="Name zurücksetzen" disabled={!nameChanged} onclick={resetName}>Zurücksetzen</button>
+        </span>
       </div>
+      <!-- Never needed, always optional (Vincent, 2026-12-08): empty, the rule goes by its condition, so that shows grey (App-Präferenzen). -->
       <label class="field">
         <span>Name</span>
-        <input bind:value={comment} oninput={() => (nameTouched = true)} autocomplete="off" placeholder="Name der Regel, falls nötig" />
+        <input bind:value={comment} oninput={() => (nameTouched = true)} autocomplete="off" placeholder={checked.when ? whenLabel(checked.when) : 'optional'} data-testid="rule-name" />
       </label>
     </section>
 
@@ -407,7 +431,7 @@
           {#each places as p (p.before ?? '')}
             <label class="place">
               <input type="radio" name="rule-place" checked={place === p.before} onchange={() => (placeChoice = p.before)} />
-              <span class="what">{p.before ? `Vor „${ruleName(p.before)}“` : 'Am Ende'}</span>
+              <span class="what">{p.before ? `Vor Regel ${app.ruleNumbers.get(p.before) ?? ''} „${ruleName(p.before)}“` : 'Am Ende'}</span>
               <span class="effect" data-testid="place-effect">
                 <span class="num">{p.decides}</span>
                 {p.decides === 1 ? 'Umsatz' : 'Umsätze'}{#if p.unchosen}, davon <span class="num">{p.unchosen}</span> nicht ausgewählt{/if}
@@ -419,7 +443,10 @@
     {/if}
     </div>
   </div>
-  <DialogFooter full status={problem ?? ''} bad={problemBad} testid="rule-problem">
+  <DialogFooter full status={problem ?? deleteText} bad={!!problem && problemBad} testid="rule-problem">
+    {#if existing}
+      <button class="btn" aria-keyshortcuts={KEY.delete} disabled={app.busy} onclick={remove}><Mn text="Löschen" k={KEY.delete} /></button>
+    {/if}
     <button class="btn filled" aria-keyshortcuts={primary(KEY.save)} title="Strg+Enter" disabled={!!problem || app.busy} onclick={save}><Mn text="Speichern" k={KEY.save} /></button>
   </DialogFooter>
 </div>
@@ -631,6 +658,12 @@
   }
   .catbox {
     display: contents;
+  }
+  .btns {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
   }
   .places {
     display: flex;

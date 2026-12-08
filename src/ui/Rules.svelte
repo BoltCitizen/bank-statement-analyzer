@@ -4,14 +4,39 @@
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
   import RuleList from './RuleList.svelte';
+  import { ruleMatches } from '../lib/rules/search';
+  import { whenLabel } from '../lib/rules/chips';
   let { app }: { app: App } = $props();
 
   const sel = $derived(app.selection);
+  // Search and the chip "Ohne Name" (Vincent, 2026-12-08: "Such/Filterfunktion um schnell eine Regel zu finden").
+  const shown = $derived(
+    app.rules.filter(
+      (r) =>
+        (!app.ruleNoName || !r.entry.comment.trim()) &&
+        ruleMatches({ nr: app.ruleNumbers.get(r.entry.rule) ?? 0, name: r.entry.comment, condition: whenLabel(r.entry.when), category: r.entry.category, note: r.entry.note }, app.ruleQuery),
+    ),
+  );
+  // What the search hides leaves the selection, so an action never touches a rule that isn't shown.
+  $effect(() => {
+    const ids = new Set(shown.map((r) => r.entry.rule));
+    const cur = app.selection;
+    if (cur && [...cur].some((id) => !ids.has(id))) {
+      const rest = [...cur].filter((id) => ids.has(id));
+      app.selection = rest.length ? new Set(rest) : null;
+    }
+  });
+  // "Namen vorschlagen" applies to the selected ones without a Name.
+  const unnamed = $derived(!!sel && app.rules.some((r) => sel.has(r.entry.rule) && !r.entry.comment.trim()));
 </script>
 
 <section class="box">
-  <div class="row">
+  <div class="row top">
     <button class="btn" disabled={app.busy || !!sel} aria-keyshortcuts={KEY.rule} onclick={() => (app.editingRule = '')}><Icon name="add" /><Mn text="Neue Regel" k={KEY.rule} /></button>
+    <label class="field search">
+      <span>Suche</span>
+      <input type="search" data-search bind:value={app.ruleQuery} autocomplete="off" placeholder="Nummer oder Text" />
+    </label>
   </div>
 </section>
 
@@ -19,14 +44,18 @@
   {#if app.rules.length === 0}
     <p class="muted">Noch keine Regeln.</p>
   {:else}
-    <RuleList {app} rules={app.rules} {sel} setSel={(n) => (app.selection = n)} ondelete={(id) => app.deleteRules(new Set([id]))} />
+    <RuleList {app} rules={shown} total={app.rules.length} sortable {sel} setSel={(n) => (app.selection = n)} ondelete={(id) => app.deleteRules(new Set([id]))}>
+      {#snippet tools()}
+        <button class="chip" class:selected={app.ruleNoName} aria-pressed={app.ruleNoName} onclick={() => (app.ruleNoName = !app.ruleNoName)}>Ohne Name</button>
+      {/snippet}
+    </RuleList>
+    {#if !shown.length}<p class="muted">Keine Regel passt.</p>{/if}
   {/if}
 </section>
 
 {#if sel}
   <div class="actions" role="toolbar" aria-label="Aktionen für die Auswahl">
-    <button aria-keyshortcuts={KEY.moveUp} disabled={app.busy} onclick={() => app.moveRules(sel, -1)}><Icon name="up" /><span><Mn text="Nach oben" k={KEY.moveUp} /></span></button>
-    <button aria-keyshortcuts={KEY.moveDown} disabled={app.busy} onclick={() => app.moveRules(sel, 1)}><Icon name="down" /><span><Mn text="Nach unten" k={KEY.moveDown} /></span></button>
+    <button aria-keyshortcuts={KEY.suggestName} disabled={app.busy || !unnamed} onclick={() => app.nameRules(sel)}><Icon name="badge" /><span><Mn text="Namen vorschlagen" k={KEY.suggestName} /></span></button>
     <button aria-keyshortcuts={KEY.delete} disabled={app.busy} onclick={() => app.deleteRules(sel)}><Icon name="delete" /><span><Mn text="Löschen" k={KEY.delete} /></span></button>
   </div>
 {/if}
@@ -40,6 +69,25 @@
   }
   .list > p {
     padding: 8px 16px;
+  }
+  .top {
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px 16px;
+  }
+  /* "Neue Regel" centred on the search field's line when both fit in one row. */
+  .top .btn {
+    align-self: flex-end;
+    margin-bottom: calc((var(--md-field-height) - 40px) / 2);
+  }
+  .search {
+    flex: 1 1 240px;
+    min-width: 0;
+  }
+  .chip.selected {
+    background: var(--md-primary);
+    color: var(--md-on-primary);
+    border-color: transparent;
   }
   .actions {
     position: fixed;

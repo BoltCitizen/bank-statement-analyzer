@@ -20,11 +20,11 @@ describe('consistency', () => {
     expect(files.filter((f) => f.src.includes('<CategoryFields')).map((f) => f.name).sort()).toEqual(['BulkCategory.svelte', 'RuleEditor.svelte']);
   });
 
-  it('one list of rules: in Regeln and in the selection\'s list "Regeln"', () => {
+  it('one list of rules: in Regeln and in the selection\'s list "Regel"', () => {
     expect(files.filter((f) => f.src.includes('<RuleList')).map((f) => f.name).sort()).toEqual(['Rules.svelte', 'SelectionList.svelte']);
   });
 
-  it('the transactions\' selection bar has no "Löschen" and no "entfernen": deleting is in the lists it opens (Vincent, 2026-12-08)', () => {
+  it('the transactions\' selection bar has no "Löschen" and no "entfernen": deleting is in what it opens (Vincent, 2026-12-08)', () => {
     const bar = files.find((f) => f.name === 'SelectionBar.svelte')!.src;
     expect(bar).not.toMatch(/text: '[^']*(Löschen|entfernen)/);
   });
@@ -35,6 +35,14 @@ describe('consistency', () => {
 
   it('dates are typed in the one date field (TT.MM.JJJJ in every browser language), never the browser\'s own', () => {
     for (const f of files) if (f.name !== 'DateField.svelte') expect(f.src, f.name).not.toMatch(/type="date"/);
+  });
+
+  it('one icon, one meaning: the funnel filters columns, "rule" is the rules, "label" Manuell, "list" the Umsätze view', () => {
+    const users = (icon: string) => files.filter((f) => new RegExp(`(name="|icon: ')${icon}['"]`).test(f.src)).map((f) => f.name).sort();
+    expect(users('filter')).toEqual(['TableSettings.svelte', 'TxTable.svelte']);
+    expect(users('rule')).toEqual(['Nav.svelte', 'SelectionBar.svelte']);
+    expect(users('label')).toEqual(['SelectionBar.svelte']);
+    expect(users('list')).toEqual(['Nav.svelte']);
   });
 
   it('back arrows and close icons are icons, never characters', () => {

@@ -68,8 +68,8 @@ test('a transaction entered by hand is marked "Virtuell", without ≈, and takes
   await expect(edit.getByLabel('An')).toHaveValue('Online-Shop');
   await edit.getByRole('button', { name: 'Schließen' }).click();
   await list.getByRole('button', { name: 'Zurück' }).click();
-  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
-  const dialog = page.getByRole('dialog', { name: /Kategorie · 1/ });
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Manuell' }).click();
+  const dialog = page.getByRole('dialog', { name: /Manuell · 1/ });
   await picker(page).getByLabel('Suche').fill('#Einkauf');
   await picker(page).getByLabel('Suche').press('Enter');
   await dialog.getByRole('button', { name: 'Speichern' }).click();

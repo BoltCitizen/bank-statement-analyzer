@@ -9,15 +9,13 @@
    * 2026-12-07: no bar on top; the count and "Alle" sit at the head of the list, see SelectAll).
    * Every action on transactions starts from here; a tap outside selection mode only shows the details.
    * The selection ends when its last row is taken out, with "Alle" unchecked, the back gesture or Escape.
-   * onrule: how a rule starts from the chosen ones. decided: the list can hold categorized transactions (not
-   * Kategorisieren), so it has "Regeln" and "Manuell".
+   * onrule: how a new rule starts from the chosen ones (Kategorisieren falls back to the group's Kriterium).
    */
   let {
     app,
     skip = false,
-    decided = true,
     onrule = (ids) => app.newRuleFrom(ids),
-  }: { app: App; skip?: boolean; decided?: boolean; onrule?: (ids: string[]) => void } = $props();
+  }: { app: App; skip?: boolean; onrule?: (ids: string[]) => void } = $props();
 
   const sel = $derived(app.selection);
   const ids = $derived(sel ? [...sel] : []);
@@ -36,18 +34,15 @@
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   });
-  // What the lists "Regeln", "Manuell" and "Virtuell" would hold; an empty one is greyed out.
+  // "Regel" lists the rules deciding some of them, else it starts a new rule at once; "Virtuell" is greyed out
+  // without a hand-entered one.
   const someRule = $derived(ids.some((id) => !!app.effective.get(id)?.rule));
-  const someManual = $derived(ids.some((id) => !!app.categories.get(id)?.category));
   const someVirtual = $derived(!!sel && app.transactions.some((t) => t.virtual && sel.has(t.id)));
-  const list = (kind: 'rules' | 'manual' | 'virtual') => (app.listing = { kind, ids });
 
   interface Action {
     icon: IconName;
     text: string;
     k: string;
-    /** Accessible name when the label is shorter. */
-    label?: string;
     disabled: boolean;
     run: () => void;
   }
@@ -56,21 +51,18 @@
   const actions = $derived.by(() => {
     const none = app.busy || !ids.length;
     const one = ids.length === 1;
+    // One action per way a category comes about (Vincent, 2026-12-08: "Kategorie" and "Manuell" side by side
+    // confused, rules set categories too): "Manuell" sets or deletes the category set by hand, "Regel" changes,
+    // deletes or adds the rules. "Löschen" is only inside them, never in this bar.
     const out: Action[] = [
-      { icon: 'category', text: 'Kategorie', k: KEY.category, disabled: none, run: () => (app.pickingMany = ids) },
-      { icon: 'add', text: 'Regel', k: KEY.rule, label: 'Regel erstellen', disabled: none, run: () => onrule(ids) },
+      { icon: 'label', text: 'Manuell', k: KEY.manual, disabled: none, run: () => (app.pickingMany = ids) },
+      { icon: 'rule', text: 'Regel', k: KEY.rule, disabled: none, run: () => (someRule ? (app.listing = { kind: 'rules', ids }) : onrule(ids)) },
       { icon: 'flag', text: 'Nachverfolgen', k: KEY.followUp, disabled: none, run: () => (app.followingUp = ids) },
+      { icon: 'receipt', text: 'Details', k: KEY.details, disabled: app.busy || !one, run: () => ((app.picking = ids[0] ?? null), (app.selection = null)) },
     ];
-    // Separate lists to change or delete what already decides the selected ones (Vincent, 2026-12-08): the rules,
-    // the manual categories. "Löschen" is only inside them, never in this bar.
-    if (decided) {
-      out.push({ icon: 'filter', text: 'Regeln', k: KEY.rules, disabled: app.busy || !someRule, run: () => list('rules') });
-      out.push({ icon: 'hand', text: 'Manuell', k: KEY.manual, disabled: app.busy || !someManual, run: () => list('manual') });
-    }
-    out.push({ icon: 'list', text: 'Details', k: KEY.details, disabled: app.busy || !one, run: () => ((app.picking = ids[0] ?? null), (app.selection = null)) });
     if (skip) out.push({ icon: 'skip', text: 'Überspringen', k: KEY.skip, disabled: !ids.length, run: () => app.skip(ids) });
-    // The ones entered by hand, to change or delete them (Vincent, 2026-12-08: like the rules and manual ones).
-    out.push({ icon: 'note', text: 'Virtuell', k: KEY.virtual, disabled: app.busy || !someVirtual, run: () => list('virtual') });
+    // The ones entered by hand, to change or delete them (Vincent, 2026-12-08).
+    out.push({ icon: 'note', text: 'Virtuell', k: KEY.virtual, disabled: app.busy || !someVirtual, run: () => (app.listing = { kind: 'virtual', ids }) });
     return out;
   });
   // Material: as many actions in the bar as fit its width, the rest under "Mehr" (Vincent, 2026-12-07: "am PC
@@ -87,7 +79,7 @@
 {#if sel}
   <div class="actions" role="toolbar" aria-label="Aktionen für die Auswahl">
     {#each direct as a (a.text)}
-      <button aria-label={a.label} aria-keyshortcuts={a.k} disabled={a.disabled} onclick={a.run}><Icon name={a.icon} /><span><Mn text={a.text} k={a.k} /></span></button>
+      <button aria-keyshortcuts={a.k} disabled={a.disabled} onclick={a.run}><Icon name={a.icon} /><span><Mn text={a.text} k={a.k} /></span></button>
     {/each}
     {#if rest.length}
       <div class="more">
@@ -96,7 +88,7 @@
           <button class="scrim" aria-label="Menü schließen" onclick={() => (menu = false)}></button>
           <ul class="menu" role="menu" aria-label="Weitere Aktionen">
             {#each rest as a (a.text)}
-              <li><button role="menuitem" aria-label={a.label} aria-keyshortcuts={a.k} disabled={a.disabled} onclick={() => ((menu = false), a.run())}><Icon name={a.icon} /><span><Mn text={a.text} k={a.k} /></span></button></li>
+              <li><button role="menuitem" aria-keyshortcuts={a.k} disabled={a.disabled} onclick={() => ((menu = false), a.run())}><Icon name={a.icon} /><span><Mn text={a.text} k={a.k} /></span></button></li>
             {/each}
           </ul>
         {/if}

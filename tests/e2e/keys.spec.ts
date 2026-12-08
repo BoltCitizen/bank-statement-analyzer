@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { deviceLine, openWith, picker } from './helpers';
+import { choosePeriod, deviceLine, openWith, picker } from './helpers';
 
 // Keyboard work on the PC (Vincent, 2026-12-07): arrows, Space, A ("Alle", Vincent 2026-12-08: not Ctrl+A), letters underlined in the label, Ctrl+Enter, Escape.
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
@@ -67,8 +67,8 @@ test('arrows, Space and A select; K, a typed category, ↓ and Ctrl+Enter catego
   await page.keyboard.press('Space'); // takes the focused row out again
   await expect(page.getByTestId('selected-count')).toHaveText('1');
   unique(await letters(page));
-  await page.keyboard.press('k');
-  const dialog = page.getByRole('dialog', { name: /Kategorie · 1/ });
+  await page.keyboard.press('m');
+  const dialog = page.getByRole('dialog', { name: /Manuell · 1/ });
   await expect(picker(page).getByLabel('Suche')).toBeFocused();
   await page.keyboard.type('#Wohnen');
   await page.keyboard.press('Enter');
@@ -81,7 +81,7 @@ test('arrows, Space and A select; K, a typed category, ↓ and Ctrl+Enter catego
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('a');
   await expect(page.getByTestId('selected-count')).toHaveText('5');
-  await page.keyboard.press('k');
+  await page.keyboard.press('m');
   await page.keyboard.type('woh');
   await page.keyboard.press('ArrowDown');
   await expect(picker(page).getByRole('list', { name: 'Kategorien' }).getByRole('button', { name: '1 Wohnen', exact: true })).toHaveClass(/active/);
@@ -141,7 +141,7 @@ test('H opens "Mehr", Escape closes the menu first, then ends the selection; N w
   await expect(bar.getByRole('button', { name: 'Mehr' })).toHaveCount(0);
   await expect(bar.getByRole('button', { name: 'Manuell' })).toBeVisible();
   unique(await letters(page));
-  await page.setViewportSize({ width: 600, height: 720 });
+  await page.setViewportSize({ width: 560, height: 720 });
   await expect(bar.getByRole('button', { name: 'Mehr' })).toBeVisible();
   await page.keyboard.press('h'); // "Mehr" (M is "Manuell")
   const menu = page.getByRole('menu', { name: 'Weitere Aktionen' });
@@ -185,9 +185,9 @@ test('1 to 5 switch the view; in Kategorisieren Ü skips the group and R makes a
   unique(await letters(page));
 });
 
-test('Statistik: the category screen has its letters; Escape ends the selection first, then closes the screen', async ({ page }) => {
+test('Auswertung: the category screen has its letters; Escape ends the selection first, then closes the screen', async ({ page }) => {
   await page.keyboard.press('3');
-  await page.getByRole('radio', { name: 'Alles' }).click();
+  await choosePeriod(page, 'Alles');
   await page.getByTestId('stat-row').first().getByRole('button').first().click();
   await page.getByTestId('stat-row').nth(1).getByRole('button').first().click();
   const screen = page.getByRole('dialog', { name: 'Ausgaben' });
@@ -204,10 +204,27 @@ test('Statistik: the category screen has its letters; Escape ends the selection 
   await expect(screen).toBeHidden();
 });
 
-test('M opens the selection\'s list "Manuell"; in it A selects and L deletes; Escape closes it, then ends the selection', async ({ page }) => {
+test('Auswertung: the screen "Zeitraum" has its letters; Ctrl+Enter applies, Escape discards', async ({ page }) => {
+  await page.keyboard.press('3');
+  await page.getByTestId('period-field').click();
+  const screen = page.getByRole('dialog', { name: 'Zeitraum' });
+  await expect(screen).toBeVisible();
+  unique(await letters(page));
+  await screen.getByRole('radio', { name: 'Jahr', exact: true }).check();
+  await page.keyboard.press('Escape');
+  await expect(screen).toBeHidden();
+  await expect(page.getByTestId('period')).toHaveText(/^Monat · /);
+  await page.getByTestId('period-field').click();
+  await screen.getByRole('radio', { name: 'Jahr', exact: true }).check();
+  await page.keyboard.press('Control+Enter');
+  await expect(screen).toBeHidden();
+  await expect(page.getByTestId('period')).toHaveText(/^Jahr · /);
+});
+
+test('M opens "Manuell": Ctrl+Enter saves the category, L deletes it again and ends the selection', async ({ page }) => {
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Space');
-  await page.keyboard.press('k');
+  await page.keyboard.press('m');
   await picker(page).getByLabel('Suche').fill('#Wohnen');
   await picker(page).getByLabel('Suche').press('Enter');
   await page.keyboard.press('Control+Enter');
@@ -216,17 +233,11 @@ test('M opens the selection\'s list "Manuell"; in it A selects and L deletes; Es
   await expect(page.getByTestId('selected-count')).toHaveText('1');
   unique(await letters(page));
   await page.keyboard.press('m');
-  const list = page.getByRole('dialog', { name: /^Manuell · / });
-  await expect(list).toBeVisible();
-  await page.keyboard.press('a');
-  await expect(list.getByTestId('selected-count')).toHaveText('1');
+  const dialog = page.getByRole('dialog', { name: /^Manuell · / });
+  await expect(dialog).toBeVisible();
   unique(await letters(page));
   await page.keyboard.press('l');
-  await expect(list.getByText('Keiner dieser Umsätze ist manuell kategorisiert.')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(list).toBeHidden();
-  await expect(page.getByTestId('selected-count')).toHaveText('1');
-  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
   await expect(page.getByTestId('selected-count')).toHaveCount(0);
   await expect(page.getByTestId('tx').filter({ hasText: 'Wohnen' })).toHaveCount(0);
 });
@@ -236,20 +247,20 @@ test('phone: no letters underlined (Vincent, 2026-12-07: PC only)', async ({ pag
   await page.getByRole('dialog', { name: 'Umsatz' }).getByRole('button', { name: 'Schließen' }).click();
   await page.getByRole('checkbox', { name: 'Alle markieren' }).click();
   const k = page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).locator('.mn').first();
-  await expect(k).toHaveText('K');
+  await expect(k).toHaveText('M');
   await expect(k).toHaveCSS('text-decoration-line', 'none');
 });
 
-test('Statistik: Ä changes the Name of a category; its dialog has its letters', async ({ page }) => {
+test('Auswertung: Ä changes the Name of a category; its dialog has its letters', async ({ page }) => {
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Space');
-  await page.keyboard.press('k');
+  await page.keyboard.press('m');
   await page.keyboard.type('Ausgaben > BVE');
   await page.keyboard.press('Enter');
   await page.keyboard.press('Control+Enter');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.keyboard.press('3');
-  await page.getByRole('radio', { name: 'Alles' }).click();
+  await choosePeriod(page, 'Alles');
   await page.getByRole('button', { name: 'Unterkategorien zeigen: Ausgaben' }).click();
   await page.getByTestId('stat-row').filter({ hasText: 'BVE' }).getByRole('button').first().click();
   const screen = page.getByRole('dialog', { name: 'BVE' });

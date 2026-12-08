@@ -16,7 +16,7 @@ test('"Neue Kategorie" creates what is typed, then it is offered for the next on
   const rows = page.getByTestId('tx');
   // A long press selects; "Kategorie" in the bar opens the dialog, and "Kategorie wählen" opens on top at once.
   await longPress(page, rows.nth(1).getByRole('button'));
-  await bar(page).getByRole('button', { name: 'Kategorie' }).click();
+  await bar(page).getByRole('button', { name: 'Manuell' }).click();
   const dialog = categoryDialog(page);
   const pick = picker(page);
   await expect(pick.getByLabel('Suche')).toBeFocused(); // keyboard up when the screen opens
@@ -33,7 +33,7 @@ test('"Neue Kategorie" creates what is typed, then it is offered for the next on
   await expect(rows.nth(1)).toContainText('Ausgaben · Wohnen');
 
   await longPress(page, rows.nth(2).getByRole('button'));
-  await bar(page).getByRole('button', { name: 'Kategorie' }).click();
+  await bar(page).getByRole('button', { name: 'Manuell' }).click();
   // Levels: a node opens its level, a leaf is chosen at once (Vincent, 2026-12-07: no second tap at the bottom).
   await pick.getByRole('group', { name: 'Ebene' }).getByRole('button', { name: 'Ausgaben ›' }).click();
   await expect(pick.getByTestId('category-path')).toHaveText(/Alle\s*›\s*Ausgaben/);
@@ -46,7 +46,7 @@ test('"Neue Kategorie" creates what is typed, then it is offered for the next on
 
   // A typo finds it too.
   await longPress(page, rows.nth(3).getByRole('button'));
-  await bar(page).getByRole('button', { name: 'Kategorie' }).click();
+  await bar(page).getByRole('button', { name: 'Manuell' }).click();
   await pick.getByLabel('Suche').fill('wohnem');
   await pick.getByLabel('Suche').press('Tab');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
@@ -64,7 +64,7 @@ test('"Neue Kategorie" creates what is typed, then it is offered for the next on
 test('the path and the back arrow go up one level; "Neue Kategorie" creates under the open level', async ({ page }) => {
   const rows = page.getByTestId('tx');
   await longPress(page, rows.nth(1).getByRole('button'));
-  await bar(page).getByRole('button', { name: 'Kategorie' }).click();
+  await bar(page).getByRole('button', { name: 'Manuell' }).click();
   const dialog = categoryDialog(page);
   const pick = picker(page);
   await pick.getByLabel('Suche').fill('Ausgaben > Wohnen > Strom');
@@ -73,7 +73,7 @@ test('the path and the back arrow go up one level; "Neue Kategorie" creates unde
   await expect(rows.nth(1)).toContainText('Ausgaben · Wohnen · Strom');
 
   await longPress(page, rows.nth(2).getByRole('button'));
-  await bar(page).getByRole('button', { name: 'Kategorie' }).click();
+  await bar(page).getByRole('button', { name: 'Manuell' }).click();
   const level = pick.getByRole('group', { name: 'Ebene' });
   await level.getByRole('button', { name: 'Ausgaben ›' }).click();
   await level.getByRole('button', { name: 'Wohnen ›' }).click(); // has a level below: opens it
@@ -110,8 +110,8 @@ test('Kommentar and Nachverfolgen go with the category, as one step', async ({ p
   const rows = page.getByTestId('tx');
   await longPress(page, rows.nth(1).getByRole('button'));
   await rows.nth(2).getByRole('button').click();
-  await bar(page).getByRole('button', { name: 'Kategorie' }).click();
-  const dialog = page.getByRole('dialog', { name: /Kategorie · 2/ });
+  await bar(page).getByRole('button', { name: 'Manuell' }).click();
+  const dialog = page.getByRole('dialog', { name: /Manuell · 2/ });
   await picker(page).getByLabel('Suche').fill('#Wohnen');
   await picker(page).getByLabel('Suche').press('Enter');
   // Kategorie, Kommentar, Nachverfolgen: the same order as in the rule editor (Vincent, 2026-12-07).
@@ -138,14 +138,14 @@ test('a typo never creates a category: "Meintest du …?" comes first; "Ohne" cl
   const dialog = categoryDialog(page);
   const pick = picker(page);
   await longPress(page, row.getByRole('button'));
-  await bar(page).getByRole('button', { name: 'Kategorie' }).click();
+  await bar(page).getByRole('button', { name: 'Manuell' }).click();
   await pick.getByLabel('Suche').fill('Karte');
   await expect(pick.getByRole('button', { name: 'Neue Kategorie' })).toBeEnabled();
   await pick.getByLabel('Suche').press('Enter'); // nothing similar exists: Enter creates
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(row).toContainText('Karte');
   await longPress(page, row.getByRole('button'));
-  await bar(page).getByRole('button', { name: 'Kategorie' }).click();
+  await bar(page).getByRole('button', { name: 'Manuell' }).click();
   await expect(pick).toHaveCount(0); // they share a category already: the field shows it, no screen on top
   await expect(dialog.getByTestId('category-value')).toHaveText('Karte');
   await dialog.getByTestId('category-field').click();
@@ -156,7 +156,7 @@ test('a typo never creates a category: "Meintest du …?" comes first; "Ohne" cl
   await expect(dialog).toBeHidden();
   await expect(row).toContainText('Karte');
   await longPress(page, row.getByRole('button'));
-  await bar(page).getByRole('button', { name: 'Kategorie' }).click();
+  await bar(page).getByRole('button', { name: 'Manuell' }).click();
   await dialog.getByTestId('category-field').click();
   await pick.getByLabel('Suche').fill('Kaarte');
   await pick.getByLabel('Suche').press('Enter'); // Enter takes the near miss, it never creates "Kaarte"
@@ -165,7 +165,7 @@ test('a typo never creates a category: "Meintest du …?" comes first; "Ohne" cl
   await expect(page.getByTestId('tx').filter({ hasText: 'Kaarte' })).toHaveCount(0);
   await expect(row).toContainText('Karte');
   await longPress(page, row.getByRole('button'));
-  await bar(page).getByRole('button', { name: 'Kategorie' }).click();
+  await bar(page).getByRole('button', { name: 'Manuell' }).click();
   await dialog.getByTestId('category-field').click();
   await pick.getByRole('button', { name: 'Ohne' }).click();
   await expect(dialog.getByTestId('category-value')).toHaveText('Ohne');
@@ -175,7 +175,7 @@ test('a typo never creates a category: "Meintest du …?" comes first; "Ohne" cl
 
 test('the back gesture closes the picker, then the dialog, without a change', async ({ page }) => {
   await longPress(page, page.getByTestId('tx').first().getByRole('button'));
-  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Kategorie' }).click();
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Manuell' }).click();
   await expect(picker(page)).toBeVisible();
   await page.goBack();
   await expect(picker(page)).toBeHidden();
@@ -192,7 +192,7 @@ test('names keep case and spaces; a number chooses a category; new ones get the 
   const search = pick.getByLabel('Suche');
   const choose = async (row: number, typed: string, how: 'new' | 'Enter') => {
     await longPress(page, rows.nth(row).getByRole('button'));
-    await bar(page).getByRole('button', { name: 'Kategorie' }).click();
+    await bar(page).getByRole('button', { name: 'Manuell' }).click();
     await search.fill(typed);
     if (how === 'new') await pick.getByRole('button', { name: 'Neue Kategorie' }).click();
     else await search.press('Enter');
@@ -209,7 +209,7 @@ test('names keep case and spaces; a number chooses a category; new ones get the 
   // Every category shows its number, fixed when it was first saved: the next free one on its level; "1.1" and Enter
   // choose it. Nothing typed: the list in the order of the numbers.
   await longPress(page, rows.nth(3).getByRole('button'));
-  await bar(page).getByRole('button', { name: 'Kategorie' }).click();
+  await bar(page).getByRole('button', { name: 'Manuell' }).click();
   const list = pick.getByRole('list', { name: 'Kategorien' });
   await expect(list.getByRole('button')).toHaveText(['1.1 Freizeit · Sport & Gesundheit', '2.1 Ausgaben · BVE']);
   // The old hyphenated spelling is the same category, not a new one.

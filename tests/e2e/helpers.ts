@@ -50,8 +50,8 @@ export async function barAction(page: Page, name: string): Promise<Locator> {
 
 /** "Kategorie wählen", the category's own screen above the Kategorie dialog or the rule editor. */
 export const picker = (page: Page): Locator => page.getByRole('dialog', { name: 'Kategorie wählen' });
-/** The "Kategorie" dialog for the selection. */
-export const categoryDialog = (page: Page): Locator => page.getByRole('dialog', { name: /^Kategorie · / });
+/** The "Manuell" dialog for the selection (its category set by hand). */
+export const categoryDialog = (page: Page): Locator => page.getByRole('dialog', { name: /^Manuell · / });
 
 /** A synthetic DKB statement with n made-up transactions (no real data), for long lists. */
 export function syntheticCsv(n: number): Buffer {
@@ -66,4 +66,17 @@ export function syntheticCsv(n: number): Buffer {
     lines.push(`"${ds}";"${ds}";"Gebucht";"Kim Muster";"Laden ${i % 150}";"Einkauf ${i}";"Ausgang";"DE${1000 + (i % 150)}";"-${(i % 97) + 1},${cents}";"";"";"KR${i}"`);
   }
   return Buffer.from(head + lines.join('\n') + '\n');
+}
+
+/**
+ * Chooses a period in Auswertung on the screen "Zeitraum" (Vincent, 2026-12-08) and applies it with "Übernehmen";
+ * set may fill the fields of "Letzte" or "Von–Bis" first.
+ */
+export async function choosePeriod(page: Page, name: string, set?: (screen: Locator) => Promise<void>): Promise<void> {
+  await page.getByTestId('period-field').click();
+  const screen = page.getByRole('dialog', { name: 'Zeitraum' });
+  await screen.getByRole('radio', { name, exact: true }).check();
+  if (set) await set(screen);
+  await screen.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(screen).toBeHidden();
 }

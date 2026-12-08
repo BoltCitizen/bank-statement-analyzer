@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { deviceLine, openWith, syntheticCsv } from './helpers';
+import { choosePeriod, deviceLine, openWith, syntheticCsv } from './helpers';
 
 // "Alle Listen gleich" (Vincent, 2026-12-07): every transaction list is the same table with the same head row and functions.
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
@@ -43,7 +43,7 @@ test('every list has the same table; each list filters its own rows', async ({ p
   await nav(page, 'Kategorisieren').click();
   await group.getByTestId('filter-chip').getByRole('button', { name: 'Filter entfernen: Betrag' }).click();
   await page.getByRole('checkbox', { name: 'Alle markieren' }).click();
-  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Regel erstellen' }).click();
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Regel' }).click();
   const editor = page.getByRole('dialog', { name: 'Neue Regel' });
   if (info.project.name === 'phone') await editor.getByRole('button', { name: /Betroffene Umsätze/ }).click(); // open beside the fields on wide windows
   await sameTable(editor.getByTestId('rule-tx-list'));
@@ -55,9 +55,9 @@ test('every list has the same table; each list filters its own rows', async ({ p
   await expect(editor).toBeVisible();
   await editor.getByRole('button', { name: 'Schließen' }).click();
 
-  // Statistik.
-  await nav(page, 'Statistik').click();
-  await page.getByRole('radio', { name: 'Alles' }).click();
+  // Auswertung.
+  await nav(page, 'Auswertung').click();
+  await choosePeriod(page, 'Alles');
   await page.getByTestId('stat-row').first().getByRole('button').first().click(); // Ohne Kategorie
   await page.getByTestId('stat-row').nth(1).getByRole('button').first().click(); // · Ausgaben, its bookings on their own screen
   await sameTable(page.getByRole('dialog', { name: 'Ausgaben' }).getByTestId('stat-tx-list'));
@@ -158,4 +158,19 @@ test('a long list builds its rows in steps; scrolling, End and A still reach all
   await expect(rows).toHaveCount(600);
   await page.keyboard.press('a');
   await expect(page.getByTestId('selected-count')).toHaveText('600');
+});
+
+test('PC: the header and the tabs stay at the top while the page scrolls (Vincent, 2026-12-08)', async ({ page }, info) => {
+  test.skip(info.project.name !== 'laptop', 'the phone has its bar at the bottom');
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: syntheticCsv(300) });
+  await expect(page.getByTestId('tx').first()).toBeVisible();
+  const nav = page.getByRole('navigation', { name: 'Ansichten' });
+  const at = await nav.boundingBox();
+  await page.mouse.wheel(0, 3000);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(1000);
+  expect(await nav.boundingBox()).toEqual(at);
+  await expect(page.getByRole('button', { name: 'Rückgängig' })).toBeInViewport();
+  await nav.getByRole('button', { name: 'Regeln' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Regeln');
 });

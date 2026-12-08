@@ -63,7 +63,7 @@ describe('migration of the Python app state files', () => {
       ruleMinDigits: 3,
       ruleUmsatztyp: false,
     });
-    // Einstellungen → "Regel erstellen": the newest choice wins.
+    // Einstellungen → "Neue Regel": the newest choice wins.
     await f.record([{ type: 'ruleSettings', umsatztyp: true }]);
     expect(f.state.groupSettings.ruleUmsatztyp).toBe(true);
     // Taken back into grouping by hand, and "Gruppieren nach" changed: both stay.

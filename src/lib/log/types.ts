@@ -155,13 +155,13 @@ export interface GroupColumnsEntry extends Base {
   columns: string[];
 }
 
-/** Einstellungen → "Regel erstellen": whether proposals include the Umsatztyp. The newest one wins. */
+/** Einstellungen → "Neue Regel": whether proposals include the Umsatztyp. The newest one wins. */
 export interface RuleSettingsEntry extends Base {
   type: 'ruleSettings';
   umsatztyp: boolean;
 }
 
-/** Consumer price index values from a file the user imported (Statistik → Inflation). A later import wins per month. */
+/** Consumer price index values from a file the user imported (Auswertung → Inflation). A later import wins per month. */
 export interface CpiEntry extends Base {
   type: 'cpi';
   /** File name, for display only. */
