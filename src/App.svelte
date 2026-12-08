@@ -22,6 +22,7 @@
   import ColumnFilter from './ui/ColumnFilter.svelte';
   import type { App } from './lib/app.svelte';
   import { tick } from 'svelte';
+  import { KEY } from './lib/shortcuts';
   import { altLetter, isTyping, keyScope, selectAllBox, shortcutTarget, startRow, usable } from './lib/keys';
 
   let { app, testBuild = false }: { app: App; testBuild?: boolean } = $props();
@@ -91,15 +92,15 @@
       return;
     }
     if (ctrl && !e.altKey) {
-      const k = e.key.toLowerCase();
-      if (k === 'z' && !e.shiftKey) return press(shortcutTarget(scope, 'Control+Z'));
-      if (k === 'a') {
-        // All rows of the list with the focus (or the first list); the box does it, so it is one path.
-        const box = selectAllBox(scope, e.target);
-        if (!box) return;
-        e.preventDefault();
-        if (!box.checked && usable(box)) box.click();
-      }
+      if (e.key.toLowerCase() === 'z' && !e.shiftKey) return press(shortcutTarget(scope, KEY.undo));
+      return;
+    }
+    if (!e.altKey && !e.repeat && e.key.toLowerCase() === KEY.selectAll.toLowerCase()) {
+      // "A": all rows of the list with the focus (or the first list); the box does it, so it is one path.
+      const box = selectAllBox(scope, e.target);
+      if (!box || !usable(box)) return;
+      e.preventDefault();
+      if (!box.checked) box.click();
       return;
     }
     if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.altKey) {

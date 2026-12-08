@@ -82,6 +82,12 @@ describe('grouping for "Kategorisieren"', () => {
       ({ ...txs[1]!, id: purpose, purpose, row: { ...txs[1]!.row, Verwendungszweck: purpose } }) as (typeof txs)[number];
     expect(suggestCondition([plate('Parken AB CD 1234 Garage'), plate('AB CD 1234 Tankstelle')])).toContain('verwendungszweck contains "AB CD 1234"');
     expect(suggestCondition([plate('Parken AB-CD 1234 Garage'), plate('AB CD 1234 Tankstelle')])).toContain('verwendungszweck contains "AB" AND verwendungszweck contains "CD 1234"');
+    // A payment to a shop and its refund: the shop is "Partei" (on either side), the account holder never is (Vincent, 2026-12-08).
+    const pay = (id: string, cents: number, payer: string, payee: string) =>
+      ({ ...txs[1]!, id, amountCents: cents, payer, payee, row: { ...txs[1]!.row, 'Zahlungspflichtige*r': payer, 'Zahlungsempfänger*in': payee, Verwendungszweck: `Bestellung ${id}` } }) as (typeof txs)[number];
+    const both = suggestCondition([pay('a', -2500, 'Kim Muster', 'Zahldienst Europa S.à r.l.'), pay('b', 2500, 'Zahldienst Europa S.à r.l.', 'Kim Muster')]);
+    expect(both).toContain('zahlungspartei is "Zahldienst Europa S.à r.l."');
+    expect(both).not.toContain('Kim');
     // "Nie vorschlagen" fragments are left out.
     expect(suggestCondition(txs.slice(1, 3), [exclusionKey('verwendungszweck', 'contract'), exclusionKey('umsatztyp', 'ausgang')], withType)).toBe(
       'zahlungspflichtiger is "usher" AND zahlungsempfaenger is "LaNdLoRd" AND verwendungszweck contains "Nr. 123.456" AND iban is "DE987" AND glaeubiger_id is "DE876" AND mandatsreferenz is "MREF-1010101"',

@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { deviceLine, openWith, picker } from './helpers';
 
-// Keyboard work on the PC (Vincent, 2026-12-07): arrows, Space, Ctrl+A, letters underlined in the label, Ctrl+Enter, Escape.
+// Keyboard work on the PC (Vincent, 2026-12-07): arrows, Space, A ("Alle", Vincent 2026-12-08: not Ctrl+A), letters underlined in the label, Ctrl+Enter, Escape.
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 
 test.beforeEach(async ({ page }, info) => {
@@ -40,7 +40,8 @@ async function letters(page: Page): Promise<string[]> {
       if ((el as HTMLButtonElement).disabled || el.closest('[inert]') || !shown(el)) continue;
       for (const k of el.getAttribute('aria-keyshortcuts')!.split(/\s+/)) {
         if (k.length !== 1 || /\d/.test(k)) continue;
-        const mn = el.querySelector('.mn');
+        // A check box is labelled by its label: the letter is underlined there ("Alle").
+        const mn = (el.matches('input') ? (el.closest('label') ?? el) : el).querySelector('.mn');
         if (mn?.textContent?.toLowerCase() !== k.toLowerCase()) throw new Error(`"${k}" is not underlined in "${el.textContent}"`);
         if (getComputedStyle(mn).textDecorationLine !== 'underline') throw new Error(`"${k}" has no underline`);
         out.push(k.toLowerCase());
@@ -51,7 +52,7 @@ async function letters(page: Page): Promise<string[]> {
 }
 const unique = (keys: string[]) => expect(keys.length, keys.join(' ')).toBe(new Set(keys).size);
 
-test('arrows, Space and Ctrl+A select; K, a typed category, ↓ and Ctrl+Enter categorize; Ctrl+Z undoes', async ({ page }) => {
+test('arrows, Space and A select; K, a typed category, ↓ and Ctrl+Enter categorize; Ctrl+Z undoes', async ({ page }) => {
   const rows = page.getByTestId('tx');
   await page.keyboard.press('ArrowDown');
   await expect(rows.nth(0).getByRole('button')).toBeFocused();
@@ -76,9 +77,9 @@ test('arrows, Space and Ctrl+A select; K, a typed category, ↓ and Ctrl+Enter c
   await expect(dialog).toBeHidden();
   await expect(rows.nth(1)).toContainText('Wohnen');
 
-  // Ctrl+A selects the whole list; the category is found by typing and ↓.
+  // A selects the whole list; the category is found by typing and ↓.
   await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Control+a');
+  await page.keyboard.press('a');
   await expect(page.getByTestId('selected-count')).toHaveText('5');
   await page.keyboard.press('k');
   await page.keyboard.type('woh');
@@ -116,7 +117,7 @@ test('M opens "Mehr", Escape closes the menu first, then ends the selection; N w
   unique(await letters(page));
   await page.setViewportSize({ width: 600, height: 720 });
   await expect(bar.getByRole('button', { name: 'Mehr' })).toBeVisible();
-  await page.keyboard.press('m');
+  await page.keyboard.press('h'); // "Mehr" (M is "Manuell entfernen")
   const menu = page.getByRole('menu', { name: 'Weitere Aktionen' });
   await expect(menu).toBeVisible();
   unique(await letters(page));
@@ -146,7 +147,7 @@ test('1 to 5 switch the view; in Kategorisieren Ü skips the group and R makes a
   await page.keyboard.press('z'); // "Übersprungene zurückholen"
   await expect(label).toHaveText(first!);
   await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Control+a');
+  await page.keyboard.press('a');
   unique(await letters(page));
   await page.keyboard.press('r');
   const editor = page.getByRole('dialog', { name: 'Neue Regel' });
