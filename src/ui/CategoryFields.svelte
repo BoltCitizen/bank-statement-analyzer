@@ -28,7 +28,7 @@
     followUp?: string;
     /** Offer "Ohne" (clears the category). */
     allowNone?: boolean;
-    /** Offer archived categories after the chip "Archivierte" (only "Manuell": no rule may lead to them). */
+    /** Offer closed Vorgänge after the chip "Abgeschlossene" (only "Manuell": no rule may lead to them). */
     archived?: boolean;
     /** Open "Kategorie wählen" at once (the dialog is there to choose one). */
     autoOpen?: boolean;

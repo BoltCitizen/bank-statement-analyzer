@@ -68,8 +68,7 @@ test('totals per category and period, derived from the bookings', async ({ page 
   await expect(rows.nth(1)).toContainText('−8.400,40 €');
 
   // "Löschen" (Vincent's choice "Zuordnungen entfernen"): manual categories go, rules giving it are deleted; one step.
-  // The status also says why "Archivieren" is greyed out (Vincent, 2026-12-08: no rule may lead into an archived one).
-  await expect(screen.getByTestId('statcat-status')).toHaveText('Löschen entfernt 1 manuelle Zuordnung und 1 Regel. Archivieren geht nicht, solange eine Regel hierher führt.');
+  await expect(screen.getByTestId('statcat-status')).toHaveText('Löschen entfernt 1 manuelle Zuordnung und 1 Regel.');
   await screen.getByRole('button', { name: 'Löschen' }).click();
   await expect(screen).toBeHidden();
   await expect(rows).toHaveCount(1);

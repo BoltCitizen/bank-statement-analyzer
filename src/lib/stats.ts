@@ -305,11 +305,17 @@ export const UNCATEGORIZED = 'Ohne Kategorie';
 /** The row for bookings put on a category that has sub-categories (Vincent, 2026-12-08: "soll nicht, aber passiert"). */
 export const NO_SUBCATEGORY = 'Ohne Unterkategorie';
 /**
- * The row for the bookings of a category's archived sub-categories, while they are hidden (Vincent, 2026-12-08: they
- * count into their Oberkategorie but are not shown separately). Only when the category has other sub-categories shown;
- * otherwise they are its own bookings.
+ * The row for the bookings of a category's Vorgänge that "Vorgänge" does not show (Vincent, 2026-12-08: they count into
+ * their Oberkategorie but are not shown separately), named by what it holds. Only when the category has other
+ * sub-categories shown; otherwise they are its own bookings.
  */
-export const ARCHIVED_ROW = 'Archiviert';
+export const HIDDEN_ROW: Record<'open' | 'closed' | 'both', string> = { closed: 'Abgeschlossene Vorgänge', open: 'Offene Vorgänge', both: 'Vorgänge' };
+
+/** Hides Vorgänge in Auswertung: the level a category counts into its Oberkategorie at (vorgang.ts hiddenLevel), and which kind that is. */
+export interface HideVorgaenge {
+  level: (category: string) => string | null;
+  kind: 'open' | 'closed' | 'both';
+}
 
 export interface StatRow {
   /** Full category path ("Ausgaben · Wohnen"). */
@@ -325,10 +331,10 @@ export interface StatRow {
   transactions: Transaction[];
   /** Real values: some month had no index value, so its nearest one was used. */
   estimated: boolean;
-  /** "Ohne Unterkategorie" or "Archiviert": not a category of its own; its path is the parent's plus that name. */
+  /** "Ohne Unterkategorie" or a HIDDEN_ROW: not a category of its own; its path is the parent's plus that name. */
   rest?: boolean;
-  /** "Archiviert": the bookings of the parent's hidden archived sub-categories. */
-  archived?: boolean;
+  /** A HIDDEN_ROW: the bookings of the parent's Vorgänge that are not shown, of this kind. */
+  hidden?: 'open' | 'closed' | 'both';
 }
 
 /** Converts a booking into prices of a reference month (see cpi.ts deflator). */
@@ -361,8 +367,8 @@ export function monthsBetween(start: string, end: string): number {
  * transaction without category goes to "Ohne Kategorie · Einnahmen" or
  * "· Ausgaben". Bookings on a category that has sub-categories go to its own
  * child "Ohne Unterkategorie", so the children always add up to the parent.
- * With hide, archived categories are not shown: their bookings count into the
- * Oberkategorie of the archived level, in its child "Archiviert" when it has
+ * With hide, those Vorgänge are not shown: their bookings count into the
+ * Oberkategorie of the hidden level, in its child HIDDEN_ROW when it has
  * other sub-categories, else as its own.
  * Rows are sorted by the size of their total.
  */
@@ -375,15 +381,15 @@ export function computeStats(
   deflate?: Deflate,
   /** Category numbers ("1.2"): siblings are sorted by them (Vincent, 2026-12-08), else by the size of their total. */
   numbers?: ReadonlyMap<string, string>,
-  /** Hides archived categories: gives a category's archived level (archive.ts archivedLevel), or null. */
-  hide?: (category: string) => string | null,
+  /** Hides Vorgänge ("Vorgänge" in Auswertung, Vincent 2026-12-08). */
+  hide?: HideVorgaenge,
 ): Stats {
   const inside = [...transactions].filter((t) => (!p.from || t.date >= p.from) && (!p.to || t.date <= p.to));
   const root: StatRow = { path: '', name: '', depth: -1, cents: 0, count: 0, perMonth: 0, children: [], transactions: [], estimated: false };
   const byPath = new Map<string, StatRow>();
   // The bookings put on each category itself: their sum and whether a value was estimated.
   const own = new Map<StatRow, { cents: number; estimated: boolean }>();
-  // The bookings of hidden archived sub-categories, by the row they count into.
+  // The bookings of hidden Vorgänge, by the row they count into.
   const kept = new Map<StatRow, { cents: number; estimated: boolean; transactions: Transaction[] }>();
   let income = 0;
   let expense = 0;
@@ -396,7 +402,7 @@ export function computeStats(
     if (t.amountCents >= 0) income += cents;
     else expense += cents;
     let cat = effective.get(t.id)?.category ?? `${UNCATEGORIZED}${CATEGORY_SEP}${t.amountCents >= 0 ? 'Einnahmen' : 'Ausgaben'}`;
-    const level = hide?.(cat);
+    const level = hide?.level(cat);
     if (level) cat = level.slice(0, level.lastIndexOf(CATEGORY_SEP));
     const parts = cat.split(CATEGORY_SEP);
     let parent = root;
@@ -448,7 +454,10 @@ export function computeStats(
         r.children.push({ path: `${r.path}${CATEGORY_SEP}${NO_SUBCATEGORY}`, name: NO_SUBCATEGORY, depth: r.depth + 1, cents: o.cents, count: r.transactions.length, perMonth: 0, children: [], transactions: r.transactions, estimated: o.estimated, rest: true });
         r.transactions = [];
       }
-      if (k && kids) r.children.push({ path: `${r.path}${CATEGORY_SEP}${ARCHIVED_ROW}`, name: ARCHIVED_ROW, depth: r.depth + 1, cents: k.cents, count: k.transactions.length, perMonth: 0, children: [], transactions: k.transactions, estimated: k.estimated, rest: true, archived: true });
+      if (k && kids) {
+        const name = HIDDEN_ROW[hide!.kind];
+        r.children.push({ path: `${r.path}${CATEGORY_SEP}${name}`, name, depth: r.depth + 1, cents: k.cents, count: k.transactions.length, perMonth: 0, children: [], transactions: k.transactions, estimated: k.estimated, rest: true, hidden: hide!.kind });
+      }
       else if (k) r.transactions.push(...k.transactions);
     }
     rows.sort((a, b) => byNumber(a, b, numbers) || Math.abs(b.cents) - Math.abs(a.cents) || a.name.localeCompare(b.name, 'de'));

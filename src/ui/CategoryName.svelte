@@ -1,28 +1,31 @@
 <script lang="ts">
   import type { App } from '../lib/app.svelte';
-  import { archivedSplit } from '../lib/archive';
+  import { vorgangSplit } from '../lib/vorgang';
   import Icon from './Icon.svelte';
   /**
-   * A category as text, the same everywhere. An archived sub-category reads differently, but not grey, which means
-   * "from a rule" (Vincent, 2026-12-08): the active part of the path stays as it is and the archived part follows with
-   * the archive symbol in the tertiary colour, so one sees where the active category ends (Vincent: "erkennbar, was
-   * Hauptkategorie und was der archivierte Teil ist").
-   * fit: one line in a narrow cell; the active part is shortened first, so the archived part stays readable (TxTable's
-   * widths add what the parts hide, see data-fit).
-   * With name, only that is shown (a row of the tree), marked when path is archived or mark is set (the row
-   * "Archiviert" that holds the hidden archived sub-categories).
+   * A category as text, the same everywhere. A Vorgang reads differently, but not grey, which means "from a rule"
+   * (Vincent, 2026-12-08): the path above it stays as it is, the Vorgang follows in the tertiary colour with its
+   * symbol, "offen" (vorgangOpen) or "abgeschlossen" (vorgangClosed), so one sees where the Vorgang starts and whether
+   * it is still open (Vincent: "erkennbar, was Hauptkategorie und was der archivierte Teil ist").
+   * fit: one line in a narrow cell; the path above is shortened first, so the Vorgang stays readable (TxTable's widths
+   * add what the parts hide, see data-fit).
+   * With name, only that is shown (a row of the tree), marked like the Vorgang path lies in, or as mark says (a row
+   * that holds the Vorgänge "Vorgänge" does not show; "both" without a symbol).
    */
-  let { app, path, name, mark = false, fit = false }: { app: App; path: string; name?: string; mark?: boolean; fit?: boolean } = $props();
-  const split = $derived(archivedSplit(path, app.archived));
+  let { app, path, name, mark, fit = false }: { app: App; path: string; name?: string; mark?: 'open' | 'closed' | 'both'; fit?: boolean } = $props();
+  const split = $derived(vorgangSplit(path, app.vorgaenge));
+  const kind = $derived(mark ?? (split ? (split.closed ? 'closed' : 'open') : null));
+  const icon = $derived(kind === 'closed' ? 'vorgangClosed' : kind === 'open' ? 'vorgangOpen' : null);
+  const label = $derived(kind === 'closed' ? 'Abgeschlossener Vorgang' : kind === 'open' ? 'Offener Vorgang' : 'Vorgänge');
 </script>
 
-{#if name !== undefined}{#if split || mark}<span class="arch" title="Archiviert" data-archived><Icon name="archive" />{name}</span>{:else}{name}{/if}{:else if split}<span class:fit data-fit={fit || undefined} title={path}>{#if split[0]}<span class="active">{split[0]}</span>{/if}<span class="arch" title="Archiviert" data-archived><Icon name="archive" />{split[1]}</span></span>{:else}{path}{/if}
+{#if name !== undefined}{#if kind}<span class="vorgang" title={label} data-vorgang={kind}>{#if icon}<Icon name={icon} />{/if}{name}</span>{:else}{name}{/if}{:else if split}<span class:fit data-fit={fit || undefined} title={path}>{#if split.head}<span class="head">{split.head}</span>{/if}<span class="vorgang" title={label} data-vorgang={kind}><Icon name={icon!} />{split.tail}</span></span>{:else}{path}{/if}
 
 <style>
-  .arch {
+  .vorgang {
     color: var(--md-tertiary);
   }
-  .arch :global(svg) {
+  .vorgang :global(svg) {
     width: 1.1em;
     height: 1.1em;
     margin-right: 2px;
@@ -37,12 +40,12 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .fit .active {
+  .fit .head {
     flex: 0 1 auto;
     min-width: 0;
     white-space: pre;
   }
-  .fit .arch {
+  .fit .vorgang {
     flex: none;
     max-width: 100%;
     white-space: nowrap;

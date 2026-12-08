@@ -16,9 +16,9 @@
    * "Name & Nummer ändern" (Vincent, 2026-12-08: "Ändern" alone did not say what) gives it a new Name or number
    * (CategoryRename, app.renameCategory); "Verschieben" puts it below another Oberkategorie (CategoryMove,
    * app.moveCategory); "Löschen" deletes the category (his choice
-   * "Zuordnungen entfernen", see app.deleteCategory). "Archivieren" puts a finished sub-category away (Vincent,
-   * 2026-12-08), "Archivierung aufheben" takes it back (app.archiveCategory); the row "Archiviert" holds the hidden
-   * archived sub-categories' bookings and changes nothing.
+   * "Zuordnungen entfernen", see app.deleteCategory). The switch "Vorgang" marks a sub-category as a Vorgang (Vincent,
+   * 2026-12-08); "Abschließen" closes it once it is complete, "Wieder öffnen" opens it again (app.setVorgang). A row of
+   * Vorgänge that "Vorgänge" does not show holds their bookings and changes nothing.
    */
   let { app, row, path, period }: { app: App; row: StatRow | null; path: string; period: string } = $props();
 
@@ -35,22 +35,24 @@
   // "Ohne Unterkategorie" stands for the bookings on its parent itself; "Ohne Kategorie" has nothing to delete.
   const only = $derived(!!row?.rest);
   const target = $derived(only ? path.slice(0, path.lastIndexOf(' · ')) : path);
-  const kept = $derived(!!row?.archived);
+  const kept = $derived(!!row?.hidden);
   const use = $derived(kept ? { manual: [], rules: [] } : app.categoryUse(target, only));
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-  // Archived itself ("Archivierung aufheben"), or only with an Oberkategorie (then that one takes it back).
-  const level = $derived(only ? null : app.archivedLevel(target));
-  const archivedHere = $derived(!!level && level === target);
-  const archiveProblem = $derived(only || level ? null : app.archiveProblem(target));
+  // A Vorgang itself (open or closed), or closed only with an Oberkategorie (then that one opens it again).
+  const sub = $derived(!only && !kept && target.includes(' · '));
+  const state = $derived(sub ? app.vorgangState(target) : null);
+  const level = $derived(sub ? app.archivedLevel(target) : null);
+  const closedHere = $derived(state === 'closed');
+  const closeProblem = $derived(state === 'open' ? app.closeProblem(target) : null);
   const status = $derived(
     kept
-      ? 'Archivierte Unterkategorien. „Archivierte“ zeigt sie einzeln.'
+      ? 'Vorgänge, die „Vorgänge“ nicht einzeln zeigt.'
       : [
           use.manual.length || use.rules.length
             ? `Löschen entfernt ${plural(use.manual.length, 'manuelle Zuordnung', 'manuelle Zuordnungen')} und ${plural(use.rules.length, 'Regel', 'Regeln')}.`
             : 'Keine manuelle Zuordnung und keine Regel.',
-          // Why "Archivieren" is greyed out; a top category simply can't be archived.
-          level && !archivedHere ? `Archiviert mit „${level.split(' · ').at(-1)}“.` : archiveProblem && target.includes(' · ') ? archiveProblem : '',
+          // Why "Abschließen" is greyed out for an open Vorgang, or what closed this one.
+          level && !closedHere ? `Abgeschlossen mit „${level.split(' · ').at(-1)}“.` : (closeProblem ?? ''),
         ]
           .filter(Boolean)
           .join(' '),
@@ -60,13 +62,30 @@
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="statcat-title">
   <header>
     <button class="icon-btn" aria-label="Zurück" onclick={() => (app.statOpen = null)}><Icon name="back" /></button>
-    <h1 id="statcat-title">{#if app.categoryNumbers.get(path)}<span class="nr">{app.categoryNumbers.get(path)}</span>{' '}{/if}<CategoryName {app} path={path} name={row?.name ?? path.split(' · ').at(-1)} mark={kept} /></h1>
+    <h1 id="statcat-title">{#if app.categoryNumbers.get(path)}<span class="nr">{app.categoryNumbers.get(path)}</span>{' '}{/if}<CategoryName {app} path={path} name={row?.name ?? path.split(' · ').at(-1)} mark={row?.hidden} /></h1>
   </header>
   <div class="content" class:selecting={!!app.selection}>
     <section class="box">
-      <div class="row"><span>Kategorie</span><span>{#if kept}{target} · <CategoryName {app} path={path} name={row?.name ?? ''} mark />{:else}<CategoryName {app} {path} />{/if}</span></div>
+      <div class="row"><span>Kategorie</span><span>{#if kept}{target} · <CategoryName {app} path={path} name={row?.name ?? ''} mark={row?.hidden} />{:else}<CategoryName {app} {path} />{/if}</span></div>
       <div class="row"><span>Zeitraum</span><span>{period}</span></div>
       <div class="row"><span>Umsätze</span><span class="num">{row?.count ?? 0}</span></div>
+      {#if sub}
+        <div class="row">
+          <span id="statcat-vorgang">Vorgang</span>
+          <span class="vorgang">
+            {#if state}<span class="muted" data-testid="vorgang-state">{state === 'closed' ? 'abgeschlossen' : 'offen'}</span>{/if}
+            <button
+              class="switch"
+              role="switch"
+              aria-checked={!!state}
+              aria-labelledby="statcat-vorgang"
+              data-testid="vorgang-switch"
+              disabled={app.busy || !!app.selection || !app.categoryNumbers.has(target) || !!app.vorgangProblem(target)}
+              onclick={() => app.setVorgang(target, state ? null : 'open')}><span class="handle"></span></button
+            >
+          </span>
+        </div>
+      {/if}
       <div class="row"><span>Summe</span><span class="num" class:income={(row?.cents ?? 0) > 0}>{formatCents(row?.cents ?? 0)}</span></div>
       {#if app.categoryNotes.get(path)}
         <p class="note" data-testid="category-note">{app.categoryNotes.get(path)}</p>
@@ -83,8 +102,8 @@
     <button class="btn" aria-keyshortcuts={KEY.move} aria-haspopup="dialog" disabled={app.busy || !!app.selection || only || !app.categoryNumbers.has(target)} onclick={() => (app.movingCategory = target)}>
       <Mn text="Verschieben" k={KEY.move} />
     </button>
-    <button class="btn" aria-keyshortcuts={KEY.archive} data-testid="archive" disabled={app.busy || !!app.selection || only || !app.categoryNumbers.has(target) || (level ? !archivedHere : !!archiveProblem)} onclick={() => app.archiveCategory(target, !archivedHere)}>
-      <Mn text={level ? 'Archivierung aufheben' : 'Archivieren'} k={KEY.archive} />
+    <button class="btn" aria-keyshortcuts={KEY.closeVorgang} data-testid="close-vorgang" disabled={app.busy || !!app.selection || !state || (state === 'open' && !!closeProblem)} onclick={() => app.setVorgang(target, closedHere ? 'open' : 'closed')}>
+      <Mn text={closedHere ? 'Wieder öffnen' : 'Abschließen'} k={KEY.closeVorgang} />
     </button>
     <button class="btn" aria-keyshortcuts={KEY.delete} disabled={app.busy || !!app.selection || (!use.manual.length && !use.rules.length)} onclick={() => app.deleteCategory(target, only)}>
       <Mn text="Löschen" k={KEY.delete} />
@@ -130,6 +149,11 @@
   .row > span:last-child {
     text-align: right;
     overflow-wrap: anywhere;
+  }
+  .row > .vorgang {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
   }
   .note {
     margin: 0;

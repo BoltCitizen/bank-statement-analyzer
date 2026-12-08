@@ -44,11 +44,12 @@ describe('consistency', () => {
     expect(users('rule')).toEqual(['Nav.svelte', 'SelectionBar.svelte']);
     expect(users('label')).toEqual(['SelectionBar.svelte', 'TxTable.svelte']); // "Manuell" in the column Regel (2026-12-08)
     expect(users('list')).toEqual(['Nav.svelte']);
-    expect(users('archive')).toEqual(['CategoryName.svelte']); // an archived category (2026-12-08)
+    // A Vorgang, open or closed (2026-12-08): only CategoryName draws them.
+    for (const icon of ['vorgangOpen', 'vorgangClosed']) expect(files.filter((f) => f.src.includes(`'${icon}'`)).map((f) => f.name), icon).toEqual(['CategoryName.svelte']);
   });
 
-  it('a category reads the same everywhere: shown through CategoryName, so an archived one is marked in every place', () => {
-    // Vincent, 2026-12-08: an archived sub-category looks different in the transaction lists; one component does it.
+  it('a category reads the same everywhere: shown through CategoryName, so a Vorgang is marked in every place', () => {
+    // Vincent, 2026-12-08: a Vorgang, open or closed, looks different in the transaction lists; one component does it.
     const shows = ['CategoryFields.svelte', 'CategoryPicker.svelte', 'CategorySearch.svelte', 'ColumnFilter.svelte', 'RuleList.svelte', 'StatCategory.svelte', 'Stats.svelte', 'TxTable.svelte'];
     for (const name of shows) expect(files.find((f) => f.name === name)!.src, name).toContain('<CategoryName');
     expect(files.find((f) => f.name === 'TxTable.svelte')!.src).not.toMatch(/\{eff\?\.category/);

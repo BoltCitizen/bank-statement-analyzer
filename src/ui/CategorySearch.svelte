@@ -16,8 +16,8 @@
    * Every category shows its number, and a typed number chooses it, like the Python app (Vincent, 2026-12-08:
    * "Zahlen kürzel für schnellere Eingabe"): "1.2" lists 1.2 and what is below it, Enter takes the first;
    * "1.2 Strom" (or "1.2 > Strom") names a category below 1.2. Numbers are always the whole tree's, also in a level.
-   * Archived categories are not offered (Vincent, 2026-12-08); with archived (only "Manuell") the chip "Archivierte"
-   * adds them. Typed, a hidden archived one is named instead of being made new, so it never comes twice.
+   * Closed Vorgänge are not offered (Vincent, 2026-12-08); with archived (only "Manuell") the chip "Abgeschlossene"
+   * adds them. Typed, a hidden closed one is named instead of being made new, so it never comes twice.
    */
   let {
     app,
@@ -34,14 +34,14 @@
     allowNone?: boolean;
     /** The words of that chip ("Oberste Ebene" when a parent is chosen). */
     noneLabel?: string;
-    /** Offer the chip "Archivierte" (Vincent, 2026-12-08: only manual categorizing may go into an archived one). */
+    /** Offer the chip "Abgeschlossene" (Vincent, 2026-12-08: only manual categorizing may go into a closed Vorgang). */
     archived?: boolean;
     onpick: (category: string | null) => void;
   } = $props();
   // The open level (its names) and what is typed below it.
   let node = $state<string[]>([]);
   let text = $state('');
-  // Archived ones only after the chip; it starts on when the current category is archived, so it can be seen.
+  // Closed Vorgänge only after the chip; it starts on when the current category is in one, so it can be seen.
   let showArchived = $state(untrack(() => archived && !!app.archivedLevel(current)));
   const known = $derived(showArchived ? app.knownCategories : app.knownCategories.filter((c) => !app.archivedLevel(c)));
   const numbers = $derived(app.categoryNumbers);
@@ -63,7 +63,7 @@
   });
 
   const typed = $derived(byNumber || badNumber ? null : typedPath(query));
-  // What is typed is a hidden archived category, lies below one, or has the Name of one or of a level below it: it is
+  // What is typed is a hidden closed Vorgang, lies below one, or has the Name of one or of a level below it: it is
   // named, and never made new (a second "Teneriffa 2026" at the top would be a near-duplicate).
   const hidden = $derived.by(() => {
     if (showArchived) return null;
@@ -176,7 +176,7 @@
     <button class="chip" class:selected={current === null} onclick={() => pick(null)}>{noneLabel}</button>
   {/if}
   {#if archived}
-    <button class="chip" class:selected={showArchived} aria-pressed={showArchived} data-testid="show-archived" onmousedown={noSel} onclick={() => (showArchived = !showArchived)}>Archivierte</button>
+    <button class="chip" class:selected={showArchived} aria-pressed={showArchived} data-testid="show-archived" onmousedown={noSel} onclick={() => (showArchived = !showArchived)}>Abgeschlossene</button>
   {/if}
   <button class="btn" disabled={!fresh} onmousedown={noSel} onclick={() => fresh && pick(fresh)}><Icon name="add" />Neue Kategorie</button>
   {#if fresh}
@@ -205,7 +205,7 @@
       </li>
     {/if}
     {#if hidden}
-      <li class="muted empty" data-testid="archived-hint">„{hidden.split(CATEGORY_SEP).at(-1)}“ ist archiviert.{archived ? ' „Archivierte“ zeigt sie.' : ''}</li>
+      <li class="muted empty" data-testid="archived-hint">„{hidden.split(CATEGORY_SEP).at(-1)}“ ist abgeschlossen.{archived ? ' „Abgeschlossene“ zeigt es.' : ''}</li>
     {/if}
     {#if !hidden && !matches.length && !similar.length}
       <li class="muted empty">{badNumber ? `Keine Kategorie hat die Nummer ${num?.nr}.` : 'Keine Kategorie passt.'}</li>

@@ -23,7 +23,7 @@
     income?: boolean;
     testid?: string;
     warn?: boolean;
-    /** A category: its value shown with the archived part marked (CategoryName). */
+    /** A category: its value shown with its Vorgang marked (CategoryName). */
     category?: string;
   }
 
