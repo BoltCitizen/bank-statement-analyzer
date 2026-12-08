@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { END_LABELS, LAST_ENDS, choicePeriod, computeStats, fitEnd, lastPeriod, measureValue, normalizeChoice, period, periodDates, periodName, rangePeriod, type LastSpec } from '../../src/lib/stats';
+import { LAST_ENDS, choicePeriod, computeStats, endHelp, endLabel, fitEnd, lastFullDay, lastPeriod, measureValue, normalizeChoice, period, periodDates, periodName, rangePeriod, type LastSpec } from '../../src/lib/stats';
 import type { Effective } from '../../src/lib/rules/apply';
 import type { Transaction } from '../../src/lib/transactions';
 
@@ -49,43 +49,56 @@ describe('order', () => {
 });
 
 describe('Letzte x', () => {
-  // Today 08.12.2026, newest booking 05.12.2026, first 15.01.2016.
-  const b = { first: '2016-01-15', newest: '2026-12-05', today: '2026-12-08' };
+  // Vincent's case (2026-12-08): bookings up to Monday 30.11.2026, downloaded and imported on 08.12.2026.
+  const b = { first: '2016-01-15', newest: '2026-11-30', full: lastFullDay('2026-11-30', [{ day: '2026-12-08', to: '2026-12-08' }], '2026-12-08') };
+  // Downloaded during the day of the newest booking: that day may be half.
+  const half = { ...b, newest: '2026-12-08', full: lastFullDay('2026-12-08', [{ day: '2026-12-08', to: '2026-12-08' }], '2026-12-08') };
   const last = (n: number, unit: LastSpec['unit'], end: LastSpec['end'], step = 0, at = b) => lastPeriod({ n, unit, end }, at, step);
-  it('ends now, or with the last full day, week, month or year (Vincent, 2026-12-08)', () => {
-    expect(last(5, 'year', 'today')).toMatchObject({ from: '2021-12-09', to: '2026-12-08' });
+  it('knows the last complete day: before the import\'s day, or its Zeitraum\'s end', () => {
+    expect(b.full).toBe('2026-11-30');
+    expect(half.full).toBe('2026-12-07');
+    expect(lastFullDay('2026-11-20', [{ day: '2026-12-08', to: '2026-11-15' }, { day: '2026-11-10', to: null }], '2026-12-08')).toBe('2026-11-15');
+    expect(lastFullDay('2026-11-20', [], '2026-12-08')).toBe('2026-11-20'); // only bookings entered by hand
+  });
+  it('ends with the data, never at today\'s date (Vincent, 2026-12-08: no data in December)', () => {
+    expect(last(2, 'year', 'latest')).toMatchObject({ from: '2024-12-01', to: '2026-11-30' });
+    expect(last(2, 'year', 'day')).toMatchObject({ to: '2026-11-30' });
+    // 30.11. is a Monday: its week is not complete, the one before ends on Sunday 29.11.
+    expect(last(2, 'year', 'week')).toMatchObject({ from: '2024-11-30', to: '2026-11-29' });
     expect(last(5, 'year', 'month')).toMatchObject({ from: '2021-12-01', to: '2026-11-30', label: '01.12.2021–30.11.2026' });
     expect(last(5, 'year', 'year')).toMatchObject({ from: '2021-01-01', to: '2025-12-31' });
-    expect(last(3, 'month', 'month')).toMatchObject({ from: '2026-09-01', to: '2026-11-30' });
-    expect(last(3, 'month', 'today')).toMatchObject({ from: '2026-09-09', to: '2026-12-08' });
-    expect(last(2, 'week', 'week')).toMatchObject({ from: '2026-11-23', to: '2026-12-06' });
-    expect(last(5, 'day', 'today')).toMatchObject({ from: '2026-12-04', to: '2026-12-08' });
-    // The last full day is yesterday, or the newest booking's when that is older.
-    expect(last(5, 'day', 'day')).toMatchObject({ from: '2026-12-01', to: '2026-12-05' });
-    expect(last(5, 'day', 'day', 0, { ...b, newest: '2026-12-08' })).toMatchObject({ from: '2026-12-03', to: '2026-12-07' });
-    expect(last(3, 'month', 'week')).toMatchObject({ from: '2026-09-07', to: '2026-12-06' });
-    expect(last(2, 'week', 'day', 0, { ...b, newest: '2026-12-08' })).toMatchObject({ from: '2026-11-24', to: '2026-12-07' });
+    expect(last(2, 'week', 'week')).toMatchObject({ from: '2026-11-16', to: '2026-11-29' });
+    // A half day: "letzte Daten" takes it, the complete ends stop before it.
+    expect(last(5, 'day', 'latest', 0, half)).toMatchObject({ from: '2026-12-04', to: '2026-12-08' });
+    expect(last(5, 'day', 'day', 0, half)).toMatchObject({ from: '2026-12-03', to: '2026-12-07' });
+    expect(last(1, 'week', 'week', 0, half)).toMatchObject({ from: '2026-11-30', to: '2026-12-06' });
+    expect(last(1, 'month', 'month', 0, half)).toMatchObject({ from: '2026-11-01', to: '2026-11-30' });
     // Never an end coarser than the unit: it becomes the unit's own.
-    expect(last(5, 'day', 'week')).toMatchObject({ from: '2026-12-01', to: '2026-12-05' });
+    expect(last(5, 'day', 'week', 0, half)).toMatchObject({ to: '2026-12-07' });
     expect(last(3, 'month', 'year')).toMatchObject({ from: '2026-09-01', to: '2026-11-30' });
   });
   it('offers the ends from fine to coarse, each unit one more (Vincent, 2026-12-08)', () => {
-    expect(LAST_ENDS.day.map((e) => END_LABELS[e])).toEqual(['jetzt', 'am Ende des letzten vollen Tages']);
-    expect(LAST_ENDS.week).toEqual(['today', 'day', 'week']);
-    expect(LAST_ENDS.month).toEqual(['today', 'day', 'week', 'month']);
-    expect(LAST_ENDS.year).toEqual(['today', 'day', 'week', 'month', 'year']);
+    expect(LAST_ENDS.day.map((e) => endLabel(e, b))).toEqual(['letzte Daten (30.11.)', 'letzter vollständiger Tag']);
+    expect(LAST_ENDS.week).toEqual(['latest', 'day', 'week']);
+    expect(LAST_ENDS.month).toEqual(['latest', 'day', 'week', 'month']);
+    expect(LAST_ENDS.year).toEqual(['latest', 'day', 'week', 'month', 'year']);
     expect(fitEnd('week', 'year')).toBe('week');
-    expect(fitEnd('year', 'nope')).toBe('today');
+    expect(fitEnd('year', 'nope')).toBe('latest');
+    expect(fitEnd('month', 'today')).toBe('latest'); // the former "jetzt"
   });
-  it('a full month or year is never after the newest booking, so the first view is not empty', () => {
-    const old = { ...b, newest: '2026-05-29' };
-    expect(last(3, 'month', 'month', 0, old)).toMatchObject({ from: '2026-03-01', to: '2026-05-31' });
-    expect(last(1, 'year', 'year', 0, old)).toMatchObject({ from: '2025-01-01', to: '2025-12-31' });
+  it('explains each end on the data (ⓘ)', () => {
+    const help = endHelp(half);
+    expect(help.map((h) => h.term)).toEqual(['letzte Daten', 'letzter vollständiger Tag', 'letzte vollständige Woche', 'letzter vollständiger Monat', 'letztes vollständiges Jahr']);
+    expect(help[0]!.text).toContain('08.12.2026');
+    expect(help[1]!.text).toContain('07.12.2026');
+    expect(help[2]!.text).toContain('30.11.2026 – 06.12.2026');
+    expect(help[3]!.text).toContain('30.11.2026');
+    expect(help[4]!.text).toContain('2025');
   });
   it('steps by its own length', () => {
     expect(last(3, 'month', 'month', -1)).toMatchObject({ from: '2026-06-01', to: '2026-08-31' });
-    expect(last(3, 'month', 'today', -1)).toMatchObject({ from: '2026-06-09', to: '2026-09-08' });
-    expect(last(2, 'week', 'week', -1)).toMatchObject({ from: '2026-11-09', to: '2026-11-22' });
+    expect(last(3, 'month', 'latest', -1, half)).toMatchObject({ from: '2026-06-09', to: '2026-09-08' });
+    expect(last(2, 'week', 'week', -1)).toMatchObject({ from: '2026-11-02', to: '2026-11-15' });
   });
   it('in years takes only whole years of bookings (Vincent, 2026-12-08: "Ganze Jahre an Daten")', () => {
     // Almost 3 years of bookings: "5 Jahre" takes the 2 whole years there are.
@@ -103,18 +116,19 @@ describe('Letzte x', () => {
     expect(periodName(c, p, 0)).toBe('Letzte 5 Jahre');
     expect(periodName(c, choicePeriod(c, few, -1), -1)).toBe('3 Jahre');
     expect(periodDates(c, p, few)).toBe('01.12.2023 – 30.11.2026 (3 Jahre, weniger Daten vorhanden)');
-    const days = { ...c, last: { n: 30, unit: 'day' as const, end: 'today' as const } };
-    expect(periodDates(days, choicePeriod(days, { ...b, first: '2026-12-01' }), { ...b, first: '2026-12-01' })).toBe('09.11.2026 – 08.12.2026 (weniger Daten vorhanden)');
+    const days = { ...c, last: { n: 30, unit: 'day' as const, end: 'latest' as const } };
+    expect(periodDates(days, choicePeriod(days, { ...half, first: '2026-12-01' }), { ...half, first: '2026-12-01' })).toBe('09.11.2026 – 08.12.2026 (weniger Daten vorhanden)');
     expect(periodName({ ...c, last: { n: 1, unit: 'month', end: 'month' } }, p, 0)).toBe('Letzter Monat');
     // The running month and its siblings went out (Vincent, 2026-12-08); a stored one becomes "Letzte".
     const m = normalizeChoice({ kind: 'month' });
     expect(periodName(m, choicePeriod(m, b), 0)).toBe('Letzte 5 Jahre');
     const all = normalizeChoice({ kind: 'all' });
-    expect(periodDates(all, choicePeriod(all, b), b)).toBe('15.01.2016 – 05.12.2026');
+    expect(periodDates(all, choicePeriod(all, b), b)).toBe('15.01.2016 – 30.11.2026');
   });
   it('reads a stored choice safely; the former "Letzte x Jahre" keeps its number', () => {
     expect(normalizeChoice({})).toEqual({ kind: 'last', last: { n: 5, unit: 'year', end: 'month' }, from: '', to: '' });
     expect(normalizeChoice({ kind: 'last', years: 3 }).last).toEqual({ n: 3, unit: 'year', end: 'month' });
+    expect(normalizeChoice({ kind: 'last', last: { n: 2, unit: 'week', end: 'today' } }).last.end).toBe('latest'); // the former "jetzt"
     expect(normalizeChoice({ kind: 'nope', last: { n: 0, unit: 'day', end: 'year' }, from: '1.2.26' })).toEqual({ kind: 'last', last: { n: 5, unit: 'day', end: 'day' }, from: '', to: '' });
   });
 });

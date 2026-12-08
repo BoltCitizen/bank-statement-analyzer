@@ -1,6 +1,8 @@
 <script lang="ts">
   import DateField from './DateField.svelte';
-  import { END_LABELS, LAST_ENDS, LAST_UNITS, choicePeriod, dmy, fitEnd, periodDates, type Bookings, type LastUnit, type PeriodChoice } from '../lib/stats';
+  import Icon from './Icon.svelte';
+  import { info } from '../lib/info.svelte';
+  import { LAST_ENDS, LAST_UNITS, choicePeriod, dmy, endHelp, endLabel, fitEnd, periodNote, periodRange, type Bookings, type LastUnit, type PeriodChoice } from '../lib/stats';
   /**
    * The choices of "Zeitraum" (Vincent, 2026-12-08): Alles, "Letzte x" with "Endet", Von–Bis, each with the value it
    * gives. The fields always stand there, so nothing moves, and using one chooses its row. One list for the screen
@@ -22,10 +24,19 @@
 
   const uid = $props.id();
   const n = $derived(/^\d+$/.test(nText.trim()) && Number(nText) >= 1 ? Number(nText) : null);
-  const lastDates = $derived.by(() => {
+  // What "Letzte" gives, shown like the dates of "Alles" (Vincent, 2026-12-08: normal size, coherent).
+  const lastShown = $derived.by(() => {
     const l = { ...c, kind: 'last' as const, last: { ...c.last, n: n ?? 1 } };
-    return periodDates(l, choicePeriod(l, bookings), bookings);
+    const p = choicePeriod(l, bookings);
+    return { range: periodRange(p, bookings), note: periodNote(l, p, bookings) };
   });
+  function explain() {
+    info.req = {
+      title: 'Endet',
+      intro: '„Letzte“ zählt von diesem Tag an zurück. Es endet immer bei deinen Daten, nie beim heutigen Datum. Vollständig heißt: deine Daten reichen bis einschließlich zum letzten Tag (Sonntag, Monatsende, 31.12.).',
+      items: endHelp(bookings),
+    };
+  }
   const changed = () => onchange?.();
 
   function setUnit(u: LastUnit) {
@@ -61,12 +72,16 @@
   </div>
   <div class="sub">
     <div class="field">
-      <label for="{uid}-end">Endet</label>
+      <span class="end-head">
+        <label for="{uid}-end">Endet</label>
+        <!-- Vincent asked for this ⓘ (2026-12-08): what "vollständig" means, on his data. -->
+        <button class="icon-btn info" type="button" aria-label="Erklärung zu Endet" aria-haspopup="dialog" onclick={explain}><Icon name="info" /></button>
+      </span>
       <select id="{uid}-end" bind:value={c.last.end} onfocus={() => c.kind !== 'last' && ((c.kind = 'last'), changed())} onchange={changed} data-testid="last-end">
-        {#each LAST_ENDS[c.last.unit] as e (e)}<option value={e}>{END_LABELS[e]}</option>{/each}
+        {#each LAST_ENDS[c.last.unit] as e (e)}<option value={e}>{endLabel(e, bookings)}</option>{/each}
       </select>
-      <small data-testid="last-dates">{lastDates}</small>
     </div>
+    <p class="val result" data-testid="last-dates"><span class="num">{lastShown.range}</span>{#if lastShown.note}{' '}<span>({lastShown.note})</span>{/if}</p>
   </div>
   <label class="opt sub-head">
     <input type="radio" name="period-{uid}" value="range" bind:group={c.kind} onchange={changed} />
@@ -148,9 +163,20 @@
   .sub.last {
     border-bottom: none;
   }
-  .sub .field small {
-    padding: 0;
-    min-height: 2rem;
+  .end-head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  /* The ⓘ sits on the label's line without making it taller. */
+  .info {
+    margin: -12px 0;
+    color: var(--md-on-surface-variant);
+  }
+  /* Room for two lines, so a longer hint moves nothing. */
+  .result {
+    margin: 8px 0 0;
+    min-height: 3rem;
   }
   .dates {
     display: flex;
