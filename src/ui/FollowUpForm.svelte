@@ -3,6 +3,7 @@
   import { KEY, primary } from '../lib/shortcuts';
   import Mn from './Mn.svelte';
   import Icon from './Icon.svelte';
+  import { onMount } from 'svelte';
   import type { App } from '../lib/app.svelte';
   /** "Nachverfolgen" for the selected transactions: one note for all of them. */
   let { app }: { app: App } = $props();
@@ -18,6 +19,9 @@
   $effect(() => {
     note = shared ?? '';
   });
+  // The note field has the keyboard at once (Vincent, 2026-12-08: "soll das Feld mit Notiz gleich aktiv sein").
+  let input = $state<HTMLInputElement>();
+  onMount(() => input?.focus());
   // Only the note, like the Python app (Vincent, 2026-12-07); a date already set on a transaction is kept.
   const save = () => note.trim() && app.setFollowUpMany(ids, note);
 </script>
@@ -30,7 +34,7 @@
   <div class="content">
     <section class="box">
       {#if open}<p class="muted">{open} davon {open === 1 ? 'hat' : 'haben'} schon eine offene Nachverfolgung.</p>{/if}
-      <label class="field"><span>Notiz</span><input bind:value={note} autocomplete="off" onkeydown={(e) => e.key === 'Enter' && save()} /></label>
+      <label class="field"><span>Notiz</span><input bind:this={input} bind:value={note} autocomplete="off" onkeydown={(e) => e.key === 'Enter' && save()} /></label>
     </section>
   </div>
   <DialogFooter status={note.trim() ? '' : 'Notiz fehlt.'}>
