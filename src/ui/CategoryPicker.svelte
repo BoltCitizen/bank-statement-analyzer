@@ -48,7 +48,6 @@
     const fu = app.followUps.get(tx.id);
     const due = app.followUpDue.get(tx.id);
     if (fu !== undefined) out.push({ label: 'Nachverfolgen', value: `${due ? `${formatDate(due)} · ` : ''}${fu}`, testid: 'followup' });
-    out.push({ label: 'Erstattung', value: app.caseByTx.get(tx.id)?.name ?? '', testid: 'tx-case' });
     if (cur?.conflict)
       out.push({
         label: 'Konflikt',
