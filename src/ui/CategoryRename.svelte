@@ -31,7 +31,7 @@
     input?.select();
   });
   const n = $derived(Number(number.trim()));
-  const problem = $derived(app.renameProblem(path, name) ?? app.numberProblem(number));
+  const problem = $derived(app.renameProblem(path, name) ?? app.numberProblem(path, number));
   const renamed = $derived(!problem && normalizeName(name) !== levels.at(-1));
   const renumbered = $derived(!problem && n !== old);
   const same = $derived(!problem && !renamed && !renumbered);

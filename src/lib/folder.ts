@@ -1,6 +1,6 @@
 import type { FileStore } from './store/types';
 import { mergeLogs, parseLog, type LogProblem, type State } from './log/merge';
-import { newCategoryNumbers } from './categorynumbers';
+import { lastNumbers, newCategoryNumbers, numberRepairs } from './categorynumbers';
 import { LOG_FORMAT, type LogEntry, type NewEntry } from './log/types';
 import { NEWER_FORMAT } from './log/format';
 import { ruleFollowUps } from './rules/followup';
@@ -159,7 +159,11 @@ export class DataFolder {
 
   /** The state as it would be after these entries, without writing anything. */
   preview(newEntries: NewEntry[]): State {
-    const { written } = this.build(newEntries);
+    return this.merged(this.build(newEntries).written);
+  }
+
+  /** The state of every log with these lines added to this device's own. */
+  private merged(written: LogEntry[]): State {
     const others = this.entries.filter((l) => l !== this.own);
     return mergeLogs([...others, [...this.own, ...written]]);
   }
@@ -175,11 +179,21 @@ export class DataFolder {
 
   private async write(newEntries: NewEntry[], opts: { undoable?: boolean }): Promise<string> {
     if (this.newer) throw new Error(NEWER_WRITE);
+    const undoable = opts.undoable !== false;
     // A rule's Nachverfolgen comes with the step that makes the rule categorize a transaction (rules/followup.ts).
-    const notes = opts.undoable === false ? [] : ruleFollowUps(this.state, () => this.preview(newEntries), newEntries);
+    const notes = undoable ? ruleFollowUps(this.state, () => this.preview(newEntries), newEntries) : [];
+    // The numbers as the tree shows them come first, so the step's own numbers fit them (categorynumbers.ts).
+    const steps = [...(undoable ? numberRepairs(this.state) : []), ...newEntries];
     // A category the step starts to use gets its fixed number with it (Vincent, 2026-12-08, categorynumbers.ts).
-    const numbers = newCategoryNumbers(this.state, newEntries);
-    const { written, seq, action } = this.build([...newEntries, ...numbers, ...notes]);
+    const lines = [...steps, ...newCategoryNumbers(this.state, steps), ...notes];
+    let { written, seq, action } = this.build(lastNumbers(lines));
+    let state = this.merged(written);
+    // A category the step leaves without uses is gone: the numbers after it on its level close up, in the same step.
+    const closing = undoable ? numberRepairs(state) : [];
+    if (closing.length) {
+      ({ written, seq, action } = this.build(lastNumbers([...lines, ...closing])));
+      state = this.merged(written);
+    }
     const next = [...this.own, ...written];
     // Whole file from memory: no append, no read-back of our own file.
     await this.store.write(this.logPath, next.map((e) => JSON.stringify(e) + '\n').join(''));
@@ -188,7 +202,7 @@ export class DataFolder {
     this.own = next;
     if (i >= 0) this.entries[i] = this.own;
     else this.entries.push(this.own);
-    this.state = mergeLogs(this.entries);
+    this.state = state;
     if (opts.undoable !== false) this.undoStack.push(action);
     return action;
   }

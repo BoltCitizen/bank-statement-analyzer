@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { categoryNumbers } from '../../src/lib/catsearch';
-import { dropNumbers, levelOf, numbersAfterDrop, numbersOf } from '../../src/lib/categorynumbers';
+import { dropNumbers, levelOf, numberRepairs, numbersAfterDrop, numbersOf } from '../../src/lib/categorynumbers';
 import { DataFolder } from '../../src/lib/folder';
 import { MemoryStore } from '../../src/lib/store/memory';
 import { categoryKey } from '../../src/lib/names';
@@ -32,20 +32,29 @@ describe('fixed category numbers (Vincent, 2026-12-08)', () => {
       [categoryKey('Ausgaben · Wohnen'), null],
     ]);
     const nrs = categoryNumbers(known, { stored, legacy: known });
-    expect(nrs.get('Ausgaben')).toBe('5');
-    expect(nrs.get('Ausgaben · BVE')).toBe('5.1');
-    expect(nrs.get('Ausgaben · Wohnen')).toBe('5.2'); // without a number: the lowest free one
-    expect([...nrs.values()]).toEqual(['2', '2.1', '5', '5.1', '5.2']); // in number order
+    // "Ausgaben" goes after "Freizeit" (2), and the level has no gap: 1, 2.
+    expect(nrs.get('Freizeit')).toBe('1');
+    expect(nrs.get('Ausgaben')).toBe('2');
+    expect(nrs.get('Ausgaben · BVE')).toBe('2.1');
+    expect(nrs.get('Ausgaben · Wohnen')).toBe('2.2'); // without a number: the next one
+    expect([...nrs.values()]).toEqual(['1', '1.1', '2', '2.1', '2.2']); // in number order
   });
 
-  it('two siblings with one number (two devices at once): the first by name keeps it', () => {
+  it('two siblings with one number (two devices at once): the first by name comes first', () => {
     const stored = new Map<string, number | null>([
       [categoryKey('Ausgaben · BVE'), 2],
       [categoryKey('Ausgaben · Wohnen'), 2],
     ]);
     const nrs = categoryNumbers(known, { stored, legacy: [] });
-    expect(nrs.get('Ausgaben · BVE')).toBe('1.2');
-    expect(nrs.get('Ausgaben · Wohnen')).toBe('1.1');
+    expect(nrs.get('Ausgaben · BVE')).toBe('1.1');
+    expect(nrs.get('Ausgaben · Wohnen')).toBe('1.2');
+  });
+
+  it('no gaps (Vincent, 2026-12-08: "6 hätte zur 5 werden sollen"): a category no longer in use leaves none', () => {
+    // Older lines knew a third category between the two: it is not in use any more.
+    const nrs = categoryNumbers(known, { stored: new Map([[categoryKey('Ausgaben · Wohnen'), 6]]), legacy: [...known, 'Ausgaben · Kfz'] });
+    expect(nrs.get('Ausgaben · BVE')).toBe('1.1');
+    expect(nrs.get('Ausgaben · Wohnen')).toBe('1.2');
   });
 });
 
@@ -115,6 +124,93 @@ describe('numbers in the log', () => {
     expect(f.state.numbers.get(categoryKey('Arbeit'))).toBe(2);
     await f.undo();
     expect(f.state.numbers.has(categoryKey('Arbeit'))).toBe(false);
+  });
+});
+
+describe('a category that is gone leaves no gap (Vincent, 2026-12-08: "6 hätte zur 5 werden sollen")', () => {
+  const base = { device: 'pc', ts: '2026-12-08T09:00:00.000Z', v: 3 };
+  // Ausgaben (1) with A, B, C, D (1.1 to 1.4) and C · X (1.3.1); Einnahmen (2) with Gehalt (2.1). Rule r1 gives D.
+  const cats: [string, number][] = [['Ausgaben', 1], ['Ausgaben · A', 1], ['Ausgaben · B', 2], ['Ausgaben · C', 3], ['Ausgaben · C · X', 1], ['Ausgaben · D', 4], ['Einnahmen', 2], ['Einnahmen · Gehalt', 1]];
+  const uses: [string, string][] = [['t1', 'Ausgaben · A'], ['t2', 'Ausgaben · B'], ['t3', 'Ausgaben · C'], ['t4', 'Ausgaben · C'], ['t5', 'Ausgaben · C · X'], ['t7', 'Einnahmen · Gehalt']];
+  const seed = [
+    { type: 'device', name: 'PC' },
+    ...uses.map(([tx, category]) => ({ type: 'categorize', tx, category, prev: null })),
+    { type: 'rule', rule: 'r1', when: 'verwendungszweck contains "D"', category: 'Ausgaben · D', comment: '', pos: 0 },
+    ...cats.map(([category, n]) => ({ type: 'categoryNumber', category, n })),
+  ].map((e, i) => ({ ...base, ...e, id: `pc:${i + 1}`, seq: i + 1, action: `pc:${i + 1}` }));
+
+  async function open(extra: object[] = []) {
+    const store = new MemoryStore();
+    const lines = [...seed, ...extra.map((e, i) => ({ ...base, ...e, id: `pc:${seed.length + i + 1}`, seq: seed.length + i + 1, action: `pc:${seed.length + i + 1}` }))];
+    await store.write('log/pc.jsonl', lines.map((e) => JSON.stringify(e) + '\n').join(''));
+    let t = Date.parse('2026-12-08T10:00:00.000Z');
+    const f = new DataFolder(store, 'pc', () => new Date((t += 1000)), async () => {});
+    await f.load();
+    const written = async () => (await store.read('log/pc.jsonl'))!.trim().split('\n').slice(lines.length).map((l) => JSON.parse(l));
+    return { f, written };
+  }
+  const level = (f: DataFolder) => Object.fromEntries([...numbersOf(f.state)].filter(([c]) => c.startsWith('Ausgaben · ') && !c.includes(' · C · ')));
+
+  it('Manuell takes the last uses away: the ones after it close up, in the same step; undo brings the old numbers back', async () => {
+    const { f, written } = await open();
+    await f.record([
+      { type: 'categorize', tx: 't3', category: 'Ausgaben · A', prev: 'pc:4' },
+      { type: 'categorize', tx: 't4', category: 'Ausgaben · A', prev: 'pc:5' },
+      { type: 'categorize', tx: 't5', category: 'Ausgaben · A', prev: 'pc:6' },
+    ]);
+    expect(level(f)).toEqual({ 'Ausgaben · A': '1.1', 'Ausgaben · B': '1.2', 'Ausgaben · D': '1.3' });
+    const lines = await written();
+    expect(new Set(lines.map((e) => e.action)).size).toBe(1);
+    expect(lines.filter((e) => e.type === 'categoryNumber').map((e) => [e.category, e.n])).toEqual([['Ausgaben · D', 3]]);
+    await f.undo();
+    expect(level(f)).toEqual({ 'Ausgaben · A': '1.1', 'Ausgaben · B': '1.2', 'Ausgaben · C': '1.3', 'Ausgaben · D': '1.4' });
+  });
+
+  it('a rule that no longer gives a category: the same', async () => {
+    const { f } = await open();
+    await f.setRule({ rule: 'r1', when: 'verwendungszweck contains "D"', category: 'Ausgaben · B', comment: '', pos: 0 });
+    expect(level(f)).toMatchObject({ 'Ausgaben · C': '1.3' });
+    expect(level(f)['Ausgaben · D']).toBeUndefined();
+    // The level before it moves nothing: Einnahmen keeps 2.
+    expect(numbersOf(f.state).get('Einnahmen · Gehalt')).toBe('2.1');
+  });
+
+  it('a whole Oberkategorie that is gone: the top level closes up too', async () => {
+    const { f } = await open();
+    await f.record([{ type: 'categorize', tx: 't7', category: null, prev: 'pc:8' }]);
+    expect(numbersOf(f.state).get('Ausgaben')).toBe('1');
+    expect(numbersOf(f.state).has('Einnahmen')).toBe(false);
+    await f.categorize('t8', 'Sparen');
+    expect(numbersOf(f.state).get('Sparen')).toBe('2');
+  });
+
+  it('a Name used again later is a new category: it comes last, not back to its old place', async () => {
+    const { f } = await open();
+    await f.record(['t3', 't4', 't5'].map((tx) => ({ type: 'categorize' as const, tx, category: null, prev: null })));
+    await f.categorize('t9', 'Ausgaben · C');
+    expect(level(f)).toEqual({ 'Ausgaben · A': '1.1', 'Ausgaben · B': '1.2', 'Ausgaben · D': '1.3', 'Ausgaben · C': '1.4' });
+  });
+
+  it('a gap the data has already (older lines, another device) shows closed at once and is stored with the next step', async () => {
+    // C lost its uses without its numbers closing up (as before this change): D still has 4 stored.
+    const { f, written } = await open(['t3', 't4', 't5'].map((tx) => ({ type: 'categorize', tx, category: null, prev: null })));
+    expect(f.state.numbers.get(categoryKey('Ausgaben · D'))).toBe(4);
+    expect(level(f)).toEqual({ 'Ausgaben · A': '1.1', 'Ausgaben · B': '1.2', 'Ausgaben · D': '1.3' });
+    expect(numberRepairs(f.state).map((e) => e.type === 'categoryNumber' && [e.category, e.n])).toEqual([['Ausgaben · D', 3]]);
+    // Any step stores it; a new category then gets the next number, 4, not a place before D.
+    await f.categorize('t9', 'Ausgaben · E');
+    expect(level(f)).toEqual({ 'Ausgaben · A': '1.1', 'Ausgaben · B': '1.2', 'Ausgaben · D': '1.3', 'Ausgaben · E': '1.4' });
+    expect((await written()).filter((e) => e.type === 'categoryNumber').map((e) => [e.category, e.n])).toEqual([['Ausgaben · D', 3], ['Ausgaben · E', 4]]);
+    expect(numberRepairs(f.state)).toEqual([]);
+  });
+
+  it('a step that already numbers the level writes each number once', async () => {
+    const { f, written } = await open();
+    // From C to a new category: C is gone, the new one comes last, then the level closes up.
+    await f.record(['t3', 't4', 't5'].map((tx) => ({ type: 'categorize' as const, tx, category: 'Ausgaben · Neu', prev: null })));
+    expect(level(f)).toEqual({ 'Ausgaben · A': '1.1', 'Ausgaben · B': '1.2', 'Ausgaben · D': '1.3', 'Ausgaben · Neu': '1.4' });
+    const nrs = (await written()).filter((e) => e.type === 'categoryNumber').map((e) => e.category);
+    expect(nrs).toEqual([...new Set(nrs)]);
   });
 });
 

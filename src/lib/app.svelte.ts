@@ -988,9 +988,15 @@ export class App {
     return n;
   }
 
-  /** Why a category can't get this number, or null: a whole number from 1 (another one's number is swapped). */
-  numberProblem(text: string): string | null {
-    return /^\s*[1-9]\d{0,3}\s*$/.test(text) ? null : 'Die Nummer ist eine ganze Zahl ab 1.';
+  /**
+   * Why a category can't get this number on its level, or null: a whole number from 1 to the number of categories there
+   * (another one's number is swapped; a level has no gaps, so a higher one would only make it the last).
+   */
+  numberProblem(path: string, text: string): string | null {
+    const max = this.childrenOf(parentOf(path)).length;
+    const n = /^\s*\d{1,4}\s*$/.test(text) ? Number(text) : 0;
+    if (n >= 1 && n <= max) return null;
+    return max > 1 ? `Die Nummer ist eine ganze Zahl von 1 bis ${max}.` : 'Auf dieser Ebene gibt es nur die Nummer 1.';
   }
 
   /** Why a category can't go below parent ('' = the top level), or null: not into itself, not onto a taken name. */
@@ -1057,7 +1063,7 @@ export class App {
 
   /** "Name & Nummer ändern" of a category: a new Name on its level and its number there (see relocation). */
   async renameCategory(path: string, name: string, number: number = this.localNumber(path)): Promise<void> {
-    if (this.renameProblem(path, name) || !(number >= 1)) return;
+    if (this.renameProblem(path, name) || this.numberProblem(path, String(number))) return;
     await this.relocate(path, joinCategory(parentOf(path), normalizeName(name)), number);
   }
 

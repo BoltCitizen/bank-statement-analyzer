@@ -241,41 +241,39 @@ export interface FixedNumbers {
   legacy: readonly string[];
 }
 
+/** The number each category key keeps: its stored one (null = taken away), else the automatic one of the older lines. */
+export function keptNumbers(fixed: FixedNumbers): Map<string, number | null> {
+  const out = new Map<string, number | null>();
+  for (const [path, nr] of legacyNumbers(fixed.legacy)) out.set(categoryKey(path), Number(nr.split('.').at(-1)));
+  for (const [key, n] of fixed.stored) out.set(key, n);
+  return out;
+}
+
 /**
  * Number of every category and every level above one ("1", "1.2"; Vincent, 2026-12-08: "Zahlen kürzel für schnellere
- * Eingabe"). Numbers are fixed (Vincent, 2026-12-08): each level has its own number among its siblings, stored with the
+ * Eingabe"). Numbers are fixed (Vincent, 2026-12-08): each level has its own place among its siblings, stored with the
  * category (a log line "categoryNumber"), or, for categories of the older lines, the automatic number they had then.
- * A level without one (a new category before it is saved) shows the lowest free number; saving fixes it
- * (categorynumbers.ts). Two siblings with the same number (two devices at once): the first by name keeps it.
+ * Every level is numbered 1, 2, 3 … in that order, without gaps (Vincent, 2026-12-08: a category no longer in use
+ * leaves no gap, "6 hätte zur 5 werden sollen"); DataFolder.write stores the numbers as shown (categorynumbers.ts).
+ * A level without one (a new category before it is saved) comes last; saving fixes it. Two siblings with the same
+ * number (two devices at once): the first by name comes first.
  */
 export function categoryNumbers(known: readonly string[], fixed: FixedNumbers = { stored: new Map(), legacy: known }): Map<string, string> {
   const children = childrenOf(known);
-  const old = new Map<string, number>();
-  for (const [path, nr] of legacyNumbers(fixed.legacy)) old.set(categoryKey(path), Number(nr.split('.').at(-1)));
+  const kept = keptNumbers(fixed);
   const out = new Map<string, string>();
   const walk = (parent: string, prefix: string) => {
     const kids = [...(children.get(parent)?.values() ?? [])].sort(byName).map((path) => {
-      const key = categoryKey(path);
-      return { path, n: (fixed.stored.has(key) ? fixed.stored.get(key) : old.get(key)) ?? null };
+      const n = kept.get(categoryKey(path)) ?? null;
+      return { path, n: n !== null && Number.isInteger(n) && n >= 1 ? n : Infinity };
     });
-    const used = new Set<number>();
-    for (const k of kids) {
-      if (k.n !== null && Number.isInteger(k.n) && k.n >= 1 && !used.has(k.n)) used.add(k.n);
-      else k.n = null;
-    }
-    for (const k of kids) {
-      if (k.n !== null) continue;
-      let n = 1;
-      while (used.has(n)) n++;
-      used.add(n);
-      k.n = n;
-    }
-    kids.sort((a, b) => a.n! - b.n!);
-    for (const k of kids) {
-      const nr = prefix ? `${prefix}.${k.n}` : String(k.n);
+    // A stable sort: the same number keeps the name order, and the ones without a number come last by name.
+    kids.sort((a, b) => (a.n === b.n ? 0 : a.n - b.n));
+    kids.forEach((k, i) => {
+      const nr = prefix ? `${prefix}.${i + 1}` : String(i + 1);
       out.set(k.path, nr);
       walk(k.path, nr);
-    }
+    });
   };
   walk('', '');
   return out;
