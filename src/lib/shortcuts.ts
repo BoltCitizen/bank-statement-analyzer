@@ -30,7 +30,7 @@ export const KEY = {
   /** Verschieben: a category, below another parent (its screen in Auswertung). */
   move: 'C',
   /**
-   * Löschen: the selected rules or cases (their bar), and inside the dialogs for transactions (Manuell, a rule, the
+   * Löschen: the selected rules (their bar), and inside the dialogs for transactions (Manuell, a rule, the
    * lists "Regel" and "Virtuell", a category). The transactions' bar has none (Vincent, 2026-12-08).
    */
   delete: 'L',
@@ -45,7 +45,6 @@ export const KEY = {
   virtual: 'V',
   /** Namen vorschlagen: in Regeln for the selected rules, in the rule editor for its Name (Vincent, 2026-12-08). */
   suggestName: 'O',
-  newCase: 'F',
   save: 'S',
   /** Erledigt: a follow-up. */
   done: 'E',

@@ -62,14 +62,6 @@ test('every list has the same table; each list filters its own rows', async ({ p
   await page.getByTestId('stat-row').nth(1).getByRole('button').first().click(); // · Ausgaben, its bookings on their own screen
   await sameTable(page.getByRole('dialog', { name: 'Ausgaben' }).getByTestId('stat-tx-list'));
   await page.getByRole('dialog', { name: 'Ausgaben' }).getByRole('button', { name: 'Zurück' }).click();
-
-  // Erstattungen: the form's list.
-  await nav(page, 'Erstattungen').click();
-  await page.getByRole('button', { name: 'Neuer Fall' }).click();
-  const form = page.getByRole('dialog', { name: 'Neuer Fall' });
-  await form.getByLabel('Ausgabe hinzufügen').fill('firma');
-  await form.getByLabel('Ausgabe hinzufügen').press('Enter');
-  await sameTable(form.getByTestId('exp-tx-list'));
 });
 
 test('widening a column keeps the other columns; the table grows and scrolls sideways', async ({ page }, info) => {

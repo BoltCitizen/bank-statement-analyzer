@@ -1,5 +1,5 @@
 import type { TableView } from '../table';
-import { LOG_FORMAT, NUMBERS_FORMAT, type CaseEntry, type CategorizeEntry, type ImportEntry, type LogEntry, type RuleEntry, type VirtualEntry } from './types';
+import { LOG_FORMAT, NUMBERS_FORMAT, type CategorizeEntry, type ImportEntry, type LogEntry, type RuleEntry, type VirtualEntry } from './types';
 import { formatOf, upgradeAll } from './format';
 import { categoryKey } from '../names';
 import type { Vorgang } from '../vorgang';
@@ -90,8 +90,6 @@ export interface State {
   vorgaenge: Map<string, Vorgang>;
   /** Categories in use as the lines older than format 3 leave them: they keep the automatic numbers of then. */
   legacyCategories: string[];
-  /** Reimbursement cases by id (deleted ones left out). */
-  cases: Map<string, CaseEntry>;
   /** Fragments never suggested for rules, as exclusionKey(field, value). */
   exclusions: Set<string>;
   /** Words and values never used for grouping, by ignoreKey(column, value). */
@@ -134,7 +132,6 @@ export function mergeLogs(logs: LogEntry[][]): State {
   let migrated = false;
   const exclusions = new Set<string>();
   const groupIgnored = new Map<string, { column: string; value: string }>();
-  const cases = new Map<string, CaseEntry>();
   const categoryNotes = new Map<string, string>();
   const numbers = new Map<string, number | null>();
   const vorgaenge = new Map<string, Vorgang>();
@@ -185,9 +182,6 @@ export function mergeLogs(logs: LogEntry[][]): State {
     else if (e.type === 'categoryNote') {
       if (e.note) categoryNotes.set(e.category, e.note);
       else categoryNotes.delete(e.category);
-    } else if (e.type === 'case') {
-      if (e.deleted) cases.delete(e.cid);
-      else cases.set(e.cid, e);
     } else if (e.type === 'groupIgnore') {
       if (e.deleted) groupIgnored.delete(ignoreKey(e.column, e.value));
       else groupIgnored.set(ignoreKey(e.column, e.value), { column: e.column, value: e.value });
@@ -205,7 +199,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
   const ordered = [...rules.values()]
     .filter((r) => !r.deleted)
     .sort((a, b) => a.pos - b.pos || (a.rule < b.rule ? -1 : 1));
-  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), imported: imports.map((i) => ({ day: localDay(i.ts), to: i.to })), rules: ordered, followUps, followUpDue, ruleNotes, comments, virtual, migrated, exclusions, groupIgnored, groupSettings, cases, categoryNotes, numbers, vorgaenge, legacyCategories: [...legacy], view, cpi };
+  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), imported: imports.map((i) => ({ day: localDay(i.ts), to: i.to })), rules: ordered, followUps, followUpDue, ruleNotes, comments, virtual, migrated, exclusions, groupIgnored, groupSettings, categoryNotes, numbers, vorgaenge, legacyCategories: [...legacy], view, cpi };
 }
 
 /** Key of one rule's note on one transaction. */
