@@ -91,6 +91,11 @@ test('"Neue Regel" opens the editor with everything the group shares; preview, c
   await expect(page.getByTestId('rule')).toHaveText([/usher.*MREF-1010101.*4.*Miete/i]);
   await page.getByTestId('rule').getByRole('button').first().click();
   await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Name' })).toHaveValue('Wohnung');
+  // A saved rule's Name goes back to the saved one.
+  await page.getByRole('dialog').getByRole('textbox', { name: 'Name' }).fill('Anders');
+  await page.getByRole('dialog').getByRole('button', { name: 'Name zurücksetzen' }).click();
+  await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Name' })).toHaveValue('Wohnung');
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Name zurücksetzen' })).toBeDisabled();
   // The rule keeps its Nachverfolgen for the transactions it categorizes later (Vincent, 2026-12-07, "Variante 2").
   await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Nachverfolgen' })).toHaveValue('Mietvertrag prüfen');
   await expect(page.getByRole('dialog').getByTestId('followup-hint')).toHaveText('Für jeden Umsatz, den die Regel neu kategorisiert, auch künftige');
@@ -112,7 +117,7 @@ test('a rule from chosen transactions starts with everything they share', async 
   await expect(editor.getByTestId('cond-chip').first()).toHaveText(/usher/i);
   await expect(editor.getByTestId('cond-chip').filter({ hasText: 'Umsatztyp' })).toHaveCount(0);
   // "Zurücksetzen" brings the suggested condition back after a change (Vincent, 2026-12-08).
-  const reset = editor.getByRole('button', { name: 'Zurücksetzen' });
+  const reset = editor.getByRole('button', { name: 'Bedingung zurücksetzen' });
   await expect(reset).toBeDisabled();
   await editor.getByTestId('cond-input').press('Backspace');
   await expect(editor.getByTestId('cond-chip')).toHaveCount(5);
@@ -120,6 +125,17 @@ test('a rule from chosen transactions starts with everything they share', async 
   await expect(editor.getByTestId('cond-chip')).toHaveCount(6);
   await expect(editor.getByTestId('cond-chip').last()).not.toHaveText('');
   await expect(reset).toBeDisabled();
+  // The Name has its own "Zurücksetzen" (Vincent, 2026-12-08): back to the suggestion, which it then follows again.
+  const name = editor.getByRole('textbox', { name: 'Name' });
+  const resetName = editor.getByRole('button', { name: 'Name zurücksetzen' });
+  const suggested = await name.inputValue();
+  expect(suggested).not.toBe('');
+  await expect(resetName).toBeDisabled();
+  await name.fill('Eigener Name');
+  await expect(resetName).toBeEnabled();
+  await resetName.click();
+  await expect(name).toHaveValue(suggested);
+  await expect(resetName).toBeDisabled();
   await editor.getByRole('button', { name: 'Schließen' }).click();
 
   // Einstellungen → "Umsatztyp vorschlagen" (off by default) adds it to the proposal.
