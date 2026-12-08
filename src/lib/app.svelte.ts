@@ -67,6 +67,8 @@ export class App {
   busy = $state(false);
   /** Snapshot for the views, newest first. Replaced (not mutated) after every change. */
   transactions = $state.raw<Transaction[]>([]);
+  /** Each statement import: its local day and the end of its "Zeitraum" (for "Endet" in Auswertung). */
+  imported = $state.raw<{ day: string; to: string | null }[]>([]);
   categories = $state.raw<Map<string, TxState>>(new Map());
   /** An import waiting for the user to resolve unclear matches. */
   pendingImport = $state.raw<ImportPreview | null>(null);
@@ -321,6 +323,7 @@ export class App {
     this.transactions = st
       ? [...st.transactions.values(), ...virtualTransactions(st.virtual.values())].sort((a, b) => (a.date === b.date ? b.amountCents - a.amountCents : a.date < b.date ? 1 : -1))
       : [];
+    this.imported = st ? st.imported : [];
     this.categories = st ? new Map(st.tx) : new Map();
     const byId = new Map(this.transactions.map((t) => [t.id, t]));
     this.cases = st

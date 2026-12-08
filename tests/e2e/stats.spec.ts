@@ -11,21 +11,25 @@ test('totals per category and period, derived from the bookings', async ({ page 
   await expect(page.getByTestId('tx')).toHaveCount(5);
   await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
 
-  // Opens on the last 5 years up to the last full month (here the newest booking's), so all bookings.
+  // Opens on the last 5 years up to the last complete month: the data end on 29.05.2026, so with April
+  // (Vincent, 2026-12-08: complete means the data reach the month's last day).
   await expect(page.getByTestId('period')).toHaveText('Letzte 5 Jahre');
-  await expect(page.getByTestId('expense')).toHaveText('−8.428,69 €');
-  // A calendar month is "Letzter Monat", ending with the last full month; ‹ › move by it.
+  await expect(page.getByTestId('period-dates')).toHaveText('01.05.2025 – 30.04.2026 (1 Jahr, weniger Daten vorhanden)');
+  await expect(page.getByTestId('expense')).toHaveText('−8.400,40 €');
+  // A calendar month is "Letzter Monat", ending with the last complete month; ‹ › move by it.
   await choosePeriod(page, 'Letzte', async (s) => {
     await s.getByTestId('last-n').fill('1');
     await s.getByTestId('last-unit').selectOption({ label: 'Monate' });
     await expect(s.getByTestId('last-end')).toHaveValue('month');
   });
   await expect(page.getByTestId('period')).toHaveText('Letzter Monat');
-  await expect(page.getByTestId('period-dates')).toHaveText('01.05.2026 – 31.05.2026');
+  await expect(page.getByTestId('period-dates')).toHaveText('01.04.2026 – 30.04.2026');
+  await expect(page.getByTestId('expense')).toHaveText('−2.200,20 €');
+  await page.getByRole('button', { name: 'Zeitraum danach' }).click();
+  await expect(page.getByTestId('period')).toHaveText('1 Monat');
   await expect(page.getByTestId('expense')).toHaveText('−28,29 €');
   await expect(page.getByRole('button', { name: 'Zeitraum danach' })).toBeDisabled(); // no bookings after it
   await page.getByRole('button', { name: 'Zeitraum davor' }).click();
-  await expect(page.getByTestId('period')).toHaveText('1 Monat');
   await expect(page.getByTestId('expense')).toHaveText('−2.200,20 €');
 
   await choosePeriod(page, 'Alles');
@@ -196,42 +200,51 @@ test('Letzte x: unit, where it ends, whole years; the view stays and nothing mov
   const back = page.getByRole('button', { name: 'Zeitraum davor' });
   const at = await back.boundingBox();
 
-  // 5 years by default, ending with the last full month; the bookings (01.01.–29.05.2026) fill no whole year, so it
-  // takes one, up to the newest booking's month, and says so under the field (Vincent, 2026-12-08).
+  // 5 years by default, ending with the last complete month (April: the data end on 29.05.2026); the bookings
+  // (01.01.–29.05.2026) fill no whole year, so it takes one, and says so (Vincent, 2026-12-08).
   await page.getByTestId('period-field').click();
   const screen = page.getByRole('dialog', { name: 'Zeitraum' });
   await expect(screen.getByTestId('last-n')).toHaveValue('5');
   await expect(screen.getByTestId('last-end')).toHaveValue('month');
   await screen.getByRole('radio', { name: 'Letzte' }).check();
-  await expect(screen.getByTestId('last-dates')).toHaveText('01.06.2025 – 31.05.2026 (1 Jahr, weniger Daten vorhanden)');
+  await expect(screen.getByTestId('last-dates')).toHaveText('01.05.2025 – 30.04.2026 (1 Jahr, weniger Daten vorhanden)');
+  // The ⓘ explains "Endet" on these data (Vincent asked for it, 2026-12-08); it closes on its own.
+  await screen.getByRole('button', { name: 'Erklärung zu Endet' }).click();
+  const help = page.getByRole('dialog', { name: 'Endet' });
+  await expect(help).toContainText('letzter vollständiger Monat');
+  await expect(help).toContainText('29.05.2026');
+  await expect(help).toContainText('bis 30.04.2026');
+  await page.keyboard.press('Escape');
+  await expect(help).toBeHidden();
+  await expect(screen).toBeVisible();
   // "Endet" from fine to coarse: every unit ends now or with the last full day, each larger unit adds its own end;
   // a coarser end becomes the unit's own (Vincent, 2026-12-08).
   await screen.getByTestId('last-unit').selectOption({ label: 'Wochen' });
-  await expect(screen.getByTestId('last-end').locator('option')).toHaveText(['jetzt', 'am Ende des letzten vollen Tages', 'am Ende der letzten vollen Woche']);
+  await expect(screen.getByTestId('last-end').locator('option')).toHaveText(['letzte Daten (29.05.)', 'letzter vollständiger Tag', 'letzte vollständige Woche']);
   await expect(screen.getByTestId('last-end')).toHaveValue('week');
   await screen.getByTestId('last-unit').selectOption({ label: 'Tage' });
-  await expect(screen.getByTestId('last-end').locator('option')).toHaveText(['jetzt', 'am Ende des letzten vollen Tages']);
+  await expect(screen.getByTestId('last-end').locator('option')).toHaveText(['letzte Daten (29.05.)', 'letzter vollständiger Tag']);
   await expect(screen.getByTestId('last-end')).toHaveValue('day');
   await screen.getByTestId('last-unit').selectOption({ label: 'Monate' });
-  await expect(screen.getByTestId('last-end').locator('option')).toHaveText(['jetzt', 'am Ende des letzten vollen Tages', 'am Ende der letzten vollen Woche', 'am Ende des letzten vollen Monats']);
-  await screen.getByTestId('last-end').selectOption({ label: 'am Ende des letzten vollen Monats' });
+  await expect(screen.getByTestId('last-end').locator('option')).toHaveText(['letzte Daten (29.05.)', 'letzter vollständiger Tag', 'letzte vollständige Woche', 'letzter vollständiger Monat']);
+  await screen.getByTestId('last-end').selectOption({ label: 'letzter vollständiger Monat' });
   await screen.getByTestId('last-n').fill('');
   await expect(screen.getByRole('status')).toHaveText('Anzahl fehlt.');
   await expect(screen.getByRole('button', { name: 'Übernehmen' })).toBeDisabled();
   await screen.getByTestId('last-n').fill('3');
-  await expect(screen.getByTestId('last-dates')).toHaveText('01.03.2026 – 31.05.2026');
+  await expect(screen.getByTestId('last-dates')).toHaveText('01.02.2026 – 30.04.2026');
   await screen.getByRole('button', { name: 'Übernehmen' }).click();
   await expect(page.getByTestId('period')).toHaveText('Letzte 3 Monate');
-  await expect(page.getByTestId('period-dates')).toHaveText('01.03.2026 – 31.05.2026');
+  await expect(page.getByTestId('period-dates')).toHaveText('01.02.2026 – 30.04.2026');
   await back.click();
   await expect(page.getByTestId('period')).toHaveText('3 Monate');
-  await expect(page.getByTestId('period-dates')).toHaveText('01.12.2025 – 28.02.2026 (weniger Daten vorhanden)');
+  await expect(page.getByTestId('period-dates')).toHaveText('01.11.2025 – 31.01.2026 (weniger Daten vorhanden)');
   await expect(back).toBeDisabled();
 
   // The view stays when coming back (Vincent, 2026-12-08), and ‹ › never move whatever the field shows.
   await nav.getByRole('button', { name: 'Umsätze' }).click();
   await nav.getByRole('button', { name: 'Auswertung' }).click();
-  await expect(page.getByTestId('period-dates')).toHaveText('01.12.2025 – 28.02.2026 (weniger Daten vorhanden)');
+  await expect(page.getByTestId('period-dates')).toHaveText('01.11.2025 – 31.01.2026 (weniger Daten vorhanden)');
   expect(await back.boundingBox()).toEqual(at);
   // The kind and its settings stay on this device; the place ‹ › moved to only until the app closes.
   await page.reload();
@@ -383,7 +396,7 @@ test('PC: the choices stay open in the left pane and apply at once', async ({ pa
   await pane.getByTestId('last-n').fill('1');
   await pane.getByTestId('last-unit').selectOption({ label: 'Monate' });
   await expect(page.getByTestId('period')).toHaveText('Letzter Monat');
-  await expect(page.getByTestId('period-dates')).toHaveText('01.05.2026 – 31.05.2026');
+  await expect(page.getByTestId('period-dates')).toHaveText('01.04.2026 – 30.04.2026');
   await pane.getByTestId('last-n').fill('');
   await expect(pane.getByTestId('last-n')).toHaveAttribute('aria-invalid', 'true');
   await expect(page.getByTestId('period')).toHaveText('Letzter Monat');
