@@ -120,11 +120,11 @@
     vorgangShow === 'all' ? undefined : { level: (c) => hiddenLevel(c, app.vorgaenge, vorgangShow), kind: vorgangShow === 'none' ? 'both' : vorgangShow === 'open' ? 'closed' : 'open' },
   );
   const stats = $derived(computeStats(app.transactions, app.effective, p, undefined, real && ref ? deflator(app.cpi, ref) : undefined, app.categoryNumbers, hide));
-  // "Sortieren" (Vincent, 2026-12-08): the whole tree is open and every category has its grip on the left, where the
+  // "Reihenfolge" (Vincent, 2026-12-08): the whole tree is open and every category has its grip on the left, where the
   // arrow to open it stands otherwise; the sums stay, as they matter for the order. Without the mode, no grips.
   const sorting = $derived(app.sorting === 'categories');
   const isOpen = (r: StatRow) => r.children.length > 0 && (sorting || expanded.has(r.path));
-  // "Nur Vorgänge": the Vorgänge the tree shows, flat, in its order (not while "Sortieren" orders the tree).
+  // "Nur Vorgänge": the Vorgänge the tree shows, flat, in its order (not while "Reihenfolge" orders the tree).
   const flat = $derived(onlyVorgaenge && vorgangShow !== 'none' && !sorting && app.vorgaenge.size > 0);
   const vorgangRows = $derived.by(() => {
     const out: StatRow[] = [];
@@ -214,11 +214,11 @@
     };
     return find(stats.rows);
   });
-  // Leaving Auswertung closes them and ends "Sortieren".
+  // Leaving Auswertung closes them and ends "Reihenfolge".
   $effect(() => () => ((app.statOpen = null), (app.periodOpen = false), app.sorting === 'categories' && (app.sorting = null)));
 
   // Dragging a category by its grip (Vincent, 2026-12-08: "per Drag and Drop verschieben", on the phone too), in the
-  // mode "Sortieren": on its level or into another branch; the levels it touches are numbered without gaps
+  // mode "Reihenfolge": on its level or into another branch; the levels it touches are numbered without gaps
   // (app.dropCategory).
   let treeEl = $state<HTMLElement>();
   const rowsByKey = $derived(new Map(visible.map(({ r }) => [rowKey(r), r])));
@@ -343,7 +343,7 @@
           </select>
         </label>
       {/if}
-      <!-- With Vorgänge, "Nur Vorgänge" stands before "Sortieren"; where they don't fit beside the fields (the phone),
+      <!-- With Vorgänge, "Nur Vorgänge" stands before "Reihenfolge"; where they don't fit beside the fields (the phone),
            they go to the next line together, at the right. -->
       <div class="tools">
         {#if app.vorgaenge.size}
@@ -570,7 +570,7 @@
     font-size: var(--text-secondary);
     color: var(--md-on-surface-variant);
   }
-  /* "Sortieren" (and "Nur Vorgänge") on the line of the "Werte" field, not of its label. */
+  /* "Reihenfolge" (and "Nur Vorgänge") on the line of the "Werte" field, not of its label. */
   .list > .row > .tools {
     display: flex;
     align-items: center;

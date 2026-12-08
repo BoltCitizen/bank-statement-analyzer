@@ -412,7 +412,7 @@ test('PC: the choices stay open in the left pane and apply at once', async ({ pa
 });
 
 // Dragging categories in the tree (Vincent, 2026-12-08: "per Drag and Drop verschieben", the grip also on the phone;
-// every level it leaves or enters is numbered 1, 2, 3 … without gaps, his choice), in the mode "Sortieren": the whole
+// every level it leaves or enters is numbered 1, 2, 3 … without gaps, his choice), in the mode "Reihenfolge": the whole
 // tree open, the grip on the left where the arrow stands, the sums stay (Vincent, 2026-12-08).
 const TREE: [string, string][] = [
   ['Miete', 'Ausgaben · Wohnen · Miete'],
@@ -455,7 +455,7 @@ async function openTree(page: Page, sort = true) {
   await expect(page.getByTestId('tx')).toHaveCount(TREE.length);
   await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
   await choosePeriod(page, 'Alles');
-  if (sort) await page.getByRole('button', { name: 'Sortieren' }).click();
+  if (sort) await page.getByRole('button', { name: 'Reihenfolge', exact: true }).click();
 }
 const ALL = ['1 Ausgaben', '1.1 Wohnen', '1.1.1 Miete', '1.1.2 Strom', '1.1.3 Internet', '1.2 Freizeit', '1.2.1 Sport', '1.2.2 Kino', '1.2.3 Streaming', '1.3 Internet', '2 Einnahmen', '2.1 Gehalt'];
 /** The tree as "number name" per shown row. */
@@ -478,14 +478,14 @@ async function dragCategory(page: Page, name: string, onto: Locator, at: number,
   if (!keep) await page.mouse.up();
 }
 
-test('"Sortieren" opens the whole tree, a grip left of every category instead of the arrow; nothing moves, sums stay', async ({ page }) => {
+test('"Reihenfolge" opens the whole tree, a grip left of every category instead of the arrow; nothing moves, sums stay', async ({ page }) => {
   await openTree(page, false);
   // Without the mode: no grip, the tree as it was left.
   await expect(page.locator('[data-grip]')).toHaveCount(0);
   expect(await tree(page)).toEqual(['1 Ausgaben', '2 Einnahmen']);
   const name = page.getByTestId('stat-row').first().locator('.name');
   const before = (await name.boundingBox())!;
-  const sort = page.getByRole('button', { name: 'Sortieren' });
+  const sort = page.getByRole('button', { name: 'Reihenfolge', exact: true });
   const width = (await sort.boundingBox())!.width;
   await sort.click();
   await expect(sort).toHaveAttribute('aria-pressed', 'true');
