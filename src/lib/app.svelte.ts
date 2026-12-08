@@ -7,8 +7,9 @@ import { FormatError } from './dkb/statement';
 import { virtualTransactions, type Transaction } from './transactions';
 import type { TxState } from './log/merge';
 import type { NewEntry } from './log/types';
-import { CATEGORY_SEP, canonicalCategory, categoryKey, normalizeName } from './names';
-import { categoryNumbers, looksLikeNumber } from './catsearch';
+import { CATEGORY_SEP, canonicalCategory, categoryKey, joinCategory, normalizeName, parentOf } from './names';
+import { looksLikeNumber } from './catsearch';
+import { knownCategoriesOf, newCategoryNumbers, numbersOf } from './categorynumbers';
 import { planMigration, type MigrationPlan } from './migration';
 import { CSV_FOLDER_ERROR, findCsv } from './store/csvguard';
 import { caseOf, caseView, type CaseView } from './cases';
@@ -72,7 +73,7 @@ export class App {
   /** Several transactions whose category is being chosen at once. */
   pickingMany = $state.raw<string[] | null>(null);
   /** The category search as its own screen for a form (rule editor): what is set now and who takes the pick. */
-  pickCategory = $state.raw<{ current: string | null | undefined; allowNone?: boolean; onpick: (category: string | null) => void } | null>(null);
+  pickCategory = $state.raw<{ current: string | null | undefined; allowNone?: boolean; noneLabel?: string; title?: string; onpick: (category: string | null) => void } | null>(null);
   /** Set by the open category search: goes up one level, false at the top (the back gesture then closes it). */
   categoryUp: (() => boolean) | null = null;
   /** The rule editor's "Bedingung ändern" is open as its own screen (for the back gesture). */
@@ -91,7 +92,7 @@ export class App {
   groupIgnored = $state.raw<Map<string, { column: string; value: string }>>(new Map());
   /** All categories in use, sorted. */
   knownCategories = $state.raw<string[]>([]);
-  /** Number of every category and level ("1.2"), like the Python app's tree ids; derived, never stored. */
+  /** Number of every category and level ("1.2"), fixed once a category is saved (categorynumbers.ts). */
   categoryNumbers = $state.raw<Map<string, string>>(new Map());
   /** Category per transaction after manual choices and rules. */
   effective = $state.raw<Map<string, Effective>>(new Map());
@@ -153,8 +154,10 @@ export class App {
   filtering = $state.raw<(TableList & { key: ColumnKey }) | null>(null);
   /** Statistik: the category whose bookings are shown on their own screen (its row key, see Stats.svelte). */
   statOpen = $state<string | null>(null);
-  /** "Kategorie ändern": the category whose Name is being changed (from its Statistik screen). */
+  /** "Name & Nummer ändern": the category whose Name and number are being changed (from its screen in Auswertung). */
   renamingCategory = $state<string | null>(null);
+  /** "Verschieben": the category being put under another parent (from its screen in Auswertung). */
+  movingCategory = $state<string | null>(null);
   /**
    * Filters per list. Every list has the same table (Vincent, 2026-12-07) but filters its own rows:
    * Umsätze ("tx") keeps its filters in the stored view, the other lists for this session.
@@ -343,11 +346,8 @@ export class App {
     const counts = new Map<string, number>();
     for (const e of this.effective.values()) if (e.rule) counts.set(e.rule, (counts.get(e.rule) ?? 0) + 1);
     this.ruleCounts = counts;
-    const cats = new Set<string>();
-    for (const c of this.categories.values()) if (c.category) cats.add(c.category);
-    for (const r of this.rules) cats.add(r.entry.category);
-    this.knownCategories = [...cats].sort((a, b) => a.localeCompare(b, 'de'));
-    this.categoryNumbers = categoryNumbers(this.knownCategories);
+    this.knownCategories = st ? knownCategoriesOf(st) : [];
+    this.categoryNumbers = st ? numbersOf(st, this.knownCategories) : new Map();
   }
 
   /** Reads a picked statement. Writes at once unless some rows need the user's choice. */
@@ -814,48 +814,135 @@ export class App {
     if (!clean) return 'Name fehlt.';
     if (/[·>]/.test(clean)) return 'Nur der Name dieser Ebene, ohne „·“ und „>“.';
     if (looksLikeNumber(clean)) return 'Ein Name beginnt nicht mit einer Nummer wie „1.2“.';
-    const parent = path.includes(CATEGORY_SEP) ? path.slice(0, path.lastIndexOf(CATEGORY_SEP)) : '';
-    const next = parent ? parent + CATEGORY_SEP + clean : clean;
+    return this.takenProblem(path, joinCategory(parentOf(path), clean));
+  }
+
+  /** "„X“ gibt es schon." when another category has this path (a new spelling of the same one is fine). */
+  private takenProblem(path: string, next: string): string | null {
     if (categoryKey(next) !== categoryKey(path) && [...this.categoryNumbers.keys()].some((c) => categoryKey(c) === categoryKey(next))) return `„${next}“ gibt es schon.`;
     return null;
   }
 
+  /** A category's own number on its level (the last part of "1.2"). */
+  localNumber(path: string): number {
+    return Number(this.categoryNumbers.get(path)?.split('.').at(-1) ?? 0);
+  }
+
+  /** The category on the same level that has this number now, if another one has it. */
+  numberHolder(path: string, n: number): string | null {
+    for (const c of this.childrenOf(parentOf(path))) if (c !== path && this.localNumber(c) === n) return c;
+    return null;
+  }
+
+  /** The categories one level below parent ('' = the top level), from the numbered ones. */
+  private childrenOf(parent: string): string[] {
+    const depth = parent ? parent.split(CATEGORY_SEP).length + 1 : 1;
+    return [...this.categoryNumbers.keys()].filter((c) => c.split(CATEGORY_SEP).length === depth && (!parent || c.startsWith(parent + CATEGORY_SEP)));
+  }
+
+  /** The lowest number no category below parent has ('' = the top level): what a category moved there gets. */
+  freeNumber(parent: string): number {
+    const used = new Set(this.childrenOf(parent).map((c) => this.localNumber(c)));
+    let n = 1;
+    while (used.has(n)) n++;
+    return n;
+  }
+
+  /** Why a category can't get this number, or null: a whole number from 1 (another one's number is swapped). */
+  numberProblem(text: string): string | null {
+    return /^\s*[1-9]\d{0,3}\s*$/.test(text) ? null : 'Die Nummer ist eine ganze Zahl ab 1.';
+  }
+
+  /** Why a category can't go below parent ('' = the top level), or null: not into itself, not onto a taken name. */
+  moveProblem(path: string, parent: string): string | null {
+    if (parent === path || parent.startsWith(path + CATEGORY_SEP)) return 'Eine Kategorie kann nicht unter sich selbst liegen.';
+    return this.takenProblem(path, joinCategory(parent, path.split(CATEGORY_SEP).at(-1)!));
+  }
+
   /**
-   * "Ändern" of a category (Vincent, 2026-12-08: names keep case and spaces, so old names must get their spelling):
-   * a new Name for its level. Everything that names it or a sub-category moves along, as one undoable step: manual
-   * categorizations (with their Kommentar), rules and notes. A category exists only through its uses, so nothing else
-   * is stored. Its number may change, as it follows the alphabet.
+   * The lines that give a category a new path and number (Vincent, 2026-12-08: names keep case and spaces; numbers are
+   * fixed; categories can be renamed and moved). Everything that names it or a sub-category moves along: manual
+   * categorizations (with their Kommentar), rules, notes and numbers (the sub-categories keep theirs). A number another
+   * category on the new level has is swapped: that one gets the old number. A category exists only through its uses,
+   * so nothing else is stored. New levels above it get their numbers when the step is written (DataFolder.write).
    */
-  async renameCategory(path: string, name: string): Promise<void> {
-    if (this.renameProblem(path, name)) return;
-    await this.guard(async () => {
-      const f = this.folder!;
-      const parent = path.includes(CATEGORY_SEP) ? path.slice(0, path.lastIndexOf(CATEGORY_SEP)) : '';
-      const next = parent ? parent + CATEGORY_SEP + normalizeName(name) : normalizeName(name);
-      this.renamingCategory = null;
-      if (next === path) return;
-      const moved = (c: string | null | undefined): string | null => (c && (c === path || c.startsWith(path + CATEGORY_SEP)) ? next + c.slice(path.length) : null);
-      const entries: NewEntry[] = [];
+  private relocation(path: string, next: string, number: number): NewEntry[] {
+    const f = this.folder!;
+    const old = this.localNumber(path);
+    const holder = parentOf(next) === parentOf(path) && number !== old ? this.numberHolder(path, number) : null;
+    const inside = (c: string | null | undefined) => !!c && (c === path || c.startsWith(path + CATEGORY_SEP));
+    const moved = (c: string): string => next + c.slice(path.length);
+    const entries: NewEntry[] = [];
+    if (next !== path) {
       for (const [tx, t] of f.state.tx) {
-        const to = moved(t.category);
-        if (!to) continue;
+        if (!inside(t.category)) continue;
         const comment = f.state.comments.get(tx);
-        entries.push({ type: 'categorize', tx, category: to, prev: t.by, ...(comment ? { comment } : {}) });
+        entries.push({ type: 'categorize', tx, category: moved(t.category!), prev: t.by, ...(comment ? { comment } : {}) });
       }
       for (const { rule, when, category, comment, note, followUp, pos } of f.state.rules) {
-        const to = moved(category);
-        if (to) entries.push({ type: 'rule', rule, when, category: to, comment, ...(note ? { note } : {}), ...(followUp ? { followUp } : {}), pos });
+        if (inside(category)) entries.push({ type: 'rule', rule, when, category: moved(category), comment, ...(note ? { note } : {}), ...(followUp ? { followUp } : {}), pos });
       }
       for (const [category, note] of f.state.categoryNotes) {
-        const to = moved(category);
-        if (!to) continue;
-        entries.push({ type: 'categoryNote', category, note: '' }, { type: 'categoryNote', category: to, note });
+        if (inside(category)) entries.push({ type: 'categoryNote', category, note: '' }, { type: 'categoryNote', category: moved(category), note });
       }
-      if (this.statOpen === path) this.statOpen = next;
+      // The numbers go with the names: the old ones are taken away first, so a new spelling of the same name keeps one.
+      const nodes = [...this.categoryNumbers.keys()].filter(inside);
+      for (const c of nodes) entries.push({ type: 'categoryNumber', category: c, n: null });
+      for (const c of nodes) entries.push({ type: 'categoryNumber', category: moved(c), n: c === path ? number : this.localNumber(c) });
+    } else if (number !== old) entries.push({ type: 'categoryNumber', category: path, n: number });
+    if (holder) entries.push({ type: 'categoryNumber', category: holder, n: old });
+    return entries;
+  }
+
+  /** Writes a relocation as one undoable step; the category's screen follows it. */
+  private async relocate(path: string, next: string, number: number): Promise<void> {
+    await this.guard(async () => {
+      const f = this.folder!;
+      const entries = this.relocation(path, next, number);
+      this.renamingCategory = null;
+      this.movingCategory = null;
       if (!entries.length) return;
+      if (this.statOpen === path) this.statOpen = next;
       await f.record(entries);
       await this.saved();
     });
+  }
+
+  /** "Name & Nummer ändern" of a category: a new Name on its level and its number there (see relocation). */
+  async renameCategory(path: string, name: string, number: number = this.localNumber(path)): Promise<void> {
+    if (this.renameProblem(path, name) || !(number >= 1)) return;
+    await this.relocate(path, joinCategory(parentOf(path), normalizeName(name)), number);
+  }
+
+  /**
+   * "Verschieben" of a category (Vincent, 2026-12-08: rebuilding the category tree): below another parent ('' = the
+   * top level), with its sub-categories. It keeps its Name and gets the lowest free number there (see relocation).
+   */
+  async moveCategory(path: string, parent: string): Promise<void> {
+    if (this.moveProblem(path, parent) || parent === parentOf(path)) return;
+    await this.relocate(path, joinCategory(parent, path.split(CATEGORY_SEP).at(-1)!), this.freeNumber(parent));
+  }
+
+  /**
+   * The full number a category gets below parent ("3.1"): its parent's number, also of a parent the move creates
+   * (the number the step will give it), and the lowest free number there.
+   */
+  movedNumber(path: string, parent: string): string {
+    const n = this.freeNumber(parent);
+    if (!parent) return String(n);
+    const known = this.categoryNumbers.get(parent);
+    if (known) return `${known}.${n}`;
+    const f = this.folder;
+    if (!f) return '';
+    const next = joinCategory(parent, path.split(CATEGORY_SEP).at(-1)!);
+    const entries = this.relocation(path, next, n);
+    const given = new Map<string, number | null>();
+    for (const e of [...entries, ...newCategoryNumbers(f.state, entries)]) if (e.type === 'categoryNumber') given.set(categoryKey(e.category), e.n);
+    const parts = next.split(CATEGORY_SEP);
+    return parts.map((_, i) => {
+      const level = parts.slice(0, i + 1).join(CATEGORY_SEP);
+      return given.get(categoryKey(level)) ?? this.localNumber(level);
+    }).join('.');
   }
 
   /** Moves the selected rules one place up (-1) or down (1) in the order; the first match decides. */

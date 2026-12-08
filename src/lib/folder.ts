@@ -1,5 +1,6 @@
 import type { FileStore } from './store/types';
 import { mergeLogs, parseLog, type LogProblem, type State } from './log/merge';
+import { newCategoryNumbers } from './categorynumbers';
 import { LOG_FORMAT, type LogEntry, type NewEntry } from './log/types';
 import { NEWER_FORMAT } from './log/format';
 import { ruleFollowUps } from './rules/followup';
@@ -176,7 +177,9 @@ export class DataFolder {
     if (this.newer) throw new Error(NEWER_WRITE);
     // A rule's Nachverfolgen comes with the step that makes the rule categorize a transaction (rules/followup.ts).
     const notes = opts.undoable === false ? [] : ruleFollowUps(this.state, () => this.preview(newEntries), newEntries);
-    const { written, seq, action } = this.build([...newEntries, ...notes]);
+    // A category the step starts to use gets its fixed number with it (Vincent, 2026-12-08, categorynumbers.ts).
+    const numbers = newCategoryNumbers(this.state, newEntries);
+    const { written, seq, action } = this.build([...newEntries, ...numbers, ...notes]);
     const next = [...this.own, ...written];
     // Whole file from memory: no append, no read-back of our own file.
     await this.store.write(this.logPath, next.map((e) => JSON.stringify(e) + '\n').join(''));

@@ -40,7 +40,8 @@ describe('stale reads of the own log', () => {
     await f.categorize('t2', 'Miete');
     store.settle();
     const ids = store.files.get('log/handy.jsonl')!.trim().split('\n').map((l) => JSON.parse(l).id);
-    expect(ids).toEqual(['handy:1', 'handy:2', 'handy:3']);
+    // Each new category brings its number line (categorynumbers.ts).
+    expect(ids).toEqual(['handy:1', 'handy:2', 'handy:3', 'handy:4', 'handy:5']);
   });
 
   it('after a restart, re-reads a stale own log until it catches up with the remembered seq', async () => {
@@ -52,7 +53,7 @@ describe('stale reads of the own log', () => {
     store.staleReads = 2; // first two reads still see the old (empty) file
     const b = new DataFolder(store, 'handy', undefined, noWait);
     await b.load({ expectSeq: a.ownSeq });
-    expect(b.ownSeq).toBe(2);
+    expect(b.ownSeq).toBe(3); // device, categorization, the category's number
     expect(b.state.tx.get('t1')?.category).toBe('A');
   });
 
@@ -79,6 +80,6 @@ describe('stale reads of the own log', () => {
     await expect(f.categorize('t1', 'A')).rejects.toThrow('voll');
     store.write = write;
     await f.categorize('t1', 'A');
-    expect(f.ownSeq).toBe(2);
+    expect(f.ownSeq).toBe(3); // device, categorization, the category's number
   });
 });

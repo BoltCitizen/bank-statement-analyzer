@@ -51,7 +51,7 @@ describe('log format 1 → 2: category names get their spelling back', () => {
     expect(cat(4)).toBe('Ausgaben · BVE');
     // Below a migrated name only the known levels change; the app's own level keeps its spelling.
     expect(cat(5)).toBe('Freizeit · Sport & Gesundheit · Yoga-Kurs');
-    // Not from the Python app: unknown how it was typed, so it stays ("Ändern" in Statistik changes it).
+    // Not from the Python app: unknown how it was typed, so it stays ("Name & Nummer ändern" changes it).
     expect(cat(6)).toBe('Haus-Und-Garten');
     expect(cat(7)).toBe('Ausgaben · BVE');
   });

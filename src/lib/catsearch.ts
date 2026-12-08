@@ -167,9 +167,10 @@ export function pathParts(path: string, known: readonly string[]): { name: strin
  * Children to go one level deeper from the query: the next level of every known category under the
  * typed prefix (the levels before the last one), filtered by the last level as typed. Each comes with
  * the query that opens the level below, its full category name, and whether it is a leaf (no known
- * category below it): a leaf is chosen at once (Vincent, 2026-12-07: no second tap at the bottom).
+ * category below it): a leaf is chosen at once (Vincent, 2026-12-07: no second tap at the bottom). With numbers, in
+ * their order, else alphabetical.
  */
-export function deeperOptions(query: string, known: readonly string[]): { name: string; query: string; path: string; leaf: boolean }[] {
+export function deeperOptions(query: string, known: readonly string[], numbers?: ReadonlyMap<string, string>): { name: string; query: string; path: string; leaf: boolean }[] {
   const parts = splitQuery(query);
   const prefix = parts.slice(0, -1).filter(Boolean);
   const last = parts[parts.length - 1] ?? '';
@@ -188,16 +189,16 @@ export function deeperOptions(query: string, known: readonly string[]): { name: 
   }
   return [...seen.values()]
     .map((o) => ({ name: o.name, query: o.levels.join(' > ') + ' > ', path: o.levels.join(CATEGORY_SEP), leaf: o.leaf }))
-    .sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    .sort((a, b) => {
+      const x = numbers?.get(a.path);
+      const y = numbers?.get(b.path);
+      return x && y ? compareNumbers(x, y) : a.name.localeCompare(b.name, 'de');
+    });
 }
 
-/**
- * Number of every category and every level above one, like the Python app's tree ids ("1", "1.2"; Vincent,
- * 2026-12-08: "Zahlen kürzel für schnellere Eingabe"): per level its children in the list's order (alphabetical),
- * counted from 1. Derived from the known categories, never stored, so a new category can shift its later siblings.
- */
-export function categoryNumbers(known: readonly string[]): Map<string, string> {
-  const children = new Map<string, Map<string, string>>(); // parent path → child key → child path
+/** Parent path → child key → child path, for every level of the known categories. */
+function childrenOf(known: readonly string[]): Map<string, Map<string, string>> {
+  const children = new Map<string, Map<string, string>>();
   for (const c of known) {
     const levels = c.split(CATEGORY_SEP);
     for (let i = 0; i < levels.length; i++) {
@@ -209,10 +210,22 @@ export function categoryNumbers(known: readonly string[]): Map<string, string> {
       if (!kids.has(key)) kids.set(key, path);
     }
   }
+  return children;
+}
+
+const lastName = (path: string) => path.split(CATEGORY_SEP).at(-1)!;
+const byName = (a: string, b: string) => lastName(a).localeCompare(lastName(b), 'de');
+
+/**
+ * The automatic numbers the app showed until numbers were stored (log format 2, 2026-12-08), like the Python app's tree
+ * ids: per level its children in alphabetical order, counted from 1. Categories named in lines of format 2 or older keep
+ * these numbers (categoryNumbers); never change this.
+ */
+export function legacyNumbers(known: readonly string[]): Map<string, string> {
+  const children = childrenOf(known);
   const out = new Map<string, string>();
   const walk = (parent: string, prefix: string) => {
-    const kids = [...(children.get(parent)?.values() ?? [])].sort((a, b) => a.split(CATEGORY_SEP).at(-1)!.localeCompare(b.split(CATEGORY_SEP).at(-1)!, 'de'));
-    kids.forEach((path, i) => {
+    [...(children.get(parent)?.values() ?? [])].sort(byName).forEach((path, i) => {
       const nr = prefix ? `${prefix}.${i + 1}` : String(i + 1);
       out.set(path, nr);
       walk(path, nr);
@@ -220,6 +233,60 @@ export function categoryNumbers(known: readonly string[]): Map<string, string> {
   };
   walk('', '');
   return out;
+}
+
+/** The numbers fixed so far: stored per category key (null = taken away), and the categories of the older lines. */
+export interface FixedNumbers {
+  stored: ReadonlyMap<string, number | null>;
+  legacy: readonly string[];
+}
+
+/**
+ * Number of every category and every level above one ("1", "1.2"; Vincent, 2026-12-08: "Zahlen kürzel für schnellere
+ * Eingabe"). Numbers are fixed (Vincent, 2026-12-08): each level has its own number among its siblings, stored with the
+ * category (a log line "categoryNumber"), or, for categories of the older lines, the automatic number they had then.
+ * A level without one (a new category before it is saved) shows the lowest free number; saving fixes it
+ * (categorynumbers.ts). Two siblings with the same number (two devices at once): the first by name keeps it.
+ */
+export function categoryNumbers(known: readonly string[], fixed: FixedNumbers = { stored: new Map(), legacy: known }): Map<string, string> {
+  const children = childrenOf(known);
+  const old = new Map<string, number>();
+  for (const [path, nr] of legacyNumbers(fixed.legacy)) old.set(categoryKey(path), Number(nr.split('.').at(-1)));
+  const out = new Map<string, string>();
+  const walk = (parent: string, prefix: string) => {
+    const kids = [...(children.get(parent)?.values() ?? [])].sort(byName).map((path) => {
+      const key = categoryKey(path);
+      return { path, n: (fixed.stored.has(key) ? fixed.stored.get(key) : old.get(key)) ?? null };
+    });
+    const used = new Set<number>();
+    for (const k of kids) {
+      if (k.n !== null && Number.isInteger(k.n) && k.n >= 1 && !used.has(k.n)) used.add(k.n);
+      else k.n = null;
+    }
+    for (const k of kids) {
+      if (k.n !== null) continue;
+      let n = 1;
+      while (used.has(n)) n++;
+      used.add(n);
+      k.n = n;
+    }
+    kids.sort((a, b) => a.n! - b.n!);
+    for (const k of kids) {
+      const nr = prefix ? `${prefix}.${k.n}` : String(k.n);
+      out.set(k.path, nr);
+      walk(k.path, nr);
+    }
+  };
+  walk('', '');
+  return out;
+}
+
+/** Compares two numbers part by part ("1.10" after "1.9"). */
+export function compareNumbers(a: string, b: string): number {
+  const x = a.split('.').map(Number);
+  const y = b.split('.').map(Number);
+  for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i]! - y[i]!;
+  return x.length - y.length;
 }
 
 /** Text that starts with a number: "1.2", "1.2.", "1.2 Strom", "1.2 > Strom" (a new category below 1.2). */
@@ -243,18 +310,12 @@ export function numberQuery(text: string, numbers: ReadonlyMap<string, string>):
   return { nr, path, rest: (m[2] ?? '').trim() };
 }
 
-/** The known categories with this number or below it, in the order of their numbers. */
+/** The known categories with this number or below it ("" = all), in the order of their numbers. */
 export function numberMatches(nr: string, numbers: ReadonlyMap<string, string>, known: readonly string[]): string[] {
-  const parts = (n: string) => n.split('.').map(Number);
   return known
     .filter((c) => {
       const n = numbers.get(c);
-      return n !== undefined && (n === nr || n.startsWith(nr + '.'));
+      return n !== undefined && (!nr || n === nr || n.startsWith(nr + '.'));
     })
-    .sort((a, b) => {
-      const x = parts(numbers.get(a)!);
-      const y = parts(numbers.get(b)!);
-      for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i]! - y[i]!;
-      return x.length - y.length;
-    });
+    .sort((a, b) => compareNumbers(numbers.get(a)!, numbers.get(b)!));
 }

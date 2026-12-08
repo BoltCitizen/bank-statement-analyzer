@@ -28,8 +28,10 @@ export const KEY = {
   unskip: 'Z',
   /** Nie gruppieren (P since 2026-12-08: G went to "Regeln"). */
   neverGroup: 'P',
-  /** Ändern: a hand-entered transaction, a category's Name (Statistik). */
+  /** Ändern: a hand-entered transaction; "Name & Nummer ändern" of a category. */
   edit: 'Ä',
+  /** Verschieben: a category, below another parent (its screen in Auswertung). */
+  move: 'C',
   /**
    * Löschen: the selected rules or cases (their bar), and inside the dialogs for transactions (hand-entered ones,
    * manual categories, the rules deciding them, a category). The transactions' bar has none (Vincent, 2026-12-08).

@@ -154,34 +154,90 @@ test('the last x years: whole years of full months, fewer when there is less dat
   await expect(page.getByTestId('years')).toHaveValue('1');
 });
 
-test('"Ändern" gives a category a new Name; its rules and manual categorizations move along, one step', async ({ page }) => {
-  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + rule }, 'handy');
+test('"Name & Nummer ändern" gives a category a new Name and Nummer; its uses and numbers move along, one step', async ({ page }) => {
+  // A second rule (format 1, like the live data): "Miete" is 1.1 and "Wohnen" 1.2, the automatic numbers they had.
+  const miete = JSON.stringify({ id: 'handy:3', device: 'handy', seq: 3, ts: '2026-01-01T10:00:03.000Z', action: 'handy:3', type: 'rule', rule: 'r_b', when: 'verwendungszweck contains "Miete"', category: 'Ausgaben · Miete', comment: '', pos: 1 }) + '\n';
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + rule + miete }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
   await expect(page.getByTestId('tx')).toHaveCount(5);
   await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Statistik' }).click();
   await page.getByRole('radio', { name: 'Alles' }).click();
   const rows = page.getByTestId('stat-row');
-  // Numbers like the Python app's tree ids.
   await expect(rows.first().locator('.nr')).toHaveText('1');
   await rows.first().getByRole('button').first().click();
-  await expect(rows.nth(1).locator('.nr')).toHaveText('1.1');
+  await expect(rows.nth(1).locator('.nr')).toHaveText('1.2');
   await rows.nth(1).getByRole('button').first().click();
   const screen = page.getByRole('dialog', { name: 'Wohnen' });
-  await screen.getByRole('button', { name: 'Ändern' }).click();
-  const rename = page.getByRole('dialog', { name: 'Kategorie ändern' });
+  await screen.getByRole('button', { name: 'Name & Nummer ändern' }).click();
+  const rename = page.getByRole('dialog', { name: 'Name & Nummer ändern' });
   const name = rename.getByLabel('Name');
+  const number = rename.getByLabel('Nummer');
   await expect(name).toHaveValue('Wohnen');
+  await expect(rename.getByTestId('rename-prefix')).toHaveText('1.');
+  await expect(number).toHaveValue('2');
   await expect(rename.getByRole('button', { name: 'Speichern' })).toBeDisabled();
   await name.fill('1.2');
   await expect(rename.getByTestId('rename-status')).toHaveText('Ein Name beginnt nicht mit einer Nummer wie „1.2“.');
   await name.fill('Wohnen & Energie');
-  await expect(rename.getByTestId('rename-status')).toHaveText('Ändert 0 manuelle Zuordnungen und 1 Regel.');
+  await number.fill('0');
+  await expect(rename.getByTestId('rename-status')).toHaveText('Die Nummer ist eine ganze Zahl ab 1.');
+  // A number another category on the level has is swapped.
+  await number.fill('1');
+  await expect(rename.getByTestId('rename-status')).toHaveText('Ändert 0 manuelle Zuordnungen und 1 Regel. „Miete“ bekommt die Nummer 1.2.');
   await rename.getByRole('button', { name: 'Speichern' }).click();
   await expect(rename).toBeHidden();
-  await expect(page.getByRole('dialog', { name: 'Wohnen & Energie' })).toContainText('Ausgaben · Wohnen & Energie');
-  await page.getByRole('dialog', { name: 'Wohnen & Energie' }).getByRole('button', { name: 'Zurück' }).click();
+  const renamed = page.getByRole('dialog', { name: 'Wohnen & Energie' });
+  await expect(renamed).toContainText('Ausgaben · Wohnen & Energie');
+  await expect(renamed.locator('h1 .nr')).toHaveText('1.1');
+  await renamed.getByRole('button', { name: 'Zurück' }).click();
   await expect(rows.nth(1)).toContainText('Wohnen & Energie');
+  await expect(rows.nth(1).locator('.nr')).toHaveText('1.1');
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(rows.nth(1)).toContainText('Wohnen');
   await expect(rows.nth(1)).not.toContainText('Energie');
+  await expect(rows.nth(1).locator('.nr')).toHaveText('1.2');
+});
+
+test('"Verschieben" puts a category below another Oberkategorie, also a new one; its uses follow, one step', async ({ page }) => {
+  // Vincent, 2026-12-08: rebuilding the category tree. "Miete" is 1.1 and "Wohnen" 1.2 (format 1 lines).
+  const miete = JSON.stringify({ id: 'handy:3', device: 'handy', seq: 3, ts: '2026-01-01T10:00:03.000Z', action: 'handy:3', type: 'rule', rule: 'r_b', when: 'verwendungszweck contains "Miete"', category: 'Ausgaben · Miete', comment: '', pos: 1 }) + '\n';
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + rule + miete }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
+  await expect(page.getByTestId('tx')).toHaveCount(5);
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Statistik' }).click();
+  await page.getByRole('radio', { name: 'Alles' }).click();
+  const rows = page.getByTestId('stat-row');
+  await rows.first().getByRole('button').first().click();
+  await expect(rows.nth(1).locator('.nr')).toHaveText('1.2');
+  await rows.nth(1).getByRole('button').first().click();
+  await page.getByRole('dialog', { name: 'Wohnen' }).getByRole('button', { name: 'Verschieben' }).click();
+  // The Oberkategorie is chosen on its own screen, which opens at once.
+  const picker = page.getByRole('dialog', { name: 'Oberkategorie wählen' });
+  const move = page.getByRole('dialog', { name: 'Verschieben' });
+  const status = move.getByTestId('move-status');
+  await picker.getByRole('combobox').fill('1.2');
+  await picker.getByRole('combobox').press('Enter');
+  await expect(status).toHaveText('Eine Kategorie kann nicht unter sich selbst liegen.');
+  await expect(move.getByRole('button', { name: 'Speichern' })).toBeDisabled();
+  await move.getByTestId('move-parent').click();
+  await picker.getByRole('button', { name: 'Oberste Ebene' }).click();
+  await expect(move.getByTestId('move-parent')).toContainText('Oberste Ebene');
+  await expect(move.getByTestId('move-next')).toHaveText('2 Wohnen');
+  // A new Oberkategorie: it gets the number "Wohnen" leaves free.
+  await move.getByTestId('move-parent').click();
+  await picker.getByRole('combobox').fill('Ausgaben > Haus');
+  await picker.getByRole('button', { name: 'Neue Kategorie' }).click();
+  await expect(move.getByTestId('move-next')).toHaveText('1.2.1 Ausgaben · Haus · Wohnen');
+  await expect(status).toHaveText('Ändert 0 manuelle Zuordnungen und 1 Regel.');
+  await move.getByRole('button', { name: 'Speichern' }).click();
+  await expect(move).toBeHidden();
+  const moved = page.getByRole('dialog', { name: 'Wohnen' });
+  await expect(moved).toContainText('Ausgaben · Haus · Wohnen');
+  await expect(moved.locator('h1 .nr')).toHaveText('1.2.1');
+  await moved.getByRole('button', { name: 'Zurück' }).click();
+  await expect(rows.nth(1)).toContainText('Haus');
+  await expect(rows.nth(1).locator('.nr')).toHaveText('1.2');
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(rows.nth(1)).toContainText('Wohnen');
+  await expect(rows.nth(1).locator('.nr')).toHaveText('1.2');
 });

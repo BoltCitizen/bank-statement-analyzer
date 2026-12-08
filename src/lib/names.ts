@@ -32,6 +32,17 @@ export function canonicalName(input: string, existing: Iterable<string>): string
 /** Separator of category levels, as in the Python app ("Ausgaben · Wohnen"). */
 export const CATEGORY_SEP = ' · ';
 
+/** The category one level up, '' for a top-level one: "Ausgaben · Wohnen" → "Ausgaben". */
+export function parentOf(path: string): string {
+  const i = path.lastIndexOf(CATEGORY_SEP);
+  return i < 0 ? '' : path.slice(0, i);
+}
+
+/** A Name below parent ('' = the top level). */
+export function joinCategory(parent: string, name: string): string {
+  return parent ? parent + CATEGORY_SEP + name : name;
+}
+
 /** Each level gets the spelling: "ausgaben ·  Sport  & Gesundheit" → "Ausgaben · Sport & Gesundheit". */
 export function normalizeCategory(input: string): string {
   return input

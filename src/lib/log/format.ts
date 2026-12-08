@@ -20,7 +20,7 @@ const UPGRADES: Record<number, (e: LogEntry, ctx: UpgradeContext) => LogEntry> =
    * 1 → 2 (2026-12-08): category names keep case and spaces (Vincent: "BVE", "Sport & Gesundheit"). Format 1 wrote them
    * in the enforced spelling ("Bve", "Sport-&-Gesundheit"); where the Python app's files kept with the migration know the
    * original, the name gets it back, also for sub-categories made in the app below such a name. Other names stay as
-   * written; "Ändern" in Statistik changes them.
+   * written; "Name & Nummer ändern" changes them.
    */
   1: (e, ctx) => {
     const fix = (c: string) => respell(c, ctx.spellings);
@@ -39,6 +39,11 @@ const UPGRADES: Record<number, (e: LogEntry, ctx: UpgradeContext) => LogEntry> =
         return e;
     }
   },
+  /**
+   * 2 → 3 (2026-12-08): category numbers are stored. The lines themselves don't change; merge.ts keeps the categories
+   * named in lines older than format 3 (NUMBERS_FORMAT), which keep the automatic numbers they showed then.
+   */
+  2: (e) => e,
 };
 
 /** The line's format: its "v", or 1 for lines written before the field existed. */
