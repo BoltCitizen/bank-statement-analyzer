@@ -25,7 +25,7 @@ export const KEY = {
   /** Übersprungene zurückholen. */
   unskip: 'Z',
   neverGroup: 'G',
-  /** Ändern: a hand-entered transaction, a category's Name (Statistik). */
+  /** Ändern: a hand-entered transaction, a category's Name (Auswertung). */
   edit: 'Ä',
   /**
    * Löschen: the selected rules or cases (their bar), and inside the dialogs for transactions (Manuell, a rule, the
@@ -47,7 +47,7 @@ export const KEY = {
   done: 'E',
   /** Fertig: closes "Bedingung ändern". */
   finish: 'T',
-  /** Übernehmen: the migration from the Python app. */
+  /** Übernehmen: the migration from the Python app, the choice on the screen "Zeitraum". */
   adopt: 'B',
   undo: 'Control+Z',
   /** The dialog's primary button (with its own letter). */

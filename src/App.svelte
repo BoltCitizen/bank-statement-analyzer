@@ -31,7 +31,7 @@
 
   // Every full-screen layer; sub-screens (Umsatz details, Kategorie for a form, a column's filter) sit above the one they came from.
   const isOpen = () =>
-    !!app.pendingImport || !!app.picking || !!app.pickingMany || !!app.pickCategory || app.editingChip || !!app.followingUp || !!app.pendingMigration || app.editingRule !== null || !!app.listing || !!app.selection || app.editingVirtual !== null || app.editingCase !== null || !!app.tableOpen || !!app.filtering || !!app.statOpen || !!app.renamingCategory;
+    !!app.pendingImport || !!app.picking || !!app.pickingMany || !!app.pickCategory || app.editingChip || !!app.followingUp || !!app.pendingMigration || app.editingRule !== null || !!app.listing || !!app.selection || app.editingVirtual !== null || app.editingCase !== null || !!app.tableOpen || !!app.filtering || !!app.statOpen || !!app.renamingCategory || app.periodOpen;
 
   $effect(() => {
     // The back gesture closes the topmost layer instead of leaving the app.
@@ -53,6 +53,7 @@
       else if (app.renamingCategory) app.renamingCategory = null;
       else if (app.selection) app.selection = null;
       else if (app.statOpen) app.statOpen = null;
+      else if (app.periodOpen) app.periodOpen = false;
       else if (app.pendingMigration) app.cancelMigration();
       else if (app.pendingImport) app.cancelImport();
       else app.view = (history.state?.view as typeof app.view | undefined) ?? 'start';
@@ -139,7 +140,7 @@
 
   // Focus: a layer takes it when it opens; when it closes, it goes back where it was (else to a row), so the keys go on.
   const depth = () =>
-    [app.pendingImport, app.listing, app.pickingMany, app.followingUp, app.editingCase !== null, app.editingVirtual !== null, app.editingRule !== null, app.pendingMigration, app.tableOpen, app.filtering, app.pickCategory, app.editingChip, app.picking, app.statOpen, app.renamingCategory].filter(Boolean).length;
+    [app.pendingImport, app.listing, app.pickingMany, app.followingUp, app.editingCase !== null, app.editingVirtual !== null, app.editingRule !== null, app.pendingMigration, app.tableOpen, app.filtering, app.pickCategory, app.editingChip, app.picking, app.statOpen, app.renamingCategory, app.periodOpen].filter(Boolean).length;
   let shownDepth = 0;
   const focusStack: (Element | null)[] = [];
   $effect(() => {
@@ -173,6 +174,15 @@
         scope.focus({ preventScroll: true });
       }
     });
+  });
+
+  // Another view opens at its top: the tabs stay in sight while scrolling on the PC (Vincent, 2026-12-08), so the page
+  // must not keep the old view's scroll position.
+  // The back gesture to Umsätze must not bring back the browser's old scroll position either.
+  history.scrollRestoration = 'manual';
+  $effect.pre(() => {
+    void app.view;
+    window.scrollTo(0, 0); // before the new view is built, so its list starts with the first rows
   });
 
   let layerOpen = false;

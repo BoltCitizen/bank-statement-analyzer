@@ -1,5 +1,5 @@
 /**
- * Statistik export as CSV, ODS and XLSX. ODS and XLSX are zip files of XML,
+ * Auswertung export as CSV, ODS and XLSX. ODS and XLSX are zip files of XML,
  * written here without a library (store-only zip, no compression).
  */
 import type { Stats, StatRow } from './stats';
@@ -166,7 +166,7 @@ export function toXlsx(sheet: Sheet): Uint8Array {
     },
     {
       name: 'xl/workbook.xml',
-      text: `${head}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Statistik" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+      text: `${head}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Auswertung" sheetId="1" r:id="rId1"/></sheets></workbook>`,
     },
     {
       name: 'xl/_rels/workbook.xml.rels',
@@ -210,7 +210,7 @@ export function toOds(sheet: Sheet): Uint8Array {
     },
     {
       name: 'content.xml',
-      text: `${head}<office:document-content ${ns} office:version="1.2"><office:automatic-styles><number:number-style style:name="N1"><number:number number:decimal-places="2" number:min-decimal-places="2" number:min-integer-digits="1" number:grouping="true"/></number:number-style><style:style style:name="ce1" style:family="table-cell" style:data-style-name="N1"/></office:automatic-styles><office:body><office:spreadsheet><table:table table:name="Statistik">${rows}</table:table></office:spreadsheet></office:body></office:document-content>`,
+      text: `${head}<office:document-content ${ns} office:version="1.2"><office:automatic-styles><number:number-style style:name="N1"><number:number number:decimal-places="2" number:min-decimal-places="2" number:min-integer-digits="1" number:grouping="true"/></number:number-style><style:style style:name="ce1" style:family="table-cell" style:data-style-name="N1"/></office:automatic-styles><office:body><office:spreadsheet><table:table table:name="Auswertung">${rows}</table:table></office:spreadsheet></office:body></office:document-content>`,
     },
   ]);
 }

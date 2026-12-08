@@ -67,3 +67,16 @@ export function syntheticCsv(n: number): Buffer {
   }
   return Buffer.from(head + lines.join('\n') + '\n');
 }
+
+/**
+ * Chooses a period in Auswertung on the screen "Zeitraum" (Vincent, 2026-12-08) and applies it with "Übernehmen";
+ * set may fill the fields of "Letzte" or "Von–Bis" first.
+ */
+export async function choosePeriod(page: Page, name: string, set?: (screen: Locator) => Promise<void>): Promise<void> {
+  await page.getByTestId('period-field').click();
+  const screen = page.getByRole('dialog', { name: 'Zeitraum' });
+  await screen.getByRole('radio', { name, exact: true }).check();
+  if (set) await set(screen);
+  await screen.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(screen).toBeHidden();
+}

@@ -159,10 +159,12 @@ export class App {
   tableOpen = $state.raw<TableList | null>(null);
   /** Column whose filter is being edited, in this list. */
   filtering = $state.raw<(TableList & { key: ColumnKey }) | null>(null);
-  /** Statistik: the category whose bookings are shown on their own screen (its row key, see Stats.svelte). */
+  /** Auswertung: the category whose bookings are shown on their own screen (its row key, see Stats.svelte). */
   statOpen = $state<string | null>(null);
-  /** "Kategorie ändern": the category whose Name is being changed (from its Statistik screen). */
+  /** "Kategorie ändern": the category whose Name is being changed (from its Auswertung screen). */
   renamingCategory = $state<string | null>(null);
+  /** Auswertung: the screen "Zeitraum" is open (Vincent, 2026-12-08: the period is chosen on its own screen). */
+  periodOpen = $state(false);
   /**
    * Filters per list. Every list has the same table (Vincent, 2026-12-07) but filters its own rows:
    * Umsätze ("tx") keeps its filters in the stored view, the other lists for this session.

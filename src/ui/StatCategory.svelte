@@ -10,7 +10,7 @@
   import SelectionBar from './SelectionBar.svelte';
   import TxTable from './TxTable.svelte';
   /**
-   * A category's bookings in Statistik, on their own screen (Vincent, 2026-12-08: inline they could not be seen to
+   * A category's bookings in Auswertung, on their own screen (Vincent, 2026-12-08: inline they could not be seen to
    * close again; sub-steps are screens of their own). The back arrow, the back gesture and Escape close it.
    * "Ändern" gives it a new Name (CategoryRename, app.renameCategory); "Löschen" deletes the category (his choice
    * "Zuordnungen entfernen", see app.deleteCategory).

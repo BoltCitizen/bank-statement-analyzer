@@ -27,7 +27,7 @@ const out = `/**
  * Consumer price index for Germany (VPI, Statistisches Bundesamt), 2020 = 100, monthly.
  * Taken from the Bundesbank time series ${SERIES} (source: Destatis),
  * as of ${stand}. Values the Bundesbank marks as its own estimate are left out.
- * Newer months come in by importing that series as CSV (Statistik → Inflation),
+ * Newer months come in by importing that series as CSV (Auswertung → Inflation),
  * and by the monthly update (scripts/update-cpi.mjs).
  */
 export const BUNDLED_CPI: readonly (readonly [string, number])[] = [

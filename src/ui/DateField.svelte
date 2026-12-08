@@ -5,7 +5,7 @@
    * A date, always shown as TT.MM.JJJJ whatever the browser's language (Vincent, 2026-12-08: "Daten sollen mit Punkt
    * sein"); the browser's own date field shows its language's format. Typed (also "1.2.26", "01022026" or with ",") or
    * picked in the calendar behind the icon (the browser's own picker; Material's date input with a calendar). min and
-   * max keep it inside, e.g. the dates with bookings in Statistik. value is ISO ("2026-05-29"), "" for none.
+   * max keep it inside, e.g. the dates with bookings in Auswertung. value is ISO ("2026-05-29"), "" for none.
    */
   let {
     label,

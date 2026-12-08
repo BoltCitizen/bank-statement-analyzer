@@ -145,7 +145,7 @@ export interface RuleSettingsEntry extends Base {
   umsatztyp: boolean;
 }
 
-/** Consumer price index values from a file the user imported (Statistik → Inflation). A later import wins per month. */
+/** Consumer price index values from a file the user imported (Auswertung → Inflation). A later import wins per month. */
 export interface CpiEntry extends Base {
   type: 'cpi';
   /** File name, for display only. */

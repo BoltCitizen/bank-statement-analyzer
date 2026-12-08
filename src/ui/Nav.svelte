@@ -5,7 +5,7 @@
   const items: { view: View; label: string; icon: 'list' | 'rule' | 'chart' | 'refund' | 'category' }[] = [
     { view: 'start', label: 'Umsätze', icon: 'list' },
     { view: 'categorize', label: 'Kategorisieren', icon: 'category' },
-    { view: 'stats', label: 'Statistik', icon: 'chart' },
+    { view: 'stats', label: 'Auswertung', icon: 'chart' },
     { view: 'cases', label: 'Erstattungen', icon: 'refund' },
     { view: 'rules', label: 'Regeln', icon: 'rule' },
   ];
@@ -69,6 +69,17 @@
     height: 24px;
     fill: currentColor;
     display: block;
+  }
+  /* On the PC the tabs stay under the header while the page scrolls, so the view can always be switched (Vincent,
+     2026-12-08; Material: tabs pinned to the top app bar). Its background reaches the window's edges. */
+  @media (min-width: 600px) and (min-height: 480px) {
+    nav {
+      position: sticky;
+      top: 64px;
+      z-index: 1;
+      box-shadow: 0 0 0 100vmax var(--md-surface);
+      clip-path: inset(0 -100vmax);
+    }
   }
   @media (max-width: 599px) {
     nav {
