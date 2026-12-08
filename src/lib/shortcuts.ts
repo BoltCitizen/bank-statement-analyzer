@@ -5,7 +5,7 @@
  * underlines it with Mn. A new function gets a letter that is free here (tests/unit/shortcuts.test.ts checks).
  *
  * Letters work on the topmost layer (an open menu, else the topmost dialog, else the page), Alt+letter inside a text
- * field; Ctrl+Enter is the dialog's primary button; 1 to 5 switch the view; "/" goes to the search.
+ * field; Ctrl+Enter is the dialog's primary button; 1 to 4 switch the view; "/" goes to the search.
  */
 export const KEY = {
   /** Kategorie: the Kategorie field in the dialogs (the selection bar's action is "Manuell", 2026-12-08). */
