@@ -14,7 +14,10 @@ import { CSV_FOLDER_ERROR, findCsv } from './store/csvguard';
 import { caseOf, caseView, type CaseView } from './cases';
 import type { CaseEntry, RuleEntry } from './log/types';
 import { compileRules, effectiveCategories, type CompiledRule, type Effective } from './rules/apply';
-import { whenLabel } from './rules/chips';
+import { ruleNameSuggestion, whenLabel } from './rules/chips';
+import { moveTo, type Where } from './order';
+import { evaluate } from './rules/evaluate';
+import type { Node } from './rules/ast';
 import { DEFAULT_GROUP_SETTINGS, suggestCondition, type GroupColumn, type GroupMode, type GroupSettings } from './group';
 import { CpiFormatError, mergeCpi, parseCpiCsv, type Cpi } from './cpi';
 import { DEFAULT_VIEW, MAIN_LIST, mergedComment, normalizeView, setFilter, type ColumnKey, type Filter, type RowContext, type TableList, type TableView } from './table';
@@ -130,6 +133,11 @@ export class App {
   notes = $state.raw<Map<string, string>>(new Map());
   /** Each rule's label in the column "Regel": its Name, or its condition when it has none. */
   ruleNames = $state.raw<Map<string, string>>(new Map());
+  /** Each rule's number: its place in the order, from 1 (Vincent, 2026-12-08). Derived, never stored. */
+  ruleNumbers = $state.raw<Map<string, number>>(new Map());
+  /** The search in Regeln and its chip "Ohne Name"; kept for the session, never stored. */
+  ruleQuery = $state('');
+  ruleNoName = $state(false);
   /** What every list shows for a transaction's Kategorie, Regel and Kommentar: one place for all of them. */
   readonly rowContext: RowContext = {
     category: (t) => this.effective.get(t.id)?.category ?? '',
@@ -326,6 +334,7 @@ export class App {
     this.effective = st ? effectiveCategories(this.transactions, st.tx, this.rules, { comments: st.comments, followUps: st.followUps }) : new Map();
     const ruleComment = new Map(this.rules.map((r) => [r.entry.rule, r.entry.note || r.entry.comment]));
     this.ruleNames = new Map(this.rules.map((r) => [r.entry.rule, r.entry.comment || whenLabel(r.entry.when)]));
+    this.ruleNumbers = new Map(this.rules.map((r, i) => [r.entry.rule, i + 1]));
     const notes = new Map<string, string>();
     for (const t of this.transactions) {
       const eff = this.effective.get(t.id);
@@ -858,21 +867,49 @@ export class App {
     });
   }
 
-  /** Moves the selected rules one place up (-1) or down (1) in the order; the first match decides. */
-  async moveRules(ids: Set<string>, dir: -1 | 1): Promise<void> {
+  /**
+   * Moves rules as one block before or after another one (Vincent, 2026-12-08: the grip in Regeln, dragged or with
+   * the arrow keys). The first match decides, so this changes what they decide. One step; only the rules whose place
+   * changed get a new line.
+   */
+  async moveRulesTo(ids: ReadonlySet<string>, target: string, where: Where): Promise<void> {
     await this.guard(async () => {
       const f = this.folder!;
-      const list = [...f.state.rules];
-      const idx = list.map((r, i) => (ids.has(r.rule) ? i : -1)).filter((i) => i >= 0);
-      if (!idx.length || (dir < 0 ? idx[0] === 0 : idx.at(-1) === list.length - 1)) return;
-      for (const i of dir < 0 ? idx : [...idx].reverse()) {
-        const j = i + dir;
-        [list[i], list[j]] = [list[j]!, list[i]!];
+      const list = moveTo(f.state.rules, (r) => r.rule, ids, target, where);
+      const entries = list.map((r, pos) => ({ r, pos })).filter(({ r, pos }) => r.pos !== pos).map(({ r, pos }) => ruleLine(r, pos));
+      if (!entries.length) return;
+      await f.record(entries);
+      await this.saved();
+    });
+  }
+
+  /** The transactions a condition matches, ignoring other rules and manual choices (as "Betroffene Umsätze" counts them). */
+  conditionMatches(node: Node): Transaction[] {
+    const st = this.folder?.state;
+    return this.transactions.filter((t) => evaluate(node, { row: t.row, comment: st?.comments.get(t.id), followUp: st?.followUps.get(t.id) ?? null }));
+  }
+
+  /** The Name "Namen vorschlagen" gives a rule, or null without one (rules/chips.ts ruleNameSuggestion). */
+  suggestRuleName(r: CompiledRule): string | null {
+    return r.node ? ruleNameSuggestion(r.entry.when, this.conditionMatches(r.node)) : null;
+  }
+
+  /**
+   * "Namen vorschlagen" for the selected rules (Vincent, 2026-12-08: "für Regeln ohne Namen"): each one without a
+   * Name gets its suggestion, in one step; rules with a Name, and those without a suggestion, stay as they are. Ends
+   * the selection.
+   */
+  async nameRules(ids: ReadonlySet<string>): Promise<void> {
+    await this.guard(async () => {
+      const f = this.folder!;
+      const entries: NewEntry[] = [];
+      for (const r of this.rules) {
+        if (!ids.has(r.entry.rule) || r.entry.comment.trim()) continue;
+        const name = this.suggestRuleName(r);
+        const cur = f.state.rules.find((x) => x.rule === r.entry.rule);
+        if (name && cur) entries.push(ruleLine({ ...cur, comment: name }, cur.pos));
       }
-      const entries = list
-        .map((r, pos) => ({ r, pos }))
-        .filter(({ r, pos }) => r.pos !== pos)
-        .map(({ r, pos }) => ruleLine(r, pos));
+      this.selection = null;
       if (!entries.length) return;
       await f.record(entries);
       await this.saved();

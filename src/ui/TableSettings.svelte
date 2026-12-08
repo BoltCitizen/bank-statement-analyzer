@@ -2,8 +2,9 @@
   import DialogFooter from './DialogFooter.svelte';
   import { untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
-  import { COLUMN, COLUMNS, DEFAULT_VIEW, MAX_SORT, WIDE_QUERY, columnsOf, defaultDesc, isActive, resetWidths, stepColumn, toggleColumn, widthsOf, type ColumnKey } from '../lib/table';
+  import { COLUMN, COLUMNS, DEFAULT_VIEW, MAX_SORT, WIDE_QUERY, columnsOf, defaultDesc, isActive, placeColumns, resetWidths, toggleColumn, widthsOf, type ColumnKey } from '../lib/table';
   import Icon from './Icon.svelte';
+  import { Reorder } from './reorder.svelte';
   let { app }: { app: App } = $props();
 
   // Changes apply at once; they are a view, not data, so "Rückgängig" does not take them back.
@@ -42,6 +43,18 @@
   function toggleAbs(i: number) {
     app.setTableView({ ...view, sort: view.sort.map((s, j) => (j === i ? (s.abs ? { key: s.key, desc: s.desc } : { ...s, abs: true }) : s)) });
   }
+  // The columns' order: dragged by the grip, or ↑/↓ on it (App-Präferenzen, like the rules in Regeln, 2026-12-08).
+  let colsEl = $state<HTMLElement>();
+  let contentEl = $state<HTMLElement>();
+  const reorder = new Reorder(
+    () => colsEl,
+    (keys, target, where) => app.setTableView(placeColumns(app.tableView, keys, target, where, compact)),
+    () => contentEl,
+  );
+  $effect.pre(() => {
+    void columns;
+    reorder.settle();
+  });
   function removeSort(i: number) {
     app.setTableView({ ...view, sort: view.sort.filter((_, j) => j !== i) });
   }
@@ -52,7 +65,7 @@
     <button class="icon-btn" aria-label="Schließen" onclick={() => (app.tableOpen = null)}><Icon name="close" /></button>
     <h1 id="table-title">Tabelle</h1>
   </header>
-  <div class="content">
+  <div class="content" bind:this={contentEl}>
     <section class="box" aria-labelledby="sort-title">
       <h2 id="sort-title">Sortierung</h2>
       <ol class="levels">
@@ -92,14 +105,21 @@
     <section class="box" aria-labelledby="cols-title">
       <h2 id="cols-title">Spalten</h2>
       <p class="muted">{compact ? 'Für schmale Fenster (Handy), getrennt vom großen Fenster. Passen sie nicht nebeneinander, wischt die Tabelle seitwärts.' : 'Für große Fenster, getrennt vom Handy.'}</p>
-      <ul class="cols">
-        {#each columns as c, i (c.key)}
+      <ul class="cols" bind:this={colsEl} class:dragging={!!reorder.dragging} class:dropping={reorder.dropping}>
+        {#each columns as c (c.key)}
           {@const def = COLUMN.get(c.key)!}
-          <li class="col" data-testid="col-{c.key}">
+          <li class="col" data-testid="col-{c.key}" data-key={c.key} class:lifted={reorder.dragging === c.key} style:transform={reorder.shift(c.key) ? `translateY(${reorder.shift(c.key)}px)` : null}>
             <label class="check grow"><input type="checkbox" checked={c.shown} onchange={() => app.setTableView(toggleColumn(view, c.key, compact))} />{def.label}</label>
             <button class="icon-btn fbtn" class:active={isActive(filters[c.key])} aria-label="Filter {def.label}" onclick={() => (app.filtering = { list, rows, key: c.key })}><Icon name="filter" /></button>
-            <button class="icon-btn" aria-label="{def.label} nach oben" disabled={i === 0} onclick={() => app.setTableView(stepColumn(view, c.key, -1, compact))}><Icon name="up" /></button>
-            <button class="icon-btn" aria-label="{def.label} nach unten" disabled={i === columns.length - 1} onclick={() => app.setTableView(stepColumn(view, c.key, 1, compact))}><Icon name="down" /></button>
+            <button
+              class="icon-btn grip"
+              data-grip
+              aria-label="Verschieben: {def.label}"
+              title="Ziehen, oder ↑/↓"
+              onpointerdown={(e) => reorder.start(e, c.key, new Set([c.key]))}
+              onkeydown={(e) => reorder.key(e, c.key, new Set([c.key]))}
+              oncontextmenu={(e) => e.preventDefault()}><Icon name="drag" /></button
+            >
           </li>
         {/each}
       </ul>
@@ -160,6 +180,35 @@
   }
   .col + .col {
     border-top: 1px solid var(--md-outline-variant);
+  }
+  /* While dragging the others move aside (App-Präferenzen); the same as the rules in Regeln (RuleList). */
+  .dragging .col:not(.lifted) {
+    transition: transform 150ms ease;
+  }
+  .dropping .col {
+    transition: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .dragging .col:not(.lifted) {
+      transition: none;
+    }
+  }
+  .col.lifted {
+    position: relative;
+    z-index: 2;
+    background: var(--md-surface-container-high);
+    box-shadow: 0 2px 6px rgb(0 0 0 / 0.3);
+  }
+  .grip {
+    flex: none;
+    touch-action: none;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .dragging .grip {
+    cursor: grabbing;
   }
   .n {
     width: 1.5rem;

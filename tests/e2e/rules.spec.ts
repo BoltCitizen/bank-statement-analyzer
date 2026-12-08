@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { deviceLine, openWith, picker } from './helpers';
+import { deviceLine, longPress, openWith, picker } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 const rule = (seq: number, id: string, when: string, category: string, pos: number) =>
@@ -81,7 +81,7 @@ test('mixing UND and ODER is marked red and blocks saving', async ({ page }) => 
   await expect(page.getByText('Noch keine Regeln.')).toBeVisible();
 });
 
-test('long press selects rules to move or delete; Rückgängig brings them back', async ({ page }) => {
+test('long press selects rules to delete; Rückgängig brings them back', async ({ page }) => {
   await start(page, rule(2, 'r_a', 'verwendungszweck contains "Contract"', 'Wohnen', 0) + rule(3, 'r_b', 'betrag < 0', 'Sonstiges', 1));
   const rows = page.getByTestId('rule');
   await expect(rows).toHaveText([/Contract.*4.*Wohnen/, /Betrag < 0.*1.*Sonstiges/]);
@@ -92,14 +92,123 @@ test('long press selects rules to move or delete; Rückgängig brings them back'
   await page.mouse.up();
   await expect(page.getByTestId('selected-count')).toHaveText('1');
   await expect(page.getByRole('dialog')).toHaveCount(0); // a long press does not open the rule
-  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Nach oben' }).click();
-  await expect(rows).toHaveText([/Betrag < 0.*5.*Sonstiges/, /Contract.*0.*Wohnen/]);
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Löschen' }).click();
   await expect(rows).toHaveCount(1);
   await expect(page.getByTestId('selected-count')).toHaveCount(0);
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(rows).toHaveCount(2);
-  await expect(rows.first()).toContainText('Betrag < 0');
+  await expect(rows.first()).toContainText('Contract');
+});
+
+const three = () =>
+  rule(2, 'r_a', 'verwendungszweck contains "Contract"', 'Wohnen', 0) + rule(3, 'r_b', 'betrag < 0', 'Sonstiges', 1) + rule(4, 'r_c', 'verwendungszweck contains "VISA"', 'Karte', 2);
+
+/** Drags a rule's grip with the mouse onto the middle of another row (pointer events, like a finger). */
+async function drag(page: Page, from: number, to: number, below = false) {
+  const rows = page.getByTestId('rule');
+  const grip = (await rows.nth(from).getByRole('button', { name: /^Verschieben/ }).boundingBox())!;
+  const target = (await rows.nth(to).boundingBox())!;
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + grip.width / 2, target.y + target.height * (below ? 0.9 : 0.1), { steps: 8 });
+  await page.mouse.up();
+}
+
+test('every rule has its number; the grip drags it to another place, one step for Rückgängig', async ({ page }) => {
+  await start(page, three());
+  const rows = page.getByTestId('rule');
+  await expect(page.getByTestId('rule-nr')).toHaveText(['1', '2', '3']);
+  // The first match decides: moved before "Contract", "Betrag < 0" decides all five.
+  await drag(page, 1, 0);
+  await expect(rows).toHaveText([/Betrag < 0.*5.*Sonstiges/, /Contract.*0.*Wohnen/, /VISA.*0.*Karte/]);
+  await expect(page.getByTestId('rule-nr')).toHaveText(['1', '2', '3']);
+  // Down past the last one: to the end.
+  await drag(page, 0, 2, true);
+  await expect(rows).toHaveText([/Contract.*4.*Wohnen/, /VISA.*1.*Karte/, /Betrag < 0.*0.*Sonstiges/]);
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(rows).toHaveText([/Betrag < 0/, /Contract/, /VISA/]);
+  // A drag that ends where it started changes nothing.
+  await drag(page, 1, 1);
+  await expect(rows).toHaveText([/Betrag < 0/, /Contract/, /VISA/]);
+  // The opened rule shows its number.
+  await rows.nth(2).getByRole('button').first().click();
+  await expect(page.getByRole('heading', { name: 'Regel 3', level: 1 })).toBeVisible();
+});
+
+test('the grip moves with ↑/↓ and keeps the focus; a selected block moves together', async ({ page }) => {
+  await start(page, three());
+  const rows = page.getByTestId('rule');
+  const grip = rows.nth(2).getByRole('button', { name: /^Verschieben/ });
+  await grip.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(rows).toHaveText([/Contract/, /VISA/, /Betrag < 0/]);
+  await expect(rows.nth(1).getByRole('button', { name: /^Verschieben/ })).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(rows).toHaveText([/VISA/, /Contract/, /Betrag < 0/]);
+  await page.keyboard.press('ArrowUp'); // already first
+  await expect(rows).toHaveText([/VISA/, /Contract/, /Betrag < 0/]);
+  // Two selected ones go as one block.
+  await longPress(page, rows.nth(0).getByRole('button').first());
+  await rows.nth(1).getByRole('button').first().click();
+  await expect(page.getByTestId('selected-count')).toHaveText('2');
+  await rows.nth(1).getByRole('button', { name: /^Verschieben/ }).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(rows).toHaveText([/Betrag < 0/, /VISA/, /Contract/]);
+  await expect(page.getByTestId('selected-count')).toHaveText('2');
+});
+
+test('the search finds rules by text or number; "Ohne Name" and "Namen vorschlagen"', async ({ page }) => {
+  await start(page, three());
+  const rows = page.getByTestId('rule');
+  const search = page.getByLabel('Suche');
+  await search.fill('wohnen');
+  await expect(rows).toHaveText([/Contract/]);
+  await expect(page.getByTestId('rules-shown')).toHaveText('1 von 3');
+  await search.fill('3');
+  await expect(rows).toHaveText([/VISA/]);
+  await expect(page.getByTestId('rule-nr')).toHaveText(['3']);
+  await search.fill('nichts davon');
+  await expect(rows).toHaveCount(0);
+  await expect(page.getByText('Keine Regel passt.')).toBeVisible();
+  await search.fill('');
+  await expect(rows).toHaveCount(3);
+  // None has a Name yet: select them all and let the app name them, in one step.
+  await page.getByRole('button', { name: 'Ohne Name' }).click();
+  await expect(rows).toHaveCount(3);
+  await page.getByRole('checkbox', { name: 'Alle markieren' }).check();
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Namen vorschlagen' }).click();
+  await expect(page.getByTestId('selected-count')).toHaveCount(0);
+  // "Contract" and "VISA": the other party all their transactions share; "Betrag < 0" (two parties) has none.
+  await expect(rows).toHaveText([/Betrag < 0/]);
+  await page.getByRole('button', { name: 'Ohne Name' }).click();
+  await expect(rows.nth(0)).toContainText('Landlord');
+  await expect(rows.nth(2)).toContainText('Firma/Ausland');
+  await search.fill('landlord');
+  await expect(rows).toHaveText([/Contract/]);
+  await search.fill('');
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(rows.nth(0)).not.toContainText('Landlord');
+});
+
+test('the editor suggests a Name for a saved rule; empty, the condition shows grey', async ({ page }) => {
+  await start(page, three());
+  await page.getByTestId('rule').first().getByRole('button').first().click();
+  const dialog = page.getByRole('dialog', { name: 'Regel 1' });
+  const name = dialog.getByTestId('rule-name');
+  await expect(name).toHaveValue('');
+  await expect(name).toHaveAttribute('placeholder', 'Verwendungszweck enthält "Contract"');
+  await dialog.getByRole('button', { name: 'Namen vorschlagen' }).click();
+  await expect(name).toHaveValue('Landlord');
+  await expect(dialog.getByRole('button', { name: 'Namen vorschlagen' })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Name zurücksetzen' }).click();
+  await expect(name).toHaveValue('');
+  await dialog.getByRole('button', { name: 'Namen vorschlagen' }).click();
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByTestId('rule').first()).toContainText('Landlord');
+  // A new rule has no "Vorschlagen": its Name follows the suggestion already.
+  await page.getByRole('button', { name: 'Neue Regel' }).click();
+  await expect(page.getByRole('dialog', { name: 'Neue Regel' }).getByRole('button', { name: 'Namen vorschlagen' })).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'Neue Regel' }).getByTestId('rule-name')).toHaveAttribute('placeholder', 'optional');
 });
 
 test('a tap opens a stored rule with its chips', async ({ page }) => {
