@@ -15,7 +15,12 @@ import {
   widthsOf,
   filterLabel,
   COLUMN,
-  mergedComment,
+  noteParts,
+  notePasses,
+  fitWidths,
+  FIT_FLOOR,
+  noteValues,
+  passes,
   moveColumn,
   normalizeView,
   setFilter,
@@ -29,7 +34,7 @@ function tx(id: string, date: string, cents: number, payee: string, category = '
   const row = { Buchungsdatum: '', Wertstellung: '', Status: 'Gebucht', 'Zahlungspflichtige*r': '', 'Zahlungsempfänger*in': payee, Verwendungszweck: `Zweck ${id}`, Umsatztyp: '', IBAN: '', 'Betrag (€)': '', 'Gläubiger-ID': '', Mandatsreferenz: '', Kundenreferenz: '' };
   return { id, keys: [], uids: [], files: [], row, date, amountCents: cents, payer: cents > 0 ? payee : '', payee: cents < 0 ? payee : '', purpose: `Zweck ${id}`, pending: false, cat: category } as Transaction & { cat: string };
 }
-const ctx: RowContext = { category: (t) => (t as Transaction & { cat: string }).cat, rule: () => '', comment: () => '' };
+const ctx: RowContext = { category: (t) => (t as Transaction & { cat: string }).cat, rule: () => '', comment: () => '', notes: () => [] };
 const ids = (list: Transaction[]) => list.map((t) => t.id);
 
 const rows = [
@@ -181,13 +186,46 @@ describe('widths', () => {
 });
 
 describe('comment column', () => {
-  it('merges notes like the Python app: hand-entered, category or rule, follow-up', () => {
-    expect(mergedComment({ virtual: true, virtualComment: 'Bar', categoryComment: 'Miete Mai', ruleComment: 'nie', followUp: 'Beleg', followUpDue: '2026-12-15' })).toBe(
-      'Virtuell: Bar\nKategorie: Miete Mai\n⚑ Di 15.12. · Beleg',
-    );
-    expect(mergedComment({ ruleComment: 'Abo' })).toBe('Regel: Abo');
-    expect(mergedComment({ virtual: true })).toBe('Virtuell');
-    expect(mergedComment({})).toBe('');
+  it('lists the notes like the Python app, each with its source: hand-entered, manual or rule, follow-up', () => {
+    expect(noteParts({ virtual: true, virtualComment: 'Bar', categoryComment: 'Miete Mai', ruleComment: 'nie', followUp: 'Beleg', followUpDue: '2026-12-15' })).toEqual([
+      { source: 'virtual', text: 'Bar' },
+      { source: 'manual', text: 'Miete Mai' },
+      { source: 'followUp', text: 'Beleg', due: '2026-12-15' },
+    ]);
+    expect(noteParts({ ruleComment: 'Abo' })).toEqual([{ source: 'rule', text: 'Abo' }]);
+    expect(noteParts({ virtual: true })).toEqual([{ source: 'virtual', text: '' }]);
+    expect(noteParts({ ruleComment: '' })).toEqual([]); // a rule without Kommentar adds nothing (its Name is in "Regel")
+    expect(noteParts({})).toEqual([]);
+  });
+
+  // Vincent, 2026-12-08: only the follow-ups noted "Nuts"; a short note like "V" must not hit every text with a v.
+  const nuts = [{ source: 'followUp' as const, text: 'Nuts' }];
+  const v = [{ source: 'followUp' as const, text: 'V' }];
+  const ruleNuts = [{ source: 'rule' as const, text: 'Nuts Abo' }, { source: 'followUp' as const, text: 'V' }];
+  const base = { kind: 'text' as const, text: '' };
+  it('the Kommentar filter narrows by source, ticked notes (exact) and words, only within the chosen sources', () => {
+    const fu = { ...base, sources: ['followUp' as const] };
+    expect(notePasses(fu, nuts)).toBe(true);
+    expect(notePasses(fu, [{ source: 'manual', text: 'Nuts' }])).toBe(false);
+    expect(notePasses({ ...fu, values: ['nuts'] }, nuts)).toBe(true);
+    expect(notePasses({ ...fu, values: ['V'] }, nuts)).toBe(false);
+    expect(notePasses({ ...fu, values: ['V'] }, v)).toBe(true);
+    expect(notePasses({ ...fu, text: 'nuts' }, ruleNuts)).toBe(false); // "Nuts" only in the rule's note
+    expect(notePasses({ ...base, text: 'nuts' }, ruleNuts)).toBe(true); // no source chosen: all notes
+    expect(notePasses({ ...base, values: ['Nuts Abo'] }, ruleNuts)).toBe(true);
+    const def = COLUMN.get('comment')!;
+    const t = tx('n', '2026-01-01', -100, 'X');
+    expect(passes(def, fu, t, { ...ctx, notes: () => nuts })).toBe(true);
+    expect(passes(def, fu, t, ctx)).toBe(false);
+  });
+
+  it('offers the notes of the chosen sources, most used first; the chip names sources, notes and words', () => {
+    const notes = new Map([['a', nuts], ['b', nuts], ['c', ruleNuts]]);
+    const c = { ...ctx, notes: (t: Transaction) => notes.get(t.id) ?? [] };
+    const list = ['a', 'b', 'c'].map((id) => tx(id, '2026-01-01', -1, 'X'));
+    expect(noteValues(list, c)).toEqual([{ text: 'Nuts', n: 2 }, { text: 'Nuts Abo', n: 1 }, { text: 'V', n: 1 }]);
+    expect(noteValues(list, c, ['followUp'])).toEqual([{ text: 'Nuts', n: 2 }, { text: 'V', n: 1 }]);
+    expect(filterLabel(COLUMN.get('comment')!, { kind: 'text', text: 'ab', sources: ['followUp'], values: ['Nuts'] })).toBe('Kommentar: Nachverfolgen, Nuts, „ab“');
   });
 });
 
@@ -208,3 +246,33 @@ it('"Regel" joins a stored view right after Kategorie, shown where Kategorie is 
   expect(v.columns.slice(0, 4)).toEqual([cols[0], cols[1], { key: 'rule', shown: true }, cols[2]]);
   expect(v.compactColumns!.slice(0, 4)).toEqual([cols[0], cols[1], { key: 'rule', shown: false }, cols[2]]);
 });
+
+describe('An Bildschirm anpassen', () => {
+  // Vincent, 2026-12-08: the shown columns fill the window, with a sensible share each.
+  const cols = (['date', 'party', 'purpose', 'amount', 'comment'] as const).map((k) => COLUMN.get(k)!);
+  const sum = (w: Partial<Record<string, number>>) => Object.values(w).reduce((a, b) => a! + b!, 0)!;
+  it('dates and amounts get what they need; text columns share the rest, short content keeps just its need', () => {
+    const r = fitWidths(cols, { date: 7, amount: 8, party: 10, purpose: 60, comment: 5 }, 60);
+    expect(r.fits).toBe(true);
+    expect(r.widths.date).toBe(7);
+    expect(r.widths.amount).toBe(8);
+    expect(r.widths.comment).toBe(5); // needs less than its share
+    expect(r.widths.party).toBe(10);
+    expect(sum(r.widths)).toBeLessThanOrEqual(60);
+    expect(sum(r.widths)).toBeGreaterThan(59.5);
+    expect(r.widths.purpose).toBeCloseTo(30, 0);
+  });
+  it('room left over goes to the text columns by their share', () => {
+    const r = fitWidths(cols, { date: 7, amount: 8, party: 10, purpose: 10, comment: 5 }, 60);
+    expect(r.widths.date).toBe(7);
+    expect(sum(r.widths)).toBeGreaterThan(59.5);
+    expect(r.widths.purpose! - 10).toBeGreaterThan(r.widths.party! - 10); // purpose grows 3, party 2
+  });
+  it('too narrow: text columns at their floor, and it says it does not fit', () => {
+    const r = fitWidths(cols, { date: 7, amount: 8, party: 20, purpose: 60, comment: 30 }, 25);
+    expect(r.fits).toBe(false);
+    expect(r.widths.party).toBe(FIT_FLOOR);
+    expect(r.widths.date).toBe(7);
+  });
+});
+

@@ -13,7 +13,7 @@
   import Icon from './Icon.svelte';
   import SelectAll from './SelectAll.svelte';
   import { ROW, rememberRow } from '../lib/keys';
-  import { WIDE_QUERY, activeFilters, addSort, applyView, clickSort, filterLabel, freezeWidths, gridTemplate, isActive, moveColumn, setWidth, shownColumns, widthsOf, type ColumnDef, type ColumnKey, type RowContext, type TableView } from '../lib/table';
+  import { MANUAL, NOTE_SOURCE, WIDE_QUERY, activeFilters, addSort, applyView, clickSort, filterLabel, fitWidths, freezeWidths, gridTemplate, withSomeWidths, isActive, moveColumn, setWidth, shownColumns, widthsOf, type ColumnDef, type ColumnKey, type RowContext, type TableView } from '../lib/table';
   import type { Transaction } from '../lib/transactions';
   let {
     app,
@@ -118,11 +118,42 @@
     } else if (e.key === 'ArrowUp' && !e.altKey) {
       e.preventDefault();
       go(Math.max(i - 1, 0));
+    } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.altKey && scrollEl) {
+      // ←/→ move the table sideways when it is wider than its box (Vincent, 2026-12-08: no way to scroll on the PC).
+      e.preventDefault();
+      scrollEl.scrollBy({ left: (e.key === 'ArrowLeft' ? -1 : 1) * scrollEl.clientWidth * 0.4 });
     } else if (e.key === 'Home' || e.key === 'End') {
       e.preventDefault();
       go(e.key === 'Home' ? 0 : rows.length - 1);
     }
   }
+
+  // A table wider than its box scrolls sideways. On the PC (Vincent, 2026-12-08: "es fehlt eine Scrollleiste") its own
+  // scroll bar is hidden, as it sat at the end of a long list, and a bar of its own stays at the bottom of the window
+  // (sticky), above the selection bar or the navigation at the bottom; both move together. The phone swipes.
+  let scrollEl = $state<HTMLElement | null>(null);
+  let barEl = $state<HTMLElement | null>(null);
+  let overflowW = $state(0);
+  let inDialog = $state(false);
+  function hscroll(node: HTMLElement) {
+    inDialog = !!node.closest('[role="dialog"]');
+    const measure = () => (overflowW = node.scrollWidth > node.clientWidth + 1 ? node.scrollWidth : 0);
+    const ro = new ResizeObserver(measure);
+    ro.observe(node);
+    if (node.firstElementChild) ro.observe(node.firstElementChild);
+    measure();
+    return { destroy: () => ro.disconnect() };
+  }
+  const fromTable = () => {
+    if (barEl && scrollEl && barEl.scrollLeft !== scrollEl.scrollLeft) barEl.scrollLeft = scrollEl.scrollLeft;
+  };
+  const fromBar = () => {
+    if (barEl && scrollEl && scrollEl.scrollLeft !== barEl.scrollLeft) scrollEl.scrollLeft = barEl.scrollLeft;
+  };
+  $effect(() => {
+    if (barEl) fromTable(); // a bar that just appeared starts where the table is
+  });
+  const barBottom = $derived(inDialog ? 'var(--selbar, 0px)' : 'max(var(--selbar, 0px), calc(var(--nav-height, 0px) + env(safe-area-inset-bottom)))');
 
   // The phone (App-Präferenzen: below 600 × 480 px) has its own column choice.
   const wideQuery = window.matchMedia(WIDE_QUERY);
@@ -202,6 +233,48 @@
     if (px) app.setTableView(setWidth(frozen(view), key, px / remPx() + 0.5, !wide));
   }
 
+  // "An Bildschirm anpassen" in "Tabelle" (Vincent, 2026-12-08): what each shown column needs, its header and the content
+  // of every row of the list (not only the rows built), then widths that fill the table's box (fitWidths).
+  function fit(): boolean {
+    if (!tableEl || !scrollEl) return true;
+    const rem = remPx();
+    const g = document.createElement('canvas').getContext('2d')!;
+    const range = document.createRange();
+    const SYMBOL = 20; // a note's or "Manuell"'s symbol with its gap, in px
+    const need: Partial<Record<ColumnKey, number>> = {};
+    for (const c of cols) {
+      let px = 0;
+      const th = tableEl.querySelector<HTMLElement>(`.th[data-col="${c.key}"]`);
+      const sort = th?.querySelector('.sort');
+      if (sort) {
+        range.selectNodeContents(sort);
+        px = range.getBoundingClientRect().width + (th!.querySelector<HTMLElement>('.fbtn')?.offsetWidth ?? 0);
+      }
+      const sample = (c.key === 'comment' ? tableEl.querySelector('.tx .ntext') : null) ?? tableEl.querySelector(`.tx [data-col="${c.key}"]`);
+      if (sample) {
+        g.font = getComputedStyle(sample).font;
+        const w = (s: string) => (s ? g.measureText(s).width : 0);
+        for (const t of rows) {
+          if (c.key === 'comment') for (const n of ctx.notes(t)) px = Math.max(px, SYMBOL + w(`${n.due ? `${formatDate(n.due)} · ` : ''}${n.text}`));
+          else if (c.key === 'rule' && app.effective.get(t.id) && !app.effective.get(t.id)!.rule) px = Math.max(px, SYMBOL + w(MANUAL));
+          else px = Math.max(px, w(text(c, t)));
+        }
+      }
+      need[c.key] = px / rem + 0.5;
+    }
+    const avail = scrollEl.clientWidth / rem - 2 - Math.max(0, cols.length - 1);
+    const r = fitWidths(cols, need, avail);
+    app.setTableView(withSomeWidths(view, r.widths, !wide));
+    return r.fits;
+  }
+  $effect(() => {
+    const l = list;
+    app.fitters.set(l, fit);
+    return () => {
+      if (app.fitters.get(l) === fit) app.fitters.delete(l);
+    };
+  });
+
   function text(c: ColumnDef, t: Transaction): string {
     const v = c.get(t, ctx);
     if (c.kind === 'date') return v ? formatDate(String(v)) : '';
@@ -238,7 +311,7 @@
   </span>
 </div>
 
-<div class="scroll">
+<div class="scroll" bind:this={scrollEl} use:hscroll onscroll={fromTable}>
     <div class="table" style:min-width="{grid.minRem}rem" bind:this={tableEl}>
       <div class="thead" role="row" style:grid-template-columns={grid.template}>
         {#each cols as c (c.key)}
@@ -309,7 +382,15 @@
                 {#if c.key === 'category'}
                   <span class="td" data-col={c.key} class:conflict={cat?.conflict} class:muted={eff?.rule}>{eff?.category ?? ''}{cat?.conflict ? ' ⚠' : ''}</span>
                 {:else if c.key === 'comment'}
-                  <span class="td note" data-col={c.key}>{app.notes.get(t.id) ?? ''}</span>
+                  <!-- One line per note, its source as a symbol in front (Vincent, 2026-12-08: not "Regel:"). -->
+                  <span class="td note" data-col={c.key}>
+                    {#each ctx.notes(t) as n, j (j)}
+                      <span class="nline"><span class="src" role="img" aria-label={NOTE_SOURCE[n.source].label} title={NOTE_SOURCE[n.source].label}><Icon name={NOTE_SOURCE[n.source].icon} /></span><span class="ntext">{n.due ? `${formatDate(n.due)} · ` : ''}{n.text}</span></span>
+                    {/each}
+                  </span>
+                {:else if c.key === 'rule' && eff && !eff.rule}
+                  <!-- Set by hand: the bar's "Manuell" symbol and word, in the primary colour, not a chip (Vincent, 2026-12-08: a chip looks clickable). -->
+                  <span class="td manual" data-col={c.key}><Icon name="label" />{MANUAL}</span>
                 {:else if c.kind === 'amount'}
                   <span class="td num end" data-col={c.key} class:income={t.amountCents > 0}>{text(c, t)}</span>
                 {:else}
@@ -325,6 +406,11 @@
       </ul>
     </div>
   </div>
+{#if overflowW}
+  <div class="hbar" bind:this={barEl} onscroll={fromBar} style:bottom={barBottom} aria-hidden="true" data-testid="{testid}-hbar">
+    <div style:width="{overflowW}px"></div>
+  </div>
+{/if}
 </div>
 
 <style>
@@ -425,6 +511,26 @@
   }
   .scroll {
     overflow-x: auto;
+  }
+  .hbar {
+    display: none;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .scroll {
+      scrollbar-width: none;
+    }
+    .hbar {
+      display: block;
+      position: sticky;
+      z-index: 1;
+      overflow-x: auto;
+      overflow-y: hidden;
+      background: var(--md-surface-container);
+      scrollbar-color: var(--md-outline) var(--md-surface-container);
+    }
+    .hbar > div {
+      height: 1px;
+    }
   }
   .thead,
   .tx.grid {
@@ -537,14 +643,49 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .td.manual {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--md-primary);
+    font-weight: 500;
+  }
+  .td.manual :global(svg) {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    fill: currentColor;
+  }
   .td.end {
     text-align: right;
     font-weight: 500;
   }
   .td.note {
-    white-space: pre-line;
     font-size: var(--text-secondary);
     color: var(--md-on-surface-variant);
+  }
+  /* Long notes wrap, as before; the symbol stays at their first line. */
+  .nline {
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+    min-width: 0;
+  }
+  .ntext {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .src {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    height: 1lh;
+  }
+  .src :global(svg) {
+    width: 16px;
+    height: 16px;
+    fill: currentColor;
   }
   /* Selected: colour only, no check box, so the phone keeps its width (Vincent, 2026-12-07). */
   .tx.selected {
