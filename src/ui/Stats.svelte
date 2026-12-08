@@ -126,6 +126,24 @@
     walk(stats.rows, null);
     return out;
   });
+  // "Alle aufklappen" and "Alle zuklappen" (Vincent, 2026-12-08): every category of the tree that has sub-categories.
+  // Each is greyed out when it would change nothing, and in "Sortieren", where the whole tree is open anyway.
+  const nodes = $derived.by(() => {
+    const out: string[] = [];
+    const walk = (rows: StatRow[]) => {
+      for (const r of rows) {
+        if (!r.children.length) continue;
+        out.push(r.path);
+        walk(r.children);
+      }
+    };
+    walk(stats.rows);
+    return out;
+  });
+  const canExpand = $derived(!sorting && nodes.some((n) => !expanded.has(n)));
+  const canCollapse = $derived(!sorting && nodes.some((n) => expanded.has(n)));
+  const expandAll = () => (expanded = new Set([...expanded, ...nodes]));
+  const collapseAll = () => (expanded = new Set());
   // The numbers stand in a column of their own, as wide as the longest one at that depth in the whole tree, so the
   // names line up (Vincent, 2026-12-08) and do not move when a category opens.
   const nrWidth = $derived.by(() => {
@@ -155,7 +173,8 @@
   }
   function download(format: ExportFormat) {
     const mode = real && ref ? `Real, in Preisen von ${monthLabel(ref)}${stats.estimated ? ' (teils geschätzt)' : ''}` : 'Nominal';
-    const blob = exportFile(statsSheet(stats, mode), format);
+    // What is shown (Vincent, 2026-12-08): a closed category with its own total only, without its sub-categories.
+    const blob = exportFile(statsSheet(stats, mode, isOpen), format);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     // Chrome drops a file name with an en dash, so only letters, digits, dots and hyphens stay.
@@ -309,6 +328,12 @@
       </label>
       <SortToggle {app} list="categories" />
     </div>
+    <!-- Their own line above the tree, on every width (the line above is full once Vorgänge come); text and width never
+         change, a button that would change nothing is greyed out. -->
+    <div class="btns fold">
+      <button class="btn" disabled={!canExpand} data-testid="expand-all" onclick={expandAll}><Icon name="expandAll" />Alle aufklappen</button>
+      <button class="btn" disabled={!canCollapse} data-testid="collapse-all" onclick={collapseAll}><Icon name="collapseAll" />Alle zuklappen</button>
+    </div>
     <div class="head"><span></span><span>Kategorie</span><span>{measure === 'total' ? 'Summe' : measureLabel}</span></div>
     <ul bind:this={treeEl} class:dragging={!!reorder.dragging} class:dropping={reorder.dropping}>
       {#each visible as { r, parent } (rowKey(r))}
@@ -328,7 +353,7 @@
                 oncontextmenu={(e) => e.preventDefault()}><Icon name="drag" /></button
               >
             {:else if r.children.length && !sorting}
-              <button class="icon-btn twist" aria-label="{expanded.has(r.path) ? 'Unterkategorien verbergen' : 'Unterkategorien zeigen'}: {r.name}" aria-expanded={expanded.has(r.path)} onclick={() => (expanded = toggle(expanded, r.path))}>
+              <button class="icon-btn twist" aria-label="{expanded.has(r.path) ? 'Zuklappen' : 'Aufklappen'}: {r.name}" aria-expanded={expanded.has(r.path)} onclick={() => (expanded = toggle(expanded, r.path))}>
                 <Icon name={expanded.has(r.path) ? 'expand' : 'right'} />
               </button>
             {:else}
@@ -519,6 +544,9 @@
   .list > .row > :global(.sort) {
     align-self: flex-end;
     margin-bottom: calc((var(--md-field-height) - var(--md-button-height)) / 2);
+  }
+  .fold {
+    padding: 0 16px 8px;
   }
   ul {
     position: relative;
