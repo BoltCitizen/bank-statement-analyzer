@@ -18,7 +18,7 @@ test('groups expenses with reimbursements by hand and shows what is open', async
 
   await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Erstattungen' }).click();
   await page.getByRole('button', { name: 'Neuer Fall' }).click();
-  const form = page.getByRole('dialog', { name: 'Neue Erstattung' });
+  const form = page.getByRole('dialog', { name: 'Neuer Fall' });
   await expect(form.getByRole('button', { name: 'Speichern' })).toBeDisabled();
   await form.getByLabel('Name').fill('Karte Mai');
   const addExp = form.getByLabel('Ausgabe hinzufügen');
@@ -40,7 +40,7 @@ test('groups expenses with reimbursements by hand and shows what is open', async
 
   // Expecting only what came back closes it.
   await row.getByRole('button').click();
-  const edit = page.getByRole('dialog', { name: 'Erstattung' });
+  const edit = page.getByRole('dialog', { name: 'Fall' });
   await expect(edit.getByLabel('Erwartete Erstattung in €')).toHaveAttribute('placeholder', '28,29');
   await edit.getByLabel('Erwartete Erstattung in €').fill('20');
   await edit.getByRole('button', { name: 'Speichern' }).click();
@@ -55,7 +55,7 @@ test('long press deletes a case; Rückgängig brings it back', async ({ page }) 
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
   await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Erstattungen' }).click();
   await page.getByRole('button', { name: 'Neuer Fall' }).click();
-  const form = page.getByRole('dialog', { name: 'Neue Erstattung' });
+  const form = page.getByRole('dialog', { name: 'Neuer Fall' });
   await form.getByLabel('Name').fill('Reise');
   await form.getByLabel('Ausgabe hinzufügen').fill('landlord');
   await form.getByLabel('Ausgabe hinzufügen').press('Enter');
@@ -73,7 +73,7 @@ test('the case form lists its transactions in the shared table; a long press sel
   await expect(page.getByTestId('tx')).toHaveCount(5);
   await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Erstattungen' }).click();
   await page.getByRole('button', { name: 'Neuer Fall' }).click();
-  const form = page.getByRole('dialog', { name: 'Neue Erstattung' });
+  const form = page.getByRole('dialog', { name: 'Neuer Fall' });
   const addExp = form.getByLabel('Ausgabe hinzufügen');
   await addExp.fill('firma');
   await addExp.press('Enter');

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DialogFooter from './DialogFooter.svelte';
   import { KEY, primary } from '../lib/shortcuts';
   import Mn from './Mn.svelte';
   import Icon from './Icon.svelte';
@@ -40,7 +41,7 @@
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="bulk-title">
   <header>
     <button class="icon-btn" aria-label="Schließen" onclick={() => (app.pickingMany = null)}><Icon name="close" /></button>
-    <h1 id="bulk-title">Kategorie · <span class="num">{ids.length}</span> Umsätze</h1>
+    <h1 id="bulk-title">Kategorie · <span class="num">{ids.length}</span> {ids.length === 1 ? 'Umsatz' : 'Umsätze'}</h1>
   </header>
   <div class="content">
     <section class="box">
@@ -51,10 +52,9 @@
     </section>
     <CategoryFields {app} bind:category={chosen} bind:comment bind:followUp allowNone {autoOpen} />
   </div>
-  <footer>
-    <p class="chosen" role="status" data-testid="bulk-chosen">{chosen === undefined ? 'Kategorie wählen.' : ''}</p>
+  <DialogFooter status={chosen === undefined ? 'Kategorie wählen.' : ''} testid="bulk-chosen">
     <button class="btn filled" aria-keyshortcuts={primary(KEY.save)} title="Strg+Enter" disabled={chosen === undefined || app.busy} onclick={save}><Mn text="Speichern" k={KEY.save} /></button>
-  </footer>
+  </DialogFooter>
 </div>
 
 <style>
@@ -87,24 +87,6 @@
     max-width: 720px;
     width: 100%;
     margin: 0 auto;
-  }
-  footer {
-    display: flex;
-    align-items: center;
-    gap: 8px 16px;
-    padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
-    max-width: 720px;
-    width: 100%;
-    margin: 0 auto;
-  }
-  .chosen {
-    flex: 1;
-    margin: 0;
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-  .chosen {
-    color: var(--md-on-surface-variant);
   }
   @media (min-width: 600px) and (min-height: 480px) {
     .layer {

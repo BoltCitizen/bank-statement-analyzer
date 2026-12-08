@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DialogFooter from './DialogFooter.svelte';
   import { KEY, primary } from '../lib/shortcuts';
   import Mn from './Mn.svelte';
   import Icon from './Icon.svelte';
@@ -45,9 +46,9 @@
       </section>
     {/each}
   </div>
-  <footer>
+  <DialogFooter>
     <button class="btn filled" aria-keyshortcuts={primary(KEY.importCsv)} title="Strg+Enter" disabled={!done || app.busy} onclick={() => app.finishImport(choices as (string | null)[])}><Mn text="Importieren" k={KEY.importCsv} /></button>
-  </footer>
+  </DialogFooter>
 </div>
 
 <style>
@@ -77,12 +78,6 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
-    max-width: 720px;
-    width: 100%;
-    margin: 0 auto;
-  }
-  footer {
-    padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
     max-width: 720px;
     width: 100%;
     margin: 0 auto;

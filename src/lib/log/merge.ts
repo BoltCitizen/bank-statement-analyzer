@@ -1,5 +1,6 @@
 import type { TableView } from '../table';
-import type { CaseEntry, CategorizeEntry, ImportEntry, LogEntry, RuleEntry, VirtualEntry } from './types';
+import { LOG_FORMAT, type CaseEntry, type CategorizeEntry, type ImportEntry, type LogEntry, type RuleEntry, type VirtualEntry } from './types';
+import { formatOf, upgrade } from './format';
 import { buildTransactions, type Transaction } from '../transactions';
 import { exclusionKey } from '../suggest';
 import { DEFAULT_GROUP_SETTINGS, groupColumnsOf, ignoreKey, pythonGroupSettings, pythonIgnored, type GroupSettings } from '../group';
@@ -10,10 +11,14 @@ export interface LogProblem {
   message: string;
 }
 
-/** Parses one device log. A broken line is reported, never dropped silently. */
-export function parseLog(file: string, text: string): { entries: LogEntry[]; problems: LogProblem[] } {
+/**
+ * Parses one device log. A broken line is reported, never dropped silently. Older formats are read as the current one;
+ * lines of a newer format (a newer app on another device) are counted in "newer" and kept out.
+ */
+export function parseLog(file: string, text: string): { entries: LogEntry[]; problems: LogProblem[]; newer: number } {
   const entries: LogEntry[] = [];
   const problems: LogProblem[] = [];
+  let newer = 0;
   const lines = text.split('\n');
   lines.forEach((raw, i) => {
     const line = raw.trim();
@@ -23,12 +28,15 @@ export function parseLog(file: string, text: string): { entries: LogEntry[]; pro
       if (typeof e.id !== 'string' || typeof e.device !== 'string' || typeof e.seq !== 'number' || typeof e.ts !== 'string') {
         throw new Error('Pflichtfelder fehlen');
       }
-      entries.push(e);
+      const v = formatOf(e);
+      if (Number.isNaN(v)) throw new Error('Formatversion ungültig');
+      if (v > LOG_FORMAT) newer++;
+      else entries.push(upgrade(e));
     } catch (err) {
       problems.push({ file, line: i + 1, message: err instanceof Error ? err.message : String(err) });
     }
   });
-  return { entries, problems };
+  return { entries, problems, newer };
 }
 
 /** Total order over all devices: time, then device, then seq. Same input → same order on every device. */

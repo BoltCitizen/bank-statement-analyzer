@@ -111,6 +111,15 @@ test('a rule from chosen transactions starts with everything they share', async 
   await expect(editor.getByTestId('cond-chip')).toHaveCount(6); // no Umsatztyp unless Einstellungen ask for it
   await expect(editor.getByTestId('cond-chip').first()).toHaveText(/usher/i);
   await expect(editor.getByTestId('cond-chip').filter({ hasText: 'Umsatztyp' })).toHaveCount(0);
+  // "Zurücksetzen" brings the suggested condition back after a change (Vincent, 2026-12-08).
+  const reset = editor.getByRole('button', { name: 'Zurücksetzen' });
+  await expect(reset).toBeDisabled();
+  await editor.getByTestId('cond-input').press('Backspace');
+  await expect(editor.getByTestId('cond-chip')).toHaveCount(5);
+  await reset.click();
+  await expect(editor.getByTestId('cond-chip')).toHaveCount(6);
+  await expect(editor.getByTestId('cond-chip').last()).not.toHaveText('');
+  await expect(reset).toBeDisabled();
   await editor.getByRole('button', { name: 'Schließen' }).click();
 
   // Einstellungen → "Umsatztyp vorschlagen" (off by default) adds it to the proposal.

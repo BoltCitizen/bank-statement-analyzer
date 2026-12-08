@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DialogFooter from './DialogFooter.svelte';
   import { KEY, primary } from '../lib/shortcuts';
   import Mn from './Mn.svelte';
   import Icon from './Icon.svelte';
@@ -45,13 +46,12 @@
       <label class="field"><span>Datum</span><input type="date" bind:value={date} /></label>
       <label class="field"><span>{income ? 'Von' : 'An'}</span><input bind:value={party} autocomplete="off" /></label>
       <label class="field"><span>Verwendungszweck</span><input bind:value={purpose} autocomplete="off" /></label>
-      <label class="field"><span>Notiz</span><input bind:value={comment} autocomplete="off" /></label>
+      <label class="field"><span>Kommentar</span><input bind:value={comment} autocomplete="off" placeholder="Falls nötig" /></label>
     </section>
   </div>
-  <footer>
-    <p class="problem" role="status">{problem ?? ''}</p>
+  <DialogFooter status={problem ?? ''}>
     <button class="btn filled" aria-keyshortcuts={primary(KEY.save)} title="Strg+Enter" disabled={!!problem || app.busy} onclick={save}><Mn text="Speichern" k={KEY.save} /></button>
-  </footer>
+  </DialogFooter>
 </div>
 
 <style>
@@ -81,20 +81,6 @@
     max-width: 720px;
     width: 100%;
     margin: 0 auto;
-  }
-  footer {
-    padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
-    max-width: 720px;
-    width: 100%;
-    margin: 0 auto;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .problem {
-    margin: 0;
-    min-height: 1.5rem;
-    color: var(--md-on-surface-variant);
   }
   @media (min-width: 600px) and (min-height: 480px) {
     .layer {

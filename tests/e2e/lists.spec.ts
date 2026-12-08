@@ -65,7 +65,7 @@ test('every list has the same table; each list filters its own rows', async ({ p
   // Erstattungen: the form's list.
   await nav(page, 'Erstattungen').click();
   await page.getByRole('button', { name: 'Neuer Fall' }).click();
-  const form = page.getByRole('dialog', { name: 'Neue Erstattung' });
+  const form = page.getByRole('dialog', { name: 'Neuer Fall' });
   await form.getByLabel('Ausgabe hinzufügen').fill('firma');
   await form.getByLabel('Ausgabe hinzufügen').press('Enter');
   await sameTable(form.getByTestId('exp-tx-list'));

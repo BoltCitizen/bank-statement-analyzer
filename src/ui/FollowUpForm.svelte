@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DialogFooter from './DialogFooter.svelte';
   import { KEY, primary } from '../lib/shortcuts';
   import Mn from './Mn.svelte';
   import Icon from './Icon.svelte';
@@ -30,12 +31,12 @@
     <section class="box">
       {#if open}<p class="muted">{open} davon {open === 1 ? 'hat' : 'haben'} schon eine offene Nachverfolgung.</p>{/if}
       <label class="field"><span>Notiz</span><input bind:value={note} autocomplete="off" onkeydown={(e) => e.key === 'Enter' && save()} /></label>
-      <div class="btns">
-        <button class="btn filled" aria-keyshortcuts={primary(KEY.save)} title="Strg+Enter" disabled={!note.trim() || app.busy} onclick={save}><Mn text="Speichern" k={KEY.save} /></button>
-        {#if open}<button class="btn" aria-keyshortcuts={KEY.done} disabled={app.busy} onclick={() => app.doneFollowUpMany(ids)}><Mn text="Erledigt" k={KEY.done} /></button>{/if}
-      </div>
     </section>
   </div>
+  <DialogFooter status={note.trim() ? '' : 'Notiz fehlt.'}>
+    {#if open}<button class="btn" aria-keyshortcuts={KEY.done} disabled={app.busy} onclick={() => app.doneFollowUpMany(ids)}><Mn text="Erledigt" k={KEY.done} /></button>{/if}
+    <button class="btn filled" aria-keyshortcuts={primary(KEY.save)} title="Strg+Enter" disabled={!note.trim() || app.busy} onclick={save}><Mn text="Speichern" k={KEY.save} /></button>
+  </DialogFooter>
 </div>
 
 <style>
@@ -71,11 +72,6 @@
     max-width: 720px;
     width: 100%;
     margin: 0 auto;
-  }
-  .btns {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
   }
   @media (min-width: 600px) and (min-height: 480px) {
     .layer {
