@@ -26,6 +26,18 @@
   const isDefault = $derived(
     JSON.stringify([view.columns, view.sort]) === JSON.stringify([DEFAULT_VIEW.columns, DEFAULT_VIEW.sort]) && !view.compactColumns && !Object.keys(filters).length,
   );
+  // "An Bildschirm anpassen" (Vincent, 2026-12-08): the shown columns fill the window, by what their content needs. The
+  // change is behind this screen, so the button shows a check for 2 s (App-Präferenzen); "doesn't fit" stays below it.
+  let fitNote = $state('');
+  let fitted = $state(false);
+  let fitTimer: ReturnType<typeof setTimeout> | undefined;
+  function fitScreen() {
+    const ok = app.fitters.get(list)?.() ?? true;
+    fitNote = ok ? '' : 'Passt nicht ganz: Die Tabelle scrollt seitlich.';
+    fitted = true;
+    clearTimeout(fitTimer);
+    fitTimer = setTimeout(() => (fitted = false), 2000);
+  }
   function reset() {
     const { compactColumns: _, ...rest } = view;
     app.setTableView({ ...rest, columns: structuredClone(DEFAULT_VIEW.columns), sort: structuredClone(DEFAULT_VIEW.sort) });
@@ -105,11 +117,20 @@
     <section class="box" aria-labelledby="cols-title">
       <h2 id="cols-title">Spalten</h2>
       <p class="muted">{compact ? 'Für schmale Fenster (Handy), getrennt vom großen Fenster. Passen sie nicht nebeneinander, wischt die Tabelle seitwärts.' : 'Für große Fenster, getrennt vom Handy.'}</p>
+      <!-- The width actions sit with the columns, not in the footer: three buttons there took four lines on the phone. -->
+      <div class="widths">
+        <button class="btn fit" aria-label="An Bildschirm anpassen" disabled={!rows.length} onclick={fitScreen}><span class:hide={fitted}>An Bildschirm anpassen</span><span class:hide={!fitted} aria-hidden={!fitted}><Icon name="check" /></span></button>
+        <button class="btn" disabled={!Object.keys(widthsOf(view, compact)).length} onclick={() => app.setTableView(resetWidths(view, compact))}>Spaltenbreiten zurücksetzen</button>
+      </div>
+      {#if fitNote}<p class="muted" role="status">{fitNote}</p>{/if}
       <ul class="cols" bind:this={colsEl} class:dragging={!!reorder.dragging} class:dropping={reorder.dropping}>
         {#each columns as c (c.key)}
           {@const def = COLUMN.get(c.key)!}
           <li class="col" data-testid="col-{c.key}" data-key={c.key} class:lifted={reorder.dragging === c.key} style:transform={reorder.shift(c.key) ? `translateY(${reorder.shift(c.key)}px)` : null}>
-            <label class="check grow"><input type="checkbox" checked={c.shown} onchange={() => app.setTableView(toggleColumn(view, c.key, compact))} />{def.label}</label>
+            <label class="check grow"><input type="checkbox" checked={c.shown} onchange={() => {
+                  fitNote = ''; // about the columns shown before
+                  app.setTableView(toggleColumn(view, c.key, compact));
+                }} />{def.label}</label>
             <button class="icon-btn fbtn" class:active={isActive(filters[c.key])} aria-label="Filter {def.label}" onclick={() => (app.filtering = { list, rows, key: c.key })}><Icon name="filter" /></button>
             <button
               class="icon-btn grip"
@@ -126,7 +147,6 @@
     </section>
   </div>
   <DialogFooter>
-    <button class="btn" disabled={!Object.keys(widthsOf(view, compact)).length} onclick={() => app.setTableView(resetWidths(view, compact))}>Spaltenbreiten zurücksetzen</button>
     <button class="btn" disabled={isDefault} onclick={reset}>Spalten, Sortierung und Filter zurücksetzen</button>
   </DialogFooter>
 </div>
@@ -267,5 +287,22 @@
       background: var(--md-surface-container-high);
       box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.32);
     }
+  }
+  .widths {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  /* The check takes the text's place for 2 s, at the same width. */
+  .btn.fit {
+    display: inline-grid;
+    place-items: center;
+  }
+  .btn.fit > span {
+    grid-area: 1 / 1;
+    display: inline-flex;
+  }
+  .hide {
+    visibility: hidden;
   }
 </style>

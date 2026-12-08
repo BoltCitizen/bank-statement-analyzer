@@ -3,7 +3,7 @@
   import DialogFooter from './DialogFooter.svelte';
   import { onMount, untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
-  import { COLUMN, choiceValues, emptyFilter, isActive, type Filter } from '../lib/table';
+  import { COLUMN, NOTE_SOURCE, NOTE_SOURCES, choiceValues, emptyFilter, isActive, noteValues, type Filter, type NoteSource } from '../lib/table';
   import { parseAmountInput } from '../lib/rules/chips';
   import Icon from './Icon.svelte';
   let { app }: { app: App } = $props();
@@ -19,7 +19,11 @@
   }
   // The text field has the cursor at once, like Nachverfolgen's Notiz (autofocus does nothing when a button had the focus).
   let textInput = $state<HTMLInputElement>();
-  onMount(() => textInput?.focus());
+  // Kommentar is mostly ticked from its list, so the keyboard stays closed there (App-Präferenzen).
+  const isNote = key === 'comment';
+  onMount(() => {
+    if (!isNote) textInput?.focus();
+  });
   function close() {
     app.filtering = null;
   }
@@ -39,6 +43,31 @@
     // What isn't a number stays in the field and is not applied.
     if (!badMin) f.min = cents(minText);
     if (!badMax) f.max = cents(maxText);
+    apply();
+  }
+
+  // Kommentar (Vincent, 2026-12-08: only the follow-ups noted "Nuts"): its sources as chips (none = all), then the notes
+  // of those sources to tick, most used first, narrowed by "Enthält"; a ticked note stays listed to untick it.
+  const low = (v: string) => v.toLocaleLowerCase('de-DE');
+  const isTicked = (text: string) => f.kind === 'text' && !!f.values?.some((v) => low(v) === low(text));
+  const noteList = $derived.by(() => {
+    if (!isNote || f.kind !== 'text') return [];
+    const all = noteValues(rows, app.rowContext, f.sources ?? []);
+    const words = low(f.text).split(/\s+/).filter(Boolean);
+    const shown = all.filter((n) => isTicked(n.text) || words.every((w) => low(n.text).includes(w)));
+    const gone = (f.values ?? []).filter((v) => !all.some((n) => low(n.text) === low(v))).map((text) => ({ text, n: 0 }));
+    return [...gone, ...shown];
+  });
+  function toggleSource(src: NoteSource) {
+    if (f.kind !== 'text') return;
+    const cur = f.sources ?? [];
+    f.sources = cur.includes(src) ? cur.filter((x) => x !== src) : NOTE_SOURCES.filter((x) => x === src || cur.includes(x));
+    apply();
+  }
+  function toggleNote(text: string) {
+    if (f.kind !== 'text') return;
+    const cur = f.values ?? [];
+    f.values = isTicked(text) ? cur.filter((v) => low(v) !== low(text)) : [...cur, text];
     apply();
   }
 
@@ -76,10 +105,28 @@
   <div class="content">
     <section class="box">
       {#if f.kind === 'text'}
+        {#if isNote}
+          <div class="sources" role="group" aria-label="Quelle">
+            {#each NOTE_SOURCES as src (src)}
+              {@const on = !!f.sources?.includes(src)}
+              <button class="chip src" class:selected={on} aria-pressed={on} onclick={() => toggleSource(src)}><Icon name={NOTE_SOURCE[src].icon} />{NOTE_SOURCE[src].label}</button>
+            {/each}
+          </div>
+        {/if}
         <label class="field">
           <span>Enthält</span>
           <input bind:this={textInput} bind:value={f.text} oninput={apply} autocomplete="off" placeholder="alle" onkeydown={(e) => e.key === 'Enter' && close()} />
         </label>
+        {#if isNote}
+          <ul class="list" aria-label="Notizen">
+            {#each noteList as n, i (i)}
+              {@const on = isTicked(n.text)}
+              <li><button class="item note" class:selected={on} aria-pressed={on} onclick={() => toggleNote(n.text)}><span class="grow">{n.text}</span><span class="num muted">{n.n}</span></button></li>
+            {:else}
+              <li class="muted empty">Keine Notizen.</li>
+            {/each}
+          </ul>
+        {/if}
       {:else if f.kind === 'amount'}
         <div class="btns" role="radiogroup" aria-label="Vorzeichen">
           {#each [['all', 'Alle'], ['pos', 'Positiv'], ['neg', 'Negativ']] as [v, label] (v)}
@@ -217,6 +264,36 @@
     background: var(--md-primary);
     color: var(--md-on-primary);
     border-color: transparent;
+  }
+  /* The Kommentar sources: Material filter chips, 32 px like every chip. */
+  .sources {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .chip.src {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 32px;
+    padding: 0 12px 0 8px;
+  }
+  .chip.src :global(svg) {
+    width: 18px;
+    height: 18px;
+    fill: currentColor;
+  }
+  /* A ticked note shows by colour, like a selected row. */
+  .item.note {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .item.note.selected {
+    background: var(--md-secondary-container);
+    color: var(--md-on-secondary-container);
+    box-shadow: inset 4px 0 0 var(--md-primary);
   }
   .vchip {
     display: flex;

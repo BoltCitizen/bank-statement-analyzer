@@ -121,7 +121,7 @@ test('Kommentar and Nachverfolgen go with the category, as one step', async ({ p
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(dialog).toBeHidden();
   await expect(rows.nth(1)).toContainText('Wohnen');
-  await expect(rows.filter({ hasText: '⚑' })).toHaveCount(2);
+  await expect(rows.filter({ has: page.getByRole('img', { name: 'Nachverfolgen' }) })).toHaveCount(2);
   await rows.nth(1).getByRole('button').click();
   await (await barAction(page, 'Details')).click();
   const details = page.getByRole('dialog', { name: 'Umsatz' });
@@ -131,7 +131,7 @@ test('Kommentar and Nachverfolgen go with the category, as one step', async ({ p
   await details.getByRole('button', { name: 'Schließen' }).click();
   await rows.nth(1).getByRole('button').click(); // unmarked: the selection ends
   await page.getByRole('button', { name: 'Rückgängig' }).click();
-  await expect(rows.filter({ hasText: '⚑' })).toHaveCount(0);
+  await expect(rows.filter({ has: page.getByRole('img', { name: 'Nachverfolgen' }) })).toHaveCount(0);
   await expect(page.getByText('Wohnen')).toHaveCount(0);
 });
 

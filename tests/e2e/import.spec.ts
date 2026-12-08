@@ -62,7 +62,7 @@ test('a rule\'s Nachverfolgen comes with the import for each transaction it newl
   await page.getByTestId('csv-input').setInputFiles(file('a.csv', HEAD + line('01.03.26', 'Kiosk Nord', 'a', '-5', 'DE1') + line('02.03.26', 'Bäcker', 'b', '-3', 'DE2')));
   const rows = page.getByTestId('tx');
   await expect(rows).toHaveCount(2);
-  await expect(rows.filter({ hasText: '⚑' })).toHaveCount(1);
+  await expect(rows.filter({ has: page.getByRole('img', { name: 'Nachverfolgen' }) })).toHaveCount(1);
   await expect(rows.filter({ hasText: 'Kiosk Nord' })).toContainText('Beleg suchen');
   const log = (await storeFiles(page))['log/handy.jsonl'];
   expect(log).toContain('"type":"followup","tx":');
@@ -71,10 +71,10 @@ test('a rule\'s Nachverfolgen comes with the import for each transaction it newl
   await longPress(page, rows.filter({ hasText: 'Kiosk Nord' }).getByRole('button'));
   await (await barAction(page, 'Nachverfolgen')).click();
   await page.getByRole('dialog', { name: /Nachverfolgen · 1/ }).getByRole('button', { name: 'Erledigt' }).click();
-  await expect(rows.filter({ hasText: '⚑' })).toHaveCount(0);
+  await expect(rows.filter({ has: page.getByRole('img', { name: 'Nachverfolgen' }) })).toHaveCount(0);
   await page.getByTestId('csv-input').setInputFiles(file('b.csv', HEAD + line('01.03.26', 'Kiosk Nord', 'a', '-5', 'DE1') + line('02.03.26', 'Bäcker', 'b', '-3', 'DE2') + line('03.03.26', 'Kiosk Süd', 'c', '-4', 'DE3')));
   await expect(rows).toHaveCount(3);
-  await expect(rows.filter({ hasText: '⚑' })).toHaveCount(1);
+  await expect(rows.filter({ has: page.getByRole('img', { name: 'Nachverfolgen' }) })).toHaveCount(1);
   await expect(rows.filter({ hasText: 'Kiosk Süd' })).toContainText('Beleg suchen');
 });
 
