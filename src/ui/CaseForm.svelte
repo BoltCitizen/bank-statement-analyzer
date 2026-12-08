@@ -52,7 +52,8 @@
   const expMatches = $derived(focus === 'exp' ? matches(qExp, -1) : []);
   const refMatches = $derived(focus === 'ref' ? matches(qRef, 1) : []);
 
-  // The case's transactions in the shared table; a long press selects (a tap shows the details), "Entfernen" takes the selected out of the case.
+  // The case's transactions in the shared table; a tap marks (Vincent, 2026-12-08). The footer acts on the marked ones of
+  // both lists: "Details" shows one, "Löschen" takes them out of the case.
   let chosen = $state<Set<string> | null>(null);
   const listed = (ids: string[]) => ids.map((id) => byId.get(id)).filter((t): t is Transaction => !!t);
   function toggleChosen(id: string) {
@@ -61,12 +62,16 @@
     else next.add(id);
     chosen = next.size ? next : null; // the last one out ends the selection
   }
-  function removeChosen(kind: 'exp' | 'ref') {
-    const c = chosen ?? new Set<string>();
-    if (kind === 'exp') expenses = expenses.filter((x) => !c.has(x));
-    else reimbursements = reimbursements.filter((x) => !c.has(x));
+  // "Löschen" takes the marked ones out of the case (one word for deleting, Vincent 2026-12-08; it was "Entfernen"),
+  // saved with "Speichern"; the footer says before what it does.
+  function removeChosen() {
+    const c = chosen;
+    if (!c) return;
+    expenses = expenses.filter((x) => !c.has(x));
+    reimbursements = reimbursements.filter((x) => !c.has(x));
     chosen = null;
   }
+  const removeText = $derived(chosen ? `Löschen nimmt ${chosen.size} ${chosen.size === 1 ? 'Umsatz' : 'Umsätze'} aus dem Fall.` : null);
 
   function add(kind: 'exp' | 'ref', t: Transaction) {
     if (kind === 'exp') {
@@ -118,9 +123,6 @@
             <TxTable {app} rows={listed(ids)} ctx={app.rowContext} sel={chosen} toggle={toggleChosen} setSel={(n) => (chosen = n)} testid="{kind}-tx" />
           </div>
           {#if missing}<p class="muted">{missing} nicht mehr vorhanden.</p>{/if}
-          <div class="row">
-            <button class="btn" disabled={!ids.some((id) => chosen?.has(id))} onclick={() => removeChosen(kind)}><Icon name="delete" />Entfernen</button>
-          </div>
         {/if}
         <label class="field">
           <span>{kind === 'exp' ? 'Ausgabe hinzufügen' : 'Erstattung hinzufügen'}</span>
@@ -146,7 +148,9 @@
       </section>
     {/each}
   </div>
-  <DialogFooter status={problem ?? ''}>
+  <DialogFooter status={removeText ?? problem ?? ''}>
+    <button class="btn" aria-keyshortcuts={KEY.details} disabled={chosen?.size !== 1} onclick={() => chosen && (app.picking = [...chosen][0]!)}><Mn text="Details" k={KEY.details} /></button>
+    <button class="btn" aria-keyshortcuts={KEY.delete} disabled={!chosen} onclick={removeChosen}><Mn text="Löschen" k={KEY.delete} /></button>
     <button class="btn filled" aria-keyshortcuts={primary(KEY.save)} title="Strg+Enter" disabled={!!problem || app.busy} onclick={save}><Mn text="Speichern" k={KEY.save} /></button>
   </DialogFooter>
 </div>

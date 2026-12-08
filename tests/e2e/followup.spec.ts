@@ -22,13 +22,15 @@ test('follow-up from the selection; the details only show it; the filter shows o
   await form.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByTestId('tx').filter({ hasText: '⚑' })).toContainText('Beleg suchen');
 
-  // A tap shows the details, read only (Vincent, 2026-12-07: every action from the selection).
+  // "Details" shows them, read only (Vincent, 2026-12-07: every action from the selection; 2026-12-08: a tap marks).
   await row.getByRole('button').click();
+  await (await barAction(page, 'Details')).click();
   const layer = page.getByRole('dialog', { name: 'Umsatz' });
   await expect(layer.getByTestId('followup')).toContainText('Beleg suchen');
   await expect(layer.getByRole('button')).toHaveText(['']); // only "Schließen"
   await expect(layer.getByRole('textbox')).toHaveCount(0);
   await layer.getByRole('button', { name: 'Schließen' }).click();
+  await row.getByRole('button').click(); // unmarked again, the selection ends
 
   await page.getByRole('button', { name: /Nachverfolgen · 1/ }).click();
   await expect(page.getByTestId('tx')).toHaveCount(1);
@@ -54,12 +56,12 @@ test('a transaction entered by hand is marked "Virtuell", without ≈, and takes
   await expect(v).not.toContainText('≈');
   await expect(v).toContainText('Virtuell');
 
-  await v.getByRole('button').click();
+  await v.getByRole('button').click(); // marks it (Vincent, 2026-12-08)
+  await (await barAction(page, 'Details')).click();
   const layer = page.getByRole('dialog', { name: 'Umsatz' });
   await expect(layer.getByRole('button', { name: 'Ändern' })).toHaveCount(0); // details only
   await layer.getByRole('button', { name: 'Schließen' }).click();
   // "Ändern" is in the selection's list "Virtuell" (Vincent, 2026-12-08), for one transaction entered by hand.
-  await longPress(page, v.getByRole('button'));
   await (await barAction(page, 'Virtuell')).click();
   const list = page.getByRole('dialog', { name: /^Virtuell · / });
   await list.getByLabel('Alle markieren').check();
@@ -77,7 +79,7 @@ test('a transaction entered by hand is marked "Virtuell", without ≈, and takes
   await expect(v).toContainText('Einkauf');
 });
 
-test('long press selects hand-entered transactions to delete them in the list "Virtuell"', async ({ page }) => {
+test('a tap selects hand-entered transactions to delete them in the list "Virtuell"; "Details" there shows one', async ({ page }) => {
   await start(page);
   await page.getByRole('button', { name: 'Virtuell', exact: true }).click();
   const form = page.getByRole('dialog', { name: 'Neuer virtueller Umsatz' });
@@ -85,11 +87,17 @@ test('long press selects hand-entered transactions to delete them in the list "V
   await form.getByLabel('Verwendungszweck').fill('Bargeld Kiosk');
   await form.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByTestId('tx')).toHaveCount(6);
-  await longPress(page, page.getByTestId('tx').filter({ hasText: 'Bargeld Kiosk' }).getByRole('button'));
+  await page.getByTestId('tx').filter({ hasText: 'Bargeld Kiosk' }).getByRole('button').click();
   await expect(page.getByTestId('selected-count')).toHaveText('1');
   await (await barAction(page, 'Virtuell')).click();
   const list = page.getByRole('dialog', { name: /^Virtuell · / });
-  await list.getByLabel('Alle markieren').check();
+  const details = list.getByRole('contentinfo').getByRole('button', { name: 'Details' });
+  await expect(details).toBeDisabled();
+  await list.getByTestId('listing-tx').getByRole('button').click();
+  await details.click();
+  await expect(page.getByRole('dialog', { name: 'Umsatz', exact: true })).toContainText('Bargeld Kiosk');
+  await page.getByRole('dialog', { name: 'Umsatz', exact: true }).getByRole('button', { name: 'Schließen' }).click();
+  await expect(list.getByTestId('listing-tx').getByRole('button')).toHaveAttribute('aria-pressed', 'true'); // still marked
   await list.getByRole('contentinfo').getByRole('button', { name: 'Löschen' }).click();
   await list.getByRole('button', { name: 'Zurück' }).click();
   await expect(page.getByTestId('tx')).toHaveCount(5);

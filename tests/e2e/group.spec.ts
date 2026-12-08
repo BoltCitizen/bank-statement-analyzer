@@ -63,13 +63,20 @@ test('"Neue Regel" opens the editor with everything the group shares; preview, c
     await expect(editor.getByTestId('split')).toBeVisible();
   }
   await expect(editor.getByTestId('rule-tx')).toHaveCount(4);
-  // A tap on a row opens the Umsatz details above the editor; back returns to the editor.
-  await editor.getByTestId('rule-tx').first().getByRole('button').click();
+  // The list selects like every list (Vincent, 2026-12-08): a tap marks, "Details" opens the Umsatz details above the
+  // editor; back returns to the editor, the mark stays.
+  const first = editor.getByTestId('rule-tx').first().getByRole('button');
+  await expect(editor.getByRole('button', { name: 'Details' })).toBeDisabled();
+  await first.click();
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+  await editor.getByRole('button', { name: 'Details' }).click();
   const details = page.getByRole('dialog', { name: 'Umsatz' });
   await expect(details).toBeVisible();
   await page.goBack();
   await expect(details).toBeHidden();
   await expect(editor).toBeVisible();
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+  await first.click();
   await expect(editor.getByRole('button', { name: 'Speichern' })).toBeDisabled();
   // The category is chosen on its own screen; the search field has the keyboard, a level tap puts it away.
   await editor.getByTestId('category-field').click();
@@ -272,10 +279,12 @@ test('the Info box folds to its head line and stays folded', async ({ page }) =>
   await expect(page.getByTestId('open-figures')).toBeVisible();
 });
 
-test('a tap opens the details, a long press selects; the "Alle markieren" box selects all or none', async ({ page }) => {
+test('a tap marks, "Details" shows the one marked; the "Alle markieren" box selects all or none', async ({ page }) => {
   await nav(page, 'Kategorisieren').click();
   const rows = page.getByTestId('group-tx');
-  await rows.first().getByRole('button').click();
+  await rows.first().getByRole('button').click(); // a tap marks (Vincent, 2026-12-08); "Details" in the bar shows it
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await (await barAction(page, 'Details')).click();
   const details = page.getByRole('dialog', { name: 'Umsatz' });
   // One plain list: field name left, value right, nothing else (Vincent, 2026-12-07); empty fields are left out.
   const fields = details.getByTestId('tx-fields');
@@ -288,10 +297,7 @@ test('a tap opens the details, a long press selects; the "Alle markieren" box se
   await expect(fields.locator('dt', { hasText: 'Kommentar' })).toHaveCount(0); // empty: left out
   await expect(details.getByLabel('Suche')).toHaveCount(0); // no category from the details (Vincent, 2026-12-07)
   await details.getByRole('button', { name: 'Schließen' }).click();
-  await expect(page.getByTestId('selected-count')).toHaveCount(0);
-  await longPress(page, rows.first().getByRole('button'));
-  await expect(page.getByRole('dialog')).toHaveCount(0); // no dialog from a long press
-  await expect(page.getByTestId('selected-count')).toHaveText('1');
+  await expect(page.getByTestId('selected-count')).toHaveText('1'); // "Details" keeps the selection
   await expect(rows.first().getByRole('button')).toHaveAttribute('aria-pressed', 'true');
   // No bar on top: the count stands next to the box at the head of the list (Vincent, 2026-12-07).
   await expect(page.getByTestId('group-tx-list').getByText('1 ausgewählt')).toBeVisible();
@@ -302,14 +308,12 @@ test('a tap opens the details, a long press selects; the "Alle markieren" box se
   await page.getByRole('checkbox', { name: 'Keine markieren' }).click();
   await expect(count).toHaveCount(0); // unchecked: the selection ends (Material; Vincent, 2026-12-07)
   await expect(page.getByTestId('group-tx-list').getByText('Alle', { exact: true })).toBeVisible();
-  // Taking the last one out ends it too; a tap then shows the details again.
+  // Taking the last one out ends it too; a long press marks like a tap.
   await longPress(page, rows.first().getByRole('button'));
+  await expect(page.getByRole('dialog')).toHaveCount(0); // no dialog from a long press
   await expect(count).toHaveText('1');
   await rows.first().getByRole('button').click();
   await expect(count).toHaveCount(0);
-  await rows.first().getByRole('button').click();
-  await expect(details).toBeVisible();
-  await details.getByRole('button', { name: 'Schließen' }).click();
   // The back gesture and Escape end it.
   await longPress(page, rows.first().getByRole('button'));
   await expect(count).toHaveText('1');

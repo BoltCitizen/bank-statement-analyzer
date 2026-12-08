@@ -125,6 +125,22 @@
   const place = $derived(places.some((p) => p.before === placeChoice) ? placeChoice! : (places[0]?.before ?? null));
   const ruleName = (id: string) => app.ruleNames.get(id) ?? id;
   let showMatches = $state(false);
+  // "Betroffene Umsätze" selects like every list (Alle Listen gleich; Vincent, 2026-12-08: a tap marks): "Details" in
+  // the footer shows the one marked. What the condition no longer matches leaves the marks.
+  let marked = $state<Set<string> | null>(null);
+  function toggleMarked(tx: string) {
+    const next = new Set(marked ?? []);
+    if (next.has(tx)) next.delete(tx);
+    else next.add(tx);
+    marked = next.size ? next : null;
+  }
+  $effect(() => {
+    const ids = new Set((matches ?? []).map((t) => t.id));
+    const cur = untrack(() => marked);
+    if (!cur || [...cur].every((tx) => ids.has(tx))) return;
+    const rest = [...cur].filter((tx) => ids.has(tx));
+    marked = rest.length ? new Set(rest) : null;
+  });
   // Two panes from 1000 px, like Kategorisieren; the border between them is the same (SplitHandle).
   const wideQuery = window.matchMedia('(min-width: 1000px)');
   let wide = $state(wideQuery.matches);
@@ -401,7 +417,7 @@
       </p>
       {#if (wide || showMatches) && matches?.length}
         <div class="matches" id="rule-matches">
-          <TxTable {app} rows={matches ?? []} ctx={app.rowContext} sel={null} toggle={() => {}} testid="rule-tx" />
+          <TxTable {app} rows={matches ?? []} ctx={app.rowContext} sel={marked} toggle={toggleMarked} setSel={(n) => (marked = n)} testid="rule-tx" />
         </div>
       {/if}
     </section>
@@ -444,6 +460,7 @@
     </div>
   </div>
   <DialogFooter full status={problem ?? deleteText} bad={!!problem && problemBad} testid="rule-problem">
+    <button class="btn" aria-keyshortcuts={KEY.details} disabled={marked?.size !== 1} onclick={() => marked && (app.picking = [...marked][0]!)}><Mn text="Details" k={KEY.details} /></button>
     {#if existing}
       <button class="btn" aria-keyshortcuts={KEY.delete} disabled={app.busy} onclick={remove}><Mn text="Löschen" k={KEY.delete} /></button>
     {/if}

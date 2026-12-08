@@ -243,9 +243,7 @@ test('M opens "Manuell": Ctrl+Enter saves the category, L deletes it again and e
 });
 
 test('phone: no letters underlined (Vincent, 2026-12-07: PC only)', async ({ page }) => {
-  await page.getByTestId('tx').first().getByRole('button').click();
-  await page.getByRole('dialog', { name: 'Umsatz' }).getByRole('button', { name: 'Schließen' }).click();
-  await page.getByRole('checkbox', { name: 'Alle markieren' }).click();
+  await page.getByTestId('tx').first().getByRole('button').tap(); // a tap marks
   const k = page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).locator('.mn').first();
   await expect(k).toHaveText('M');
   await expect(k).toHaveCSS('text-decoration-line', 'none');
