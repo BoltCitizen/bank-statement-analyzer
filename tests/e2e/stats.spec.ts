@@ -296,7 +296,9 @@ test('"Name & Nummer ändern" gives a category a new Name and Nummer; its uses a
   await expect(rename.getByTestId('rename-status')).toHaveText('Ein Name beginnt nicht mit einer Nummer wie „1.2“.');
   await name.fill('Wohnen & Energie');
   await number.fill('0');
-  await expect(rename.getByTestId('rename-status')).toHaveText('Die Nummer ist eine ganze Zahl ab 1.');
+  await expect(rename.getByTestId('rename-status')).toHaveText('Die Nummer ist eine ganze Zahl von 1 bis 2.');
+  await number.fill('3');
+  await expect(rename.getByTestId('rename-status')).toHaveText('Die Nummer ist eine ganze Zahl von 1 bis 2.');
   // A number another category on the level has is swapped.
   await number.fill('1');
   await expect(rename.getByTestId('rename-status')).toHaveText('Ändert 0 manuelle Zuordnungen und 1 Regel. „Miete“ bekommt die Nummer 1.2.');
@@ -481,6 +483,30 @@ async function dragCategory(page: Page, name: string, onto: Locator, at: number,
 /** Opens a category's own screen from the tree (its row must be shown). */
 const openCategory = (page: Page, nr: string) => page.getByTestId('stat-row').filter({ has: page.locator('.nr', { hasText: new RegExp(`^${nr.replace(/\./g, '\\.')}$`) }) }).locator('button.open').click();
 
+test('a category that is gone leaves no gap: the ones after it move up, in the same step (Vincent, 2026-12-08)', async ({ page }) => {
+  // "Ich hab in der Kategorie Nr. 5 alle TA zu einer anderen Kategorie geschoben … Es gibt 4, dann 6. Aber 6 hätte zur 5 werden sollen."
+  await openTree(page, false);
+  await page.getByRole('button', { name: 'Aufklappen: Ausgaben' }).click();
+  await page.getByRole('button', { name: 'Aufklappen: Freizeit' }).click();
+  const before = (await storeFiles(page))['log/handy.jsonl']!.trim().split('\n').length;
+  await openCategory(page, '1.2.2');
+  const screen = page.getByRole('dialog', { name: '1.2.2 Kino' });
+  await screen.getByRole('button', { name: 'Löschen' }).click();
+  await expect(screen).toBeHidden();
+  await page.getByRole('button', { name: 'Reihenfolge', exact: true }).click();
+  // Its booking has no category now.
+  expect(await tree(page)).toEqual(['1 Ausgaben', '1.1 Wohnen', '1.1.1 Miete', '1.1.2 Strom', '1.1.3 Internet', '1.2 Freizeit', '1.2.1 Sport', '1.2.2 Streaming', '1.3 Internet', '2 Einnahmen', '2.1 Gehalt', 'Ohne Kategorie', 'Ausgaben']);
+  // One step, with the line type numbers always had (format 3 stays).
+  const lines = (await storeFiles(page))['log/handy.jsonl']!.trim().split('\n').slice(before).map((l) => JSON.parse(l) as { type: string; action: string; category?: string; n?: number; v: number });
+  expect(new Set(lines.map((l) => l.action)).size).toBe(1);
+  expect(lines.filter((l) => l.type === 'categoryNumber').map((l) => [l.category, l.n])).toEqual([['Ausgaben · Freizeit · Streaming', 2]]);
+  expect(lines.every((l) => l.v === 3)).toBe(true);
+  await page.getByRole('button', { name: 'Reihenfolge', exact: true }).click();
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await page.getByRole('button', { name: 'Reihenfolge', exact: true }).click();
+  expect(await tree(page)).toEqual(ALL);
+});
+
 test('"Zusammenführen" puts a category into another one that is there, one step; the picker makes none new', async ({ page }) => {
   // Vincent, 2026-12-08: "alle, die jetzt bei Geschenke sind, zu Mischwaren hinzufügen".
   await openTree(page, false);
@@ -598,7 +624,8 @@ test('"Verschieben" offers an Oberkategorie that has sub-categories: typed, by i
   await expect(move).toBeHidden();
   await page.getByRole('dialog', { name: 'Kino' }).getByRole('button', { name: 'Zurück' }).click();
   await page.getByRole('button', { name: 'Reihenfolge', exact: true }).click();
-  expect(await tree(page)).toEqual(['1 Ausgaben', '1.1 Wohnen', '1.1.1 Miete', '1.1.2 Strom', '1.1.3 Internet', '1.2 Freizeit', '1.2.1 Sport', '1.2.3 Streaming', '1.3 Medien', '1.3.1 Internet', '1.3.2 Kino', '2 Einnahmen', '2.1 Gehalt']);
+  // The level "Kino" left closes up: "Streaming" moves to 1.2.2.
+  expect(await tree(page)).toEqual(['1 Ausgaben', '1.1 Wohnen', '1.1.1 Miete', '1.1.2 Strom', '1.1.3 Internet', '1.2 Freizeit', '1.2.1 Sport', '1.2.2 Streaming', '1.3 Medien', '1.3.1 Internet', '1.3.2 Kino', '2 Einnahmen', '2.1 Gehalt']);
 });
 
 test('"Reihenfolge" opens the whole tree, a grip left of every category instead of the arrow; nothing moves, sums stay', async ({ page }) => {

@@ -1,10 +1,12 @@
 /**
- * Fixed category numbers (Vincent, 2026-12-08): a new category gets the lowest free number on its level when it is
- * first saved, and keeps it; only "Name & Nummer ändern", "Verschieben" and dragging in Auswertung change it.
+ * Fixed category numbers (Vincent, 2026-12-08): a new category gets the next number on its level when it is first
+ * saved, and keeps its place; only "Name & Nummer ändern", "Verschieben" and dragging in Auswertung change it.
  * Categories of the lines before numbers were stored keep the automatic numbers they showed then (catsearch.ts
- * legacyNumbers).
+ * legacyNumbers). A category exists only through its uses: when the last one goes (Manuell, a rule, "Kategorie
+ * löschen", "Zusammenführen", "Verschieben"), the numbers after it on its level close up (Vincent, 2026-12-08: "6 hätte
+ * zur 5 werden sollen"), in the same step (numberRepairs).
  */
-import { categoryNumbers, legacyNumbers } from './catsearch';
+import { categoryNumbers, keptNumbers } from './catsearch';
 import type { State } from './log/merge';
 import type { NewEntry } from './log/types';
 import { CATEGORY_SEP, categoryKey, joinCategory, parentOf } from './names';
@@ -28,21 +30,47 @@ function levelsOf(category: string): string[] {
   return parts.map((_, i) => parts.slice(0, i + 1).join(CATEGORY_SEP));
 }
 
-/** The keys of every category and level that has a fixed number now: a stored one, or one of the older lines. */
+/**
+ * The keys of every category and level in use that has a fixed number now: a stored one, or one of the older lines.
+ * One no longer in use gave its place up, so the same Name used again later is a new category.
+ */
 function fixedKeys(st: State): Set<string> {
+  const kept = keptNumbers({ stored: st.numbers, legacy: st.legacyCategories });
   const keys = new Set<string>();
-  for (const [k, n] of st.numbers) if (n !== null) keys.add(k);
-  for (const path of legacyNumbers(st.legacyCategories).keys()) {
+  for (const path of numbersOf(st).keys()) {
     const k = categoryKey(path);
-    if (!st.numbers.has(k)) keys.add(k);
+    if ((kept.get(k) ?? null) !== null) keys.add(k);
   }
   return keys;
 }
 
 /**
+ * Lines that store the numbers as the tree shows them (catsearch.ts categoryNumbers: every level 1, 2, 3 … without
+ * gaps): every category and level whose kept number differs gets its shown one. DataFolder.write adds them to every
+ * step, before its own lines (gaps of older lines or of another device's step, so the step's numbers fit) and after
+ * them (the gap a category leaves when the step takes its last use away), so "Rückgängig" brings the old numbers back.
+ */
+export function numberRepairs(st: State): NewEntry[] {
+  const kept = keptNumbers({ stored: st.numbers, legacy: st.legacyCategories });
+  const out: NewEntry[] = [];
+  for (const [path, nr] of numbersOf(st)) {
+    const n = Number(nr.split('.').at(-1));
+    if ((kept.get(categoryKey(path)) ?? null) !== n) out.push({ type: 'categoryNumber', category: path, n });
+  }
+  return out;
+}
+
+/** A step's lines with only the last number line per category: an earlier one would only be written over. */
+export function lastNumbers(entries: readonly NewEntry[]): NewEntry[] {
+  const last = new Map<string, NewEntry>();
+  for (const e of entries) if (e.type === 'categoryNumber') last.set(categoryKey(e.category), e);
+  return entries.filter((e) => e.type !== 'categoryNumber' || last.get(categoryKey(e.category)) === e);
+}
+
+/**
  * Number lines for the categories a step starts to use (DataFolder.write adds them to the step): every level of a
- * category the step names that has no fixed number yet gets the number it shows, which for a new one is the lowest
- * free number on its level. Levels the step numbers itself ("Name & Nummer ändern") are left to it.
+ * category the step names that has no fixed number yet gets the number it shows, which for a new one is the next
+ * number on its level. Levels the step numbers itself ("Name & Nummer ändern") are left to it.
  */
 export function newCategoryNumbers(st: State, entries: readonly NewEntry[]): NewEntry[] {
   const named = new Set<string>();
@@ -58,6 +86,8 @@ export function newCategoryNumbers(st: State, entries: readonly NewEntry[]): New
   if (!open.length) return [];
   const stored = new Map(st.numbers);
   for (const [k, n] of given) stored.set(k, n);
+  // A Name used again after its category was gone is new: the place it had then is given away.
+  for (const path of open) stored.set(categoryKey(path), null);
   // Categories the step takes all numbers from (renamed or moved away) are gone after it: their numbers are free.
   const known = [...new Set([...knownCategoriesOf(st).filter((c) => given.get(categoryKey(c)) !== null), ...named])];
   const numbers = categoryNumbers(known, { stored, legacy: st.legacyCategories });
