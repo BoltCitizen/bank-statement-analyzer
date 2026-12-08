@@ -35,6 +35,9 @@
   const existing = untrack(() => app.rules.find((r) => r.entry.rule === id)?.entry);
   const draft = untrack(() => app.ruleDraft);
   const initial = existing ? safeTokens(existing.when) : draft ? safeTokens(draft.when) : [];
+  // The condition the editor opened with (the suggestion, or the saved rule): "Zurücksetzen" brings it back (Vincent, 2026-12-08).
+  const start = structuredClone(initial);
+  const startKey = JSON.stringify(start);
   let tokens = $state<Token[]>(initial);
   let cursor = $state(initial.length);
   let typed = $state('');
@@ -185,6 +188,13 @@
     void focusLine();
   }
   // Typing in the line leaves the chip editor; the cursor stays where it was placed.
+  const changed = $derived(JSON.stringify($state.snapshot(tokens)) !== startKey || typed !== '');
+  function resetCondition() {
+    tokens = structuredClone(start);
+    cursor = start.length;
+    typed = '';
+  }
+
   function leaveChip() {
     if (openChip === null) return;
     const c = chip(openChip);
@@ -232,7 +242,11 @@
     <div class="layout" bind:this={layoutEl} style:--cols={app.tableView.split ? `${app.tableView.split}rem minmax(0, 1fr)` : undefined}>
     <SplitHandle {app} container={layoutEl} />
     <section class="box cond">
-      <h2 id="cond-label">Bedingung</h2>
+      <!-- "Zurücksetzen" in the head: the suggestions under the line never cover it. -->
+      <div class="row">
+        <h2 id="cond-label">Bedingung</h2>
+        {#if start.length}<button class="btn" disabled={!changed} onclick={resetCondition}>Zurücksetzen</button>{/if}
+      </div>
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <!-- One input element for the whole line, placed between the tokens with flex "order": moving the cursor or deleting a chip never recreates it, so the phone keyboard stays open. -->
       <div class="linewrap">
