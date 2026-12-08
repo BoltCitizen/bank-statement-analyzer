@@ -66,6 +66,7 @@
     return { newest, first: app.transactions.at(-1)?.date ?? today, full: lastFullDay(newest, app.imported, today) };
   });
   const p = $derived(choicePeriod(choice, bookings, step));
+  const dates = $derived(periodDates(choice, p, bookings));
   // Only periods with bookings can be chosen (Vincent, 2026-12-08): ‹ › stop at the period holding the first or the
   // newest booking.
   const canBack = $derived(choice.kind !== 'all' && !!p.from && p.from > bookings.first);
@@ -265,7 +266,8 @@
     <button class="icon-btn" aria-label="Zeitraum davor" disabled={!canBack} onclick={() => move(-1)}><Icon name="left" /></button>
     <button class="icon-btn" aria-label="Zeitraum danach" disabled={!canOn} onclick={() => move(1)}><Icon name="right" /></button>
   </div>
-  <small class="dates" class:flush={wide} data-testid="period-dates">{periodDates(choice, p, bookings)}</small>
+  <!-- The hint of "Letzte" on its own line under the dates, without brackets (Vincent, 2026-12-08). -->
+  <small class="dates" class:flush={wide}><span data-testid="period-dates">{dates.range}</span>{#if dates.note}<span data-testid="period-note">{dates.note}</span>{/if}</small>
   {#if wide}
     <PeriodChoices bind:c={choice} bind:nText {bookings} onchange={() => (step = 0)} />
   {/if}
@@ -475,6 +477,9 @@
     font-size: 0.75rem;
     line-height: 1rem;
     color: var(--md-on-surface-variant);
+  }
+  .dates span {
+    display: block;
   }
   .help {
     display: flex;
