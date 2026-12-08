@@ -6,10 +6,11 @@
   import { KEY, primary } from '../lib/shortcuts';
   import type { App } from '../lib/app.svelte';
   import { untrack } from 'svelte';
-  import { END_LABELS, KIND_NAMES, LAST_ENDS, LAST_UNITS, choicePeriod, fitEnd, dmy, periodDates, type Bookings, type CalendarKind, type LastUnit, type PeriodChoice } from '../lib/stats';
+  import { END_LABELS, LAST_ENDS, LAST_UNITS, choicePeriod, fitEnd, dmy, periodDates, type Bookings, type LastUnit, type PeriodChoice } from '../lib/stats';
   /**
    * "Zeitraum" (Vincent, 2026-12-08: the period is chosen on its own screen, the phone's full screen, a dialog on the
-   * PC). One list of choices, each with the value it gives; the fields of "Letzte" and "Von–Bis" always stand there,
+   * PC). One list of choices (Alles, Letzte, Von–Bis; the running week, month, quarter and year went out the same day),
+   * each with the value it gives; the fields of "Letzte" and "Von–Bis" always stand there,
    * so nothing moves, and using one chooses its row. Only "Übernehmen" applies; ✕ and the back gesture discard.
    */
   let {
@@ -42,8 +43,6 @@
   const ready = $derived<PeriodChoice>({ ...draft, last: { ...draft.last, n: n ?? 1 } });
   const lastDates = $derived(periodDates({ ...ready, kind: 'last' }, choicePeriod({ ...ready, kind: 'last' }, bookings), bookings));
   const status = $derived(draft.kind === 'last' && n === null ? 'Anzahl fehlt.' : draft.kind === 'range' && (!draft.from || !draft.to) ? 'Von und Bis fehlen.' : '');
-  const calendar: CalendarKind[] = ['week', 'month', 'quarter', 'year'];
-  const value = (k: CalendarKind) => choicePeriod({ ...draft, kind: k }, bookings).label;
 
   function setUnit(u: LastUnit) {
     draft.last.unit = u;
@@ -72,13 +71,6 @@
         <span>Alles</span>
         <span class="val num" id="{uid}-all">{dmy(bookings.first)} – {dmy(bookings.newest)}</span>
       </label>
-      {#each calendar as k (k)}
-        <label class="opt">
-          <input type="radio" name="period" value={k} aria-label={KIND_NAMES[k]} aria-describedby="{uid}-{k}" bind:group={draft.kind} />
-          <span>{KIND_NAMES[k]}</span>
-          <span class="val num" id="{uid}-{k}">{value(k)}</span>
-        </label>
-      {/each}
       <div class="opt sub-head">
         <input id="{uid}-last" type="radio" name="period" value="last" bind:group={draft.kind} />
         <label for="{uid}-last">Letzte</label>
@@ -106,8 +98,8 @@
       <div class="sub last">
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div class="dates" onfocusin={() => (draft.kind = 'range')}>
-          <DateField label="Von" value={draft.from} min={bookings.first} max={bookings.newest} onchange={(v) => ((draft.from = v), (draft.kind = 'range'))} />
-          <DateField label="Bis" value={draft.to} min={bookings.first} max={bookings.newest} onchange={(v) => ((draft.to = v), (draft.kind = 'range'))} />
+          <DateField label="Von" value={draft.from} min={bookings.first} max={bookings.newest} first={bookings.first} last={bookings.newest} onchange={(v) => ((draft.from = v), (draft.kind = 'range'))} />
+          <DateField label="Bis" value={draft.to} min={bookings.first} max={bookings.newest} first={bookings.first} last={bookings.newest} onchange={(v) => ((draft.to = v), (draft.kind = 'range'))} />
         </div>
       </div>
     </div>

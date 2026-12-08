@@ -7,11 +7,13 @@ import type { Effective } from './rules/apply';
 import type { Transaction } from './transactions';
 
 /**
- * What Auswertung shows (Vincent, 2026-12-08): a calendar week, month, quarter or year (from the newest booking, moved
- * with ‹ ›), "Letzte x" units, exact dates Von–Bis, or everything.
+ * What Auswertung shows (Vincent, 2026-12-08): "Letzte x" units, exact dates Von–Bis, or everything. The running
+ * week, month, quarter and year were taken out the same day (Vincent: "Das würde man dann mit von bis machen");
+ * calendar periods remain inside, for "Letzte x" and the averages.
  */
-export type PeriodKind = 'week' | 'month' | 'quarter' | 'year' | 'last' | 'range' | 'all';
+export type ChoiceKind = 'last' | 'range' | 'all';
 export type CalendarKind = 'week' | 'month' | 'quarter' | 'year';
+export type PeriodKind = ChoiceKind | CalendarKind;
 
 export interface Period {
   kind: PeriodKind;
@@ -164,30 +166,33 @@ export function rangePeriod(from: string, to: string, step = 0): Period {
 
 /** The chosen kind of period with the settings of "Letzte" and "Von–Bis"; remembered per device. */
 export interface PeriodChoice {
-  kind: PeriodKind;
+  kind: ChoiceKind;
   last: LastSpec;
   /** Von–Bis, ISO; "" not set. */
   from: string;
   to: string;
 }
-const KINDS: PeriodKind[] = ['week', 'month', 'quarter', 'year', 'last', 'range', 'all'];
+const KINDS: ChoiceKind[] = ['last', 'range', 'all'];
 const isIso = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
-/** A stored choice made safe; "years" is the former "Letzte x Jahre" (full months, whole years). */
+/**
+ * A stored choice made safe; "years" is the former "Letzte x Jahre" (full months, whole years). A former running
+ * week, month, quarter or year becomes "Letzte".
+ */
 export function normalizeChoice(v: { kind?: unknown; last?: unknown; from?: unknown; to?: unknown; years?: unknown }): PeriodChoice {
   const l = (v.last && typeof v.last === 'object' ? v.last : {}) as Partial<Record<keyof LastSpec, unknown>>;
   const unit = LAST_UNITS.some(([u]) => u === l.unit) ? (l.unit as LastUnit) : DEFAULT_LAST.unit;
   const n = Number.isInteger(l.n) && (l.n as number) >= 1 ? (l.n as number) : Number.isInteger(v.years) && (v.years as number) >= 1 ? (v.years as number) : DEFAULT_LAST.n;
   const end = fitEnd(unit, ENDS.includes(l.end as LastEnd) ? l.end : DEFAULT_LAST.end);
   return {
-    kind: KINDS.includes(v.kind as PeriodKind) ? (v.kind as PeriodKind) : 'month',
+    kind: KINDS.includes(v.kind as ChoiceKind) ? (v.kind as ChoiceKind) : 'last',
     last: { n, unit, end },
     from: isIso(v.from) ? v.from : '',
     to: isIso(v.to) ? v.to : '',
   };
 }
 
-/** The period a choice gives; calendar periods start from the newest booking, Von–Bis from its dates. */
+/** The period a choice gives; Von–Bis from its dates, else from the first to the newest booking. */
 export function choicePeriod(c: PeriodChoice, b: Bookings, step = 0): Period {
   switch (c.kind) {
     case 'last':
@@ -196,12 +201,8 @@ export function choicePeriod(c: PeriodChoice, b: Bookings, step = 0): Period {
       return rangePeriod(c.from || b.first, c.to || b.newest, step);
     case 'all':
       return period('all', b.newest);
-    default:
-      return period(c.kind, b.newest, step);
   }
 }
-
-export const KIND_NAMES: Record<CalendarKind, string> = { week: 'Woche', month: 'Monat', quarter: 'Quartal', year: 'Jahr' };
 
 /** "Letzte 5 Jahre", "Letzter Monat". */
 export function lastName(spec: LastSpec): string {
@@ -210,8 +211,8 @@ export function lastName(spec: LastSpec): string {
 }
 
 /**
- * What the Zeitraum field shows: the kind and, for a calendar period, which one ("Monat · Nov 2026"). Moved away from
- * the newest, "Letzte 5 Jahre" becomes "5 Jahre", since they are no longer the last ones.
+ * What the Zeitraum field shows: the kind. Moved away from the newest, "Letzte 5 Jahre" becomes "5 Jahre", since they
+ * are no longer the last ones.
  */
 export function periodName(c: PeriodChoice, p: Period, step: number): string {
   switch (c.kind) {
@@ -225,8 +226,6 @@ export function periodName(c: PeriodChoice, p: Period, step: number): string {
       return 'Von–Bis';
     case 'all':
       return 'Alles';
-    default:
-      return `${KIND_NAMES[c.kind]} · ${p.label}`;
   }
 }
 

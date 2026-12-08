@@ -44,6 +44,10 @@
 
   // Choice: search with suggestions, chosen values as chips.
   let query = $state('');
+  // The first and the newest date of the list, for "Erster/Letzter verfügbarer Tag" in the calendar.
+  const dates = rows.map((t) => t.date).sort();
+  const first = dates[0];
+  const last = dates.at(-1);
   const values = $derived(def.kind === 'choice' ? choiceValues(def, rows, app.rowContext) : []);
   const offered = $derived.by(() => {
     if (f.kind !== 'choice') return [];
@@ -98,8 +102,8 @@
         <p class="problem" role="status">{badMin || badMax ? 'Kein Betrag, wird nicht angewendet.' : ''}</p>
       {:else if f.kind === 'date'}
         <div class="pair">
-          <DateField label="Ab" value={f.from ?? ''} onchange={(v) => { if (f.kind === 'date') f.from = v || null; apply(); }} />
-          <DateField label="Bis" value={f.to ?? ''} onchange={(v) => { if (f.kind === 'date') f.to = v || null; apply(); }} />
+          <DateField label="Ab" value={f.from ?? ''} {first} {last} onchange={(v) => { if (f.kind === 'date') f.from = v || null; apply(); }} />
+          <DateField label="Bis" value={f.to ?? ''} {first} {last} onchange={(v) => { if (f.kind === 'date') f.to = v || null; apply(); }} />
         </div>
       {:else}
         {#each f.values as v (v)}

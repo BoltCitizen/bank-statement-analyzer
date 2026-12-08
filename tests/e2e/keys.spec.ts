@@ -210,15 +210,15 @@ test('Auswertung: the screen "Zeitraum" has its letters; Ctrl+Enter applies, Esc
   const screen = page.getByRole('dialog', { name: 'Zeitraum' });
   await expect(screen).toBeVisible();
   unique(await letters(page));
-  await screen.getByRole('radio', { name: 'Jahr', exact: true }).check();
+  await screen.getByRole('radio', { name: 'Alles', exact: true }).check();
   await page.keyboard.press('Escape');
   await expect(screen).toBeHidden();
-  await expect(page.getByTestId('period')).toHaveText(/^Monat · /);
+  await expect(page.getByTestId('period')).toHaveText('Letzte 5 Jahre');
   await page.getByTestId('period-field').click();
-  await screen.getByRole('radio', { name: 'Jahr', exact: true }).check();
+  await screen.getByRole('radio', { name: 'Alles', exact: true }).check();
   await page.keyboard.press('Control+Enter');
   await expect(screen).toBeHidden();
-  await expect(page.getByTestId('period')).toHaveText(/^Jahr · /);
+  await expect(page.getByTestId('period')).toHaveText('Alles');
 });
 
 test('M opens "Manuell": Ctrl+Enter saves the category, L deletes it again and ends the selection', async ({ page }) => {
