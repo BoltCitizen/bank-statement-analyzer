@@ -26,7 +26,7 @@ async function openTrip(page: Page) {
   const rows = page.getByTestId('stat-row');
   // Opened before, the tree stays open.
   for (const name of ['Ausgaben', 'Urlaub']) {
-    const show = rows.filter({ hasText: name }).first().getByRole('button', { name: `Unterkategorien zeigen: ${name}` });
+    const show = rows.filter({ hasText: name }).first().getByRole('button', { name: `Aufklappen: ${name}` });
     await expect(rows.filter({ hasText: name }).first()).toBeVisible();
     if (await show.isVisible()) await show.click();
   }
@@ -80,7 +80,7 @@ test('a Vorgang is closed with "Abschließen": hidden in Auswertung, its sum sta
   // Not shown separately any more; Urlaub keeps the sum and has no sub-categories left to open.
   await expect(rows.filter({ hasText: 'Teneriffa' })).toHaveCount(0);
   await expect(urlaub.getByTestId('stat-value')).toHaveText(before!);
-  await expect(urlaub.getByRole('button', { name: /zeigen: Urlaub|verbergen: Urlaub/ })).toHaveCount(0);
+  await expect(urlaub.getByRole('button', { name: /^(Auf|Zu)klappen: Urlaub$/ })).toHaveCount(0);
   const log = (await storeFiles(page))['log/handy.jsonl']!.trim().split('\n').map((l) => JSON.parse(l));
   expect(log.at(-1)).toMatchObject({ type: 'categoryVorgang', category: TRIP, state: 'closed', v: 3 });
 
@@ -91,6 +91,9 @@ test('a Vorgang is closed with "Abschließen": hidden in Auswertung, its sum sta
   // "Nur Vorgänge": just the Vorgänge, flat, with their last booking.
   await page.getByTestId('stats-only-vorgaenge').click();
   await expect(rows).toHaveCount(1);
+  // A flat list: nothing to open or close.
+  await expect(page.getByTestId('expand-all')).toBeDisabled();
+  await expect(page.getByTestId('collapse-all')).toBeDisabled();
   await expect(trip.getByTestId('stat-last')).toHaveText(/^Letzte Buchung \d\d\.\d\d\.\d{4}$/);
   await trip.getByRole('button', { name: /Teneriffa 2026/ }).click();
   await expect(screen.getByTestId('vorgang-state')).toHaveText('abgeschlossen');
@@ -112,7 +115,7 @@ test('lists mark a Vorgang, open or closed; "Manuell" offers a closed one only a
   await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
   await choosePeriod(page, 'Alles');
   const rows = page.getByTestId('stat-row');
-  await rows.filter({ hasText: 'Ausgaben' }).first().getByRole('button', { name: /zeigen: Ausgaben/ }).click();
+  await rows.filter({ hasText: 'Ausgaben' }).first().getByRole('button', { name: /^Aufklappen: Ausgaben$/ }).click();
   await rows.filter({ hasText: 'Wohnen' }).getByRole('button', { name: /Wohnen/ }).click();
   const wohnen = page.getByRole('dialog', { name: 'Wohnen' });
   await wohnen.getByTestId('vorgang-switch').click();

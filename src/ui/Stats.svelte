@@ -120,11 +120,11 @@
     vorgangShow === 'all' ? undefined : { level: (c) => hiddenLevel(c, app.vorgaenge, vorgangShow), kind: vorgangShow === 'none' ? 'both' : vorgangShow === 'open' ? 'closed' : 'open' },
   );
   const stats = $derived(computeStats(app.transactions, app.effective, p, undefined, real && ref ? deflator(app.cpi, ref) : undefined, app.categoryNumbers, hide));
-  // "Sortieren" (Vincent, 2026-12-08): the whole tree is open and every category has its grip on the left, where the
+  // "Reihenfolge" (Vincent, 2026-12-08): the whole tree is open and every category has its grip on the left, where the
   // arrow to open it stands otherwise; the sums stay, as they matter for the order. Without the mode, no grips.
   const sorting = $derived(app.sorting === 'categories');
   const isOpen = (r: StatRow) => r.children.length > 0 && (sorting || expanded.has(r.path));
-  // "Nur Vorgänge": the Vorgänge the tree shows, flat, in its order (not while "Sortieren" orders the tree).
+  // "Nur Vorgänge": the Vorgänge the tree shows, flat, in its order (not while "Reihenfolge" orders the tree).
   const flat = $derived(onlyVorgaenge && vorgangShow !== 'none' && !sorting && app.vorgaenge.size > 0);
   const vorgangRows = $derived.by(() => {
     const out: StatRow[] = [];
@@ -152,6 +152,25 @@
     walk(stats.rows, null);
     return out;
   });
+  // "Alle aufklappen" and "Alle zuklappen" (Vincent, 2026-12-08): every category of the tree that has sub-categories.
+  // Each is greyed out when it would change nothing: in "Reihenfolge", where the whole tree is open anyway, and with "Nur
+  // Vorgänge", a flat list.
+  const nodes = $derived.by(() => {
+    const out: string[] = [];
+    const walk = (rows: StatRow[]) => {
+      for (const r of rows) {
+        if (!r.children.length) continue;
+        out.push(r.path);
+        walk(r.children);
+      }
+    };
+    walk(stats.rows);
+    return out;
+  });
+  const canExpand = $derived(!sorting && !flat && nodes.some((n) => !expanded.has(n)));
+  const canCollapse = $derived(!sorting && !flat && nodes.some((n) => expanded.has(n)));
+  const expandAll = () => (expanded = new Set([...expanded, ...nodes]));
+  const collapseAll = () => (expanded = new Set());
   // The numbers stand in a column of their own, as wide as the longest one at that depth in the whole tree, so the
   // names line up (Vincent, 2026-12-08) and do not move when a category opens.
   const nrWidth = $derived.by(() => {
@@ -182,8 +201,9 @@
   }
   function download(format: ExportFormat) {
     const mode = real && ref ? `Real, in Preisen von ${monthLabel(ref)}${stats.estimated ? ' (teils geschätzt)' : ''}` : 'Nominal';
-    // What is shown is exported (Vincent, 2026-12-08): the Vorgänge "Vorgänge" shows; with "Nur Vorgänge" only those.
-    const blob = exportFile(statsSheet(flat ? { ...stats, rows: vorgangRows.map((r) => ({ ...r, children: [] })) } : stats, mode), format);
+    // What is shown is exported (Vincent, 2026-12-08): the Vorgänge "Vorgänge" shows, with "Nur Vorgänge" only those;
+    // a closed category with its own total only, without its sub-categories.
+    const blob = exportFile(statsSheet(flat ? { ...stats, rows: vorgangRows.map((r) => ({ ...r, children: [] })) } : stats, mode, isOpen), format);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     // Chrome drops a file name with an en dash, so only letters, digits, dots and hyphens stay.
@@ -214,11 +234,11 @@
     };
     return find(stats.rows);
   });
-  // Leaving Auswertung closes them and ends "Sortieren".
+  // Leaving Auswertung closes them and ends "Reihenfolge".
   $effect(() => () => ((app.statOpen = null), (app.periodOpen = false), app.sorting === 'categories' && (app.sorting = null)));
 
   // Dragging a category by its grip (Vincent, 2026-12-08: "per Drag and Drop verschieben", on the phone too), in the
-  // mode "Sortieren": on its level or into another branch; the levels it touches are numbered without gaps
+  // mode "Reihenfolge": on its level or into another branch; the levels it touches are numbered without gaps
   // (app.dropCategory).
   let treeEl = $state<HTMLElement>();
   const rowsByKey = $derived(new Map(visible.map(({ r }) => [rowKey(r), r])));
@@ -343,7 +363,7 @@
           </select>
         </label>
       {/if}
-      <!-- With Vorgänge, "Nur Vorgänge" stands before "Sortieren"; where they don't fit beside the fields (the phone),
+      <!-- With Vorgänge, "Nur Vorgänge" stands before "Reihenfolge"; where they don't fit beside the fields (the phone),
            they go to the next line together, at the right. -->
       <div class="tools">
         {#if app.vorgaenge.size}
@@ -351,6 +371,12 @@
         {/if}
         <SortToggle {app} list="categories" />
       </div>
+    </div>
+    <!-- Their own line above the tree, on every width (the line above holds Werte, Vorgänge and the tools); text and width never
+         change, a button that would change nothing is greyed out. -->
+    <div class="btns fold">
+      <button class="btn" disabled={!canExpand} data-testid="expand-all" onclick={expandAll}><Icon name="expandAll" />Alle aufklappen</button>
+      <button class="btn" disabled={!canCollapse} data-testid="collapse-all" onclick={collapseAll}><Icon name="collapseAll" />Alle zuklappen</button>
     </div>
     <div class="head"><span></span><span>Kategorie</span><span>{measure === 'total' ? 'Summe' : measureLabel}</span></div>
     <ul bind:this={treeEl} class:dragging={!!reorder.dragging} class:dropping={reorder.dropping}>
@@ -371,7 +397,7 @@
                 oncontextmenu={(e) => e.preventDefault()}><Icon name="drag" /></button
               >
             {:else if r.children.length && !sorting}
-              <button class="icon-btn twist" aria-label="{expanded.has(r.path) ? 'Unterkategorien verbergen' : 'Unterkategorien zeigen'}: {r.name}" aria-expanded={expanded.has(r.path)} onclick={() => (expanded = toggle(expanded, r.path))}>
+              <button class="icon-btn twist" aria-label="{expanded.has(r.path) ? 'Zuklappen' : 'Aufklappen'}: {r.name}" aria-expanded={expanded.has(r.path)} onclick={() => (expanded = toggle(expanded, r.path))}>
                 <Icon name={expanded.has(r.path) ? 'expand' : 'right'} />
               </button>
             {:else}
@@ -570,13 +596,16 @@
     font-size: var(--text-secondary);
     color: var(--md-on-surface-variant);
   }
-  /* "Sortieren" (and "Nur Vorgänge") on the line of the "Werte" field, not of its label. */
+  /* "Reihenfolge" (and "Nur Vorgänge") on the line of the "Werte" field, not of its label. */
   .list > .row > .tools {
     display: flex;
     align-items: center;
     gap: 8px;
     margin-left: auto;
     margin-bottom: calc((var(--md-field-height) - var(--md-button-height)) / 2);
+  }
+  .fold {
+    padding: 0 16px 8px;
   }
   ul {
     position: relative;

@@ -163,7 +163,7 @@ test('H opens "Mehr", Escape closes the menu first, then ends the selection; N w
   await expect(page.getByTestId('tx')).toHaveCount(5);
 });
 
-test('1 to 5 switch the view; in Kategorisieren Ü skips the group and R makes a rule from the selection', async ({ page }) => {
+test('1 to 4 switch the view; in Kategorisieren Ü skips the group and R makes a rule from the selection', async ({ page }) => {
   await page.keyboard.press('2');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kategorisieren');
   const label = page.getByTestId('group-label');
@@ -182,7 +182,7 @@ test('1 to 5 switch the view; in Kategorisieren Ü skips the group and R makes a
   await expect(editor).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(editor).toBeHidden();
-  await page.keyboard.press('5');
+  await page.keyboard.press('4');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Regeln');
   unique(await letters(page));
 });
@@ -262,7 +262,7 @@ test('Auswertung: Ä changes the Name of a category; its dialog has its letters'
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.keyboard.press('3');
   await choosePeriod(page, 'Alles');
-  await page.getByRole('button', { name: 'Unterkategorien zeigen: Ausgaben' }).click();
+  await page.getByRole('button', { name: 'Aufklappen: Ausgaben' }).click();
   await page.getByTestId('stat-row').filter({ hasText: 'BVE' }).getByRole('button').first().click();
   const screen = page.getByRole('dialog', { name: 'BVE' });
   await expect(screen).toBeVisible();

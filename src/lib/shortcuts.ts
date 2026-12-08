@@ -5,7 +5,7 @@
  * underlines it with Mn. A new function gets a letter that is free here (tests/unit/shortcuts.test.ts checks).
  *
  * Letters work on the topmost layer (an open menu, else the topmost dialog, else the page), Alt+letter inside a text
- * field; Ctrl+Enter is the dialog's primary button; 1 to 5 switch the view; "/" goes to the search.
+ * field; Ctrl+Enter is the dialog's primary button; 1 to 4 switch the view; "/" goes to the search.
  */
 export const KEY = {
   /** Kategorie: the Kategorie field in the dialogs (the selection bar's action is "Manuell", 2026-12-08). */
@@ -32,7 +32,7 @@ export const KEY = {
   /** Zusammenführen: a category into another one (its screen in Auswertung). */
   merge: 'U',
   /**
-   * Löschen: the selected rules or cases (their bar), and inside the dialogs for transactions (Manuell, a rule, the
+   * Löschen: the selected rules (their bar), and inside the dialogs for transactions (Manuell, a rule, the
    * lists "Regel" and "Virtuell", a category). The transactions' bar has none (Vincent, 2026-12-08).
    */
   delete: 'L',
@@ -47,7 +47,6 @@ export const KEY = {
   virtual: 'V',
   /** Namen vorschlagen: in Regeln for the selected rules, in the rule editor for its Name (Vincent, 2026-12-08). */
   suggestName: 'O',
-  newCase: 'F',
   save: 'S',
   /** Erledigt: a follow-up. */
   done: 'E',

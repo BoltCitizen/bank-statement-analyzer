@@ -56,7 +56,7 @@
   function toggleAbs(i: number) {
     app.setTableView({ ...view, sort: view.sort.map((s, j) => (j === i ? (s.abs ? { key: s.key, desc: s.desc } : { ...s, abs: true }) : s)) });
   }
-  // The columns' order: in the mode "Sortieren", dragged by the grip on the left, or ↑/↓ on it (like the rules in
+  // The columns' order: in the mode "Reihenfolge", dragged by the grip on the left, or ↑/↓ on it (like the rules in
   // Regeln and the categories in Auswertung, Vincent 2026-12-08). Closing "Tabelle" ends the mode.
   const sorting = $derived(app.sorting === 'columns');
   $effect(() => () => void (app.sorting === 'columns' && (app.sorting = null)));

@@ -93,11 +93,11 @@ test('tree, exact dates, export and real values', async ({ page }) => {
   // Sub-categories show and hide with their own button; the bookings open with the row.
   const rows = page.getByTestId('stat-row');
   await expect(rows).toHaveCount(2);
-  await page.getByRole('button', { name: 'Unterkategorien zeigen: Ausgaben' }).click();
+  await page.getByRole('button', { name: 'Aufklappen: Ausgaben' }).click();
   await expect(rows).toHaveCount(3);
-  await page.getByRole('button', { name: 'Unterkategorien verbergen: Ausgaben' }).click();
+  await page.getByRole('button', { name: 'Zuklappen: Ausgaben' }).click();
   await expect(rows).toHaveCount(2);
-  await page.getByRole('button', { name: 'Unterkategorien zeigen: Ausgaben' }).click();
+  await page.getByRole('button', { name: 'Aufklappen: Ausgaben' }).click();
 
   // Exact dates: April 2026 only, on the screen "Zeitraum" (Vincent, 2026-12-08).
   await page.getByTestId('period-field').click();
@@ -412,7 +412,7 @@ test('PC: the choices stay open in the left pane and apply at once', async ({ pa
 });
 
 // Dragging categories in the tree (Vincent, 2026-12-08: "per Drag and Drop verschieben", the grip also on the phone;
-// every level it leaves or enters is numbered 1, 2, 3 … without gaps, his choice), in the mode "Sortieren": the whole
+// every level it leaves or enters is numbered 1, 2, 3 … without gaps, his choice), in the mode "Reihenfolge": the whole
 // tree open, the grip on the left where the arrow stands, the sums stay (Vincent, 2026-12-08).
 const TREE: [string, string][] = [
   ['Miete', 'Ausgaben · Wohnen · Miete'],
@@ -455,7 +455,7 @@ async function openTree(page: Page, sort = true) {
   await expect(page.getByTestId('tx')).toHaveCount(TREE.length);
   await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
   await choosePeriod(page, 'Alles');
-  if (sort) await page.getByRole('button', { name: 'Sortieren' }).click();
+  if (sort) await page.getByRole('button', { name: 'Reihenfolge', exact: true }).click();
 }
 const ALL = ['1 Ausgaben', '1.1 Wohnen', '1.1.1 Miete', '1.1.2 Strom', '1.1.3 Internet', '1.2 Freizeit', '1.2.1 Sport', '1.2.2 Kino', '1.2.3 Streaming', '1.3 Internet', '2 Einnahmen', '2.1 Gehalt'];
 /** The tree as "number name" per shown row. */
@@ -536,7 +536,7 @@ test('"Zusammenführen" of a node: a sub-category of the same Name meets its nam
   await merge.getByRole('button', { name: 'Speichern' }).click();
   await expect(merge).toBeHidden();
   await page.getByRole('dialog', { name: '1 Ausgaben' }).getByRole('button', { name: 'Zurück' }).click();
-  await page.getByRole('button', { name: 'Sortieren' }).click();
+  await page.getByRole('button', { name: 'Reihenfolge' }).click();
   expect(await tree(page)).toEqual(['1 Ausgaben', '1.1 Miete', '1.2 Freizeit', '1.2.1 Sport', '1.2.2 Kino', '1.2.3 Streaming', '1.3 Internet', '1.4 Strom', '2 Einnahmen', '2.1 Gehalt']);
   await expect(statRow(page, 'Internet').getByTestId('stat-value')).toHaveText('−25,00 €');
   // One step of the line types "Verschieben" writes (format 3 stays).
@@ -544,27 +544,27 @@ test('"Zusammenführen" of a node: a sub-category of the same Name meets its nam
   expect(new Set(lines.map((l) => l.action)).size).toBe(1);
   expect([...new Set(lines.map((l) => l.type))].sort()).toEqual(['categoryNumber', 'rule']);
   expect(lines.every((l) => l.v === 3)).toBe(true);
-  await page.getByRole('button', { name: 'Sortieren' }).click();
+  await page.getByRole('button', { name: 'Reihenfolge' }).click();
   await page.getByRole('button', { name: 'Rückgängig' }).click();
-  await page.getByRole('button', { name: 'Sortieren' }).click();
+  await page.getByRole('button', { name: 'Reihenfolge' }).click();
   expect(await tree(page)).toEqual(ALL);
 });
 
-test('"Sortieren" opens the whole tree, a grip left of every category instead of the arrow; nothing moves, sums stay', async ({ page }) => {
+test('"Reihenfolge" opens the whole tree, a grip left of every category instead of the arrow; nothing moves, sums stay', async ({ page }) => {
   await openTree(page, false);
   // Without the mode: no grip, the tree as it was left.
   await expect(page.locator('[data-grip]')).toHaveCount(0);
   expect(await tree(page)).toEqual(['1 Ausgaben', '2 Einnahmen']);
   const name = page.getByTestId('stat-row').first().locator('.name');
   const before = (await name.boundingBox())!;
-  const sort = page.getByRole('button', { name: 'Sortieren' });
+  const sort = page.getByRole('button', { name: 'Reihenfolge', exact: true });
   const width = (await sort.boundingBox())!.width;
   await sort.click();
   await expect(sort).toHaveAttribute('aria-pressed', 'true');
   expect((await sort.boundingBox())!.width).toBe(width);
   expect(await tree(page)).toEqual(ALL);
   await expect(page.locator('[data-grip]')).toHaveCount(ALL.length);
-  await expect(page.getByRole('button', { name: /^Unterkategorien/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^(Auf|Zu)klappen: / })).toHaveCount(0);
   expect(await name.boundingBox()).toEqual(before);
   const grip = (await statRow(page, 'Ausgaben').getByRole('button', { name: 'Verschieben: Ausgaben' }).boundingBox())!;
   expect(grip.x + grip.width).toBeLessThanOrEqual(before.x);
@@ -585,6 +585,49 @@ test('"Sortieren" opens the whole tree, a grip left of every category instead of
   await page.goBack();
   await expect(sort).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByRole('navigation', { name: 'Ansichten' })).not.toHaveAttribute('inert');
+});
+
+test('"Alle aufklappen" and "Alle zuklappen"; the export holds exactly the rows shown', async ({ page }) => {
+  await openTree(page, false);
+  const expand = page.getByRole('button', { name: 'Alle aufklappen' });
+  const collapse = page.getByRole('button', { name: 'Alle zuklappen' });
+  // The path of every category row in the CSV (after period, mode, income, expenses, a blank line and the heads).
+  const exported = async () => {
+    // By position: for 2 s the button shows a check instead of its name.
+    const [csv] = await Promise.all([page.waitForEvent('download'), page.locator('.export').getByRole('button').first().click()]);
+    const text = await (await csv.createReadStream()).toArray().then((c) => Buffer.concat(c).toString('utf8'));
+    return text.split('\r\n').slice(6).filter(Boolean).map((l) => l.split(';')[2]);
+  };
+  // Nothing open: only the top categories, each with its own total (Vincent, 2026-12-08).
+  expect(await tree(page)).toEqual(['1 Ausgaben', '2 Einnahmen']);
+  await expect(collapse).toBeDisabled();
+  expect(await exported()).toEqual(['Ausgaben', 'Einnahmen']);
+  const width = (await expand.boundingBox())!.width;
+  const name = page.getByTestId('stat-row').first().locator('.name');
+  const before = (await name.boundingBox())!;
+  await expand.click();
+  expect(await tree(page)).toEqual(ALL);
+  await expect(expand).toBeDisabled();
+  await expect(collapse).toBeEnabled();
+  // Text and width stay; nothing above the tree moves.
+  expect((await expand.boundingBox())!.width).toBe(width);
+  expect(await name.boundingBox()).toEqual(before);
+  const all = ['Ausgaben', 'Ausgaben · Wohnen', 'Ausgaben · Wohnen · Miete', 'Ausgaben · Wohnen · Strom', 'Ausgaben · Wohnen · Internet', 'Ausgaben · Freizeit', 'Ausgaben · Freizeit · Sport', 'Ausgaben · Freizeit · Kino', 'Ausgaben · Freizeit · Streaming', 'Ausgaben · Internet', 'Einnahmen', 'Einnahmen · Gehalt'];
+  expect(await exported()).toEqual(all);
+  // One closed again by its own arrow: its sub-categories leave the view and the export, its own row stays.
+  await page.getByRole('button', { name: 'Zuklappen: Wohnen' }).click();
+  await expect(expand).toBeEnabled();
+  expect(await exported()).toEqual(all.filter((p) => !p.startsWith('Ausgaben · Wohnen · ')));
+  await collapse.click();
+  expect(await tree(page)).toEqual(['1 Ausgaben', '2 Einnahmen']);
+  await expect(collapse).toBeDisabled();
+  // In "Reihenfolge" the whole tree is open anyway: both are greyed out, and the export holds every row.
+  await page.getByRole('button', { name: 'Reihenfolge' }).click();
+  await expect(expand).toBeDisabled();
+  await expect(collapse).toBeDisabled();
+  expect(await exported()).toEqual(all);
+  await page.keyboard.press('Escape');
+  await expect(expand).toBeEnabled();
 });
 
 test('a category is dragged into another branch: both levels are numbered without gaps, its rule follows, one step', async ({ page }) => {

@@ -17,7 +17,7 @@ export const LOG_FORMAT = 3;
 /** The first format that stores category numbers: categories of older lines keep their automatic numbers. */
 export const NUMBERS_FORMAT = 3;
 
-export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CaseEntry | CategoryNoteEntry | CategoryNumberEntry | CategoryVorgangEntry | ViewEntry | GroupIgnoreEntry | GroupColumnsEntry | RuleSettingsEntry | CpiEntry;
+export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CategoryNoteEntry | CategoryNumberEntry | CategoryVorgangEntry | ViewEntry | GroupIgnoreEntry | GroupColumnsEntry | RuleSettingsEntry | CpiEntry;
 
 interface Base {
   /** Unique: "<device>:<seq>". */
@@ -100,22 +100,11 @@ export interface ExclusionEntry extends Base {
   migrated?: boolean;
 }
 
-/**
- * A reimbursement case: expenses and the reimbursements they should bring.
- * The newest entry per case id wins. Grouping is only ever done by hand.
+/*
+ * Retired line type (no longer read; old lines stay in the files and are skipped like any unknown type):
+ * "case" (2026-11-30 to 2026-12-08): a reimbursement case of the view "Erstattungen" with its expense and reimbursement
+ * ids. Vincent, 2026-12-08: the view goes, Vorgänge (sub-categories) do its job; he had stored none.
  */
-export interface CaseEntry extends Base {
-  type: 'case';
-  cid: string;
-  name: string;
-  expenses: string[];
-  reimbursements: string[];
-  /** Expected reimbursement in cents; null = the expenses in full. */
-  expected: number | null;
-  /** Closed by hand (otherwise it closes itself when nothing is open). */
-  closed: boolean;
-  deleted?: boolean;
-}
 
 /** A note on a category (the Python app's user_notes); an empty note removes it. */
 export interface CategoryNoteEntry extends Base {
@@ -263,7 +252,6 @@ export type NewEntry =
   | Omit<CategoryNoteEntry, keyof Base>
   | Omit<CategoryNumberEntry, keyof Base>
   | Omit<CategoryVorgangEntry, keyof Base>
-  | Omit<CaseEntry, keyof Base>
   | Omit<ExclusionEntry, keyof Base>
   | Omit<FollowUpEntry, keyof Base>
   | Omit<VirtualEntry, keyof Base>

@@ -27,6 +27,17 @@ describe('export', () => {
     ]);
   });
 
+  it('leaves out the sub-categories of a closed category (Vincent, 2026-12-08: what is shown)', () => {
+    const stats = computeStats(T, eff, period('year', '2026-01-01'), '2026-12-31');
+    const closed = statsSheet(stats, 'Nominal', () => false);
+    expect(closed.slice(6).map((r) => r.slice(0, 4))).toEqual([
+      ['Ohne Kategorie', '1', 'Ohne Kategorie', { euros: 3000 }],
+      ['Ausgaben', '1', 'Ausgaben', { euros: -1210.49 }],
+    ]);
+    const some = statsSheet(stats, 'Nominal', (r) => r.path === 'Ausgaben');
+    expect(some.slice(6).map((r) => r[2])).toEqual(['Ohne Kategorie', 'Ausgaben', 'Ausgaben · Wohnen', 'Ausgaben · Essen; Bio']);
+  });
+
   it('CSV uses semicolons, decimal commas and quotes where needed', () => {
     const csv = toCsv([['Essen; Bio', { euros: -1200.5 }], ['Sag "Hallo"', { euros: 3 }]]);
     expect(csv).toBe('﻿"Essen; Bio";-1200,50\r\n"Sag ""Hallo""";3,00\r\n');

@@ -2,11 +2,10 @@
   import Icon from './Icon.svelte';
   import type { App, View } from '../lib/app.svelte';
   let { app }: { app: App } = $props();
-  const items: { view: View; label: string; icon: 'list' | 'rule' | 'chart' | 'refund' | 'category' }[] = [
+  const items: { view: View; label: string; icon: 'list' | 'rule' | 'chart' | 'category' }[] = [
     { view: 'start', label: 'Umsätze', icon: 'list' },
     { view: 'categorize', label: 'Kategorisieren', icon: 'category' },
     { view: 'stats', label: 'Auswertung', icon: 'chart' },
-    { view: 'cases', label: 'Erstattungen', icon: 'refund' },
     { view: 'rules', label: 'Regeln', icon: 'rule' },
   ];
 
@@ -24,7 +23,7 @@
 
 <nav aria-label="Ansichten" inert={!!app.selection || !!app.sorting} class:off={!!app.selection || !!app.sorting}>
   {#each items as it, i (it.view)}
-    <!-- Keys 1 to 5 switch the view on the PC (Vincent, 2026-12-07). -->
+    <!-- Keys 1 to 4 switch the view on the PC (Vincent, 2026-12-07). -->
     <button title="{it.label} ({i + 1})" aria-keyshortcuts={String(i + 1)} class:active={app.view === it.view} aria-current={app.view === it.view ? 'page' : undefined} onclick={() => go(it.view)}>
       <span class="pill"><Icon name={it.icon} /></span>
       <span>{it.label}</span>
@@ -33,7 +32,7 @@
 </nav>
 
 <style>
-  /* During a selection or "Sortieren" the views stay where they are but can't be switched (the back gesture ends the
+  /* During a selection or "Reihenfolge" the views stay where they are but can't be switched (the back gesture ends the
      mode first); the selection's bar covers them on the phone. */
   nav.off {
     opacity: 0.38;
@@ -95,7 +94,7 @@
       background: var(--md-surface-container);
       gap: 0;
     }
-    /* Five labels at 16 px: each item as wide as its label, so none is cut; a very narrow phone hyphenates. */
+    /* Four labels at 16 px: each item as wide as its label, so none is cut; a very narrow phone hyphenates. */
     button {
       flex: 1 1 auto;
       min-width: 0;

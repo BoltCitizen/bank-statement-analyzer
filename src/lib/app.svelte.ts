@@ -14,8 +14,7 @@ import { vorgangLevel, type Vorgang } from './vorgang';
 import { mergePlan, within } from './catmerge';
 import { planMigration, type MigrationPlan } from './migration';
 import { CSV_FOLDER_ERROR, findCsv } from './store/csvguard';
-import { caseOf, caseView, type CaseView } from './cases';
-import type { CaseEntry, RuleEntry } from './log/types';
+import type { RuleEntry } from './log/types';
 import { compileRules, effectiveCategories, type CompiledRule, type Effective } from './rules/apply';
 import { ruleNameSuggestion, whenLabel } from './rules/chips';
 import { moveTo, type Where } from './order';
@@ -36,7 +35,12 @@ export interface ImportResult {
 }
 
 export type Phase = 'loading' | 'unsupported' | 'pick' | 'permission' | 'device' | 'ready';
-export type View = 'start' | 'categorize' | 'cases' | 'rules' | 'stats' | 'settings';
+export type View = 'start' | 'categorize' | 'rules' | 'stats' | 'settings';
+const VIEWS: readonly string[] = ['start', 'categorize', 'rules', 'stats', 'settings'] satisfies View[];
+/** A view kept in the browser's history, or the start view for one the app no longer has (e.g. "Erstattungen"). */
+export function viewOf(v: unknown): View {
+  return typeof v === 'string' && VIEWS.includes(v) ? (v as View) : 'start';
+}
 /** The lists sorted by dragging: the category tree in Auswertung, Regeln, the columns under "Tabelle". */
 export type SortList = 'categories' | 'rules' | 'columns';
 
@@ -119,12 +123,6 @@ export class App {
   ruleDraft = $state.raw<{ when: string; category: string; comment?: string; ids?: string[] } | null>(null);
   /** Virtual transaction in the form: an id, or "" for a new one. */
   editingVirtual = $state<string | null>(null);
-  /** Reimbursement cases, open ones first. */
-  cases = $state.raw<CaseView[]>([]);
-  /** Case per transaction id. */
-  caseByTx = $state.raw<Map<string, CaseEntry>>(new Map());
-  /** Case in the form: an id, or "" for a new one. */
-  editingCase = $state<string | null>(null);
   /** Open follow-ups and their due dates (snapshots). */
   followUps = $state.raw<Map<string, string>>(new Map());
   followUpDue = $state.raw<Map<string, string>>(new Map());
@@ -182,7 +180,7 @@ export class App {
   /** Auswertung: the screen "Zeitraum" is open (Vincent, 2026-12-08: the period is chosen on its own screen). */
   periodOpen = $state(false);
   /**
-   * The list in the mode "Sortieren" (Vincent, 2026-12-08): only then do its rows have the grip, on the left. The back
+   * The list in the mode "Reihenfolge" (Vincent, 2026-12-08): only then do its rows have the grip, on the left. The back
    * gesture and Escape end it, like the selection.
    */
   sorting = $state<SortList | null>(null);
@@ -341,11 +339,6 @@ export class App {
       : [];
     this.imported = st ? st.imported : [];
     this.categories = st ? new Map(st.tx) : new Map();
-    const byId = new Map(this.transactions.map((t) => [t.id, t]));
-    this.cases = st
-      ? [...st.cases.values()].map((c) => caseView(c, byId)).sort((a, b) => Number(a.done) - Number(b.done) || a.entry.name.localeCompare(b.entry.name, 'de'))
-      : [];
-    this.caseByTx = st ? caseOf(st.cases.values()) : new Map();
     this.followUps = st ? new Map(st.followUps) : new Map();
     this.followUpDue = st ? new Map(st.followUpDue) : new Map();
     this.rules = st ? compileRules(st.rules) : [];
@@ -728,39 +721,6 @@ export class App {
       // The deleted ones leave the selection; the others stay selected (the list "Virtuell" stays open).
       const rest = this.selection ? [...this.selection].filter((id) => !ids.has(id)) : [];
       this.selection = rest.length ? new Set(rest) : null;
-      if (!entries.length) return;
-      await f.record(entries);
-      await this.saved();
-    });
-  }
-
-  /** Saves a reimbursement case from its form (cid "" = new); one step. */
-  async saveCase(c: { cid: string; name: string; expenses: string[]; reimbursements: string[]; expected: number | null; closed: boolean }): Promise<void> {
-    await this.guard(async () => {
-      const f = this.folder!;
-      const cur = c.cid ? f.state.cases.get(c.cid) : undefined;
-      this.editingCase = null;
-      const next = { type: 'case' as const, cid: cur ? cur.cid : `c_${f.device}_${f.ownSeq + 1}`, name: c.name.trim(), expenses: c.expenses, reimbursements: c.reimbursements, expected: c.expected, closed: c.closed };
-      if (cur) {
-        const { id: _i, device: _d, seq: _s, ts: _t, action: _a, ...old } = cur;
-        if (JSON.stringify(old) === JSON.stringify(next)) return;
-      }
-      await f.record([next]);
-      await this.saved();
-    });
-  }
-
-  async deleteCases(ids: Set<string>): Promise<void> {
-    await this.guard(async () => {
-      const f = this.folder!;
-      const entries: NewEntry[] = [];
-      for (const id of ids) {
-        const c = f.state.cases.get(id);
-        if (!c) continue;
-        const { id: _i, device: _d, seq: _s, ts: _t, action: _a, ...rest } = c;
-        entries.push({ ...rest, deleted: true });
-      }
-      this.selection = null;
       if (!entries.length) return;
       await f.record(entries);
       await this.saved();

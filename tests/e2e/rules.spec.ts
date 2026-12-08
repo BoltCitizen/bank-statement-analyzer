@@ -114,13 +114,13 @@ async function drag(page: Page, from: number, to: number, below = false) {
   await page.mouse.up();
 }
 
-test('every rule has its number; in "Sortieren" the grip drags it to another place, one step for Rückgängig', async ({ page }) => {
+test('every rule has its number; in "Reihenfolge" the grip drags it to another place, one step for Rückgängig', async ({ page }) => {
   await start(page, three());
   const rows = page.getByTestId('rule');
   await expect(page.getByTestId('rule-nr')).toHaveText(['1', '2', '3']);
   // Without the mode no grip; with it the grip stands left of the number (Vincent, 2026-12-08: same in every list).
   await expect(page.locator('[data-grip]')).toHaveCount(0);
-  const sort = page.getByRole('button', { name: 'Sortieren' });
+  const sort = page.getByRole('button', { name: 'Reihenfolge', exact: true });
   await sort.click();
   await expect(sort).toHaveAttribute('aria-pressed', 'true');
   const g = (await rows.first().getByRole('button', { name: /^Verschieben/ }).boundingBox())!;
@@ -154,7 +154,7 @@ test('every rule has its number; in "Sortieren" the grip drags it to another pla
 test('the grip moves with ↑/↓ and keeps the focus; a selected block moves together', async ({ page }) => {
   await start(page, three());
   const rows = page.getByTestId('rule');
-  await page.getByRole('button', { name: 'Sortieren' }).click();
+  await page.getByRole('button', { name: 'Reihenfolge', exact: true }).click();
   const grip = rows.nth(2).getByRole('button', { name: /^Verschieben/ });
   await grip.focus();
   await page.keyboard.press('ArrowUp');

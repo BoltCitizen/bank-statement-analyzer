@@ -19,11 +19,13 @@ export type Sheet = Cell[][];
 const euros = (cents: number): Cell => ({ euros: cents / 100 });
 
 /**
- * The whole tree, every level, as rows: a title block (period, mode), then one
- * row per category with its level and full path. "Ø/Monat" is left out for a
- * single month, like in the view.
+ * The tree as rows: a title block (period, mode), then one row per category
+ * with its level and full path. "Ø/Monat" is left out for a single month, like
+ * in the view. Only what the view shows (Vincent, 2026-12-08: "was gerade
+ * sichtbar ist"): a category's sub-categories only when open says it is open,
+ * so a closed one stands with its own total only. Without open, every level.
  */
-export function statsSheet(stats: Stats, mode: string): Sheet {
+export function statsSheet(stats: Stats, mode: string, open: (row: StatRow) => boolean = () => true): Sheet {
   const avg = stats.period.kind !== 'month';
   const rows: Sheet = [
     ['Zeitraum', stats.period.label],
@@ -36,7 +38,7 @@ export function statsSheet(stats: Stats, mode: string): Sheet {
   const walk = (list: StatRow[]) => {
     for (const r of list) {
       rows.push([r.name, String(r.depth + 1), r.path, euros(r.cents), ...(avg ? [euros(r.perMonth)] : []), String(r.count)]);
-      walk(r.children);
+      if (open(r)) walk(r.children);
     }
   };
   walk(stats.rows);
