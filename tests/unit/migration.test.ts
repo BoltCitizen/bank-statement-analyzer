@@ -38,7 +38,7 @@ describe('migration of the Python app state files', () => {
       ['r_0001', 'verwendungszweck contains "Contract" AND betrag < 0', 'Expenses · Housing'],
     ]);
     const card = [...st.transactions.values()].find((t) => t.date === '2026-05-29')!;
-    expect(st.tx.get(card.id)?.category).toBe('Expenses · Card-Purchase');
+    expect(st.tx.get(card.id)?.category).toBe('Expenses · Card purchase');
     expect(st.comments.get(card.id)).toBe('Synthetic manual category');
     const april = [...st.transactions.values()].find((t) => t.date === '2026-04-01')!;
     expect(st.followUps.get(april.id)).toBe('Review synthetic April payment');
@@ -110,7 +110,7 @@ describe('migration of the Python app state files', () => {
     expect(m.summary).toContain('3 Notizen zu Kategorien übernommen.');
     await f.record(m.entries);
     expect(f.state.categoryNotes.get('Expenses')).toBe('Synthetic category summary');
-    expect(f.state.categoryNotes.get('Expenses · Card-Purchase')).toBe('Synthetic manual category');
+    expect(f.state.categoryNotes.get('Expenses · Card purchase')).toBe('Synthetic manual category');
   });
 
   it('works without any statement: categorizations bring their own columns, the rest is listed', async () => {
@@ -120,7 +120,7 @@ describe('migration of the Python app state files', () => {
     expect(m.skipped).toEqual(['Nachverfolgung „Review synthetic April payment“: Buchung nicht gefunden. Den Auszug mit dieser Buchung zuerst importieren.']);
     await f.record(m.entries);
     const card = [...f.state.transactions.values()].find((t) => t.date === '2026-05-29')!;
-    expect(f.state.tx.get(card.id)?.category).toBe('Expenses · Card-Purchase');
+    expect(f.state.tx.get(card.id)?.category).toBe('Expenses · Card purchase');
     expect(f.state.rules).toHaveLength(1);
   });
 

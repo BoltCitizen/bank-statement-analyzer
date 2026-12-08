@@ -52,6 +52,23 @@ function readTable(text: string): Table {
   return rows.slice(1).map((r) => Object.fromEntries(head.map((h, i) => [h, r[i] ?? ''])));
 }
 
+/**
+ * Every category named in the Python app's state files (kept with the migration), as written there: rules, manual
+ * categories, category notes. The log format upgrade takes their spelling (log/format.ts).
+ */
+export function pythonCategories(files: Record<string, string>): string[] {
+  const out: string[] = [];
+  try {
+    if (files['rules.toml']) for (const r of parseRulesToml(files['rules.toml'])) out.push(r.category);
+  } catch {
+    // An unreadable rules.toml was refused by the migration; nothing to take from it.
+  }
+  for (const name of ['manual_categories.csv', 'category_results.csv']) {
+    if (files[name]) for (const r of readTable(files[name])) if (r['category']) out.push(r['category']);
+  }
+  return out;
+}
+
 function cellsOf(r: Record<string, string>): string[] {
   return COLUMNS.map((c) => r[c] ?? '');
 }

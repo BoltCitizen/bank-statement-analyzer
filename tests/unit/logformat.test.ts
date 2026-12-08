@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest';
+import { DataFolder } from '../../src/lib/folder';
+import { MemoryStore } from '../../src/lib/store/memory';
+import { upgrade, upgradeContext } from '../../src/lib/log/format';
+import { LOG_FORMAT, type LogEntry } from '../../src/lib/log/types';
+
+// Synthetic Python state files, as the migration keeps them (log/types.ts MigrationEntry).
+const RULES = `version = 1
+
+[[rules]]
+id = "r_0001"
+when = '''
+v contains "Fitness"
+'''
+category = "Freizeit · Sport & Gesundheit"
+`;
+const MANUAL = 'uid,category,mc_comment\nu1,Ausgaben · BVE,\n';
+
+const base = { device: 'pc', ts: '2026-12-01T10:00:00.000Z' };
+let seq = 0;
+const line = (e: Record<string, unknown>) => {
+  seq++;
+  return { ...base, id: `pc:${seq}`, seq, action: `pc:${seq}`, ...e } as unknown as LogEntry;
+};
+
+/** Format-1 lines (no "v"), as written before 2026-12-08: names in the old enforced spelling. */
+function formatOneLog(): LogEntry[] {
+  seq = 0;
+  return [
+    line({ type: 'device', name: 'PC' }),
+    line({ type: 'migration', files: { 'rules.toml': RULES, 'manual_categories.csv': MANUAL }, report: [] }),
+    line({ type: 'rule', rule: 'r_0001', when: 'verwendungszweck contains "Fitness"', category: 'Freizeit · Sport-&-Gesundheit', comment: '', pos: 0, migrated: true }),
+    line({ type: 'categorize', tx: 't1', category: 'Ausgaben · Bve', prev: null, migrated: true }),
+    // Made in the app after the migration: chosen from the list, a sub-category below a migrated one, a new one.
+    line({ type: 'categorize', tx: 't2', category: 'Ausgaben · Bve', prev: null }),
+    line({ type: 'categorize', tx: 't3', category: 'Freizeit · Sport-&-Gesundheit · Yoga-Kurs', prev: null }),
+    line({ type: 'categorize', tx: 't4', category: 'Haus-Und-Garten', prev: null }),
+    line({ type: 'categoryNote', category: 'Ausgaben · Bve', note: 'Beitrag' }),
+  ];
+}
+
+describe('log format 1 → 2: category names get their spelling back', () => {
+  it('takes the spelling of the Python files kept with the migration', () => {
+    const lines = formatOneLog();
+    const ctx = upgradeContext(lines);
+    const up = lines.map((e) => upgrade(e, ctx));
+    expect(up.every((e) => e.v === LOG_FORMAT)).toBe(true);
+    const cat = (i: number) => (up[i] as { category: string }).category;
+    expect(cat(2)).toBe('Freizeit · Sport & Gesundheit');
+    expect(cat(3)).toBe('Ausgaben · BVE');
+    expect(cat(4)).toBe('Ausgaben · BVE');
+    // Below a migrated name only the known levels change; the app's own level keeps its spelling.
+    expect(cat(5)).toBe('Freizeit · Sport & Gesundheit · Yoga-Kurs');
+    // Not from the Python app: unknown how it was typed, so it stays ("Ändern" in Statistik changes it).
+    expect(cat(6)).toBe('Haus-Und-Garten');
+    expect(cat(7)).toBe('Ausgaben · BVE');
+  });
+
+  it('leaves names alone without a migration', () => {
+    const lines = formatOneLog().filter((e) => e.type !== 'migration');
+    const up = lines.map((e) => upgrade(e, upgradeContext(lines)));
+    expect((up[1] as { category: string }).category).toBe('Freizeit · Sport-&-Gesundheit');
+  });
+
+  it('never upgrades a line of the current format', () => {
+    const lines = [...formatOneLog(), line({ type: 'categorize', tx: 't5', category: 'Ausgaben · Bve', prev: null, v: LOG_FORMAT })];
+    const ctx = upgradeContext(lines);
+    expect((upgrade(lines.at(-1)!, ctx) as { category: string }).category).toBe('Ausgaben · Bve');
+  });
+
+  it('merges with the new spelling and writes the old lines back unchanged', async () => {
+    const store = new MemoryStore();
+    const old = formatOneLog()
+      .map((e) => JSON.stringify(e) + '\n')
+      .join('');
+    await store.write('log/pc.jsonl', old);
+    const f = new DataFolder(store, 'pc', () => new Date('2026-12-08T10:00:00Z'), async () => {});
+    await f.load();
+    expect(f.state.tx.get('t1')?.category).toBe('Ausgaben · BVE');
+    expect(f.state.rules[0]?.category).toBe('Freizeit · Sport & Gesundheit');
+    expect(f.state.categoryNotes.get('Ausgaben · BVE')).toBe('Beitrag');
+    await f.categorize('t6', 'Ausgaben · BVE');
+    const text = (await store.read('log/pc.jsonl'))!;
+    expect(text.startsWith(old)).toBe(true);
+    const last = JSON.parse(text.trim().split('\n').at(-1)!);
+    expect(last).toMatchObject({ type: 'categorize', tx: 't6', category: 'Ausgaben · BVE', v: LOG_FORMAT });
+  });
+});
