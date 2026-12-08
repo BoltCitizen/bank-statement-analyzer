@@ -19,7 +19,7 @@
   const path = $derived(app.mergingCategory ?? '');
   let target = $state('');
   const choose = () =>
-    (app.pickCategory = { current: target || null, title: 'Zielkategorie wählen', allowNew: false, onpick: (c) => (target = app.existingCategory(c ?? '') ?? c ?? '') });
+    (app.pickCategory = { current: target || null, title: 'Zielkategorie wählen', allowNew: false, levels: true, onpick: (c) => (target = app.existingCategory(c ?? '') ?? c ?? '') });
   onMount(choose);
   const problem = $derived(target ? app.mergeProblem(path, target) : null);
   const ready = $derived(!!target && !problem);
