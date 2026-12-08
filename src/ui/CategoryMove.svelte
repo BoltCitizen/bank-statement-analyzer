@@ -21,7 +21,7 @@
     parent = parentOf(path);
   });
   const choose = () =>
-    (app.pickCategory = { current: parent || null, allowNone: true, noneLabel: 'Oberste Ebene', title: 'Oberkategorie wählen', onpick: (c) => (parent = c ?? '') });
+    (app.pickCategory = { current: parent || null, allowNone: true, noneLabel: 'Oberste Ebene', title: 'Oberkategorie wählen', levels: true, onpick: (c) => (parent = c ?? '') });
   onMount(choose);
   const problem = $derived(app.moveProblem(path, parent));
   const same = $derived(parent === parentOf(path));

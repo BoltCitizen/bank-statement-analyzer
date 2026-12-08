@@ -18,9 +18,10 @@
    * "1.2 Strom" (or "1.2 > Strom") names a category below 1.2. Numbers are always the whole tree's, also in a level.
    * Closed Vorgänge are not offered (Vincent, 2026-12-08); with archived (only "Manuell") the chip "Abgeschlossene"
    * adds them. Typed, a hidden closed one is named instead of being made new, so it never comes twice.
-   * Without allowNew ("Zusammenführen": only into a category that is there) it never makes one, and a level without
-   * bookings of its own (one with sub-categories) can be chosen too: typed, by its number, or as the first row of its
-   * open level.
+   * With levels ("Verschieben", "Zusammenführen") a level without bookings of its own (one with sub-categories) can be
+   * chosen too (Vincent, 2026-12-08: "Medien" was not offered as an Oberkategorie): the search and the numbers list
+   * the levels like categories, and an open level is the first row of its list. Without allowNew ("Zusammenführen":
+   * only into a category that is there) it never makes one.
    */
   let {
     app,
@@ -29,6 +30,7 @@
     noneLabel = 'Ohne',
     archived = false,
     allowNew = true,
+    levels = false,
     onpick,
   }: {
     app: App;
@@ -42,6 +44,8 @@
     archived?: boolean;
     /** Offer "Neue Kategorie"; without it only categories and levels that are there can be chosen. */
     allowNew?: boolean;
+    /** Levels with sub-categories can be chosen too (an Oberkategorie, a Zielkategorie). */
+    levels?: boolean;
     onpick: (category: string | null) => void;
   } = $props();
   // The open level (its names) and what is typed below it.
@@ -84,22 +88,22 @@
     }
     return null;
   });
-  // What can be chosen by its exact path or number: the known categories, without allowNew also every level.
-  const pickable = $derived(allowNew ? known : [...new Set([...known, ...[...numbers.keys()].filter((c) => showArchived || !app.archivedLevel(c))])]);
+  // What can be chosen: the known categories, with levels also every level above one (all of them have a number).
+  const pickable = $derived(levels ? [...new Set([...known, ...[...numbers.keys()].filter((c) => showArchived || !app.archivedLevel(c))])] : known);
   const exact = $derived(byNumber ? (pickable.includes(num!.path!) ? num!.path : null) : badNumber ? null : exactCategory(query, pickable));
   const matches = $derived(
     badNumber
       ? []
       : byNumber
-        ? numberMatches(num!.nr, numbers, known).slice(0, 60)
+        ? numberMatches(num!.nr, numbers, pickable).slice(0, 60)
         : !text.trim()
           ? // Nothing typed: the level's categories in the order of their numbers.
-            numberMatches('', numbers, searchCategories(query, known).map((m) => m.category)).slice(0, 60)
-          : searchCategories(query, known).slice(0, 60).map((m) => m.category),
+            numberMatches('', numbers, searchCategories(query, pickable).map((m) => m.category)).slice(0, 60)
+          : searchCategories(query, pickable).slice(0, 60).map((m) => m.category),
   );
-  // Without allowNew a level that is named exactly heads the list, so a tap can choose it.
-  const offers = $derived(!allowNew && exact && !matches.includes(exact) ? [exact, ...matches] : matches);
-  const similar = $derived(typed && !exact && !byNumber && text.trim() ? similarCategories(query, known).slice(0, 2) : []);
+  // With levels a level that is named exactly heads the list, so a tap can choose it.
+  const offers = $derived(levels && exact && !matches.includes(exact) ? [exact, ...matches] : matches);
+  const similar = $derived(typed && !exact && !byNumber && text.trim() ? similarCategories(query, pickable).slice(0, 2) : []);
   const deeper = $derived(badNumber ? [] : deeperOptions(byNumber ? pathQuery(num!.path!) : query, known, numbers));
   // "Neue Kategorie": what is typed, under the open level, unless it exists; a new level is never a number.
   const fresh = $derived(allowNew && text.trim() && typed && !exact && !hidden && !pathParts(typed, known).some((p) => p.isNew && looksLikeNumber(p.name)) ? typed : null);

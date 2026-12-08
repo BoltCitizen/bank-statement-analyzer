@@ -525,7 +525,9 @@ test('"Zusammenführen" of a node: a sub-category of the same Name meets its nam
   await page.getByRole('dialog', { name: '1.1 Wohnen' }).getByRole('button', { name: 'Zusammenführen' }).click();
   const picker = page.getByRole('dialog', { name: 'Zielkategorie wählen' });
   const merge = page.getByRole('dialog', { name: 'Zusammenführen' });
-  // A level without bookings of its own can be chosen: typed, or as the first row of its open level.
+  // A level without bookings of its own can be chosen: typed, or as the first row of its open level; the search finds it.
+  await picker.getByRole('combobox').fill('Freizeit');
+  await expect(picker.getByRole('list', { name: 'Kategorien' }).getByRole('button').first()).toHaveText('1.2 Ausgaben · Freizeit');
   await picker.getByRole('combobox').fill('Ausgaben');
   await expect(picker.getByRole('list', { name: 'Kategorien' }).getByRole('button').first()).toHaveText('1 Ausgaben');
   await picker.getByRole('combobox').press('Enter');
@@ -548,6 +550,55 @@ test('"Zusammenführen" of a node: a sub-category of the same Name meets its nam
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await page.getByRole('button', { name: 'Reihenfolge' }).click();
   expect(await tree(page)).toEqual(ALL);
+});
+
+test('"Verschieben" offers an Oberkategorie that has sub-categories: typed, by its number, or as the first row of its open level', async ({ page }) => {
+  // Vincent, 2026-12-08: "Medien", made new for "Abos", was then not offered for "Internet", only "Ausgaben · Medien · Abos".
+  await openTree(page, false);
+  await page.getByRole('button', { name: 'Aufklappen: Ausgaben' }).click();
+  await openCategory(page, '1.3');
+  await page.getByRole('dialog', { name: '1.3 Internet' }).getByRole('button', { name: 'Verschieben' }).click();
+  const picker = page.getByRole('dialog', { name: 'Oberkategorie wählen' });
+  const move = page.getByRole('dialog', { name: 'Verschieben' });
+  const field = picker.getByRole('combobox');
+  const offers = picker.getByRole('list', { name: 'Kategorien' }).getByRole('button');
+  await field.fill('Ausgaben > Medien');
+  await picker.getByRole('button', { name: 'Neue Kategorie' }).click();
+  await expect(move.getByTestId('move-next')).toHaveText('1.3.1 Ausgaben · Medien · Internet');
+  await move.getByRole('button', { name: 'Speichern' }).click();
+  await expect(move).toBeHidden();
+  await page.getByRole('dialog', { name: 'Internet' }).getByRole('button', { name: 'Zurück' }).click();
+  // Now "Kino" below the new "Medien": typed, the level comes first and Enter takes it.
+  await page.getByRole('button', { name: 'Aufklappen: Freizeit' }).click();
+  await openCategory(page, '1.2.2');
+  await page.getByRole('dialog', { name: '1.2.2 Kino' }).getByRole('button', { name: 'Verschieben' }).click();
+  await field.fill('Medien');
+  await expect(offers).toHaveText(['1.3 Ausgaben · Medien', '1.3.1 Ausgaben · Medien · Internet']);
+  await field.press('Enter');
+  await expect(move.getByTestId('move-parent')).toContainText('Ausgaben · Medien');
+  await expect(move.getByTestId('move-next')).toHaveText('1.3.2 Ausgaben · Medien · Kino');
+  // Its whole path is no "Neue Kategorie", and its number chooses it.
+  await move.getByTestId('move-parent').click();
+  await field.fill('Ausgaben > Medien');
+  await expect(picker.getByRole('button', { name: 'Neue Kategorie' })).toBeDisabled();
+  await expect(offers.first()).toHaveText('1.3 Ausgaben · Medien');
+  await field.fill('1.3');
+  await expect(offers.first()).toHaveText('1.3 Ausgaben · Medien');
+  await picker.getByRole('button', { name: 'Oberste Ebene' }).click();
+  await expect(move.getByTestId('move-parent')).toContainText('Oberste Ebene');
+  // Opened through its chip, the level is the first row of its list.
+  await move.getByTestId('move-parent').click();
+  const levels = picker.getByRole('group', { name: 'Ebene' });
+  await levels.getByRole('button', { name: /Ausgaben/ }).click();
+  await levels.getByRole('button', { name: /Medien/ }).click();
+  await expect(offers.first()).toHaveText('1.3 Ausgaben · Medien');
+  await offers.first().click();
+  await expect(move.getByTestId('move-next')).toHaveText('1.3.2 Ausgaben · Medien · Kino');
+  await move.getByRole('button', { name: 'Speichern' }).click();
+  await expect(move).toBeHidden();
+  await page.getByRole('dialog', { name: 'Kino' }).getByRole('button', { name: 'Zurück' }).click();
+  await page.getByRole('button', { name: 'Reihenfolge', exact: true }).click();
+  expect(await tree(page)).toEqual(['1 Ausgaben', '1.1 Wohnen', '1.1.1 Miete', '1.1.2 Strom', '1.1.3 Internet', '1.2 Freizeit', '1.2.1 Sport', '1.2.3 Streaming', '1.3 Medien', '1.3.1 Internet', '1.3.2 Kino', '2 Einnahmen', '2.1 Gehalt']);
 });
 
 test('"Reihenfolge" opens the whole tree, a grip left of every category instead of the arrow; nothing moves, sums stay', async ({ page }) => {
