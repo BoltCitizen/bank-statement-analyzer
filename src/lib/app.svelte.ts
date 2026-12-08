@@ -171,6 +171,11 @@ export class App {
   filtering = $state.raw<(TableList & { key: ColumnKey }) | null>(null);
   /** Auswertung: the category whose bookings are shown on their own screen (its row key, see Stats.svelte). */
   statOpen = $state<string | null>(null);
+  /**
+   * "Abgeschlossen" on a Vorgang that rules lead to: it waits for "Löschen und abschließen" in a question (Vincent,
+   * 2026-12-08, his choice 2 "aber mit Frage nach Bestätigung zum Löschen"; see closeWithRules).
+   */
+  confirmingClose = $state<string | null>(null);
   /** The category screens statOpen was opened from (openStatFrom), the last one on top: closing returns there. */
   statBack = $state.raw<string[]>([]);
   /** "Name & Nummer ändern": the category whose Name and number are being changed (from its screen in Auswertung). */
@@ -840,30 +845,62 @@ export class App {
   }
 
   /**
-   * Why a category can't be closed, or null (Vincent, 2026-12-08): only a Vorgang; only once every Vorgang below it is
-   * closed ("damit man nicht aus Versehen etwas archiviert, was nicht archiviert sein soll"; its other sub-categories
-   * are parts of it and close with it); and no rule may lead to it or below it ("Regeln können nichts mehr in eine
-   * archivierte Unterkategorie schieben").
+   * Why a category can't be closed, or null (Vincent, 2026-12-08): only a Vorgang, and only once every Vorgang below it
+   * is closed ("damit man nicht aus Versehen etwas archiviert, was nicht archiviert sein soll"; its other sub-categories
+   * are parts of it and close with it). Rules leading to it or below never block: closing deletes them after a question
+   * (closeWithRules), so still no rule leads into a closed one.
    */
   closeProblem(path: string): string | null {
     if (this.vorgangState(path) !== 'open') return 'Nur ein offener Vorgang lässt sich abschließen.';
-    const { vorgaenge, rules } = this.closeBlockers(path);
-    if (vorgaenge.length) return 'Abschließen geht erst, wenn alle Vorgänge darunter abgeschlossen sind.';
-    if (rules.length) return `Abschließen geht nicht, solange ${rules.length === 1 ? 'eine Regel' : `${rules.length} Regeln`} hierher ${rules.length === 1 ? 'führt' : 'führen'}.`;
+    if (this.closeBlockers(path).length) return 'Abschließen geht erst, wenn alle Vorgänge darunter abgeschlossen sind.';
     return null;
   }
 
   /**
-   * What keeps a Vorgang from closing, by name, so its screen can say it at the switch and lead there (Vincent,
-   * 2026-12-08: "Abschließen ist ausgegraut. Warum?"): the open Vorgänge below it and the rules leading to it or below.
+   * The open Vorgänge below one that keep it from closing, by name, so its screen can say it at the switch and lead
+   * there (Vincent, 2026-12-08: "Abschließen ist ausgegraut. Warum?").
    */
-  closeBlockers(path: string): { vorgaenge: string[]; rules: string[] } {
-    return {
-      vorgaenge: this.vorgaengeInside(path)
-        .filter((v) => !v.closed && categoryKey(v.category) !== categoryKey(path))
-        .map((v) => v.category),
-      rules: this.categoryUse(path).rules,
-    };
+  closeBlockers(path: string): string[] {
+    return this.vorgaengeInside(path)
+      .filter((v) => !v.closed && categoryKey(v.category) !== categoryKey(path))
+      .map((v) => v.category);
+  }
+
+  /** The transactions these rules decide now (their category comes from one of them, not from a manual choice). */
+  ruleTransactions(rules: Iterable<string>): string[] {
+    const ids = new Set(rules);
+    return [...this.effective].filter(([, e]) => !!e.rule && ids.has(e.rule)).map(([tx]) => tx);
+  }
+
+  /**
+   * Closes a Vorgang that rules lead to, after its question (Vincent, 2026-12-08: "Ich kann abschließen, aber dann …
+   * wird [die Regel] gelöscht", his choice 2): the rules leading to it or below are deleted and the transactions they
+   * decide keep their category as a manual one (with the rule's Kommentar unless they have their own). One step for
+   * "Rückgängig", which brings the rules back.
+   */
+  async closeWithRules(path: string): Promise<void> {
+    this.confirmingClose = null;
+    if (this.closeProblem(path)) return;
+    await this.guard(async () => {
+      const f = this.folder!;
+      const ids = new Set(this.categoryUse(path).rules);
+      const rules = f.state.rules.filter((r) => ids.has(r.rule));
+      const notes = new Map(rules.map((r) => [r.rule, r.note?.trim() ?? '']));
+      const entries: NewEntry[] = [];
+      for (const tx of this.ruleTransactions(ids)) {
+        const e = this.effective.get(tx)!;
+        const comment = f.state.comments.get(tx) || notes.get(e.rule!) || '';
+        entries.push({ type: 'categorize', tx, category: e.category, prev: f.state.tx.get(tx)?.by ?? null, ...(comment ? { comment } : {}) });
+      }
+      for (const { rule, when, category, comment, note, followUp, pos } of rules) {
+        entries.push({ type: 'rule', rule, when, category, comment, ...(note ? { note } : {}), ...(followUp ? { followUp } : {}), pos, deleted: true });
+      }
+      entries.push({ type: 'categoryVorgang', category: this.vorgaenge.get(categoryKey(path))?.category ?? path, state: 'closed' });
+      this.closeStat();
+      this.selection = null;
+      await f.record(entries);
+      await this.saved();
+    });
   }
 
   /**
@@ -891,6 +928,11 @@ export class App {
     const now = this.vorgangState(path);
     if (state === now) return;
     if (state === 'closed' ? this.closeProblem(path) : now !== 'closed' && this.vorgangProblem(path)) return;
+    // Rules lead there: the question first, then closeWithRules.
+    if (state === 'closed' && this.categoryUse(path).rules.length) {
+      this.confirmingClose = path;
+      return;
+    }
     if (state === null && now === 'closed') return;
     await this.guard(async () => {
       const f = this.folder!;
