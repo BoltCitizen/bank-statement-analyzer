@@ -277,3 +277,34 @@ test('Auswertung: Ä changes the Name of a category; its dialog has its letters'
   await expect(rename).toBeHidden();
   await expect(page.getByRole('dialog', { name: 'BVE Beitrag' })).toBeVisible();
 });
+
+test('Auswertung: U merges a category into another one; its dialog has its letters, Ctrl+Enter saves', async ({ page }) => {
+  for (const [i, c] of [
+    [0, 'Ausgaben > BVE'],
+    [1, 'Ausgaben > Beitrag'],
+  ] as const) {
+    await page.getByTestId('tx').nth(i).click();
+    await page.keyboard.press('m');
+    await page.keyboard.type(c);
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Control+Enter');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
+  await page.keyboard.press('3');
+  await choosePeriod(page, 'Alles');
+  await page.getByRole('button', { name: 'Unterkategorien zeigen: Ausgaben' }).click();
+  await page.getByTestId('stat-row').filter({ hasText: 'BVE' }).getByRole('button').first().click();
+  const screen = page.getByRole('dialog', { name: 'BVE' });
+  await expect(screen).toBeVisible();
+  unique(await letters(page));
+  await page.keyboard.press('u');
+  const merge = page.getByRole('dialog', { name: 'Zusammenführen' });
+  await expect(page.getByRole('dialog', { name: 'Zielkategorie wählen' }).getByRole('combobox')).toBeFocused();
+  await page.keyboard.type('Ausgaben > Beitrag');
+  await page.keyboard.press('Enter');
+  await expect(merge.getByTestId('merge-target')).toContainText('Ausgaben · Beitrag');
+  unique(await letters(page));
+  await page.keyboard.press('Control+Enter');
+  await expect(merge).toBeHidden();
+  await expect(page.getByRole('dialog', { name: 'Beitrag' }).getByTestId('stat-tx')).toHaveCount(2);
+});

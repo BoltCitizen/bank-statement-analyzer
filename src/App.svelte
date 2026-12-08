@@ -19,6 +19,7 @@
   import FollowUpForm from './ui/FollowUpForm.svelte';
   import CategoryRename from './ui/CategoryRename.svelte';
   import CategoryMove from './ui/CategoryMove.svelte';
+  import CategoryMerge from './ui/CategoryMerge.svelte';
   import CaseForm from './ui/CaseForm.svelte';
   import TableSettings from './ui/TableSettings.svelte';
   import ColumnFilter from './ui/ColumnFilter.svelte';
@@ -36,7 +37,7 @@
 
   // Every full-screen layer; sub-screens (Umsatz details, Kategorie for a form, a column's filter) sit above the one they came from.
   const isOpen = () =>
-    !!app.pendingImport || !!app.picking || !!app.pickingMany || !!app.pickCategory || app.editingChip || !!app.followingUp || !!app.pendingMigration || app.editingRule !== null || !!app.listing || !!app.selection || app.editingVirtual !== null || app.editingCase !== null || !!app.tableOpen || !!app.filtering || !!app.statOpen || !!app.renamingCategory || !!app.movingCategory || app.periodOpen || !!app.sorting || !!datePick.req || !!info.req;
+    !!app.pendingImport || !!app.picking || !!app.pickingMany || !!app.pickCategory || app.editingChip || !!app.followingUp || !!app.pendingMigration || app.editingRule !== null || !!app.listing || !!app.selection || app.editingVirtual !== null || app.editingCase !== null || !!app.tableOpen || !!app.filtering || !!app.statOpen || !!app.renamingCategory || !!app.movingCategory || !!app.mergingCategory || app.periodOpen || !!app.sorting || !!datePick.req || !!info.req;
 
   $effect(() => {
     // The back gesture closes the topmost layer instead of leaving the app.
@@ -60,6 +61,7 @@
       else if (app.listing) app.listing = null;
       else if (app.renamingCategory) app.renamingCategory = null;
       else if (app.movingCategory) app.movingCategory = null;
+      else if (app.mergingCategory) app.mergingCategory = null;
       else if (app.selection) app.selection = null;
       else if (app.statOpen) app.statOpen = null;
       else if (app.periodOpen) app.periodOpen = false;
@@ -150,7 +152,7 @@
 
   // Focus: a layer takes it when it opens; when it closes, it goes back where it was (else to a row), so the keys go on.
   const depth = () =>
-    [app.pendingImport, app.listing, app.pickingMany, app.followingUp, app.editingCase !== null, app.editingVirtual !== null, app.editingRule !== null, app.pendingMigration, app.tableOpen, app.filtering, app.pickCategory, app.editingChip, app.picking, app.statOpen, app.renamingCategory, app.movingCategory, app.periodOpen, datePick.req, info.req].filter(Boolean).length;
+    [app.pendingImport, app.listing, app.pickingMany, app.followingUp, app.editingCase !== null, app.editingVirtual !== null, app.editingRule !== null, app.pendingMigration, app.tableOpen, app.filtering, app.pickCategory, app.editingChip, app.picking, app.statOpen, app.renamingCategory, app.movingCategory, app.mergingCategory, app.periodOpen, datePick.req, info.req].filter(Boolean).length;
   let shownDepth = 0;
   const focusStack: (Element | null)[] = [];
   $effect(() => {
@@ -266,6 +268,9 @@
   {/if}
   {#if app.movingCategory}
     <CategoryMove {app} />
+  {/if}
+  {#if app.mergingCategory}
+    <CategoryMerge {app} />
   {/if}
   {#if app.pickCategory}
     <CategoryLayer {app} />

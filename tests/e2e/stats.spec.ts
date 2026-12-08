@@ -478,6 +478,78 @@ async function dragCategory(page: Page, name: string, onto: Locator, at: number,
   if (!keep) await page.mouse.up();
 }
 
+/** Opens a category's own screen from the tree (its row must be shown). */
+const openCategory = (page: Page, nr: string) => page.getByTestId('stat-row').filter({ has: page.locator('.nr', { hasText: new RegExp(`^${nr.replace(/\./g, '\\.')}$`) }) }).locator('button.open').click();
+
+test('"Zusammenführen" puts a category into another one that is there, one step; the picker makes none new', async ({ page }) => {
+  // Vincent, 2026-12-08: "alle, die jetzt bei Geschenke sind, zu Mischwaren hinzufügen".
+  await openTree(page, false);
+  await page.getByRole('button', { name: 'Unterkategorien zeigen: Ausgaben' }).click();
+  await openCategory(page, '1.3');
+  const screen = page.getByRole('dialog', { name: '1.3 Internet' });
+  await screen.getByRole('button', { name: 'Zusammenführen' }).click();
+  // The Zielkategorie is chosen on its own screen, which opens at once; it offers no "Neue Kategorie".
+  const picker = page.getByRole('dialog', { name: 'Zielkategorie wählen' });
+  const merge = page.getByRole('dialog', { name: 'Zusammenführen' });
+  const status = merge.getByTestId('merge-status');
+  await expect(picker.getByRole('button', { name: 'Neue Kategorie' })).toHaveCount(0);
+  await picker.getByRole('combobox').fill('Ausgaben > Haus');
+  await picker.getByRole('combobox').press('Enter');
+  await expect(picker).toBeVisible();
+  await picker.getByRole('combobox').fill('1.3');
+  await picker.getByRole('combobox').press('Enter');
+  await expect(status).toHaveText('Nicht mit sich selbst oder einer eigenen Unterkategorie.');
+  await expect(merge.getByRole('button', { name: 'Speichern' })).toBeDisabled();
+  await merge.getByTestId('merge-target').click();
+  await picker.getByRole('combobox').fill('1.1.3');
+  await picker.getByRole('combobox').press('Enter');
+  await expect(merge.getByTestId('merge-target')).toContainText('1.1.3 Ausgaben · Wohnen · Internet');
+  await expect(status).toHaveText('Ändert 0 manuelle Zuordnungen und 1 Regel; „Internet“ gibt es danach nicht mehr.');
+  await expect(merge.getByTestId('merge-sub')).toHaveCount(0);
+  await merge.getByRole('button', { name: 'Speichern' }).click();
+  await expect(merge).toBeHidden();
+  // The screen follows to the target, which now holds both bookings.
+  const into = page.getByRole('dialog', { name: '1.1.3 Internet' });
+  await expect(into).toContainText('Ausgaben · Wohnen · Internet');
+  await expect(into.getByTestId('stat-tx')).toHaveCount(2);
+  await into.getByRole('button', { name: 'Zurück' }).click();
+  expect(await tree(page)).toEqual(['1 Ausgaben', '1.1 Wohnen', '1.2 Freizeit', '2 Einnahmen']);
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  expect(await tree(page)).toEqual(['1 Ausgaben', '1.1 Wohnen', '1.2 Freizeit', '1.3 Internet', '2 Einnahmen']);
+});
+
+test('"Zusammenführen" of a node: a sub-category of the same Name meets its namesake, the others come new; only known lines', async ({ page }) => {
+  await openTree(page, false);
+  await page.getByRole('button', { name: 'Unterkategorien zeigen: Ausgaben' }).click();
+  await openCategory(page, '1.1');
+  await page.getByRole('dialog', { name: '1.1 Wohnen' }).getByRole('button', { name: 'Zusammenführen' }).click();
+  const picker = page.getByRole('dialog', { name: 'Zielkategorie wählen' });
+  const merge = page.getByRole('dialog', { name: 'Zusammenführen' });
+  // A level without bookings of its own can be chosen: typed, or as the first row of its open level.
+  await picker.getByRole('combobox').fill('Ausgaben');
+  await expect(picker.getByRole('list', { name: 'Kategorien' }).getByRole('button').first()).toHaveText('1 Ausgaben');
+  await picker.getByRole('combobox').press('Enter');
+  await expect(merge.getByTestId('merge-target')).toContainText('1 Ausgaben');
+  await expect(merge.getByTestId('merge-sub')).toHaveText(['Miete 1.1 Ausgaben · Miete neu', 'Strom 1.4 Ausgaben · Strom neu', 'Internet 1.3 Ausgaben · Internet']);
+  await expect(merge.getByTestId('merge-status')).toHaveText('Ändert 0 manuelle Zuordnungen und 3 Regeln; „Wohnen“ gibt es danach nicht mehr.');
+  const before = (await storeFiles(page))['log/handy.jsonl']!.trim().split('\n').length;
+  await merge.getByRole('button', { name: 'Speichern' }).click();
+  await expect(merge).toBeHidden();
+  await page.getByRole('dialog', { name: '1 Ausgaben' }).getByRole('button', { name: 'Zurück' }).click();
+  await page.getByRole('button', { name: 'Sortieren' }).click();
+  expect(await tree(page)).toEqual(['1 Ausgaben', '1.1 Miete', '1.2 Freizeit', '1.2.1 Sport', '1.2.2 Kino', '1.2.3 Streaming', '1.3 Internet', '1.4 Strom', '2 Einnahmen', '2.1 Gehalt']);
+  await expect(statRow(page, 'Internet').getByTestId('stat-value')).toHaveText('−25,00 €');
+  // One step of the line types "Verschieben" writes (format 3 stays).
+  const lines = (await storeFiles(page))['log/handy.jsonl']!.trim().split('\n').slice(before).map((l) => JSON.parse(l) as { type: string; action: string; v: number });
+  expect(new Set(lines.map((l) => l.action)).size).toBe(1);
+  expect([...new Set(lines.map((l) => l.type))].sort()).toEqual(['categoryNumber', 'rule']);
+  expect(lines.every((l) => l.v === 3)).toBe(true);
+  await page.getByRole('button', { name: 'Sortieren' }).click();
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await page.getByRole('button', { name: 'Sortieren' }).click();
+  expect(await tree(page)).toEqual(ALL);
+});
+
 test('"Sortieren" opens the whole tree, a grip left of every category instead of the arrow; nothing moves, sums stay', async ({ page }) => {
   await openTree(page, false);
   // Without the mode: no grip, the tree as it was left.
