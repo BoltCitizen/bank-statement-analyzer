@@ -8,7 +8,6 @@
   --md-secondary-container: #d7e3f7;
   --md-on-secondary-container: #101c2b;
   /* Tertiary (Material: a contrasting accent): only an archived category's mark, at least 4.5:1 on every surface. */
-  --md-tertiary: #6b5778;
   --md-surface: #f8f9ff;
   --md-on-surface: #191c20;
   --md-on-surface-variant: #43474e;
@@ -24,6 +23,9 @@
   --md-on-error-container: #410002;
   /* Income amounts: a quiet green, readable at 4.5:1 on every surface. Expenses keep the text colour. */
   --amount-income: #2b6a46;
+  /* Vorgänge (Vincent, 2026-12-08): open stands out in a red, closed recedes in a muted green; both 4.5:1 on every surface. */
+  --vorgang-open: #ba1a1a;
+  --vorgang-closed: #4f6b55;
 
   --md-font-text: 'Roboto Flex', system-ui, sans-serif;
   --md-font-number: 'Roboto Mono', ui-monospace, monospace;
@@ -60,7 +62,6 @@
     --md-on-primary-container: #d1e4ff;
     --md-secondary-container: #3c4858;
     --md-on-secondary-container: #d7e3f7;
-    --md-tertiary: #d7bee4;
     --md-surface: #111418;
     --md-on-surface: #e1e2e8;
     --md-on-surface-variant: #c3c7cf;
@@ -70,6 +71,8 @@
     --md-surface-container: #1d2024;
     --md-surface-container-high: #272a2f;
     --amount-income: #8ed1a6;
+    --vorgang-open: #ffb4ab;
+    --vorgang-closed: #9fb8a5;
     --md-surface-container-highest: #32353a;
     --md-error: #ffb4ab;
     --md-on-error: #690005;

@@ -4,9 +4,9 @@
   import Icon from './Icon.svelte';
   /**
    * A category as text, the same everywhere. A Vorgang reads differently, but not grey, which means "from a rule"
-   * (Vincent, 2026-12-08): the path above it stays as it is, the Vorgang follows in the tertiary colour with its
-   * symbol, "offen" (vorgangOpen) or "abgeschlossen" (vorgangClosed), so one sees where the Vorgang starts and whether
-   * it is still open (Vincent: "erkennbar, was Hauptkategorie und was der archivierte Teil ist").
+   * (Vincent, 2026-12-08): the path above it stays as it is, the Vorgang follows with its symbol and colour, open an
+   * empty box in red that stands out, closed the box with its check in a muted green ("Abgeschlossen irgendwas
+   * Unscheinbareres, offen etwas, was man schneller erkennt"), so one sees where it starts and whether it is open.
    * fit: one line in a narrow cell; the path above is shortened first, so the Vorgang stays readable (TxTable's widths
    * add what the parts hide, see data-fit).
    * With name, only that is shown (a row of the tree), marked like the Vorgang path lies in, or as mark says (a row
@@ -22,8 +22,11 @@
 {#if name !== undefined}{#if kind}<span class="vorgang" title={label} data-vorgang={kind}>{#if icon}<Icon name={icon} />{/if}{name}</span>{:else}{name}{/if}{:else if split}<span class:fit data-fit={fit || undefined} title={path}>{#if split.head}<span class="head">{split.head}</span>{/if}<span class="vorgang" title={label} data-vorgang={kind}><Icon name={icon!} />{split.tail}</span></span>{:else}{path}{/if}
 
 <style>
-  .vorgang {
-    color: var(--md-tertiary);
+  .vorgang[data-vorgang='open'] {
+    color: var(--vorgang-open);
+  }
+  .vorgang[data-vorgang='closed'] {
+    color: var(--vorgang-closed);
   }
   .vorgang :global(svg) {
     width: 1.1em;

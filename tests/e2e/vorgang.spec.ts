@@ -140,9 +140,11 @@ test('lists mark a Vorgang, open or closed; "Manuell" offers a closed one only a
   });
   expect(markColor).not.toBe(cellColor);
   expect(whole).toBe(true);
-  // Open and closed differ: each has its own symbol.
+  // Open and closed differ at a glance (Vincent, 2026-12-08): each has its own symbol and its own colour.
   const icon = async (c: typeof cell) => c.locator('[data-vorgang] svg path').getAttribute('d');
+  const color = async (c: typeof cell) => c.locator('[data-vorgang]').evaluate((el) => getComputedStyle(el).color);
   expect(await icon(cell)).not.toBe(await icon(wohnenCell));
+  expect(await color(cell)).not.toBe(await color(wohnenCell));
   // A double-click on the column's edge fits it: then nothing of the path is cut (the symbol and hidden parts count).
   await page.getByTestId('resize-category').dblclick();
   await expect
