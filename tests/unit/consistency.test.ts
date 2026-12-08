@@ -20,6 +20,15 @@ describe('consistency', () => {
     expect(files.filter((f) => f.src.includes('<CategoryFields')).map((f) => f.name).sort()).toEqual(['BulkCategory.svelte', 'RuleEditor.svelte']);
   });
 
+  it('one list of rules: in Regeln and in the selection\'s list "Regeln"', () => {
+    expect(files.filter((f) => f.src.includes('<RuleList')).map((f) => f.name).sort()).toEqual(['Rules.svelte', 'SelectionList.svelte']);
+  });
+
+  it('the transactions\' selection bar has no "Löschen" and no "entfernen": deleting is in the lists it opens (Vincent, 2026-12-08)', () => {
+    const bar = files.find((f) => f.name === 'SelectionBar.svelte')!.src;
+    expect(bar).not.toMatch(/text: '[^']*(Löschen|entfernen)/);
+  });
+
   it('every transaction list uses the app\'s one row context (same Kategorie, Regel, Kommentar everywhere)', () => {
     for (const f of files.filter((x) => x.src.includes('<TxTable'))) expect(f.src, f.name).toContain('ctx={app.rowContext}');
   });

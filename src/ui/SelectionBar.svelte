@@ -9,15 +9,15 @@
    * 2026-12-07: no bar on top; the count and "Alle" sit at the head of the list, see SelectAll).
    * Every action on transactions starts from here; a tap outside selection mode only shows the details.
    * The selection ends when its last row is taken out, with "Alle" unchecked, the back gesture or Escape.
-   * onrule: how a rule starts from the chosen ones.
+   * onrule: how a rule starts from the chosen ones. decided: the list can hold categorized transactions (not
+   * Kategorisieren), so it has "Regeln" and "Manuell".
    */
   let {
     app,
     skip = false,
-    del = false,
-    manual = true,
+    decided = true,
     onrule = (ids) => app.newRuleFrom(ids),
-  }: { app: App; skip?: boolean; del?: boolean; manual?: boolean; onrule?: (ids: string[]) => void } = $props();
+  }: { app: App; skip?: boolean; decided?: boolean; onrule?: (ids: string[]) => void } = $props();
 
   const sel = $derived(app.selection);
   const ids = $derived(sel ? [...sel] : []);
@@ -36,9 +36,11 @@
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   });
-  // Only transactions entered by hand can be changed or deleted.
-  const allVirtual = $derived(!!sel && app.transactions.every((t) => !sel.has(t.id) || t.virtual));
+  // What the lists "Regeln", "Manuell" and "Virtuell" would hold; an empty one is greyed out.
+  const someRule = $derived(ids.some((id) => !!app.effective.get(id)?.rule));
   const someManual = $derived(ids.some((id) => !!app.categories.get(id)?.category));
+  const someVirtual = $derived(!!sel && app.transactions.some((t) => t.virtual && sel.has(t.id)));
+  const list = (kind: 'rules' | 'manual' | 'virtual') => (app.listing = { kind, ids });
 
   interface Action {
     icon: IconName;
@@ -56,15 +58,19 @@
     const one = ids.length === 1;
     const out: Action[] = [
       { icon: 'category', text: 'Kategorie', k: KEY.category, disabled: none, run: () => (app.pickingMany = ids) },
-      { icon: 'filter', text: 'Regel', k: KEY.rule, label: 'Regel erstellen', disabled: none, run: () => onrule(ids) },
+      { icon: 'add', text: 'Regel', k: KEY.rule, label: 'Regel erstellen', disabled: none, run: () => onrule(ids) },
       { icon: 'flag', text: 'Nachverfolgen', k: KEY.followUp, disabled: none, run: () => (app.followingUp = ids) },
     ];
-    // Takes the manual category away, so a rule or none applies again (Vincent, 2026-12-07).
-    if (manual) out.push({ icon: 'close', text: 'Manuell entfernen', k: KEY.unsetManual, disabled: app.busy || !someManual, run: () => app.uncategorizeMany(ids) });
+    // Separate lists to change or delete what already decides the selected ones (Vincent, 2026-12-08): the rules,
+    // the manual categories. "Löschen" is only inside them, never in this bar.
+    if (decided) {
+      out.push({ icon: 'filter', text: 'Regeln', k: KEY.rules, disabled: app.busy || !someRule, run: () => list('rules') });
+      out.push({ icon: 'hand', text: 'Manuell', k: KEY.manual, disabled: app.busy || !someManual, run: () => list('manual') });
+    }
     out.push({ icon: 'list', text: 'Details', k: KEY.details, disabled: app.busy || !one, run: () => ((app.picking = ids[0] ?? null), (app.selection = null)) });
     if (skip) out.push({ icon: 'skip', text: 'Überspringen', k: KEY.skip, disabled: !ids.length, run: () => app.skip(ids) });
-    out.push({ icon: 'edit', text: 'Ändern', k: KEY.edit, disabled: app.busy || !one || !allVirtual, run: () => ((app.editingVirtual = ids[0]!), (app.selection = null)) });
-    if (del) out.push({ icon: 'delete', text: 'Löschen', k: KEY.delete, disabled: app.busy || !ids.length || !allVirtual, run: () => sel && app.deleteVirtual(sel) });
+    // The ones entered by hand, to change or delete them (Vincent, 2026-12-08: like the rules and manual ones).
+    out.push({ icon: 'note', text: 'Virtuell', k: KEY.virtual, disabled: app.busy || !someVirtual, run: () => list('virtual') });
     return out;
   });
   // Material: as many actions in the bar as fit its width, the rest under "Mehr" (Vincent, 2026-12-07: "am PC
