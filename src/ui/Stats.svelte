@@ -1,18 +1,25 @@
+<script module lang="ts">
+  // Where ‹ › stand: kept while the app is open, so coming back to Auswertung shows the same period (Vincent,
+  // 2026-12-08: "Es soll bei der letzten Ansicht bleiben"). The kind of period and its settings are kept per device.
+  const session = { step: 0 };
+</script>
+
 <script lang="ts">
-  import DateField from './DateField.svelte';
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
-  import { MEASURES, computeStats, lastMonthsPeriod, measureValue, period, rangePeriod, wholeYears, type Measure, type Period, type PeriodKind, type StatRow } from '../lib/stats';
+  import { MEASURES, choicePeriod, computeStats, measureValue, normalizeChoice, periodDates, periodName, type Bookings, type Measure, type PeriodChoice, type StatRow } from '../lib/stats';
   import { CPI_SERIES, deflator, latestMonth, monthLabel } from '../lib/cpi';
   import { EXPORT_FORMATS, exportFile, statsSheet, type ExportFormat } from '../lib/export';
   import SelectionBar from './SelectionBar.svelte';
   import StatCategory from './StatCategory.svelte';
-  import { formatCents, formatDate, formatPercent } from '../lib/format';
+  import PeriodLayer from './PeriodLayer.svelte';
+  import SplitHandle from './SplitHandle.svelte';
+  import { formatCents, formatPercent } from '../lib/format';
   let { app }: { app: App } = $props();
 
   // Per-device view state; the browser may refuse storage, then it is just not remembered.
   const KEY = 'bsa.stats';
-  function load(): { expanded?: string[]; real?: boolean; measure?: Measure; years?: number } {
+  function load(): { expanded?: string[]; real?: boolean; measure?: Measure; years?: number; kind?: string; last?: unknown; from?: string; to?: string } {
     try {
       return JSON.parse(localStorage.getItem(KEY) ?? '{}');
     } catch {
@@ -21,23 +28,23 @@
   }
   const saved = load();
 
-  let kind = $state<PeriodKind>('month');
-  let step = $state(0);
-  let from = $state('');
-  let to = $state('');
+  // The kind of period with the settings of "Letzte" and "Von–Bis" (Vincent, 2026-12-08); chosen on "Zeitraum".
+  let choice = $state<PeriodChoice>(normalizeChoice(saved));
+  let step = $state(session.step);
+  $effect(() => {
+    session.step = step;
+  });
   /** Categories whose sub-categories are shown. */
   let expanded = $state<Set<string>>(new Set(saved.expanded ?? []));
   let real = $state(!!saved.real);
   // What the list shows per category (Vincent, 2026-12-08): Gesamt, per year, month, week or day, or a share.
   let measure = $state<Measure>(MEASURES.some(([m]) => m === saved.measure) ? saved.measure! : 'total');
-  // "Letzte x Jahre" (Vincent, 2026-12-08): whole years, so every season counts once; 5 unless he typed another number.
-  let years = $state(Number.isInteger(saved.years) && saved.years! >= 1 ? saved.years! : 5);
   let help = $state(false);
   let exported = $state<ExportFormat | null>(null);
   let cpiInput = $state<HTMLInputElement>();
 
   $effect(() => {
-    const value = JSON.stringify({ expanded: [...expanded], real, measure, years });
+    const value = JSON.stringify({ expanded: [...expanded], real, measure, ...choice });
     try {
       localStorage.setItem(KEY, value);
     } catch {
@@ -46,21 +53,23 @@
   });
 
   // Periods count from the newest booking, so the first view is never empty because a month just began.
-  const anchor = $derived(app.transactions[0]?.date ?? new Date().toISOString().slice(0, 10));
-  // Only periods with bookings can be chosen (Vincent, 2026-12-08): the dates stay between the first and the last
-  // booking, and Davor / Danach stop at the period holding the first or the last one.
-  const first = $derived(app.transactions.at(-1)?.date ?? anchor);
-  const last = $derived(anchor);
-  const clamp = (d: string) => (d < first ? first : d > last ? last : d);
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  // Full months up to the last full one (or the newest booking's month); with less data, the whole years there are.
-  const haveYears = $derived(wholeYears(first, anchor, today));
-  const usedYears = $derived(Math.min(Math.max(1, Math.floor(years) || 1), haveYears));
-  const p = $derived<Period>(
-    kind === 'range' ? rangePeriod(from || anchor, to || anchor, step) : kind === 'last' ? lastMonthsPeriod(12 * usedYears, anchor, today, step) : period(kind, anchor, step),
-  );
-  const dots = (iso: string | null) => (iso ? iso.split('-').reverse().join('.') : '');
+  const bookings = $derived<Bookings>({
+    newest: app.transactions[0]?.date ?? today,
+    first: app.transactions.at(-1)?.date ?? today,
+    today,
+  });
+  const p = $derived(choicePeriod(choice, bookings, step));
+  // Only periods with bookings can be chosen (Vincent, 2026-12-08): ‹ › stop at the period holding the first or the
+  // newest booking.
+  const canBack = $derived(choice.kind !== 'all' && !!p.from && p.from > bookings.first);
+  const canOn = $derived(choice.kind !== 'all' && !!p.to && p.to < bookings.newest);
+  function apply(c: PeriodChoice) {
+    choice = c;
+    step = 0;
+    app.periodOpen = false;
+  }
   const ref = $derived(latestMonth(app.cpi));
   const stats = $derived(computeStats(app.transactions, app.effective, p, undefined, real && ref ? deflator(app.cpi, ref) : undefined));
   // Each shown row with the category above it (null at the top), for "% der Oberkategorie".
@@ -82,25 +91,6 @@
     return measure === 'parent' || measure === 'share' ? formatPercent(v) : formatCents(v);
   }
 
-  function choose(k: PeriodKind) {
-    if (k === 'range' && kind !== 'range') {
-      // Starts from the period shown; "Alles" from the first to the last booking.
-      const dates = app.transactions.map((t) => t.date);
-      from = p.from ?? dates.at(-1) ?? anchor;
-      to = p.to ?? dates[0] ?? anchor;
-    }
-    kind = k;
-    step = 0;
-  }
-  function setRange(which: 'from' | 'to', value: string) {
-    if (!value) return;
-    // The dates typed count from the period shown now.
-    from = p.from ?? from;
-    to = p.to ?? to;
-    if (which === 'from') from = clamp(value);
-    else to = clamp(value);
-    step = 0;
-  }
   function toggle(set: Set<string>, path: string): Set<string> {
     const next = new Set(set);
     if (next.has(path)) next.delete(path);
@@ -113,7 +103,7 @@
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     // Chrome drops a file name with an en dash, so only letters, digits, dots and hyphens stay.
-    a.download = `Statistik ${p.label.replace(/–/g, '-').replace(/[^\p{L}\p{N}.-]+/gu, ' ').trim()}.${format}`;
+    a.download = `Auswertung ${p.label.replace(/–/g, '-').replace(/[^\p{L}\p{N}.-]+/gu, ' ').trim()}.${format}`;
     document.body.append(a);
     a.click();
     a.remove();
@@ -126,14 +116,6 @@
     if (cpiInput) cpiInput.value = '';
     if (file) await app.importCpi(file);
   }
-  const kinds: [PeriodKind, string][] = [
-    ['month', 'Monat'],
-    ['year', 'Jahr'],
-    ['last', 'Letzte'],
-    ['range', 'Zeitraum'],
-    ['all', 'Alles'],
-  ];
-
   // A category's bookings open on their own screen (app.statOpen holds the row's key, as in the list below).
   const rowKey = (r: StatRow) => (r.rest ? '\u0000' : '') + r.path;
   const opened = $derived.by(() => {
@@ -148,48 +130,43 @@
     };
     return find(stats.rows);
   });
-  $effect(() => () => (app.statOpen = null)); // leaving Statistik closes it
+  $effect(() => () => ((app.statOpen = null), (app.periodOpen = false))); // leaving Auswertung closes them
+
+  // Wide windows: the period and Nominal/Real on the left, the categories beside them (Material: supporting pane);
+  // the border is the one of Kategorisieren and the rule editor.
+  let layoutEl = $state<HTMLElement | null>(null);
 </script>
 
 {#if !app.statOpen}<SelectionBar {app} />{/if}
 {#if app.statOpen}
   <StatCategory {app} row={opened} path={app.statOpen.replace('\u0000', '')} period={p.label} />
 {/if}
+{#if app.periodOpen}
+  <PeriodLayer {app} {choice} shown={p} {bookings} onapply={apply} />
+{/if}
 
-<section class="box">
-  <div class="btns" role="radiogroup" aria-label="Zeitraum">
-    {#each kinds as [k, label] (k)}
-      <button class="btn" class:filled={kind === k} role="radio" aria-checked={kind === k} data-testid={kind === k ? 'period' : undefined} onclick={() => choose(k)}>
-        {kind === k && k !== 'all' ? `${label} · ${p.label}` : label}
+<div class="layout" bind:this={layoutEl} style:--cols={app.tableView.split ? `${app.tableView.split}rem minmax(0, 1fr)` : undefined}>
+<SplitHandle {app} container={layoutEl} />
+<section class="box period" aria-label="Zeitraum">
+  <!-- One field that opens "Zeitraum", ‹ › beside it (Material: what belongs together stands together). Its text never
+       changes the width of anything (Vincent, 2026-12-08: buttons must not move); the exact dates are always under it. -->
+  <div class="pick">
+    <div class="field">
+      <span id="period-label">Zeitraum</span>
+      <button class="select" aria-haspopup="dialog" data-testid="period-field" aria-labelledby="period-label period-value" onclick={() => (app.periodOpen = true)}>
+        <span class="value" id="period-value" data-testid="period">{periodName(choice, p, step)}</span><Icon name="expand" />
       </button>
-    {/each}
+    </div>
+    <button class="icon-btn" aria-label="Zeitraum davor" disabled={!canBack} onclick={() => step--}><Icon name="left" /></button>
+    <button class="icon-btn" aria-label="Zeitraum danach" disabled={!canOn} onclick={() => step++}><Icon name="right" /></button>
   </div>
-  {#if kind === 'last'}
-    <!-- The months it really takes stand under the field (Vincent, 2026-12-08), also when there are fewer years of data. -->
-    <label class="field years">
-      <span>Jahre</span>
-      <input type="number" min="1" step="1" inputmode="numeric" bind:value={years} oninput={() => (step = 0)} data-testid="years" />
-      <small data-testid="years-hint">{dots(p.from)} – {dots(p.to)}{usedYears < years ? ` (${usedYears} ${usedYears === 1 ? 'Jahr' : 'Jahre'}, weniger Daten vorhanden)` : ''}</small>
-    </label>
-  {/if}
-  {#if kind === 'range'}
-    <div class="dates">
-      <DateField label="Von" value={p.from ?? ''} min={first} max={last} onchange={(v) => setRange('from', v)} />
-      <DateField label="Bis" value={p.to ?? ''} min={first} max={last} onchange={(v) => setRange('to', v)} />
-    </div>
-  {/if}
-  {#if kind !== 'all'}
-    <div class="row">
-      <button class="btn" aria-label="Zeitraum davor" disabled={!!p.from && p.from <= first} onclick={() => step--}><Icon name="left" />Davor</button>
-      <button class="btn" aria-label="Zeitraum danach" disabled={!!p.to && p.to >= last} onclick={() => step++}>Danach<Icon name="right" /></button>
-    </div>
-  {/if}
+  <small class="dates" data-testid="period-dates">{periodDates(choice, p, bookings)}</small>
   <!-- No "≈" and no "Saldo" (Vincent, 2026-12-08). -->
   <div class="row"><span>Einnahmen</span><span class="num income" data-testid="income">{formatCents(stats.income)}</span></div>
   <div class="row"><span>Ausgaben</span><span class="num" data-testid="expense">{formatCents(stats.expense)}</span></div>
 </section>
 
-<section class="box" aria-label="Inflation">
+<section class="box inflation" aria-label="Inflation">
   <div class="row">
     <div class="btns" role="radiogroup" aria-label="Beträge">
       <button class="btn" class:filled={!real} role="radio" aria-checked={!real} onclick={() => (real = false)}>Nominal</button>
@@ -253,19 +230,101 @@
     </div>
   </div>
 </section>
+</div>
 
 <style>
   .open .name {
     overflow-wrap: break-word;
     hyphens: auto;
   }
-  .years input {
-    width: 8rem;
-  }
-  .dates {
+  .layout {
     display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
+    flex-direction: column;
+    gap: 16px;
+  }
+  /* Wide windows (like Kategorisieren): the period and Nominal/Real on the left, the categories beside them. */
+  @media (min-width: 1000px) {
+    .layout {
+      display: grid;
+      grid-template-columns: var(--cols, minmax(0, 2fr) minmax(0, 3fr));
+      grid-template-rows: auto auto 1fr;
+      grid-template-areas: 'period list' 'inflation list' '. list';
+      align-items: start;
+      position: relative;
+    }
+    .period {
+      grid-area: period;
+    }
+    .inflation {
+      grid-area: inflation;
+    }
+    .list {
+      grid-area: list;
+    }
+  }
+  @media (min-width: 1400px) {
+    .layout {
+      grid-template-columns: var(--cols, minmax(0, 1fr) minmax(0, 2fr));
+    }
+  }
+  @media (max-width: 599px) {
+    .layout {
+      gap: 8px;
+    }
+  }
+  .pick {
+    display: flex;
+    align-items: flex-end;
+    gap: 4px;
+  }
+  .pick .field {
+    flex: 1;
+    min-width: 0;
+  }
+  .pick > .icon-btn {
+    flex: none;
+    margin-bottom: 4px;
+  }
+  /* Looks like the "Werte" field: outlined, the value and the arrow of a drop-down. */
+  .select {
+    min-height: var(--md-field-height);
+    padding: 0 8px 0 16px;
+    border: 1px solid var(--md-outline);
+    border-radius: var(--md-shape-field);
+    background: transparent;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .select .value {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .select :global(svg) {
+    width: 24px;
+    height: 24px;
+    fill: currentColor;
+    flex: none;
+  }
+  .select:focus-visible {
+    outline: 2px solid var(--md-primary);
+    outline-offset: -1px;
+  }
+  /* Material supporting text; room for two lines, so a longer hint moves nothing (Vincent, 2026-12-07). */
+  .dates {
+    margin-top: -8px;
+    padding: 0 16px;
+    min-height: 2rem;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    color: var(--md-on-surface-variant);
   }
   .help {
     display: flex;

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { deviceLine, openWith, picker } from './helpers';
+import { choosePeriod, deviceLine, openWith, picker } from './helpers';
 
 // Keyboard work on the PC (Vincent, 2026-12-07): arrows, Space, A ("Alle", Vincent 2026-12-08: not Ctrl+A), letters underlined in the label, Ctrl+Enter, Escape.
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
@@ -185,9 +185,9 @@ test('1 to 5 switch the view; in Kategorisieren Ü skips the group and R makes a
   unique(await letters(page));
 });
 
-test('Statistik: the category screen has its letters; Escape ends the selection first, then closes the screen', async ({ page }) => {
+test('Auswertung: the category screen has its letters; Escape ends the selection first, then closes the screen', async ({ page }) => {
   await page.keyboard.press('3');
-  await page.getByRole('radio', { name: 'Alles' }).click();
+  await choosePeriod(page, 'Alles');
   await page.getByTestId('stat-row').first().getByRole('button').first().click();
   await page.getByTestId('stat-row').nth(1).getByRole('button').first().click();
   const screen = page.getByRole('dialog', { name: 'Ausgaben' });
@@ -202,6 +202,23 @@ test('Statistik: the category screen has its letters; Escape ends the selection 
   await expect(screen).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(screen).toBeHidden();
+});
+
+test('Auswertung: the screen "Zeitraum" has its letters; Ctrl+Enter applies, Escape discards', async ({ page }) => {
+  await page.keyboard.press('3');
+  await page.getByTestId('period-field').click();
+  const screen = page.getByRole('dialog', { name: 'Zeitraum' });
+  await expect(screen).toBeVisible();
+  unique(await letters(page));
+  await screen.getByRole('radio', { name: 'Jahr', exact: true }).check();
+  await page.keyboard.press('Escape');
+  await expect(screen).toBeHidden();
+  await expect(page.getByTestId('period')).toHaveText(/^Monat · /);
+  await page.getByTestId('period-field').click();
+  await screen.getByRole('radio', { name: 'Jahr', exact: true }).check();
+  await page.keyboard.press('Control+Enter');
+  await expect(screen).toBeHidden();
+  await expect(page.getByTestId('period')).toHaveText(/^Jahr · /);
 });
 
 test('phone: no letters underlined (Vincent, 2026-12-07: PC only)', async ({ page }) => {

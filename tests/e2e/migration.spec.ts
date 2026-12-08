@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync, readdirSync } from 'node:fs';
-import { deviceLine, openWith } from './helpers';
+import { choosePeriod, deviceLine, openWith } from './helpers';
 
 const DIR = new URL('../fixtures/agent-scope/', import.meta.url);
 const pick = (path: string) => ({ name: path.split('/').pop()!, mimeType: 'text/plain', buffer: readFileSync(new URL(path, DIR)) });
@@ -33,8 +33,8 @@ test('takes over the state files after the statement was imported', async ({ pag
   await expect(dialog).toBeHidden();
   await expect(page.getByText('Übernommen.')).toBeVisible();
   await page.getByRole('button', { name: 'Zurück' }).click();
-  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Statistik' }).click();
-  await page.getByRole('radio', { name: 'Alles' }).click();
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+  await choosePeriod(page, 'Alles');
   await page.getByRole('button', { name: /^Expenses/ }).first().click();
   await expect(page.getByTestId('category-note')).toHaveText('Synthetic category summary');
   await page.getByRole('dialog').getByRole('button', { name: 'Zurück' }).click();

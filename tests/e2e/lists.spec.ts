@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { deviceLine, openWith, syntheticCsv } from './helpers';
+import { choosePeriod, deviceLine, openWith, syntheticCsv } from './helpers';
 
 // "Alle Listen gleich" (Vincent, 2026-12-07): every transaction list is the same table with the same head row and functions.
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
@@ -55,9 +55,9 @@ test('every list has the same table; each list filters its own rows', async ({ p
   await expect(editor).toBeVisible();
   await editor.getByRole('button', { name: 'Schließen' }).click();
 
-  // Statistik.
-  await nav(page, 'Statistik').click();
-  await page.getByRole('radio', { name: 'Alles' }).click();
+  // Auswertung.
+  await nav(page, 'Auswertung').click();
+  await choosePeriod(page, 'Alles');
   await page.getByTestId('stat-row').first().getByRole('button').first().click(); // Ohne Kategorie
   await page.getByTestId('stat-row').nth(1).getByRole('button').first().click(); // · Ausgaben, its bookings on their own screen
   await sameTable(page.getByRole('dialog', { name: 'Ausgaben' }).getByTestId('stat-tx-list'));

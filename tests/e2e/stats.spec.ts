@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { categoryDialog, deviceLine, longPress, openWith, picker } from './helpers';
+import { categoryDialog, choosePeriod, deviceLine, longPress, openWith, picker } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 const rule = JSON.stringify({ id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r_a', when: 'verwendungszweck contains "Contract"', category: 'Ausgaben · Wohnen', comment: '', pos: 0 }) + '\n';
@@ -9,7 +9,7 @@ test('totals per category and period, derived from the bookings', async ({ page 
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + rule }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
   await expect(page.getByTestId('tx')).toHaveCount(5);
-  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Statistik' }).click();
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
 
   // Opens on the month of the newest booking.
   await expect(page.getByTestId('period')).toHaveText('Monat · Mai 2026');
@@ -19,7 +19,9 @@ test('totals per category and period, derived from the bookings', async ({ page 
   await expect(page.getByTestId('period')).toHaveText('Monat · Apr 2026');
   await expect(page.getByTestId('expense')).toHaveText('−2.200,20 €');
 
-  await page.getByRole('radio', { name: 'Alles' }).click();
+  await choosePeriod(page, 'Alles');
+  await expect(page.getByTestId('period')).toHaveText('Alles');
+  await expect(page.getByTestId('period-dates')).toHaveText('01.01.2026 – 29.05.2026');
   await expect(page.getByTestId('expense')).toHaveText('−8.428,69 €');
   await expect(page.getByTestId('balance')).toHaveCount(0); // no "Saldo" (Vincent, 2026-12-08)
   const rows = page.getByTestId('stat-row');
@@ -67,8 +69,8 @@ test('tree, exact dates, export and real values', async ({ page }) => {
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + rule }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
   await expect(page.getByTestId('tx')).toHaveCount(5);
-  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Statistik' }).click();
-  await page.getByRole('radio', { name: 'Alles' }).click();
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+  await choosePeriod(page, 'Alles');
 
   // Sub-categories show and hide with their own button; the bookings open with the row.
   const rows = page.getByTestId('stat-row');
@@ -79,34 +81,44 @@ test('tree, exact dates, export and real values', async ({ page }) => {
   await expect(rows).toHaveCount(2);
   await page.getByRole('button', { name: 'Unterkategorien zeigen: Ausgaben' }).click();
 
-  // Exact dates: April 2026 only.
-  await page.getByRole('radio', { name: 'Zeitraum' }).click();
+  // Exact dates: April 2026 only, on the screen "Zeitraum" (Vincent, 2026-12-08).
+  await page.getByTestId('period-field').click();
+  const screen = page.getByRole('dialog', { name: 'Zeitraum' });
+  // Von–Bis starts from the period shown ("Alles": the first and the newest booking).
+  const von = screen.getByLabel('Von');
+  const bis = screen.getByLabel('Bis');
+  await expect(von).toHaveValue('01.01.2026');
+  await expect(bis).toHaveValue('29.05.2026');
   // Dates with dots in every browser language (Vincent, 2026-12-08), also typed short. Only dates with bookings: one
-  // before the fixture's first booking (01.01.2026) becomes that one.
-  const von = page.getByLabel('Von');
-  const bis = page.getByLabel('Bis');
+  // before the fixture's first booking (01.01.2026) becomes that one. Typing a date chooses Von–Bis.
   await expect(von).toHaveAttribute('placeholder', 'TT.MM.JJJJ');
   await von.fill('15.12.2025');
   await von.blur();
   await expect(von).toHaveValue('01.01.2026');
+  await expect(screen.getByRole('radio', { name: 'Von–Bis' })).toBeChecked();
   await bis.fill('31.02.2026');
   await bis.blur();
   await expect(bis).toHaveAttribute('aria-invalid', 'true');
-  await expect(page.getByText('Datum als TT.MM.JJJJ')).toBeVisible();
+  await expect(screen.getByText('Datum als TT.MM.JJJJ')).toBeVisible();
   await von.fill('1.4.26');
   await von.press('Enter');
   await expect(von).toHaveValue('01.04.2026');
   await bis.fill('30.04.2026');
   await expect(bis).toHaveAttribute('aria-invalid', 'false');
-  await expect(page.getByTestId('period')).toHaveText('Zeitraum · 01.04.2026–30.04.2026');
+  // Nothing changes before "Übernehmen".
+  await expect(page.getByTestId('period')).toHaveText('Alles');
+  await screen.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(screen).toBeHidden();
+  await expect(page.getByTestId('period')).toHaveText('Von–Bis');
+  await expect(page.getByTestId('period-dates')).toHaveText('01.04.2026 – 30.04.2026');
   await expect(page.getByTestId('expense')).toHaveText('−2.200,20 €');
   await page.getByRole('button', { name: 'Zeitraum danach' }).click();
-  await expect(page.getByTestId('period')).toHaveText('Zeitraum · 01.05.2026–30.05.2026');
+  await expect(page.getByTestId('period-dates')).toHaveText('01.05.2026 – 30.05.2026');
   await expect(page.getByRole('button', { name: 'Zeitraum danach' })).toBeDisabled();
 
   // Export: the file downloads; the button shows a check for a moment.
   const [csv] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV' }).click()]);
-  expect(csv.suggestedFilename()).toBe('Statistik 01.05.2026-30.05.2026.csv');
+  expect(csv.suggestedFilename()).toBe('Auswertung 01.05.2026-30.05.2026.csv');
   const text = await (await csv.createReadStream()).toArray().then((c) => Buffer.concat(c).toString('utf8'));
   expect(text).toContain('Zeitraum;01.05.2026–30.05.2026');
   expect(text).not.toContain('Saldo');
@@ -114,7 +126,7 @@ test('tree, exact dates, export and real values', async ({ page }) => {
   expect(xlsx.suggestedFilename()).toMatch(/\.xlsx$/);
 
   // Real: names the index month; a newer index file moves it on.
-  await page.getByRole('radio', { name: 'Alles' }).click();
+  await choosePeriod(page, 'Alles');
   await expect(page.getByTestId('real')).toHaveText(/Real · Preise \w+ \d{4}/);
   const nominal = (await page.getByTestId('expense').textContent())!;
   await page.getByTestId('real').click();
@@ -126,30 +138,63 @@ test('tree, exact dates, export and real values', async ({ page }) => {
   await expect(page.getByTestId('real')).toHaveText('Real · Preise Jan 2040');
   // The view state stays on this device.
   await page.reload();
-  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Statistik' }).click();
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
   await expect(page.getByTestId('real')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('period')).toHaveText('Alles');
 });
 
-test('the last x years: whole years of full months, fewer when there is less data', async ({ page }) => {
+test('Letzte x: unit, where it ends, whole years; the view stays and nothing moves', async ({ page }) => {
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
   await expect(page.getByTestId('tx')).toHaveCount(5);
-  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Statistik' }).click();
+  const nav = page.getByRole('navigation', { name: 'Ansichten' });
+  await nav.getByRole('button', { name: 'Auswertung' }).click();
+  const back = page.getByRole('button', { name: 'Zeitraum davor' });
+  const at = await back.boundingBox();
 
-  // 5 years asked, but the bookings (01.01.–29.05.2026) fill no whole year: it takes one, up to the newest booking's
-  // month, and says so under the field (Vincent, 2026-12-08).
-  await page.getByRole('radio', { name: 'Letzte' }).click();
-  await expect(page.getByTestId('years')).toHaveValue('5');
-  await expect(page.getByTestId('period')).toHaveText('Letzte · Jun 2025–Mai 2026');
-  await expect(page.getByTestId('years-hint')).toHaveText('01.06.2025 – 31.05.2026 (1 Jahr, weniger Daten vorhanden)');
-  await expect(page.getByTestId('expense')).toHaveText('−8.428,69 €');
-  await expect(page.getByRole('button', { name: 'Zeitraum davor' })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Zeitraum danach' })).toBeDisabled();
-  await page.getByTestId('years').fill('1');
-  await expect(page.getByTestId('years-hint')).toHaveText('01.06.2025 – 31.05.2026');
-  // The number stays on this device.
+  // 5 years by default, ending with the last full month; the bookings (01.01.–29.05.2026) fill no whole year, so it
+  // takes one, up to the newest booking's month, and says so under the field (Vincent, 2026-12-08).
+  await page.getByTestId('period-field').click();
+  const screen = page.getByRole('dialog', { name: 'Zeitraum' });
+  await expect(screen.getByTestId('last-n')).toHaveValue('5');
+  await expect(screen.getByTestId('last-end')).toHaveValue('month');
+  await screen.getByRole('radio', { name: 'Letzte' }).check();
+  await expect(screen.getByTestId('last-dates')).toHaveText('01.06.2025 – 31.05.2026 (1 Jahr, weniger Daten vorhanden)');
+  // Weeks and days end today or with the last full week; years and months also with the last full month or year.
+  await screen.getByTestId('last-unit').selectOption({ label: 'Wochen' });
+  await expect(screen.getByTestId('last-end').locator('option')).toHaveText(['heute', 'am Ende der letzten vollen Woche']);
+  await expect(screen.getByTestId('last-end')).toHaveValue('today');
+  await screen.getByTestId('last-unit').selectOption({ label: 'Monate' });
+  await expect(screen.getByTestId('last-end').locator('option')).toHaveText(['heute', 'am Ende des letzten vollen Monats', 'am Ende des letzten vollen Jahres']);
+  await screen.getByTestId('last-end').selectOption({ label: 'am Ende des letzten vollen Monats' });
+  await screen.getByTestId('last-n').fill('');
+  await expect(screen.getByRole('status')).toHaveText('Anzahl fehlt.');
+  await expect(screen.getByRole('button', { name: 'Übernehmen' })).toBeDisabled();
+  await screen.getByTestId('last-n').fill('3');
+  await expect(screen.getByTestId('last-dates')).toHaveText('01.03.2026 – 31.05.2026');
+  await screen.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(page.getByTestId('period')).toHaveText('Letzte 3 Monate');
+  await expect(page.getByTestId('period-dates')).toHaveText('01.03.2026 – 31.05.2026');
+  await back.click();
+  await expect(page.getByTestId('period')).toHaveText('3 Monate');
+  await expect(page.getByTestId('period-dates')).toHaveText('01.12.2025 – 28.02.2026 (weniger Daten vorhanden)');
+  await expect(back).toBeDisabled();
+
+  // The view stays when coming back (Vincent, 2026-12-08), and ‹ › never move whatever the field shows.
+  await nav.getByRole('button', { name: 'Umsätze' }).click();
+  await nav.getByRole('button', { name: 'Auswertung' }).click();
+  await expect(page.getByTestId('period-dates')).toHaveText('01.12.2025 – 28.02.2026 (weniger Daten vorhanden)');
+  expect(await back.boundingBox()).toEqual(at);
+  // The kind and its settings stay on this device; the place ‹ › moved to only until the app closes.
   await page.reload();
-  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Statistik' }).click();
-  await page.getByRole('radio', { name: 'Letzte' }).click();
-  await expect(page.getByTestId('years')).toHaveValue('1');
+  await nav.getByRole('button', { name: 'Auswertung' }).click();
+  await expect(page.getByTestId('period')).toHaveText('Letzte 3 Monate');
+  await choosePeriod(page, 'Jahr');
+  await expect(page.getByTestId('period')).toHaveText('Jahr · 2026');
+  expect(await back.boundingBox()).toEqual(at);
+  // ✕ discards.
+  await page.getByTestId('period-field').click();
+  await screen.getByRole('radio', { name: 'Quartal' }).check();
+  await screen.getByRole('button', { name: 'Schließen' }).click();
+  await expect(page.getByTestId('period')).toHaveText('Jahr · 2026');
 });

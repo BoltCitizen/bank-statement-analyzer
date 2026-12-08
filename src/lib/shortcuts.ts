@@ -41,7 +41,7 @@ export const KEY = {
   done: 'E',
   /** Fertig: closes "Bedingung ändern". */
   finish: 'T',
-  /** Übernehmen: the migration from the Python app. */
+  /** Übernehmen: the migration from the Python app, the choice on the screen "Zeitraum". */
   adopt: 'B',
   undo: 'Control+Z',
   /** The dialog's primary button (with its own letter). */
