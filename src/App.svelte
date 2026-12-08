@@ -68,8 +68,11 @@
   // Keys on the PC (Vincent, 2026-12-07): they act in the topmost layer only, see lib/keys.ts.
   function onKey(e: KeyboardEvent) {
     if (e.defaultPrevented || e.isComposing) return;
-    const scope = keyScope();
     const typing = isTyping(e.target);
+    // Enter in a field is that field's own (saving, closing); it never goes on as a press of the row or button that
+    // gets the focus once the dialog has closed (Vincent, 2026-12-08: saving with Enter opened a transaction).
+    if (e.key === 'Enter' && typing && e.target instanceof HTMLInputElement) e.preventDefault();
+    const scope = keyScope();
     const ctrl = e.ctrlKey || e.metaKey;
     const press = (el: HTMLElement | null) => {
       if (!el) return;

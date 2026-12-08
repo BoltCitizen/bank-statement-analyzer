@@ -107,6 +107,32 @@ test('Enter opens the details, Escape closes them and the focus goes back to the
   await expect(rows.nth(1).getByRole('button')).toBeFocused();
 });
 
+test('Enter that saves or closes from a field opens nothing behind it; fields have the cursor at once', async ({ page }) => {
+  // Vincent, 2026-12-08: saving Nachverfolgen with Enter opened a transaction's details afterwards.
+  const rows = page.getByTestId('tx');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Space');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Space');
+  await page.keyboard.press('n');
+  const form = page.getByRole('dialog', { name: /Nachverfolgen · 2/ });
+  await expect(form.getByLabel('Notiz')).toBeFocused();
+  await page.keyboard.type('Beleg suchen');
+  await page.keyboard.press('Enter');
+  await expect(form).toBeHidden();
+  await expect(rows.filter({ hasText: '⚑' })).toHaveCount(2);
+  await expect(rows.nth(1).getByRole('button')).toBeFocused();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  // The same for a column filter: Enter closes it, and it doesn't open again on the column's button.
+  await page.getByRole('button', { name: 'Filter Verwendungszweck' }).click();
+  const filter = page.getByRole('dialog', { name: 'Filter · Verwendungszweck' });
+  await expect(filter.getByLabel('Enthält')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(filter).toBeHidden();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
 test('M opens "Mehr", Escape closes the menu first, then ends the selection; N with Ctrl+Enter follows up', async ({ page }) => {
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Space');
