@@ -60,7 +60,7 @@
       else if (app.movingCategory) app.movingCategory = null;
       else if (app.mergingCategory) app.mergingCategory = null;
       else if (app.selection) app.selection = null;
-      else if (app.statOpen) app.statOpen = null;
+      else if (app.statOpen) app.closeStat(); // back to the category screen it was opened from, if any
       else if (app.periodOpen) app.periodOpen = false;
       else if (app.sorting) app.sorting = null; // the mode "Reihenfolge" of Auswertung or Regeln
       else if (app.pendingMigration) app.cancelMigration();

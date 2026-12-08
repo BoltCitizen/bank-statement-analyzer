@@ -235,7 +235,7 @@
     return find(stats.rows);
   });
   // Leaving Auswertung closes them and ends "Reihenfolge".
-  $effect(() => () => ((app.statOpen = null), (app.periodOpen = false), app.sorting === 'categories' && (app.sorting = null)));
+  $effect(() => () => ((app.statOpen = null), (app.statBack = []), (app.periodOpen = false), app.sorting === 'categories' && (app.sorting = null)));
 
   // Dragging a category by its grip (Vincent, 2026-12-08: "per Drag and Drop verschieben", on the phone too), in the
   // mode "Reihenfolge": on its level or into another branch; the levels it touches are numbered without gaps
@@ -403,7 +403,7 @@
             {:else}
               <span class="twist"></span>
             {/if}
-            <button class="open" aria-haspopup="dialog" onclick={() => (app.statOpen = rowKey(r))}>
+            <button class="open" aria-haspopup="dialog" onclick={() => ((app.statBack = []), (app.statOpen = rowKey(r)))}>
               <span class="name" class:numbered={!!nrWidth[r.depth]} style:--nr-w={nrWidth[r.depth] ? `${nrWidth[r.depth]}ch` : undefined}>{#if nrWidth[r.depth]}<span class="nr" class:changed={!!preview?.has(r.path)} data-testid="stat-nr">{r.rest ? '' : (preview?.get(r.path) ?? app.categoryNumbers.get(r.path) ?? '')}</span>{/if}{#if flat}<span class="lines" title={r.path}><span><CategoryName {app} path={r.path} name={r.name} /></span><span class="last" data-testid="stat-last">Letzte Buchung {(lastOf(r) ?? '').split('-').reverse().join('.')}</span></span>{:else}<span><CategoryName {app} path={r.path} name={r.name} mark={r.hidden} /></span>{/if}</span>
               <span class="num amount" class:income={r.cents > 0} data-testid="stat-value">{shown(r, parent)}</span>
             </button>

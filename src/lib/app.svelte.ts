@@ -171,6 +171,8 @@ export class App {
   filtering = $state.raw<(TableList & { key: ColumnKey }) | null>(null);
   /** Auswertung: the category whose bookings are shown on their own screen (its row key, see Stats.svelte). */
   statOpen = $state<string | null>(null);
+  /** The category screens statOpen was opened from (openStatFrom), the last one on top: closing returns there. */
+  statBack = $state.raw<string[]>([]);
   /** "Name & Nummer ändern": the category whose Name and number are being changed (from its screen in Auswertung). */
   renamingCategory = $state<string | null>(null);
   /** "Verschieben": the category being put under another parent (from its screen in Auswertung). */
@@ -815,7 +817,7 @@ export class App {
         // A category made again under the same name later is no Vorgang.
         ...(only ? [] : this.vorgaengeInside(path).map(({ category }): NewEntry => ({ type: 'categoryVorgang', category, state: null }))),
       ];
-      this.statOpen = null;
+      this.closeStat();
       this.selection = null;
       if (!entries.length) return;
       await f.record(entries);
@@ -833,7 +835,7 @@ export class App {
   vorgangProblem(path: string): string | null {
     if (!path.includes(CATEGORY_SEP)) return 'Nur eine Unterkategorie kann ein Vorgang sein.';
     const closed = this.archivedLevel(path);
-    if (closed) return closed === path ? 'Erst „Wieder öffnen“.' : `Abgeschlossen mit „${closed.split(CATEGORY_SEP).at(-1)}“.`;
+    if (closed) return closed === path ? 'Erst „Abgeschlossen“ ausschalten.' : `Abgeschlossen mit „${closed.split(CATEGORY_SEP).at(-1)}“.`;
     return null;
   }
 
@@ -845,16 +847,45 @@ export class App {
    */
   closeProblem(path: string): string | null {
     if (this.vorgangState(path) !== 'open') return 'Nur ein offener Vorgang lässt sich abschließen.';
-    if (this.vorgaengeInside(path).some((v) => !v.closed && categoryKey(v.category) !== categoryKey(path))) return 'Abschließen geht erst, wenn alle Vorgänge darunter abgeschlossen sind.';
-    const n = this.categoryUse(path).rules.length;
-    if (n) return `Abschließen geht nicht, solange ${n === 1 ? 'eine Regel' : `${n} Regeln`} hierher ${n === 1 ? 'führt' : 'führen'}.`;
+    const { vorgaenge, rules } = this.closeBlockers(path);
+    if (vorgaenge.length) return 'Abschließen geht erst, wenn alle Vorgänge darunter abgeschlossen sind.';
+    if (rules.length) return `Abschließen geht nicht, solange ${rules.length === 1 ? 'eine Regel' : `${rules.length} Regeln`} hierher ${rules.length === 1 ? 'führt' : 'führen'}.`;
     return null;
   }
 
   /**
-   * Marks a sub-category as a Vorgang ('open'), closes it ("Abschließen"), opens it again ("Wieder öffnen", 'open') or
-   * takes the mark away (null), as one step for "Rückgängig" (Vincent, 2026-12-08). Closing leaves its screen: closed,
-   * it leaves the tree unless "Vorgänge" shows the closed ones.
+   * What keeps a Vorgang from closing, by name, so its screen can say it at the switch and lead there (Vincent,
+   * 2026-12-08: "Abschließen ist ausgegraut. Warum?"): the open Vorgänge below it and the rules leading to it or below.
+   */
+  closeBlockers(path: string): { vorgaenge: string[]; rules: string[] } {
+    return {
+      vorgaenge: this.vorgaengeInside(path)
+        .filter((v) => !v.closed && categoryKey(v.category) !== categoryKey(path))
+        .map((v) => v.category),
+      rules: this.categoryUse(path).rules,
+    };
+  }
+
+  /**
+   * Opens another category's screen from this one (a Vorgang below that blocks closing); its back arrow, the back
+   * gesture and Escape return here (App-Präferenzen: back leads where one came from).
+   */
+  openStatFrom(path: string): void {
+    if (this.statOpen) this.statBack = [...this.statBack, this.statOpen];
+    this.statOpen = path;
+  }
+
+  /** Closes a category's screen: back to the one it was opened from, else to the tree. */
+  closeStat(): void {
+    this.statOpen = this.statBack.at(-1) ?? null;
+    this.statBack = this.statBack.slice(0, -1);
+  }
+
+  /**
+   * Marks a sub-category as a Vorgang ('open', switch "Vorgang"), closes it ('closed', switch "Abgeschlossen" on), opens
+   * it again ("Abgeschlossen" off, 'open') or takes the mark away (null), as one step for "Rückgängig" (Vincent,
+   * 2026-12-08). Closing leaves its screen (back to the one it was opened from): closed, it leaves the tree unless
+   * "Vorgänge" shows the closed ones.
    */
   async setVorgang(path: string, state: 'open' | 'closed' | null): Promise<void> {
     const now = this.vorgangState(path);
@@ -864,7 +895,7 @@ export class App {
     await this.guard(async () => {
       const f = this.folder!;
       if (state === 'closed') {
-        this.statOpen = null;
+        this.closeStat();
         this.selection = null;
       }
       await f.record([{ type: 'categoryVorgang', category: this.vorgaenge.get(categoryKey(path))?.category ?? path, state }]);
@@ -1101,7 +1132,10 @@ export class App {
       const entries = this.mergeEntries(path, into);
       this.mergingCategory = null;
       await this.folder!.record(entries);
-      if (this.statOpen === path) this.statOpen = this.archivedLevel(into) ? null : into;
+      if (this.statOpen === path) {
+        if (this.archivedLevel(into)) this.closeStat();
+        else this.statOpen = into;
+      }
       await this.saved();
     });
   }
