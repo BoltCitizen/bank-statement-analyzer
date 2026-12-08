@@ -115,15 +115,15 @@ describe('Letzte x', () => {
     const p = choicePeriod(c, few);
     expect(periodName(c, p, 0)).toBe('Letzte 5 Jahre');
     expect(periodName(c, choicePeriod(c, few, -1), -1)).toBe('3 Jahre');
-    expect(periodDates(c, p, few)).toBe('01.12.2023 – 30.11.2026 (3 Jahre, weniger Daten vorhanden)');
+    expect(periodDates(c, p, few)).toEqual({ range: '01.12.2023 – 30.11.2026', note: '3 Jahre, weniger Daten vorhanden' });
     const days = { ...c, last: { n: 30, unit: 'day' as const, end: 'latest' as const } };
-    expect(periodDates(days, choicePeriod(days, { ...half, first: '2026-12-01' }), { ...half, first: '2026-12-01' })).toBe('09.11.2026 – 08.12.2026 (weniger Daten vorhanden)');
+    expect(periodDates(days, choicePeriod(days, { ...half, first: '2026-12-01' }), { ...half, first: '2026-12-01' })).toEqual({ range: '09.11.2026 – 08.12.2026', note: 'weniger Daten vorhanden' });
     expect(periodName({ ...c, last: { n: 1, unit: 'month', end: 'month' } }, p, 0)).toBe('Letzter Monat');
     // The running month and its siblings went out (Vincent, 2026-12-08); a stored one becomes "Letzte".
     const m = normalizeChoice({ kind: 'month' });
     expect(periodName(m, choicePeriod(m, b), 0)).toBe('Letzte 5 Jahre');
     const all = normalizeChoice({ kind: 'all' });
-    expect(periodDates(all, choicePeriod(all, b), b)).toBe('15.01.2016 – 30.11.2026');
+    expect(periodDates(all, choicePeriod(all, b), b)).toEqual({ range: '15.01.2016 – 30.11.2026', note: '' });
   });
   it('reads a stored choice safely; the former "Letzte x Jahre" keeps its number', () => {
     expect(normalizeChoice({})).toEqual({ kind: 'last', last: { n: 5, unit: 'year', end: 'month' }, from: '', to: '' });
