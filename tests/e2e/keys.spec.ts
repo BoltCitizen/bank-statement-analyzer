@@ -150,6 +150,8 @@ test('H opens "Mehr", Escape closes the menu first, then ends the selection; N w
   await page.keyboard.press('Escape');
   await expect(menu).toBeHidden();
   await expect(page.getByTestId('selected-count')).toHaveText('1');
+  // Nachverfolgen lies under "Mehr" on a narrow window (Details is among the first three, Vincent 2026-12-08): H, then N.
+  await page.keyboard.press('h');
   await page.keyboard.press('n');
   const form = page.getByRole('dialog', { name: /Nachverfolgen · 1/ });
   await form.getByLabel('Notiz').fill('Beleg suchen');

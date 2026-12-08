@@ -47,7 +47,8 @@
     disabled: boolean;
     run: () => void;
   }
-  // Every action of this list, most used first. The set depends on the list only, never on what is selected (an
+  // Every action of this list, most used first; "Details" among the phone's first three, as a tap only marks (Vincent,
+  // 2026-12-08). The set depends on the list only, never on what is selected (an
   // action that doesn't apply is disabled), so nothing moves while selecting (Vincent, 2026-12-07).
   const actions = $derived.by(() => {
     const none = app.busy || !ids.length;
@@ -58,8 +59,8 @@
     const out: Action[] = [
       { icon: 'label', text: 'Manuell', k: KEY.manual, disabled: none, run: () => (app.pickingMany = ids) },
       { icon: 'rule', text: 'Regel', k: KEY.rule, disabled: none, run: () => (someRule ? (app.listing = { kind: 'rules', ids }) : onrule(ids)) },
-      { icon: 'flag', text: 'Nachverfolgen', k: KEY.followUp, disabled: none, run: () => (app.followingUp = ids) },
       { icon: 'receipt', text: 'Details', k: KEY.details, disabled: app.busy || !one, run: () => (app.picking = ids[0] ?? null) },
+      { icon: 'flag', text: 'Nachverfolgen', k: KEY.followUp, disabled: none, run: () => (app.followingUp = ids) },
     ];
     if (skip) out.push({ icon: 'skip', text: 'Überspringen', k: KEY.skip, disabled: !ids.length, run: () => app.skip(ids) });
     // The ones entered by hand, to change or delete them (Vincent, 2026-12-08).

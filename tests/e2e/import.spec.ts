@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { deviceLine, longPress, openWith, storeFiles } from './helpers';
+import { barAction, deviceLine, longPress, openWith, storeFiles } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 const HEAD = `"Girokonto";"DE123"\n"Zeitraum:";"01.01.2026 – 31.12.2026";\n"Kontostand vom 29.05.2026:";"9.999,99 €"\n""\n"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"\n`;
@@ -69,7 +69,7 @@ test('a rule\'s Nachverfolgen comes with the import for each transaction it newl
   expect(log).toContain('"note":"Beleg suchen","due":null,"rule":"r_pc_2"');
   // Erledigt, then a later statement with the same booking: the note does not come back.
   await longPress(page, rows.filter({ hasText: 'Kiosk Nord' }).getByRole('button'));
-  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Nachverfolgen' }).click();
+  await (await barAction(page, 'Nachverfolgen')).click();
   await page.getByRole('dialog', { name: /Nachverfolgen · 1/ }).getByRole('button', { name: 'Erledigt' }).click();
   await expect(rows.filter({ hasText: '⚑' })).toHaveCount(0);
   await page.getByTestId('csv-input').setInputFiles(file('b.csv', HEAD + line('01.03.26', 'Kiosk Nord', 'a', '-5', 'DE1') + line('02.03.26', 'Bäcker', 'b', '-3', 'DE2') + line('03.03.26', 'Kiosk Süd', 'c', '-4', 'DE3')));

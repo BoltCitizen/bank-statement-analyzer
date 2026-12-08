@@ -13,9 +13,8 @@ async function start(page: Page) {
 test('follow-up from the selection; the details only show it; the filter shows open ones until Erledigt', async ({ page }) => {
   await start(page);
   const row = page.getByTestId('tx').filter({ hasText: 'Firma/Ausland' });
-  const bar = page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' });
   await longPress(page, row.getByRole('button'));
-  await bar.getByRole('button', { name: 'Nachverfolgen' }).click();
+  await (await barAction(page, 'Nachverfolgen')).click();
   const form = page.getByRole('dialog', { name: /Nachverfolgen · 1/ });
   await expect(form.getByLabel('Notiz')).toBeFocused(); // ready to type (Vincent, 2026-12-08)
   await form.getByLabel('Notiz').fill('Beleg suchen');
@@ -35,7 +34,7 @@ test('follow-up from the selection; the details only show it; the filter shows o
   await page.getByRole('button', { name: /Nachverfolgen · 1/ }).click();
   await expect(page.getByTestId('tx')).toHaveCount(1);
   await longPress(page, page.getByTestId('tx').getByRole('button'));
-  await bar.getByRole('button', { name: 'Nachverfolgen' }).click();
+  await (await barAction(page, 'Nachverfolgen')).click();
   await form.getByRole('button', { name: 'Erledigt' }).click();
   await expect(page.getByTestId('tx')).toHaveCount(5);
   await expect(page.getByRole('button', { name: /Nachverfolgen ·/ })).toHaveCount(0);
@@ -110,8 +109,7 @@ test('"Nachverfolgen" in the selection bar sets one note for all selected; Erled
   const rows = page.getByTestId('tx');
   await longPress(page, rows.nth(1).getByRole('button'));
   await rows.nth(2).getByRole('button').click();
-  const bar = page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' });
-  await bar.getByRole('button', { name: 'Nachverfolgen' }).click();
+  await (await barAction(page, 'Nachverfolgen')).click();
   const layer = page.getByRole('dialog', { name: /Nachverfolgen · 2/ });
   await layer.getByLabel('Notiz').fill('Beleg prüfen');
   await layer.getByRole('button', { name: 'Speichern' }).click();
