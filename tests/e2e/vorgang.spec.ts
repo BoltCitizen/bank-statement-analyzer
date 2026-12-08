@@ -40,54 +40,57 @@ async function openHoliday(page: Page) {
   return page.getByRole('dialog', { name: 'Urlaub' });
 }
 
-/** A box in whole pixels: text in its own span may be a hundredth of a pixel wider. */
-const px = (b: { x: number; y: number; width: number; height: number } | null) => b && { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height) };
-
-/** Marks the trip as a Vorgang and closes it ("Abschließen"); its screen closes. */
+/** Marks the trip as a Vorgang and closes it (switch "Abgeschlossen"); its screen closes. */
 async function closeTrip(page: Page) {
   const screen = await openTrip(page);
   await screen.getByTestId('vorgang-switch').click();
-  await expect(screen.getByTestId('vorgang-state')).toHaveText('offen');
-  await screen.getByRole('button', { name: 'Abschließen' }).click();
+  await expect(screen.getByTestId('vorgang-switch')).toHaveAttribute('aria-checked', 'true');
+  await screen.getByTestId('closed-switch').click();
   await expect(screen).toBeHidden();
   return screen;
 }
 
-test('a Vorgang is closed with "Abschließen": hidden in Auswertung, its sum stays in the Oberkategorie; "Vorgänge" shows it, one step', async ({ page }) => {
+test('a Vorgang is closed with the switch "Abgeschlossen": hidden in Auswertung, its sum stays in the Oberkategorie; "Vorgänge" shows it, one step', async ({ page }) => {
   let screen = await openTrip(page);
   const rows = page.getByTestId('stat-row');
   const urlaub = rows.filter({ hasText: 'Urlaub' });
   const before = await urlaub.getByTestId('stat-value').textContent();
   await expect(page.getByTestId('stats-vorgaenge')).toHaveCount(0); // no Vorgang yet
-  // Only a Vorgang can be closed: the switch makes one, open.
-  await expect(screen.getByRole('button', { name: 'Abschließen' })).toBeDisabled();
-  await expect(screen.getByTestId('vorgang-switch')).toHaveAttribute('aria-checked', 'false');
-  // "Abschließen" stands right under the switch, not in the footer (Vincent, 2026-12-08: he did not find it there).
-  await expect(screen.locator('footer').getByTestId('close-vorgang')).toHaveCount(0);
+  // Two switches, one under the other (Vincent, 2026-12-08): "Vorgang" makes one, open; "Abgeschlossen" closes it.
+  const closed = screen.getByRole('switch', { name: 'Abgeschlossen' });
+  await expect(closed).toBeDisabled();
+  await expect(closed).toHaveAttribute('aria-checked', 'false');
+  await expect(screen.getByRole('switch', { name: 'Vorgang' })).toHaveAttribute('aria-checked', 'false');
   const switchBox = (await screen.getByTestId('vorgang-switch').boundingBox())!;
-  const closeBox = (await screen.getByTestId('close-vorgang').boundingBox())!;
-  expect(closeBox.y - (switchBox.y + switchBox.height)).toBeGreaterThanOrEqual(0);
-  expect(closeBox.y - (switchBox.y + switchBox.height)).toBeLessThan(24);
+  const closeBox = (await closed.boundingBox())!;
+  expect(closeBox.y).toBeGreaterThan(switchBox.y + switchBox.height);
+  expect(closeBox.x).toBe(switchBox.x);
   await screen.getByTestId('vorgang-switch').click();
   await expect(screen.getByTestId('vorgang-switch')).toHaveAttribute('aria-checked', 'true');
-  await expect(screen.getByTestId('vorgang-state')).toHaveText('offen');
-  await expect(screen.getByRole('button', { name: 'Abschließen' })).toBeEnabled();
+  await expect(closed).toBeEnabled();
+  await expect(screen.getByTestId('vorgang-why')).toHaveCount(0); // nothing keeps it from closing
   // Nothing moved when the state changed.
-  expect(px(await screen.getByTestId('vorgang-switch').boundingBox())).toEqual(px(switchBox));
-  expect(px(await screen.getByTestId('close-vorgang').boundingBox())).toEqual(px(closeBox));
+  expect(await screen.getByTestId('vorgang-switch').boundingBox()).toEqual(switchBox);
+  expect(await closed.boundingBox()).toEqual(closeBox);
   await expect(screen.locator('h1 [data-vorgang="open"]')).toHaveText('Teneriffa 2026');
   await screen.getByRole('button', { name: 'Zurück' }).click();
   // A Vorgang above an open one closes only after it (Vincent, 2026-12-08: nothing closed by mistake).
   let holiday = await openHoliday(page);
   await holiday.getByTestId('vorgang-switch').click();
-  await expect(holiday.getByRole('button', { name: 'Abschließen' })).toBeDisabled();
-  await expect(holiday.getByTestId('statcat-status')).toContainText('Abschließen geht erst, wenn alle Vorgänge darunter abgeschlossen sind.');
+  await expect(holiday.getByTestId('closed-switch')).toBeDisabled();
+  // Why, right under it, leading there (Vincent, 2026-12-08: "Abschließen ist ausgegraut. Warum?"); back returns here.
+  const why = holiday.getByTestId('vorgang-why');
+  await expect(why).toHaveText('Abschließen geht erst, wenn der Vorgang „Teneriffa 2026“ darunter abgeschlossen ist.');
+  await why.getByRole('button', { name: '„Teneriffa 2026“' }).click();
+  await expect(screen).toBeVisible();
+  await screen.getByRole('button', { name: 'Zurück' }).click();
+  await expect(holiday).toBeVisible();
   await holiday.getByTestId('vorgang-switch').click();
   await expect(holiday.getByTestId('vorgang-switch')).toHaveAttribute('aria-checked', 'false');
   await holiday.getByRole('button', { name: 'Zurück' }).click();
 
   screen = await openTrip(page);
-  await screen.getByRole('button', { name: 'Abschließen' }).click();
+  await screen.getByTestId('closed-switch').click();
   await expect(screen).toBeHidden();
   // Not shown separately any more; Urlaub keeps the sum and has no sub-categories left to open.
   await expect(rows.filter({ hasText: 'Teneriffa' })).toHaveCount(0);
@@ -108,13 +111,13 @@ test('a Vorgang is closed with "Abschließen": hidden in Auswertung, its sum sta
   await expect(page.getByTestId('collapse-all')).toBeDisabled();
   await expect(trip.getByTestId('stat-last')).toHaveText(/^Letzte Buchung \d\d\.\d\d\.\d{4}$/);
   await trip.getByRole('button', { name: /Teneriffa 2026/ }).click();
-  await expect(screen.getByTestId('vorgang-state')).toHaveText('abgeschlossen');
+  await expect(screen.getByTestId('closed-switch')).toHaveAttribute('aria-checked', 'true');
+  await expect(screen.getByTestId('vorgang-switch')).toHaveAttribute('aria-checked', 'true');
   await expect(screen.getByTestId('vorgang-switch')).toBeDisabled();
-  const reopenBox = await screen.getByTestId('close-vorgang').boundingBox();
-  await screen.getByRole('button', { name: 'Wieder öffnen' }).click();
-  await expect(screen.getByTestId('vorgang-state')).toHaveText('offen');
-  // The button keeps its place and width with the other text.
-  expect(px(await screen.getByTestId('close-vorgang').boundingBox())).toEqual(px(reopenBox));
+  // Switched off, it is open again; the screen stays.
+  await screen.getByTestId('closed-switch').click();
+  await expect(screen.getByTestId('closed-switch')).toHaveAttribute('aria-checked', 'false');
+  await expect(screen.getByTestId('vorgang-switch')).toBeEnabled();
   await screen.getByRole('button', { name: 'Zurück' }).click();
   await expect(trip.locator('[data-vorgang="open"]')).toHaveText('Teneriffa 2026');
   // Rückgängig takes the step back: closed again.
@@ -134,8 +137,16 @@ test('lists mark a Vorgang, open or closed; "Manuell" offers a closed one only a
   await rows.filter({ hasText: 'Wohnen' }).getByRole('button', { name: /Wohnen/ }).click();
   const wohnen = page.getByRole('dialog', { name: 'Wohnen' });
   await wohnen.getByTestId('vorgang-switch').click();
-  await expect(wohnen.getByRole('button', { name: 'Abschließen' })).toBeDisabled();
-  await expect(wohnen.getByTestId('statcat-status')).toContainText('Abschließen geht nicht, solange eine Regel hierher führt.');
+  await expect(wohnen.getByTestId('closed-switch')).toBeDisabled();
+  // The rule is named under the switch and opens in its editor; closing it comes back here.
+  const why = wohnen.getByTestId('vorgang-why');
+  await expect(why).toHaveText('Abschließen geht nicht, solange Regel 1 hierher führt.');
+  await why.getByRole('button', { name: 'Regel 1' }).click();
+  const ruleEditor = page.getByRole('dialog', { name: /^Regel \d+$/ });
+  await expect(ruleEditor).toBeVisible();
+  await ruleEditor.getByRole('button', { name: 'Schließen' }).click();
+  await expect(ruleEditor).toBeHidden();
+  await expect(wohnen).toBeVisible();
   await wohnen.getByRole('button', { name: 'Zurück' }).click();
 
   // An open Vorgang in the list: the path above as usual, the Vorgang with its symbol in its own colour (not the grey
