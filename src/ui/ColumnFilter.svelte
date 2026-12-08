@@ -1,6 +1,6 @@
 <script lang="ts">
   import DialogFooter from './DialogFooter.svelte';
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { COLUMN, choiceValues, emptyFilter, isActive, type Filter } from '../lib/table';
   import { parseAmountInput } from '../lib/rules/chips';
@@ -16,6 +16,9 @@
   function apply() {
     app.setListFilter(list, key, $state.snapshot(f) as Filter);
   }
+  // The text field has the cursor at once, like Nachverfolgen's Notiz (autofocus does nothing when a button had the focus).
+  let textInput = $state<HTMLInputElement>();
+  onMount(() => textInput?.focus());
   function close() {
     app.filtering = null;
   }
@@ -70,8 +73,7 @@
       {#if f.kind === 'text'}
         <label class="field">
           <span>Enthält</span>
-          <!-- svelte-ignore a11y_autofocus -->
-          <input bind:value={f.text} oninput={apply} autocomplete="off" placeholder="alle" autofocus onkeydown={(e) => e.key === 'Enter' && close()} />
+          <input bind:this={textInput} bind:value={f.text} oninput={apply} autocomplete="off" placeholder="alle" onkeydown={(e) => e.key === 'Enter' && close()} />
         </label>
       {:else if f.kind === 'amount'}
         <div class="btns" role="radiogroup" aria-label="Vorzeichen">
