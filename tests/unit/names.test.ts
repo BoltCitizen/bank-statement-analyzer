@@ -1,26 +1,42 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalName, nameKey, normalizeName } from '../../src/lib/names';
+import { canonicalCategory, canonicalName, categoryKey, legacyNormalizeCategory, nameKey, normalizeCategory, normalizeName } from '../../src/lib/names';
 
-describe('normalizeName', () => {
+describe('normalizeName (Vincent, 2026-12-08: case and spaces as typed)', () => {
   it.each([
     ['lebensmittel', 'Lebensmittel'],
-    ['ÖPNV abo', 'Öpnv-Abo'],
-    ['kh_salat', 'Kh-Salat'],
-    ['  auto -  versicherung ', 'Auto-Versicherung'],
+    ['BVE', 'BVE'],
+    ['Sport & Gesundheit', 'Sport & Gesundheit'],
+    ['  sport  &   Gesundheit ', 'Sport & Gesundheit'],
+    ['ÖPNV abo', 'ÖPNV abo'],
+    ['KH-Salat', 'KH-Salat'],
     ['straße', 'Straße'],
   ])('%s → %s', (input, out) => expect(normalizeName(input)).toBe(out));
 
   it('compares ignoring case', () => expect(nameKey('ÖPNV-ABO')).toBe(nameKey('öpnv abo')));
+  it('a space, a hyphen and an underscore compare the same', () => {
+    expect(nameKey('Sport & Gesundheit')).toBe(nameKey('Sport-&-Gesundheit'));
+    expect(nameKey('kh_salat')).toBe(nameKey('KH-Salat'));
+    expect(nameKey('Sport')).not.toBe(nameKey('Sportgesundheit'));
+  });
 
-  it('takes the spelling of an existing name', () =>
-    expect(canonicalName('öpnv abo', ['Lebensmittel', 'Öpnv-Abo'])).toBe('Öpnv-Abo'));
+  it('takes the spelling of an existing name', () => expect(canonicalName('öpnv abo', ['Lebensmittel', 'ÖPNV-Abo'])).toBe('ÖPNV-Abo'));
 });
 
-import { canonicalCategory, normalizeCategory } from '../../src/lib/names';
-
 describe('categories', () => {
-  it('normalizes every level', () => expect(normalizeCategory('ausgaben ·  öpnv abo')).toBe('Ausgaben · Öpnv-Abo'));
-  it('keeps the spelling of an existing one', () =>
-    expect(canonicalCategory('AUSGABEN·öpnv-abo', ['Ausgaben · Öpnv-Abo'])).toBe('Ausgaben · Öpnv-Abo'));
+  it('tidies every level', () => expect(normalizeCategory('ausgaben ·  Sport  &  Gesundheit')).toBe('Ausgaben · Sport & Gesundheit'));
+  it('keeps the spelling of an existing one', () => expect(canonicalCategory('AUSGABEN·bve', ['Ausgaben · BVE'])).toBe('Ausgaben · BVE'));
+  it('the old hyphenated spelling is the same category', () =>
+    expect(categoryKey('Freizeit · Sport & Gesundheit')).toBe(categoryKey('Freizeit · Sport-&-Gesundheit')));
   it('drops empty levels', () => expect(normalizeCategory(' · Miete · ')).toBe('Miete'));
+});
+
+describe('legacyNormalizeCategory (log format 1, never changes)', () => {
+  it.each([
+    ['ausgaben ·  öpnv abo', 'Ausgaben · Öpnv-Abo'],
+    ['kh_salat', 'Kh-Salat'],
+    ['  auto -  versicherung ', 'Auto-Versicherung'],
+    ['Freizeit · Sport & Gesundheit', 'Freizeit · Sport-&-Gesundheit'],
+    ['BVE', 'Bve'],
+    ['Expenses · Card purchase', 'Expenses · Card-Purchase'],
+  ])('%s → %s', (input, out) => expect(legacyNormalizeCategory(input)).toBe(out));
 });

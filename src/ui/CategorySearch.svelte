@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { App } from '../lib/app.svelte';
   import { CATEGORY_SEP } from '../lib/names';
-  import { deeperOptions, exactCategory, pathParts, searchCategories, similarCategories, typedPath } from '../lib/catsearch';
+  import { deeperOptions, exactCategory, looksLikeNumber, numberMatches, numberQuery, pathParts, searchCategories, similarCategories, typedPath } from '../lib/catsearch';
   import Icon from './Icon.svelte';
   import { onMount } from 'svelte';
   /**
@@ -12,6 +12,9 @@
    * with its new levels marked, and a near miss is offered first as "Meintest du …?".
    * Always its own screen (Material search view): the field has the keyboard when it opens; a tap on a
    * level or a category puts the keyboard away until the field is tapped again (Vincent, 2026-12-07).
+   * Every category shows its number, and a typed number chooses it, like the Python app (Vincent, 2026-12-08:
+   * "Zahlen kürzel für schnellere Eingabe"): "1.2" lists 1.2 and what is below it, Enter takes the first;
+   * "1.2 Strom" (or "1.2 > Strom") names a category below 1.2. Numbers are always the whole tree's, also in a level.
    */
   let {
     app,
@@ -29,7 +32,14 @@
   // The open level (its names) and what is typed below it.
   let node = $state<string[]>([]);
   let text = $state('');
-  const query = $derived(node.length ? `${node.join(' > ')} > ${text}` : text);
+  const known = $derived(app.knownCategories);
+  const numbers = $derived(app.categoryNumbers);
+  // A typed number: only the number lists its category and those below it; with a name after it, that name below it.
+  const num = $derived(numberQuery(text, numbers));
+  const byNumber = $derived(!!num?.path && !num.rest);
+  const badNumber = $derived(!!num && !num.path);
+  const pathQuery = (path: string) => `${path.split(CATEGORY_SEP).join(' > ')} > `;
+  const query = $derived(num?.path && num.rest ? pathQuery(num.path) + num.rest : node.length ? `${node.join(' > ')} > ${text}` : text);
   let input = $state<HTMLInputElement>();
   onMount(() => {
     input?.focus();
@@ -40,15 +50,16 @@
     };
     return () => (app.categoryUp = null);
   });
-  const known = $derived(app.knownCategories);
 
-  const typed = $derived(typedPath(query));
-  const exact = $derived(exactCategory(query, known));
-  const matches = $derived(searchCategories(query, known).slice(0, 60).map((m) => m.category));
-  const similar = $derived(typed && !exact && text.trim() ? similarCategories(query, known).slice(0, 2) : []);
-  const deeper = $derived(deeperOptions(query, known));
-  // "Neue Kategorie": what is typed, under the open level, unless it exists.
-  const fresh = $derived(text.trim() && typed && !exact ? typed : null);
+  const typed = $derived(byNumber || badNumber ? null : typedPath(query));
+  const exact = $derived(byNumber ? (known.includes(num!.path!) ? num!.path : null) : badNumber ? null : exactCategory(query, known));
+  const matches = $derived(
+    badNumber ? [] : byNumber ? numberMatches(num!.nr, numbers, known).slice(0, 60) : searchCategories(query, known).slice(0, 60).map((m) => m.category),
+  );
+  const similar = $derived(typed && !exact && !byNumber && text.trim() ? similarCategories(query, known).slice(0, 2) : []);
+  const deeper = $derived(badNumber ? [] : deeperOptions(byNumber ? pathQuery(num!.path!) : query, known));
+  // "Neue Kategorie": what is typed, under the open level, unless it exists; a new level is never a number.
+  const fresh = $derived(text.trim() && typed && !exact && !pathParts(typed, known).some((p) => p.isNew && looksLikeNumber(p.name)) ? typed : null);
   const parts = $derived(fresh ? pathParts(fresh, known) : []);
   function pick(c: string | null) {
     input?.blur();
@@ -117,7 +128,7 @@
   <input
     bind:this={input}
     bind:value={text}
-    placeholder={node.length ? `In ${node.at(-1)} suchen oder neu` : 'Suchen oder neu, Ebenen mit >'}
+    placeholder={node.length ? `In ${node.at(-1)} suchen oder neu` : 'Nummer, Suche oder neu, Ebenen mit >'}
     autocomplete="off"
     data-search
     role="combobox"
@@ -140,13 +151,13 @@
   {#if deeper.length}
     <div class="deeper" role="group" aria-label="Ebene">
       {#each deeper as d (d.name)}
-        <button class="lvl" onmousedown={noSel} onclick={() => level(d)}>{d.leaf ? d.name : `${d.name} ›`}</button>
+        <button class="lvl" onmousedown={noSel} onclick={() => level(d)}>{#if numbers.get(d.path)}<span class="nr">{numbers.get(d.path)}</span>{' '}{/if}{d.leaf ? d.name : `${d.name} ›`}</button>
       {/each}
     </div>
   {/if}
   <ul id="cs-options" aria-label="Kategorien">
     {#each matches as c, i (c)}
-      <li><button id="cs-opt-{i}" class="item" class:selected={current === c} class:active={active === i} onmousedown={noSel} onclick={() => pick(c)}>{c}</button></li>
+      <li><button id="cs-opt-{i}" class="item" class:selected={current === c} class:active={active === i} onmousedown={noSel} onclick={() => pick(c)}>{#if numbers.get(c)}<span class="nr">{numbers.get(c)}</span>{' '}{/if}{c}</button></li>
     {/each}
     {#if similar.length}
       <li class="hint" data-testid="meintest-du">
@@ -158,7 +169,7 @@
       </li>
     {/if}
     {#if !matches.length && !similar.length}
-      <li class="muted empty">Keine Kategorie passt.</li>
+      <li class="muted empty">{badNumber ? `Keine Kategorie hat die Nummer ${num?.nr}.` : 'Keine Kategorie passt.'}</li>
     {/if}
   </ul>
 </div>
@@ -204,6 +215,9 @@
     background: var(--md-primary);
     color: var(--md-on-primary);
     border-color: transparent;
+  }
+  .item.selected .nr {
+    color: inherit;
   }
   .list {
     padding: 8px 0;

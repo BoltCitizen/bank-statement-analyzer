@@ -26,6 +26,12 @@ input {
   font-family: var(--md-font-number);
   font-variant-numeric: tabular-nums;
 }
+/* A category's number ("1.2", like the Python app's tree ids): typed to choose it, shown before its name. */
+.nr {
+  font-family: var(--md-font-number);
+  font-variant-numeric: tabular-nums;
+  color: var(--md-on-surface-variant);
+}
 .box {
   background: var(--md-surface-container-low);
   border-radius: var(--md-shape-card);

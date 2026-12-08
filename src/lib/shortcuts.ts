@@ -25,7 +25,7 @@ export const KEY = {
   /** Übersprungene zurückholen. */
   unskip: 'Z',
   neverGroup: 'G',
-  /** Ändern (a hand-entered transaction). */
+  /** Ändern: a hand-entered transaction, a category's Name (Statistik). */
   edit: 'Ä',
   /** Löschen: hand-entered transactions, rules, cases. */
   delete: 'L',

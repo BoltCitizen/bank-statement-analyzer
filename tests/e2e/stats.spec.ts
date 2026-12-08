@@ -153,3 +153,35 @@ test('the last x years: whole years of full months, fewer when there is less dat
   await page.getByRole('radio', { name: 'Letzte' }).click();
   await expect(page.getByTestId('years')).toHaveValue('1');
 });
+
+test('"Ändern" gives a category a new Name; its rules and manual categorizations move along, one step', async ({ page }) => {
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + rule }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
+  await expect(page.getByTestId('tx')).toHaveCount(5);
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Statistik' }).click();
+  await page.getByRole('radio', { name: 'Alles' }).click();
+  const rows = page.getByTestId('stat-row');
+  // Numbers like the Python app's tree ids.
+  await expect(rows.first().locator('.nr')).toHaveText('1');
+  await rows.first().getByRole('button').first().click();
+  await expect(rows.nth(1).locator('.nr')).toHaveText('1.1');
+  await rows.nth(1).getByRole('button').first().click();
+  const screen = page.getByRole('dialog', { name: 'Wohnen' });
+  await screen.getByRole('button', { name: 'Ändern' }).click();
+  const rename = page.getByRole('dialog', { name: 'Kategorie ändern' });
+  const name = rename.getByLabel('Name');
+  await expect(name).toHaveValue('Wohnen');
+  await expect(rename.getByRole('button', { name: 'Speichern' })).toBeDisabled();
+  await name.fill('1.2');
+  await expect(rename.getByTestId('rename-status')).toHaveText('Ein Name beginnt nicht mit einer Nummer wie „1.2“.');
+  await name.fill('Wohnen & Energie');
+  await expect(rename.getByTestId('rename-status')).toHaveText('Ändert 0 manuelle Zuordnungen und 1 Regel.');
+  await rename.getByRole('button', { name: 'Speichern' }).click();
+  await expect(rename).toBeHidden();
+  await expect(page.getByRole('dialog', { name: 'Wohnen & Energie' })).toContainText('Ausgaben · Wohnen & Energie');
+  await page.getByRole('dialog', { name: 'Wohnen & Energie' }).getByRole('button', { name: 'Zurück' }).click();
+  await expect(rows.nth(1)).toContainText('Wohnen & Energie');
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(rows.nth(1)).toContainText('Wohnen');
+  await expect(rows.nth(1)).not.toContainText('Energie');
+});

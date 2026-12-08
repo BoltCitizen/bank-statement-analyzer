@@ -234,7 +234,7 @@
               <span class="twist"></span>
             {/if}
             <button class="open" aria-haspopup="dialog" onclick={() => (app.statOpen = rowKey(r))}>
-              <span class="name">{r.name}</span>
+              <span class="name"><span>{#if !r.rest && app.categoryNumbers.get(r.path)}<span class="nr">{app.categoryNumbers.get(r.path)}</span>{' '}{/if}{r.name}</span></span>
               <span class="num amount" class:income={r.cents > 0} data-testid="stat-value">{shown(r, parent)}</span>
             </button>
           </div>

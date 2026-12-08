@@ -7,7 +7,8 @@ import { FormatError } from './dkb/statement';
 import { virtualTransactions, type Transaction } from './transactions';
 import type { TxState } from './log/merge';
 import type { NewEntry } from './log/types';
-import { CATEGORY_SEP, canonicalCategory } from './names';
+import { CATEGORY_SEP, canonicalCategory, categoryKey, normalizeName } from './names';
+import { categoryNumbers, looksLikeNumber } from './catsearch';
 import { planMigration, type MigrationPlan } from './migration';
 import { CSV_FOLDER_ERROR, findCsv } from './store/csvguard';
 import { caseOf, caseView, type CaseView } from './cases';
@@ -90,6 +91,8 @@ export class App {
   groupIgnored = $state.raw<Map<string, { column: string; value: string }>>(new Map());
   /** All categories in use, sorted. */
   knownCategories = $state.raw<string[]>([]);
+  /** Number of every category and level ("1.2"), like the Python app's tree ids; derived, never stored. */
+  categoryNumbers = $state.raw<Map<string, string>>(new Map());
   /** Category per transaction after manual choices and rules. */
   effective = $state.raw<Map<string, Effective>>(new Map());
   rules = $state.raw<CompiledRule[]>([]);
@@ -145,6 +148,8 @@ export class App {
   filtering = $state.raw<(TableList & { key: ColumnKey }) | null>(null);
   /** Statistik: the category whose bookings are shown on their own screen (its row key, see Stats.svelte). */
   statOpen = $state<string | null>(null);
+  /** "Kategorie ändern": the category whose Name is being changed (from its Statistik screen). */
+  renamingCategory = $state<string | null>(null);
   /**
    * Filters per list. Every list has the same table (Vincent, 2026-12-07) but filters its own rows:
    * Umsätze ("tx") keeps its filters in the stored view, the other lists for this session.
@@ -337,6 +342,7 @@ export class App {
     for (const c of this.categories.values()) if (c.category) cats.add(c.category);
     for (const r of this.rules) cats.add(r.entry.category);
     this.knownCategories = [...cats].sort((a, b) => a.localeCompare(b, 'de'));
+    this.categoryNumbers = categoryNumbers(this.knownCategories);
   }
 
   /** Reads a picked statement. Writes at once unless some rows need the user's choice. */
@@ -761,6 +767,59 @@ export class App {
       ];
       this.statOpen = null;
       this.selection = null;
+      if (!entries.length) return;
+      await f.record(entries);
+      await this.saved();
+    });
+  }
+
+  /**
+   * Why a category can't get this Name, or null. A Name is one level (no "·" or ">"), never a number (those choose a
+   * category, "1.2") and not the Name of another category on the same level; only its spelling may change ("Bve" → "BVE").
+   */
+  renameProblem(path: string, name: string): string | null {
+    const clean = normalizeName(name);
+    if (!clean) return 'Name fehlt.';
+    if (/[·>]/.test(clean)) return 'Nur der Name dieser Ebene, ohne „·“ und „>“.';
+    if (looksLikeNumber(clean)) return 'Ein Name beginnt nicht mit einer Nummer wie „1.2“.';
+    const parent = path.includes(CATEGORY_SEP) ? path.slice(0, path.lastIndexOf(CATEGORY_SEP)) : '';
+    const next = parent ? parent + CATEGORY_SEP + clean : clean;
+    if (categoryKey(next) !== categoryKey(path) && [...this.categoryNumbers.keys()].some((c) => categoryKey(c) === categoryKey(next))) return `„${next}“ gibt es schon.`;
+    return null;
+  }
+
+  /**
+   * "Ändern" of a category (Vincent, 2026-12-08: names keep case and spaces, so old names must get their spelling):
+   * a new Name for its level. Everything that names it or a sub-category moves along, as one undoable step: manual
+   * categorizations (with their Kommentar), rules and notes. A category exists only through its uses, so nothing else
+   * is stored. Its number may change, as it follows the alphabet.
+   */
+  async renameCategory(path: string, name: string): Promise<void> {
+    if (this.renameProblem(path, name)) return;
+    await this.guard(async () => {
+      const f = this.folder!;
+      const parent = path.includes(CATEGORY_SEP) ? path.slice(0, path.lastIndexOf(CATEGORY_SEP)) : '';
+      const next = parent ? parent + CATEGORY_SEP + normalizeName(name) : normalizeName(name);
+      this.renamingCategory = null;
+      if (next === path) return;
+      const moved = (c: string | null | undefined): string | null => (c && (c === path || c.startsWith(path + CATEGORY_SEP)) ? next + c.slice(path.length) : null);
+      const entries: NewEntry[] = [];
+      for (const [tx, t] of f.state.tx) {
+        const to = moved(t.category);
+        if (!to) continue;
+        const comment = f.state.comments.get(tx);
+        entries.push({ type: 'categorize', tx, category: to, prev: t.by, ...(comment ? { comment } : {}) });
+      }
+      for (const { rule, when, category, comment, note, followUp, pos } of f.state.rules) {
+        const to = moved(category);
+        if (to) entries.push({ type: 'rule', rule, when, category: to, comment, ...(note ? { note } : {}), ...(followUp ? { followUp } : {}), pos });
+      }
+      for (const [category, note] of f.state.categoryNotes) {
+        const to = moved(category);
+        if (!to) continue;
+        entries.push({ type: 'categoryNote', category, note: '' }, { type: 'categoryNote', category: to, note });
+      }
+      if (this.statOpen === path) this.statOpen = next;
       if (!entries.length) return;
       await f.record(entries);
       await this.saved();
