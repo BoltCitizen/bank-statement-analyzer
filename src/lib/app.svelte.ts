@@ -7,11 +7,12 @@ import { FormatError } from './dkb/statement';
 import { virtualTransactions, type Transaction } from './transactions';
 import type { TxState } from './log/merge';
 import type { NewEntry } from './log/types';
-import { CATEGORY_SEP, canonicalCategory } from './names';
+import { CATEGORY_SEP, canonicalCategory, categoryKey, normalizeName } from './names';
+import { categoryNumbers, looksLikeNumber } from './catsearch';
 import { planMigration, type MigrationPlan } from './migration';
 import { CSV_FOLDER_ERROR, findCsv } from './store/csvguard';
 import { caseOf, caseView, type CaseView } from './cases';
-import type { CaseEntry } from './log/types';
+import type { CaseEntry, RuleEntry } from './log/types';
 import { compileRules, effectiveCategories, type CompiledRule, type Effective } from './rules/apply';
 import { whenLabel } from './rules/chips';
 import { DEFAULT_GROUP_SETTINGS, suggestCondition, type GroupColumn, type GroupMode, type GroupSettings } from './group';
@@ -90,6 +91,8 @@ export class App {
   groupIgnored = $state.raw<Map<string, { column: string; value: string }>>(new Map());
   /** All categories in use, sorted. */
   knownCategories = $state.raw<string[]>([]);
+  /** Number of every category and level ("1.2"), like the Python app's tree ids; derived, never stored. */
+  categoryNumbers = $state.raw<Map<string, string>>(new Map());
   /** Category per transaction after manual choices and rules. */
   effective = $state.raw<Map<string, Effective>>(new Map());
   rules = $state.raw<CompiledRule[]>([]);
@@ -116,6 +119,11 @@ export class App {
   /** Rules the app proposes from manual categorizations; none counts before "Übernehmen". */
   /** Selected rules in selection mode (long press), or null outside it. */
   selection = $state.raw<Set<string> | null>(null);
+  /**
+   * A list for the selected transactions, from the selection bar (Vincent, 2026-12-08): the rules that decide them,
+   * the ones categorized by hand, or the ones entered by hand. Each is changed or deleted there.
+   */
+  listing = $state.raw<{ kind: 'rules' | 'manual' | 'virtual'; ids: string[] } | null>(null);
   /** Transactions each rule decides (manual choices and earlier rules win). */
   ruleCounts = $state.raw<Map<string, number>>(new Map());
   /** All notes per transaction, merged into one text (column "Kommentar"). */
@@ -145,6 +153,8 @@ export class App {
   filtering = $state.raw<(TableList & { key: ColumnKey }) | null>(null);
   /** Auswertung: the category whose bookings are shown on their own screen (its row key, see Stats.svelte). */
   statOpen = $state<string | null>(null);
+  /** "Kategorie ändern": the category whose Name is being changed (from its Auswertung screen). */
+  renamingCategory = $state<string | null>(null);
   /** Auswertung: the screen "Zeitraum" is open (Vincent, 2026-12-08: the period is chosen on its own screen). */
   periodOpen = $state(false);
   /**
@@ -339,6 +349,7 @@ export class App {
     for (const c of this.categories.values()) if (c.category) cats.add(c.category);
     for (const r of this.rules) cats.add(r.entry.category);
     this.knownCategories = [...cats].sort((a, b) => a.localeCompare(b, 'de'));
+    this.categoryNumbers = categoryNumbers(this.knownCategories);
   }
 
   /** Reads a picked statement. Writes at once unless some rows need the user's choice. */
@@ -390,10 +401,19 @@ export class App {
    * Nachverfolgen note (Vincent, 2026-12-07: both must be possible before the transactions leave Kategorisieren).
    * One undoable step; closes the picker and ends the selection.
    */
-  /** "Manuell entfernen": the selected ones lose their manual category in one step; a rule or none applies again. */
-  async uncategorizeMany(ids: string[]): Promise<void> {
-    const manual = ids.filter((id) => !!this.folder?.state.tx.get(id)?.category);
-    await this.categorizeMany(manual, null);
+  /** "Löschen" in the list "Manuell": these lose their manual category in one step; a rule or none applies again. */
+  async deleteManual(ids: Iterable<string>): Promise<void> {
+    await this.guard(async () => {
+      const f = this.folder!;
+      const entries: NewEntry[] = [];
+      for (const tx of ids) {
+        const cur = f.state.tx.get(tx);
+        if (cur?.category) entries.push({ type: 'categorize', tx, category: null, prev: cur.by ?? null });
+      }
+      if (!entries.length) return;
+      await f.record(entries);
+      await this.saved();
+    });
   }
 
   async categorizeMany(ids: string[], category: string | null, extra: { comment?: string; followUp?: string } = {}): Promise<void> {
@@ -528,10 +548,12 @@ export class App {
   }
 
   /**
-   * Saves the rule from the editor (rule "" = new, added at the end). Saving without a change is no step. Its
-   * Nachverfolgen goes to every transaction it starts to categorize, now and later (DataFolder.write, rules/followup.ts).
+   * Saves the rule from the editor (rule "" = new). Saving without a change is no step. A new rule goes at the end,
+   * or before the rule `before` (Vincent, 2026-12-08: so it decides what that rule decided); the rules from there on
+   * move down in the same step. Its Nachverfolgen goes to every transaction it starts to categorize, now and later
+   * (DataFolder.write, rules/followup.ts).
    */
-  async saveRule(r: { rule: string; when: string; category: string; comment: string; note: string; followUp: string }): Promise<void> {
+  async saveRule(r: { rule: string; when: string; category: string; comment: string; note: string; followUp: string; before?: string | null }): Promise<void> {
     await this.guard(async () => {
       const f = this.folder!;
       const category = canonicalCategory(r.category, this.knownCategories);
@@ -540,9 +562,23 @@ export class App {
       const followUp = r.followUp.trim();
       const same = cur && cur.when === r.when && cur.category === category && cur.comment === r.comment && (cur.note ?? '') === r.note && (cur.followUp ?? '') === followUp;
       if (same) return;
-      const pos = cur ? cur.pos : f.state.rules.reduce((m, x) => Math.max(m, x.pos + 1), 0);
       const rule = cur ? cur.rule : `r_${f.device}_${f.ownSeq + 1}`;
-      await f.record([{ type: 'rule', rule, when: r.when, category, comment: r.comment, ...(r.note ? { note: r.note } : {}), ...(followUp ? { followUp } : {}), pos }]);
+      const at = cur || !r.before ? -1 : f.state.rules.findIndex((x) => x.rule === r.before);
+      const moved: NewEntry[] = [];
+      let pos: number;
+      if (cur) pos = cur.pos;
+      else if (at < 0) pos = f.state.rules.reduce((m, x) => Math.max(m, x.pos + 1), 0);
+      else {
+        // The new rule takes the place of `before`; that one and the rules after it move down as far as needed.
+        pos = f.state.rules[at]!.pos;
+        let next = pos + 1;
+        for (const x of f.state.rules.slice(at)) {
+          if (x.pos >= next) break;
+          moved.push(ruleLine(x, next));
+          next++;
+        }
+      }
+      await f.record([{ type: 'rule', rule, when: r.when, category, comment: r.comment, ...(r.note ? { note: r.note } : {}), ...(followUp ? { followUp } : {}), pos }, ...moved]);
       await this.saved();
     });
   }
@@ -635,7 +671,9 @@ export class App {
         const { id: _i, device: _d, seq: _s, ts: _t, action: _a, ...rest } = v;
         entries.push({ ...rest, deleted: true });
       }
-      this.selection = null;
+      // The deleted ones leave the selection; the others stay selected (the list "Virtuell" stays open).
+      const rest = this.selection ? [...this.selection].filter((id) => !ids.has(id)) : [];
+      this.selection = rest.length ? new Set(rest) : null;
       if (!entries.length) return;
       await f.record(entries);
       await this.saved();
@@ -722,12 +760,12 @@ export class App {
     this.ruleDraft = null;
   }
 
-  /** Deletes the selected rules in one step. */
-  async deleteRules(ids: Set<string>): Promise<void> {
+  /** Deletes rules in one step. From Regeln it ends the selection of rules; from the list "Regeln" of selected transactions, that selection stays. */
+  async deleteRules(ids: Set<string>, endSelection = true): Promise<void> {
     await this.guard(async () => {
       const f = this.folder!;
       const entries = f.state.rules.filter((r) => ids.has(r.rule)).map(({ rule, when, category, comment, note, followUp, pos }) => ({ type: 'rule' as const, rule, when, category, comment, ...(note ? { note } : {}), ...(followUp ? { followUp } : {}), pos, deleted: true }));
-      this.selection = null;
+      if (endSelection) this.selection = null;
       if (!entries.length) return;
       await f.record(entries);
       await this.saved();
@@ -769,6 +807,59 @@ export class App {
     });
   }
 
+  /**
+   * Why a category can't get this Name, or null. A Name is one level (no "·" or ">"), never a number (those choose a
+   * category, "1.2") and not the Name of another category on the same level; only its spelling may change ("Bve" → "BVE").
+   */
+  renameProblem(path: string, name: string): string | null {
+    const clean = normalizeName(name);
+    if (!clean) return 'Name fehlt.';
+    if (/[·>]/.test(clean)) return 'Nur der Name dieser Ebene, ohne „·“ und „>“.';
+    if (looksLikeNumber(clean)) return 'Ein Name beginnt nicht mit einer Nummer wie „1.2“.';
+    const parent = path.includes(CATEGORY_SEP) ? path.slice(0, path.lastIndexOf(CATEGORY_SEP)) : '';
+    const next = parent ? parent + CATEGORY_SEP + clean : clean;
+    if (categoryKey(next) !== categoryKey(path) && [...this.categoryNumbers.keys()].some((c) => categoryKey(c) === categoryKey(next))) return `„${next}“ gibt es schon.`;
+    return null;
+  }
+
+  /**
+   * "Ändern" of a category (Vincent, 2026-12-08: names keep case and spaces, so old names must get their spelling):
+   * a new Name for its level. Everything that names it or a sub-category moves along, as one undoable step: manual
+   * categorizations (with their Kommentar), rules and notes. A category exists only through its uses, so nothing else
+   * is stored. Its number may change, as it follows the alphabet.
+   */
+  async renameCategory(path: string, name: string): Promise<void> {
+    if (this.renameProblem(path, name)) return;
+    await this.guard(async () => {
+      const f = this.folder!;
+      const parent = path.includes(CATEGORY_SEP) ? path.slice(0, path.lastIndexOf(CATEGORY_SEP)) : '';
+      const next = parent ? parent + CATEGORY_SEP + normalizeName(name) : normalizeName(name);
+      this.renamingCategory = null;
+      if (next === path) return;
+      const moved = (c: string | null | undefined): string | null => (c && (c === path || c.startsWith(path + CATEGORY_SEP)) ? next + c.slice(path.length) : null);
+      const entries: NewEntry[] = [];
+      for (const [tx, t] of f.state.tx) {
+        const to = moved(t.category);
+        if (!to) continue;
+        const comment = f.state.comments.get(tx);
+        entries.push({ type: 'categorize', tx, category: to, prev: t.by, ...(comment ? { comment } : {}) });
+      }
+      for (const { rule, when, category, comment, note, followUp, pos } of f.state.rules) {
+        const to = moved(category);
+        if (to) entries.push({ type: 'rule', rule, when, category: to, comment, ...(note ? { note } : {}), ...(followUp ? { followUp } : {}), pos });
+      }
+      for (const [category, note] of f.state.categoryNotes) {
+        const to = moved(category);
+        if (!to) continue;
+        entries.push({ type: 'categoryNote', category, note: '' }, { type: 'categoryNote', category: to, note });
+      }
+      if (this.statOpen === path) this.statOpen = next;
+      if (!entries.length) return;
+      await f.record(entries);
+      await this.saved();
+    });
+  }
+
   /** Moves the selected rules one place up (-1) or down (1) in the order; the first match decides. */
   async moveRules(ids: Set<string>, dir: -1 | 1): Promise<void> {
     await this.guard(async () => {
@@ -783,7 +874,7 @@ export class App {
       const entries = list
         .map((r, pos) => ({ r, pos }))
         .filter(({ r, pos }) => r.pos !== pos)
-        .map(({ r, pos }) => ({ type: 'rule' as const, rule: r.rule, when: r.when, category: r.category, comment: r.comment, ...(r.note ? { note: r.note } : {}), ...(r.followUp ? { followUp: r.followUp } : {}), pos }));
+        .map(({ r, pos }) => ruleLine(r, pos));
       if (!entries.length) return;
       await f.record(entries);
       await this.saved();
@@ -836,4 +927,9 @@ export class App {
   dismissError(i: number): void {
     this.errors = this.errors.filter((_, j) => j !== i);
   }
+}
+
+/** A rule's log line as it is, at another place in the order. */
+function ruleLine(r: RuleEntry, pos: number): NewEntry {
+  return { type: 'rule', rule: r.rule, when: r.when, category: r.category, comment: r.comment, ...(r.note ? { note: r.note } : {}), ...(r.followUp ? { followUp: r.followUp } : {}), pos };
 }

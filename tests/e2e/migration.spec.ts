@@ -35,7 +35,7 @@ test('takes over the state files after the statement was imported', async ({ pag
   await page.getByRole('button', { name: 'Zurück' }).click();
   await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
   await choosePeriod(page, 'Alles');
-  await page.getByRole('button', { name: /^Expenses/ }).first().click();
+  await page.getByRole('button', { name: /^1 Expenses/ }).first().click();
   await expect(page.getByTestId('category-note')).toHaveText('Synthetic category summary');
   await page.getByRole('dialog').getByRole('button', { name: 'Zurück' }).click();
   await page.getByRole('button', { name: 'Rückgängig' }).click();

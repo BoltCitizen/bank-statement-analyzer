@@ -26,6 +26,28 @@ describe('periods', () => {
   });
 });
 
+describe('order', () => {
+  it('sorts siblings by their numbers, part by part, and puts rows without one last (Vincent, 2026-12-08)', () => {
+    const e = new Map<string, Effective>([
+      ['a', { category: 'Ausgaben · Wohnen' }],
+      ['b', { category: 'Ausgaben · Bank' }],
+      ['c', { category: 'Ausgaben' }],
+      ['d', { category: 'Einnahmen' }],
+    ]);
+    const numbers = new Map([
+      ['Ausgaben', '1'],
+      ['Ausgaben · Wohnen', '1.9'],
+      ['Ausgaben · Bank', '1.10'],
+      ['Einnahmen', '2'],
+    ]);
+    const s = computeStats(T, e, period('all', '2026-01-01'), '2026-12-31', undefined, numbers);
+    expect(s.rows.map((r) => r.name)).toEqual(['Ausgaben', 'Einnahmen', 'Ohne Kategorie']);
+    expect(s.rows[0]!.children.map((r) => r.name)).toEqual(['Wohnen', 'Bank', 'Ohne Unterkategorie']);
+    // Without numbers: by the size of the total, as before.
+    expect(computeStats(T, e, period('all', '2026-01-01'), '2026-12-31').rows[0]!.name).toBe('Ausgaben');
+  });
+});
+
 describe('Letzte x', () => {
   // Today 08.12.2026, newest booking 05.12.2026, first 15.01.2016.
   const b = { first: '2016-01-15', newest: '2026-12-05', today: '2026-12-08' };

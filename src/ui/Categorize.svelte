@@ -37,7 +37,7 @@
 
 </script>
 
-<SelectionBar {app} skip manual={false} onrule={(ids) => app.newRuleFrom(ids, group?.when ?? '', group ? firstValue(group.when) : '')} />
+<SelectionBar {app} skip decided={false} onrule={(ids) => app.newRuleFrom(ids, group?.when ?? '', group ? firstValue(group.when) : '')} />
 
 <div class="layout" class:empty={!members.length} bind:this={layoutEl} style:--cols={app.tableView.split ? `${app.tableView.split}rem minmax(0, 1fr)` : undefined}>
   {#if members.length}

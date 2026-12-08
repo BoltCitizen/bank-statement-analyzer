@@ -289,6 +289,8 @@ export function computeStats(
   today: string = new Date().toISOString().slice(0, 10),
   /** Given: all amounts in prices of its reference month ("Real"). */
   deflate?: Deflate,
+  /** Category numbers ("1.2"): siblings are sorted by them (Vincent, 2026-12-08), else by the size of their total. */
+  numbers?: ReadonlyMap<string, string>,
 ): Stats {
   const inside = [...transactions].filter((t) => (!p.from || t.date >= p.from) && (!p.to || t.date <= p.to));
   const root: StatRow = { path: '', name: '', depth: -1, cents: 0, count: 0, perMonth: 0, children: [], transactions: [], estimated: false };
@@ -348,7 +350,7 @@ export function computeStats(
       r.children.push({ path: `${r.path}${CATEGORY_SEP}${NO_SUBCATEGORY}`, name: NO_SUBCATEGORY, depth: r.depth + 1, cents: o.cents, count: r.transactions.length, perMonth: 0, children: [], transactions: r.transactions, estimated: o.estimated, rest: true });
       r.transactions = [];
     }
-    rows.sort((a, b) => Math.abs(b.cents) - Math.abs(a.cents) || a.name.localeCompare(b.name, 'de'));
+    rows.sort((a, b) => byNumber(a, b, numbers) || Math.abs(b.cents) - Math.abs(a.cents) || a.name.localeCompare(b.name, 'de'));
     for (const r of rows) {
       r.perMonth = Math.round(r.cents / months);
       r.transactions.sort((a, b) => (a.date === b.date ? a.amountCents - b.amountCents : a.date < b.date ? 1 : -1));
@@ -357,6 +359,21 @@ export function computeStats(
   };
   finish(root.children);
   return { period: p, income, expense, count: inside.length, months, days, rows: root.children, estimated };
+}
+
+/**
+ * Siblings in the order of their numbers, compared part by part as numbers ("1.9" before "1.10"; Vincent, 2026-12-08:
+ * "nach Nummer sortiert"). Rows without a number ("Ohne Kategorie", "Ohne Unterkategorie") come after them.
+ */
+function byNumber(a: StatRow, b: StatRow, numbers?: ReadonlyMap<string, string>): number {
+  if (!numbers) return 0;
+  const x = a.rest ? undefined : numbers.get(a.path);
+  const y = b.rest ? undefined : numbers.get(b.path);
+  if (x === undefined || y === undefined) return (x === undefined ? 1 : 0) - (y === undefined ? 1 : 0);
+  const xs = x.split('.').map(Number);
+  const ys = y.split('.').map(Number);
+  for (let i = 0; i < Math.min(xs.length, ys.length); i++) if (xs[i] !== ys[i]) return xs[i]! - ys[i]!;
+  return xs.length - ys.length;
 }
 
 /** What the list shows per category (Vincent, 2026-12-08): the total, an average per time unit, or a share. */

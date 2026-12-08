@@ -13,10 +13,12 @@ export const KEY = {
   /** Regel erstellen, Neue Regel. */
   rule: 'R',
   followUp: 'N',
-  /** Mehr: the selection bar's overflow menu (only on narrow windows; M went to "Manuell entfernen", 2026-12-08). */
+  /** Mehr: the selection bar's overflow menu (only on narrow windows; M went to "Manuell", 2026-12-08). */
   more: 'H',
-  /** Manuell entfernen: the manual category goes, a rule or none applies again. */
-  unsetManual: 'M',
+  /** Manuell: the selection bar's list of the selected ones categorized by hand (to change or delete them). */
+  manual: 'M',
+  /** Regeln: the selection bar's list of the rules that decide the selected ones (to change or delete them). */
+  rules: 'G',
   /** Alle: the "Alle" box of the list with the focus (Vincent, 2026-12-08: "einfach nur A, nicht Strg A"). */
   selectAll: 'A',
   details: 'D',
@@ -24,14 +26,21 @@ export const KEY = {
   skip: 'Ü',
   /** Übersprungene zurückholen. */
   unskip: 'Z',
-  neverGroup: 'G',
-  /** Ändern (a hand-entered transaction). */
+  /** Nie gruppieren (P since 2026-12-08: G went to "Regeln"). */
+  neverGroup: 'P',
+  /** Ändern: a hand-entered transaction, a category's Name (Auswertung). */
   edit: 'Ä',
-  /** Löschen: hand-entered transactions, rules, cases. */
+  /**
+   * Löschen: the selected rules or cases (their bar), and inside the dialogs for transactions (hand-entered ones,
+   * manual categories, the rules deciding them, a category). The transactions' bar has none (Vincent, 2026-12-08).
+   */
   delete: 'L',
   /** CSV importieren, and "Importieren" when matches are asked. */
   importCsv: 'I',
-  /** Virtuell: a transaction entered by hand. */
+  /**
+   * Virtuell: transactions entered by hand. "+ Virtuell" adds one; in selection mode the bar's "Virtuell" lists the
+   * selected ones to change or delete them, and "+ Virtuell" gives up the key (like "Überspringen").
+   */
   virtual: 'V',
   moveUp: 'O',
   moveDown: 'U',

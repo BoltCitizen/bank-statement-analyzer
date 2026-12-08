@@ -71,7 +71,7 @@
     app.periodOpen = false;
   }
   const ref = $derived(latestMonth(app.cpi));
-  const stats = $derived(computeStats(app.transactions, app.effective, p, undefined, real && ref ? deflator(app.cpi, ref) : undefined));
+  const stats = $derived(computeStats(app.transactions, app.effective, p, undefined, real && ref ? deflator(app.cpi, ref) : undefined, app.categoryNumbers));
   // Each shown row with the category above it (null at the top), for "% der Oberkategorie".
   const visible = $derived.by(() => {
     const out: { r: StatRow; parent: StatRow | null }[] = [];
@@ -83,6 +83,20 @@
     };
     walk(stats.rows, null);
     return out;
+  });
+  // The numbers stand in a column of their own, as wide as the longest one at that depth in the whole tree, so the
+  // names line up (Vincent, 2026-12-08) and do not move when a category opens.
+  const nrWidth = $derived.by(() => {
+    const w: number[] = [];
+    const walk = (rows: StatRow[]) => {
+      for (const r of rows) {
+        const n = r.rest ? undefined : app.categoryNumbers.get(r.path);
+        if (n) w[r.depth] = Math.max(w[r.depth] ?? 0, n.length);
+        walk(r.children);
+      }
+    };
+    walk(stats.rows);
+    return w;
   });
   const measureLabel = $derived(MEASURES.find(([m]) => m === measure)![1]);
   function shown(r: StatRow, parent: StatRow | null): string {
@@ -211,7 +225,7 @@
               <span class="twist"></span>
             {/if}
             <button class="open" aria-haspopup="dialog" onclick={() => (app.statOpen = rowKey(r))}>
-              <span class="name">{r.name}</span>
+              <span class="name" class:numbered={!!nrWidth[r.depth]} style:--nr-w={nrWidth[r.depth] ? `${nrWidth[r.depth]}ch` : undefined}>{#if nrWidth[r.depth]}<span class="nr">{r.rest ? '' : (app.categoryNumbers.get(r.path) ?? '')}</span>{/if}<span>{r.name}</span></span>
               <span class="num amount" class:income={r.cents > 0} data-testid="stat-value">{shown(r, parent)}</span>
             </button>
           </div>
@@ -417,8 +431,17 @@
   .name {
     min-width: 0;
     overflow-wrap: anywhere;
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: 8px;
+    align-items: baseline;
+  }
+  .name.numbered {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .name .nr {
+    width: var(--nr-w);
+    font-weight: normal;
   }
   .amount {
     font-size: var(--text-amount);

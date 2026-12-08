@@ -53,7 +53,9 @@
   }
   function apply() {
     if (status) return;
-    onapply($state.snapshot(ready));
+    // Von–Bis keeps its own dates only when chosen; otherwise it starts again from the period shown next time.
+    const c = $state.snapshot(ready);
+    onapply(c.kind === 'range' ? c : { ...c, from: choice.from, to: choice.to });
   }
 </script>
 
@@ -64,16 +66,17 @@
   </header>
   <div class="content">
     <div class="box opts" role="radiogroup" aria-label="Zeitraum">
+      <!-- Each row is named by its choice; the value it gives describes it. -->
       <label class="opt">
-        <input type="radio" name="period" value="all" bind:group={draft.kind} />
+        <input type="radio" name="period" value="all" aria-label="Alles" aria-describedby="{uid}-all" bind:group={draft.kind} />
         <span>Alles</span>
-        <span class="val num">{dmy(bookings.first)} – {dmy(bookings.newest)}</span>
+        <span class="val num" id="{uid}-all">{dmy(bookings.first)} – {dmy(bookings.newest)}</span>
       </label>
       {#each calendar as k (k)}
         <label class="opt">
-          <input type="radio" name="period" value={k} bind:group={draft.kind} />
+          <input type="radio" name="period" value={k} aria-label={KIND_NAMES[k]} aria-describedby="{uid}-{k}" bind:group={draft.kind} />
           <span>{KIND_NAMES[k]}</span>
-          <span class="val num">{value(k)}</span>
+          <span class="val num" id="{uid}-{k}">{value(k)}</span>
         </label>
       {/each}
       <div class="opt sub-head">
@@ -81,7 +84,7 @@
         <label for="{uid}-last">Letzte</label>
         <span class="inline">
           <input class="count num" type="text" inputmode="numeric" autocomplete="off" aria-label="Anzahl" aria-invalid={n === null} bind:value={nText} onfocus={() => (draft.kind = 'last')} data-testid="last-n" />
-          <select aria-label="Einheit" value={draft.last.unit} onchange={(e) => setUnit(e.currentTarget.value as LastUnit)} data-testid="last-unit">
+          <select aria-label="Einheit" value={draft.last.unit} onfocus={() => (draft.kind = 'last')} onchange={(e) => setUnit(e.currentTarget.value as LastUnit)} data-testid="last-unit">
             {#each LAST_UNITS as [u, , many] (u)}<option value={u}>{many}</option>{/each}
           </select>
         </span>
@@ -89,7 +92,7 @@
       <div class="sub">
         <div class="field">
           <label for="{uid}-end">Endet</label>
-          <select id="{uid}-end" bind:value={draft.last.end} onchange={() => (draft.kind = 'last')} data-testid="last-end">
+          <select id="{uid}-end" bind:value={draft.last.end} onfocus={() => (draft.kind = 'last')} data-testid="last-end">
             {#each LAST_ENDS[draft.last.unit] as e (e)}<option value={e}>{END_LABELS[e]}</option>{/each}
           </select>
           <small data-testid="last-dates">{lastDates}</small>
@@ -101,7 +104,8 @@
         <span></span>
       </label>
       <div class="sub last">
-        <div class="dates">
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div class="dates" onfocusin={() => (draft.kind = 'range')}>
           <DateField label="Von" value={draft.from} min={bookings.first} max={bookings.newest} onchange={(v) => ((draft.from = v), (draft.kind = 'range'))} />
           <DateField label="Bis" value={draft.to} min={bookings.first} max={bookings.newest} onchange={(v) => ((draft.to = v), (draft.kind = 'range'))} />
         </div>

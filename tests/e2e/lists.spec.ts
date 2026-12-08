@@ -159,3 +159,18 @@ test('a long list builds its rows in steps; scrolling, End and A still reach all
   await page.keyboard.press('a');
   await expect(page.getByTestId('selected-count')).toHaveText('600');
 });
+
+test('PC: the header and the tabs stay at the top while the page scrolls (Vincent, 2026-12-08)', async ({ page }, info) => {
+  test.skip(info.project.name !== 'laptop', 'the phone has its bar at the bottom');
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: syntheticCsv(300) });
+  await expect(page.getByTestId('tx').first()).toBeVisible();
+  const nav = page.getByRole('navigation', { name: 'Ansichten' });
+  const at = await nav.boundingBox();
+  await page.mouse.wheel(0, 3000);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(1000);
+  expect(await nav.boundingBox()).toEqual(at);
+  await expect(page.getByRole('button', { name: 'Rückgängig' })).toBeInViewport();
+  await nav.getByRole('button', { name: 'Regeln' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Regeln');
+});

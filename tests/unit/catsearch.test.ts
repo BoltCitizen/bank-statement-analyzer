@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deeperOptions, editDistance, exactCategory, pathParts, searchCategories, similarCategories, splitQuery, typedPath } from '../../src/lib/catsearch';
+import { deeperOptions, editDistance, exactCategory, pathParts, searchCategories, similarCategories, splitQuery, typedPath, categoryNumbers, numberQuery, numberMatches, looksLikeNumber } from '../../src/lib/catsearch';
 
 const known = ['Ausgaben · Wohnen · Strom', 'Ausgaben · Wohnen · Miete', 'Ausgaben · Lebensmittel', 'Einnahmen · Gehalt', 'Ausgaben · Öpnv-Abo'];
 
@@ -52,5 +52,48 @@ describe('category search', () => {
   it('edit distance stops early', () => {
     expect(editDistance('strom', 'strohm')).toBe(1);
     expect(editDistance('abc', 'xyz', 1)).toBe(2);
+  });
+});
+
+describe('category numbers (like the Python app tree ids, Vincent 2026-12-08)', () => {
+  const cats = ['Einnahmen · Gehalt', 'Ausgaben · Wohnen · Strom', 'Ausgaben · BVE', 'Ausgaben · Wohnen · Miete', 'Freizeit · Sport & Gesundheit'];
+  const nrs = categoryNumbers(cats);
+
+  it('numbers every level alphabetically from 1', () => {
+    expect(Object.fromEntries(nrs)).toEqual({
+      Ausgaben: '1',
+      'Ausgaben · BVE': '1.1',
+      'Ausgaben · Wohnen': '1.2',
+      'Ausgaben · Wohnen · Miete': '1.2.1',
+      'Ausgaben · Wohnen · Strom': '1.2.2',
+      Einnahmen: '2',
+      'Einnahmen · Gehalt': '2.1',
+      Freizeit: '3',
+      'Freizeit · Sport & Gesundheit': '3.1',
+    });
+  });
+
+  it('reads a typed number, with or without a name after it', () => {
+    expect(numberQuery('1.2', nrs)).toEqual({ nr: '1.2', path: 'Ausgaben · Wohnen', rest: '' });
+    expect(numberQuery('1.2.', nrs)).toEqual({ nr: '1.2', path: 'Ausgaben · Wohnen', rest: '' });
+    expect(numberQuery('1.2 Wasser', nrs)).toEqual({ nr: '1.2', path: 'Ausgaben · Wohnen', rest: 'Wasser' });
+    expect(numberQuery('1.2 > Wasser', nrs)).toEqual({ nr: '1.2', path: 'Ausgaben · Wohnen', rest: 'Wasser' });
+    expect(numberQuery('7.3', nrs)).toEqual({ nr: '7.3', path: null, rest: '' });
+    expect(numberQuery('Wohnen', nrs)).toBeNull();
+    expect(numberQuery('1&1', nrs)).toBeNull();
+    expect(numberQuery('3D-Druck', nrs)).toBeNull();
+  });
+
+  it('lists a number\'s category and those below it, in number order', () => {
+    expect(numberMatches('1', nrs, cats)).toEqual(['Ausgaben · BVE', 'Ausgaben · Wohnen · Miete', 'Ausgaben · Wohnen · Strom']);
+    expect(numberMatches('1.2.2', nrs, cats)).toEqual(['Ausgaben · Wohnen · Strom']);
+    const both = ['Ausgaben · BVE · Beitrag', 'Ausgaben · BVE'];
+    expect(numberMatches('1.1', categoryNumbers(both), both)).toEqual(['Ausgaben · BVE', 'Ausgaben · BVE · Beitrag']);
+  });
+
+  it('a name can not look like a number', () => {
+    expect(looksLikeNumber('2026')).toBe(true);
+    expect(looksLikeNumber('1.2 Strom')).toBe(true);
+    expect(looksLikeNumber('1&1')).toBe(false);
   });
 });

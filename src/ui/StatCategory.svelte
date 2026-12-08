@@ -12,7 +12,8 @@
   /**
    * A category's bookings in Auswertung, on their own screen (Vincent, 2026-12-08: inline they could not be seen to
    * close again; sub-steps are screens of their own). The back arrow, the back gesture and Escape close it.
-   * "Löschen" deletes the category (his choice "Zuordnungen entfernen", see app.deleteCategory).
+   * "Ändern" gives it a new Name (CategoryRename, app.renameCategory); "Löschen" deletes the category (his choice
+   * "Zuordnungen entfernen", see app.deleteCategory).
    */
   let { app, row, path, period }: { app: App; row: StatRow | null; path: string; period: string } = $props();
 
@@ -41,7 +42,7 @@
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="statcat-title">
   <header>
     <button class="icon-btn" aria-label="Zurück" onclick={() => (app.statOpen = null)}><Icon name="back" /></button>
-    <h1 id="statcat-title">{row?.name ?? path.split(' · ').at(-1)}</h1>
+    <h1 id="statcat-title">{#if app.categoryNumbers.get(path)}<span class="nr">{app.categoryNumbers.get(path)}</span>{' '}{/if}{row?.name ?? path.split(' · ').at(-1)}</h1>
   </header>
   <div class="content" class:selecting={!!app.selection}>
     <section class="box">
@@ -58,7 +59,10 @@
     </div>
   </div>
   <DialogFooter full {status} testid="statcat-status">
-    <button class="btn" aria-keyshortcuts={KEY.delete} disabled={app.busy || (!use.manual.length && !use.rules.length)} onclick={() => app.deleteCategory(target, only)}>
+    <button class="btn" aria-keyshortcuts={KEY.edit} aria-haspopup="dialog" disabled={app.busy || !!app.selection || only || !app.categoryNumbers.has(target)} onclick={() => (app.renamingCategory = target)}>
+      <Mn text="Ändern" k={KEY.edit} />
+    </button>
+    <button class="btn" aria-keyshortcuts={KEY.delete} disabled={app.busy || !!app.selection || (!use.manual.length && !use.rules.length)} onclick={() => app.deleteCategory(target, only)}>
       <Mn text="Löschen" k={KEY.delete} />
     </button>
   </DialogFooter>

@@ -85,8 +85,8 @@ test('tree, exact dates, export and real values', async ({ page }) => {
   await page.getByTestId('period-field').click();
   const screen = page.getByRole('dialog', { name: 'Zeitraum' });
   // Von–Bis starts from the period shown ("Alles": the first and the newest booking).
-  const von = screen.getByLabel('Von');
-  const bis = screen.getByLabel('Bis');
+  const von = screen.getByRole('textbox', { name: 'Von' });
+  const bis = screen.getByRole('textbox', { name: 'Bis' });
   await expect(von).toHaveValue('01.01.2026');
   await expect(bis).toHaveValue('29.05.2026');
   // Dates with dots in every browser language (Vincent, 2026-12-08), also typed short. Only dates with bookings: one
@@ -197,4 +197,36 @@ test('Letzte x: unit, where it ends, whole years; the view stays and nothing mov
   await screen.getByRole('radio', { name: 'Quartal' }).check();
   await screen.getByRole('button', { name: 'Schließen' }).click();
   await expect(page.getByTestId('period')).toHaveText('Jahr · 2026');
+});
+
+test('"Ändern" gives a category a new Name; its rules and manual categorizations move along, one step', async ({ page }) => {
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + rule }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
+  await expect(page.getByTestId('tx')).toHaveCount(5);
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+  await choosePeriod(page, 'Alles');
+  const rows = page.getByTestId('stat-row');
+  // Numbers like the Python app's tree ids.
+  await expect(rows.first().locator('.nr')).toHaveText('1');
+  await rows.first().getByRole('button').first().click();
+  await expect(rows.nth(1).locator('.nr')).toHaveText('1.1');
+  await rows.nth(1).getByRole('button').first().click();
+  const screen = page.getByRole('dialog', { name: 'Wohnen' });
+  await screen.getByRole('button', { name: 'Ändern' }).click();
+  const rename = page.getByRole('dialog', { name: 'Kategorie ändern' });
+  const name = rename.getByLabel('Name');
+  await expect(name).toHaveValue('Wohnen');
+  await expect(rename.getByRole('button', { name: 'Speichern' })).toBeDisabled();
+  await name.fill('1.2');
+  await expect(rename.getByTestId('rename-status')).toHaveText('Ein Name beginnt nicht mit einer Nummer wie „1.2“.');
+  await name.fill('Wohnen & Energie');
+  await expect(rename.getByTestId('rename-status')).toHaveText('Ändert 0 manuelle Zuordnungen und 1 Regel.');
+  await rename.getByRole('button', { name: 'Speichern' }).click();
+  await expect(rename).toBeHidden();
+  await expect(page.getByRole('dialog', { name: 'Wohnen & Energie' })).toContainText('Ausgaben · Wohnen & Energie');
+  await page.getByRole('dialog', { name: 'Wohnen & Energie' }).getByRole('button', { name: 'Zurück' }).click();
+  await expect(rows.nth(1)).toContainText('Wohnen & Energie');
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(rows.nth(1)).toContainText('Wohnen');
+  await expect(rows.nth(1)).not.toContainText('Energie');
 });

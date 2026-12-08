@@ -70,6 +70,17 @@
     fill: currentColor;
     display: block;
   }
+  /* On the PC the tabs stay under the header while the page scrolls, so the view can always be switched (Vincent,
+     2026-12-08; Material: tabs pinned to the top app bar). Its background reaches the window's edges. */
+  @media (min-width: 600px) and (min-height: 480px) {
+    nav {
+      position: sticky;
+      top: 64px;
+      z-index: 1;
+      box-shadow: 0 0 0 100vmax var(--md-surface);
+      clip-path: inset(0 -100vmax);
+    }
+  }
   @media (max-width: 599px) {
     nav {
       position: fixed;
