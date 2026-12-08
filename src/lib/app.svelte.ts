@@ -35,6 +35,8 @@ export interface ImportResult {
 
 export type Phase = 'loading' | 'unsupported' | 'pick' | 'permission' | 'device' | 'ready';
 export type View = 'start' | 'categorize' | 'cases' | 'rules' | 'stats' | 'settings';
+/** The lists sorted by dragging: the category tree in Auswertung, Regeln, the columns under "Tabelle". */
+export type SortList = 'categories' | 'rules' | 'columns';
 
 /** Where the app keeps "who am I and which folder" between starts. Replaced by a test double in e2e builds. */
 export interface Local {
@@ -173,6 +175,11 @@ export class App {
   movingCategory = $state<string | null>(null);
   /** Auswertung: the screen "Zeitraum" is open (Vincent, 2026-12-08: the period is chosen on its own screen). */
   periodOpen = $state(false);
+  /**
+   * The list in the mode "Sortieren" (Vincent, 2026-12-08): only then do its rows have the grip, on the left. The back
+   * gesture and Escape end it, like the selection.
+   */
+  sorting = $state<SortList | null>(null);
   /**
    * Filters per list. Every list has the same table (Vincent, 2026-12-07) but filters its own rows:
    * Umsätze ("tx") keeps its filters in the stored view, the other lists for this session.

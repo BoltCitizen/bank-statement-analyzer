@@ -5,6 +5,7 @@
   import { COLUMN, COLUMNS, DEFAULT_VIEW, MAX_SORT, WIDE_QUERY, columnsOf, defaultDesc, isActive, placeColumns, resetWidths, toggleColumn, widthsOf, type ColumnKey } from '../lib/table';
   import Icon from './Icon.svelte';
   import { Reorder } from './reorder.svelte';
+  import SortToggle from './SortToggle.svelte';
   let { app }: { app: App } = $props();
 
   // Changes apply at once; they are a view, not data, so "Rückgängig" does not take them back.
@@ -55,7 +56,10 @@
   function toggleAbs(i: number) {
     app.setTableView({ ...view, sort: view.sort.map((s, j) => (j === i ? (s.abs ? { key: s.key, desc: s.desc } : { ...s, abs: true }) : s)) });
   }
-  // The columns' order: dragged by the grip, or ↑/↓ on it (App-Präferenzen, like the rules in Regeln, 2026-12-08).
+  // The columns' order: in the mode "Sortieren", dragged by the grip on the left, or ↑/↓ on it (like the rules in
+  // Regeln and the categories in Auswertung, Vincent 2026-12-08). Closing "Tabelle" ends the mode.
+  const sorting = $derived(app.sorting === 'columns');
+  $effect(() => () => void (app.sorting === 'columns' && (app.sorting = null)));
   let colsEl = $state<HTMLElement>();
   let contentEl = $state<HTMLElement>();
   const reorder = new Reorder(
@@ -115,7 +119,7 @@
     </section>
 
     <section class="box" aria-labelledby="cols-title">
-      <h2 id="cols-title">Spalten</h2>
+      <div class="row"><h2 id="cols-title">Spalten</h2><SortToggle {app} list="columns" /></div>
       <p class="muted">{compact ? 'Für schmale Fenster (Handy), getrennt vom großen Fenster. Passen sie nicht nebeneinander, wischt die Tabelle seitwärts.' : 'Für große Fenster, getrennt vom Handy.'}</p>
       <!-- The width actions sit with the columns, not in the footer: three buttons there took four lines on the phone. -->
       <div class="widths">
@@ -127,20 +131,22 @@
         {#each columns as c (c.key)}
           {@const def = COLUMN.get(c.key)!}
           <li class="col" data-testid="col-{c.key}" data-key={c.key} class:lifted={reorder.dragging === c.key} style:transform={reorder.shift(c.key) ? `translateY(${reorder.shift(c.key)}px)` : null}>
+            {#if sorting}
+              <button
+                class="icon-btn grip"
+                data-grip
+                aria-label="Verschieben: {def.label}"
+                title="Ziehen, oder ↑/↓"
+                onpointerdown={(e) => reorder.start(e, c.key, new Set([c.key]))}
+                onkeydown={(e) => reorder.key(e, c.key, new Set([c.key]))}
+                oncontextmenu={(e) => e.preventDefault()}><Icon name="drag" /></button
+              >
+            {/if}
             <label class="check grow"><input type="checkbox" checked={c.shown} onchange={() => {
                   fitNote = ''; // about the columns shown before
                   app.setTableView(toggleColumn(view, c.key, compact));
                 }} />{def.label}</label>
             <button class="icon-btn fbtn" class:active={isActive(filters[c.key])} aria-label="Filter {def.label}" onclick={() => (app.filtering = { list, rows, key: c.key })}><Icon name="filter" /></button>
-            <button
-              class="icon-btn grip"
-              data-grip
-              aria-label="Verschieben: {def.label}"
-              title="Ziehen, oder ↑/↓"
-              onpointerdown={(e) => reorder.start(e, c.key, new Set([c.key]))}
-              onkeydown={(e) => reorder.key(e, c.key, new Set([c.key]))}
-              oncontextmenu={(e) => e.preventDefault()}><Icon name="drag" /></button
-            >
           </li>
         {/each}
       </ul>
