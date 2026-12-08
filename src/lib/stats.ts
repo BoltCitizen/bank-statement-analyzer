@@ -71,10 +71,12 @@ export function period(kind: CalendarKind | 'all', anchor: string, step = 0): Pe
 /** "Letzte x <Einheit>" (Vincent, 2026-12-08): no quarters. */
 export type LastUnit = 'year' | 'month' | 'week' | 'day';
 /**
- * Where "Letzte x" ends (Vincent, 2026-12-08, his wording): today, or with the last full month, year or week before
- * today's. Years and months take today, month and year; weeks and days take today and week.
+ * Where "Letzte x" ends (Vincent, 2026-12-08, his wording): now, or with the last full day, week, month or year
+ * before today's. Every unit takes now and the last full day (a download made during the day holds only half of
+ * today), and each larger unit adds its own end: weeks the week, months the month, years the year. Never an end
+ * coarser than the unit.
  */
-export type LastEnd = 'today' | 'month' | 'year' | 'week';
+export type LastEnd = 'today' | 'day' | 'week' | 'month' | 'year';
 export interface LastSpec {
   n: number;
   unit: LastUnit;
@@ -87,13 +89,28 @@ export const LAST_UNITS: [LastUnit, string, string, string][] = [
   ['week', 'Woche', 'Wochen', 'Letzte Woche'],
   ['day', 'Tag', 'Tage', 'Letzter Tag'],
 ];
-export const LAST_ENDS: Record<LastUnit, LastEnd[]> = { year: ['today', 'month', 'year'], month: ['today', 'month', 'year'], week: ['today', 'week'], day: ['today', 'week'] };
+/** The ends from fine to coarse. */
+const ENDS: LastEnd[] = ['today', 'day', 'week', 'month', 'year'];
+export const LAST_ENDS: Record<LastUnit, LastEnd[]> = {
+  day: ENDS.slice(0, 2),
+  week: ENDS.slice(0, 3),
+  month: ENDS.slice(0, 4),
+  year: ENDS.slice(0, 5),
+};
 export const END_LABELS: Record<LastEnd, string> = {
-  today: 'heute',
+  today: 'jetzt',
+  day: 'am Ende des letzten vollen Tages',
+  week: 'am Ende der letzten vollen Woche',
   month: 'am Ende des letzten vollen Monats',
   year: 'am Ende des letzten vollen Jahres',
-  week: 'am Ende der letzten vollen Woche',
 };
+/** An end the unit takes: a coarser one becomes the unit's coarsest (months "am Ende des letzten vollen Jahres" → Monats). */
+export function fitEnd(unit: LastUnit, end: unknown): LastEnd {
+  const i = ENDS.indexOf(end as LastEnd);
+  if (i < 0) return 'today';
+  const ok = LAST_ENDS[unit];
+  return ok[Math.min(i, ok.length - 1)]!;
+}
 export const DEFAULT_LAST: LastSpec = { n: 5, unit: 'year', end: 'month' };
 
 /** The dates a period is computed from: the first and the newest booking, and today. */
@@ -110,16 +127,16 @@ function addUnits(iso: string, n: number, unit: LastUnit): string {
 }
 
 /**
- * The last n units, moved by step times their length. A full month, year or week ends before today's, or with the
- * newest booking's when that is earlier (so the first view is never empty). In years it takes only whole years of
+ * The last n units, moved by step times their length. A full day, week, month or year ends before today's, or with
+ * the newest booking's when that is earlier (so the first view is never empty). In years it takes only whole years of
  * bookings (Vincent, 2026-12-08: every season counts equally often): with fewer, the whole years there are (at least
  * one), in "used".
  */
 export function lastPeriod(spec: LastSpec, b: Bookings, step = 0): Period {
-  const end = LAST_ENDS[spec.unit].includes(spec.end) ? spec.end : 'today';
-  const fullBefore = (k: CalendarKind) => {
-    const before = period(k, b.today, -1).to!;
-    const own = period(k, b.newest).to!;
+  const end = fitEnd(spec.unit, spec.end);
+  const fullBefore = (k: CalendarKind | 'day') => {
+    const before = k === 'day' ? addDays(b.today, -1) : period(k, b.today, -1).to!;
+    const own = k === 'day' ? b.newest : period(k, b.newest).to!;
     return own < before ? own : before;
   };
   const to = end === 'today' ? b.today : fullBefore(end);
@@ -161,7 +178,7 @@ export function normalizeChoice(v: { kind?: unknown; last?: unknown; from?: unkn
   const l = (v.last && typeof v.last === 'object' ? v.last : {}) as Partial<Record<keyof LastSpec, unknown>>;
   const unit = LAST_UNITS.some(([u]) => u === l.unit) ? (l.unit as LastUnit) : DEFAULT_LAST.unit;
   const n = Number.isInteger(l.n) && (l.n as number) >= 1 ? (l.n as number) : Number.isInteger(v.years) && (v.years as number) >= 1 ? (v.years as number) : DEFAULT_LAST.n;
-  const end = LAST_ENDS[unit].includes(l.end as LastEnd) ? (l.end as LastEnd) : LAST_ENDS[unit].includes(DEFAULT_LAST.end) ? DEFAULT_LAST.end : 'today';
+  const end = fitEnd(unit, ENDS.includes(l.end as LastEnd) ? l.end : DEFAULT_LAST.end);
   return {
     kind: KINDS.includes(v.kind as PeriodKind) ? (v.kind as PeriodKind) : 'month',
     last: { n, unit, end },

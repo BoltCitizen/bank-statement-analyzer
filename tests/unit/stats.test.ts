@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { choicePeriod, computeStats, lastPeriod, measureValue, normalizeChoice, period, periodDates, periodName, rangePeriod, type LastSpec } from '../../src/lib/stats';
+import { END_LABELS, LAST_ENDS, choicePeriod, computeStats, fitEnd, lastPeriod, measureValue, normalizeChoice, period, periodDates, periodName, rangePeriod, type LastSpec } from '../../src/lib/stats';
 import type { Effective } from '../../src/lib/rules/apply';
 import type { Transaction } from '../../src/lib/transactions';
 
@@ -52,7 +52,7 @@ describe('Letzte x', () => {
   // Today 08.12.2026, newest booking 05.12.2026, first 15.01.2016.
   const b = { first: '2016-01-15', newest: '2026-12-05', today: '2026-12-08' };
   const last = (n: number, unit: LastSpec['unit'], end: LastSpec['end'], step = 0, at = b) => lastPeriod({ n, unit, end }, at, step);
-  it('ends today, or with the last full month, year or week (Vincent, 2026-12-08)', () => {
+  it('ends now, or with the last full day, week, month or year (Vincent, 2026-12-08)', () => {
     expect(last(5, 'year', 'today')).toMatchObject({ from: '2021-12-09', to: '2026-12-08' });
     expect(last(5, 'year', 'month')).toMatchObject({ from: '2021-12-01', to: '2026-11-30', label: '01.12.2021–30.11.2026' });
     expect(last(5, 'year', 'year')).toMatchObject({ from: '2021-01-01', to: '2025-12-31' });
@@ -60,9 +60,22 @@ describe('Letzte x', () => {
     expect(last(3, 'month', 'today')).toMatchObject({ from: '2026-09-09', to: '2026-12-08' });
     expect(last(2, 'week', 'week')).toMatchObject({ from: '2026-11-23', to: '2026-12-06' });
     expect(last(5, 'day', 'today')).toMatchObject({ from: '2026-12-04', to: '2026-12-08' });
-    expect(last(5, 'day', 'week')).toMatchObject({ from: '2026-12-02', to: '2026-12-06' });
-    // Weeks and days have no month or year end; they end today then.
-    expect(last(5, 'day', 'month')).toMatchObject({ to: '2026-12-08' });
+    // The last full day is yesterday, or the newest booking's when that is older.
+    expect(last(5, 'day', 'day')).toMatchObject({ from: '2026-12-01', to: '2026-12-05' });
+    expect(last(5, 'day', 'day', 0, { ...b, newest: '2026-12-08' })).toMatchObject({ from: '2026-12-03', to: '2026-12-07' });
+    expect(last(3, 'month', 'week')).toMatchObject({ from: '2026-09-07', to: '2026-12-06' });
+    expect(last(2, 'week', 'day', 0, { ...b, newest: '2026-12-08' })).toMatchObject({ from: '2026-11-24', to: '2026-12-07' });
+    // Never an end coarser than the unit: it becomes the unit's own.
+    expect(last(5, 'day', 'week')).toMatchObject({ from: '2026-12-01', to: '2026-12-05' });
+    expect(last(3, 'month', 'year')).toMatchObject({ from: '2026-09-01', to: '2026-11-30' });
+  });
+  it('offers the ends from fine to coarse, each unit one more (Vincent, 2026-12-08)', () => {
+    expect(LAST_ENDS.day.map((e) => END_LABELS[e])).toEqual(['jetzt', 'am Ende des letzten vollen Tages']);
+    expect(LAST_ENDS.week).toEqual(['today', 'day', 'week']);
+    expect(LAST_ENDS.month).toEqual(['today', 'day', 'week', 'month']);
+    expect(LAST_ENDS.year).toEqual(['today', 'day', 'week', 'month', 'year']);
+    expect(fitEnd('week', 'year')).toBe('week');
+    expect(fitEnd('year', 'nope')).toBe('today');
   });
   it('a full month or year is never after the newest booking, so the first view is not empty', () => {
     const old = { ...b, newest: '2026-05-29' };
@@ -101,7 +114,7 @@ describe('Letzte x', () => {
   it('reads a stored choice safely; the former "Letzte x Jahre" keeps its number', () => {
     expect(normalizeChoice({})).toEqual({ kind: 'month', last: { n: 5, unit: 'year', end: 'month' }, from: '', to: '' });
     expect(normalizeChoice({ kind: 'last', years: 3 }).last).toEqual({ n: 3, unit: 'year', end: 'month' });
-    expect(normalizeChoice({ kind: 'nope', last: { n: 0, unit: 'day', end: 'year' }, from: '1.2.26' })).toEqual({ kind: 'month', last: { n: 5, unit: 'day', end: 'today' }, from: '', to: '' });
+    expect(normalizeChoice({ kind: 'nope', last: { n: 0, unit: 'day', end: 'year' }, from: '1.2.26' })).toEqual({ kind: 'month', last: { n: 5, unit: 'day', end: 'day' }, from: '', to: '' });
   });
 });
 

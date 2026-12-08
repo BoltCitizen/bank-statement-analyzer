@@ -160,12 +160,16 @@ test('Letzte x: unit, where it ends, whole years; the view stays and nothing mov
   await expect(screen.getByTestId('last-end')).toHaveValue('month');
   await screen.getByRole('radio', { name: 'Letzte' }).check();
   await expect(screen.getByTestId('last-dates')).toHaveText('01.06.2025 – 31.05.2026 (1 Jahr, weniger Daten vorhanden)');
-  // Weeks and days end today or with the last full week; years and months also with the last full month or year.
+  // "Endet" from fine to coarse: every unit ends now or with the last full day, each larger unit adds its own end;
+  // a coarser end becomes the unit's own (Vincent, 2026-12-08).
   await screen.getByTestId('last-unit').selectOption({ label: 'Wochen' });
-  await expect(screen.getByTestId('last-end').locator('option')).toHaveText(['heute', 'am Ende der letzten vollen Woche']);
-  await expect(screen.getByTestId('last-end')).toHaveValue('today');
+  await expect(screen.getByTestId('last-end').locator('option')).toHaveText(['jetzt', 'am Ende des letzten vollen Tages', 'am Ende der letzten vollen Woche']);
+  await expect(screen.getByTestId('last-end')).toHaveValue('week');
+  await screen.getByTestId('last-unit').selectOption({ label: 'Tage' });
+  await expect(screen.getByTestId('last-end').locator('option')).toHaveText(['jetzt', 'am Ende des letzten vollen Tages']);
+  await expect(screen.getByTestId('last-end')).toHaveValue('day');
   await screen.getByTestId('last-unit').selectOption({ label: 'Monate' });
-  await expect(screen.getByTestId('last-end').locator('option')).toHaveText(['heute', 'am Ende des letzten vollen Monats', 'am Ende des letzten vollen Jahres']);
+  await expect(screen.getByTestId('last-end').locator('option')).toHaveText(['jetzt', 'am Ende des letzten vollen Tages', 'am Ende der letzten vollen Woche', 'am Ende des letzten vollen Monats']);
   await screen.getByTestId('last-end').selectOption({ label: 'am Ende des letzten vollen Monats' });
   await screen.getByTestId('last-n').fill('');
   await expect(screen.getByRole('status')).toHaveText('Anzahl fehlt.');

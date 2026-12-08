@@ -6,7 +6,7 @@
   import { KEY, primary } from '../lib/shortcuts';
   import type { App } from '../lib/app.svelte';
   import { untrack } from 'svelte';
-  import { END_LABELS, KIND_NAMES, LAST_ENDS, LAST_UNITS, choicePeriod, dmy, periodDates, type Bookings, type CalendarKind, type LastUnit, type PeriodChoice } from '../lib/stats';
+  import { END_LABELS, KIND_NAMES, LAST_ENDS, LAST_UNITS, choicePeriod, fitEnd, dmy, periodDates, type Bookings, type CalendarKind, type LastUnit, type PeriodChoice } from '../lib/stats';
   /**
    * "Zeitraum" (Vincent, 2026-12-08: the period is chosen on its own screen, the phone's full screen, a dialog on the
    * PC). One list of choices, each with the value it gives; the fields of "Letzte" and "Von–Bis" always stand there,
@@ -47,8 +47,8 @@
 
   function setUnit(u: LastUnit) {
     draft.last.unit = u;
-    // Weeks and days have no month or year end (Vincent, 2026-12-08); the end shows in its field.
-    if (!LAST_ENDS[u].includes(draft.last.end)) draft.last.end = 'today';
+    // No end coarser than the unit (Vincent, 2026-12-08): a coarser one becomes the unit's own; it shows in its field.
+    draft.last.end = fitEnd(u, draft.last.end);
     draft.kind = 'last';
   }
   function apply() {
