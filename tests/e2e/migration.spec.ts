@@ -37,6 +37,7 @@ test('takes over the state files after the statement was imported', async ({ pag
   await page.getByRole('radio', { name: 'Alles' }).click();
   await page.getByRole('button', { name: /^Expenses/ }).first().click();
   await expect(page.getByTestId('category-note')).toHaveText('Synthetic category summary');
+  await page.getByRole('dialog').getByRole('button', { name: 'Zurück' }).click();
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await page.getByRole('button', { name: 'Einstellungen' }).click();
   await expect(page.getByTestId('migration-state')).toBeAttached();

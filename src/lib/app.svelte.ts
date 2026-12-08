@@ -7,7 +7,7 @@ import { FormatError } from './dkb/statement';
 import { virtualTransactions, type Transaction } from './transactions';
 import type { TxState } from './log/merge';
 import type { NewEntry } from './log/types';
-import { canonicalCategory } from './names';
+import { CATEGORY_SEP, canonicalCategory } from './names';
 import { planMigration, type MigrationPlan } from './migration';
 import { CSV_FOLDER_ERROR, findCsv } from './store/csvguard';
 import { caseOf, caseView, type CaseView } from './cases';
@@ -143,6 +143,8 @@ export class App {
   tableOpen = $state.raw<TableList | null>(null);
   /** Column whose filter is being edited, in this list. */
   filtering = $state.raw<(TableList & { key: ColumnKey }) | null>(null);
+  /** Statistik: the category whose bookings are shown on their own screen (its row key, see Stats.svelte). */
+  statOpen = $state<string | null>(null);
   /**
    * Filters per list. Every list has the same table (Vincent, 2026-12-07) but filters its own rows:
    * Umsätze ("tx") keeps its filters in the stored view, the other lists for this session.
@@ -723,6 +725,41 @@ export class App {
     await this.guard(async () => {
       const f = this.folder!;
       const entries = f.state.rules.filter((r) => ids.has(r.rule)).map(({ rule, when, category, comment, note, followUp, pos }) => ({ type: 'rule' as const, rule, when, category, comment, ...(note ? { note } : {}), ...(followUp ? { followUp } : {}), pos, deleted: true }));
+      this.selection = null;
+      if (!entries.length) return;
+      await f.record(entries);
+      await this.saved();
+    });
+  }
+
+  /**
+   * What "Kategorie löschen" takes away: the transactions categorized by hand and the rules giving the category or one
+   * of its sub-categories (only: the category itself, for "Ohne Unterkategorie").
+   */
+  categoryUse(path: string, only = false): { manual: string[]; rules: string[] } {
+    const inside = (c: string | null | undefined) => !!c && (c === path || (!only && c.startsWith(path + CATEGORY_SEP)));
+    return {
+      manual: [...this.categories].filter(([, t]) => inside(t.category)).map(([tx]) => tx),
+      rules: this.rules.filter((r) => inside(r.entry.category)).map((r) => r.entry.rule),
+    };
+  }
+
+  /**
+   * "Kategorie löschen" (Vincent, 2026-12-08, his choice "Zuordnungen entfernen"): the manual categorizations go, the
+   * rules giving it are deleted and its Kategorie-Notiz is cleared, all in one undoable step. The transactions are
+   * uncategorized again, unless another rule applies.
+   */
+  async deleteCategory(path: string, only = false): Promise<void> {
+    await this.guard(async () => {
+      const f = this.folder!;
+      const use = this.categoryUse(path, only);
+      const rules = new Set(use.rules);
+      const entries: NewEntry[] = [
+        ...use.manual.map((tx): NewEntry => ({ type: 'categorize', tx, category: null, prev: f.state.tx.get(tx)?.by ?? null })),
+        ...f.state.rules.filter((r) => rules.has(r.rule)).map(({ rule, when, category, comment, note, followUp, pos }): NewEntry => ({ type: 'rule', rule, when, category, comment, ...(note ? { note } : {}), ...(followUp ? { followUp } : {}), pos, deleted: true })),
+        ...[...f.state.categoryNotes.keys()].filter((c) => c === path || (!only && c.startsWith(path + CATEGORY_SEP))).map((category): NewEntry => ({ type: 'categoryNote', category, note: '' })),
+      ];
+      this.statOpen = null;
       this.selection = null;
       if (!entries.length) return;
       await f.record(entries);

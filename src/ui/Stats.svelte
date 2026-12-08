@@ -1,17 +1,18 @@
 <script lang="ts">
+  import DateField from './DateField.svelte';
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
-  import { computeStats, period, rangePeriod, type Period, type PeriodKind, type StatRow } from '../lib/stats';
+  import { MEASURES, computeStats, lastMonthsPeriod, measureValue, period, rangePeriod, wholeYears, type Measure, type Period, type PeriodKind, type StatRow } from '../lib/stats';
   import { CPI_SERIES, deflator, latestMonth, monthLabel } from '../lib/cpi';
   import { EXPORT_FORMATS, exportFile, statsSheet, type ExportFormat } from '../lib/export';
   import SelectionBar from './SelectionBar.svelte';
-  import TxTable from './TxTable.svelte';
-  import { formatCents, formatDate } from '../lib/format';
+  import StatCategory from './StatCategory.svelte';
+  import { formatCents, formatDate, formatPercent } from '../lib/format';
   let { app }: { app: App } = $props();
 
   // Per-device view state; the browser may refuse storage, then it is just not remembered.
   const KEY = 'bsa.stats';
-  function load(): { expanded?: string[]; real?: boolean } {
+  function load(): { expanded?: string[]; real?: boolean; measure?: Measure; years?: number } {
     try {
       return JSON.parse(localStorage.getItem(KEY) ?? '{}');
     } catch {
@@ -26,15 +27,17 @@
   let to = $state('');
   /** Categories whose sub-categories are shown. */
   let expanded = $state<Set<string>>(new Set(saved.expanded ?? []));
-  /** Categories whose bookings are shown. */
-  let open = $state<Set<string>>(new Set());
   let real = $state(!!saved.real);
+  // What the list shows per category (Vincent, 2026-12-08): Gesamt, per year, month, week or day, or a share.
+  let measure = $state<Measure>(MEASURES.some(([m]) => m === saved.measure) ? saved.measure! : 'total');
+  // "Letzte x Jahre" (Vincent, 2026-12-08): whole years, so every season counts once; 5 unless he typed another number.
+  let years = $state(Number.isInteger(saved.years) && saved.years! >= 1 ? saved.years! : 5);
   let help = $state(false);
   let exported = $state<ExportFormat | null>(null);
   let cpiInput = $state<HTMLInputElement>();
 
   $effect(() => {
-    const value = JSON.stringify({ expanded: [...expanded], real });
+    const value = JSON.stringify({ expanded: [...expanded], real, measure, years });
     try {
       localStorage.setItem(KEY, value);
     } catch {
@@ -44,21 +47,40 @@
 
   // Periods count from the newest booking, so the first view is never empty because a month just began.
   const anchor = $derived(app.transactions[0]?.date ?? new Date().toISOString().slice(0, 10));
-  const p = $derived<Period>(kind === 'range' ? rangePeriod(from || anchor, to || anchor, step) : period(kind, anchor, step));
+  // Only periods with bookings can be chosen (Vincent, 2026-12-08): the dates stay between the first and the last
+  // booking, and Davor / Danach stop at the period holding the first or the last one.
+  const first = $derived(app.transactions.at(-1)?.date ?? anchor);
+  const last = $derived(anchor);
+  const clamp = (d: string) => (d < first ? first : d > last ? last : d);
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  // Full months up to the last full one (or the newest booking's month); with less data, the whole years there are.
+  const haveYears = $derived(wholeYears(first, anchor, today));
+  const usedYears = $derived(Math.min(Math.max(1, Math.floor(years) || 1), haveYears));
+  const p = $derived<Period>(
+    kind === 'range' ? rangePeriod(from || anchor, to || anchor, step) : kind === 'last' ? lastMonthsPeriod(12 * usedYears, anchor, today, step) : period(kind, anchor, step),
+  );
+  const dots = (iso: string | null) => (iso ? iso.split('-').reverse().join('.') : '');
   const ref = $derived(latestMonth(app.cpi));
   const stats = $derived(computeStats(app.transactions, app.effective, p, undefined, real && ref ? deflator(app.cpi, ref) : undefined));
-  const approx = (estimated: boolean) => (real && estimated ? '≈ ' : '');
+  // Each shown row with the category above it (null at the top), for "% der Oberkategorie".
   const visible = $derived.by(() => {
-    const out: StatRow[] = [];
-    const walk = (rows: StatRow[]) => {
+    const out: { r: StatRow; parent: StatRow | null }[] = [];
+    const walk = (rows: StatRow[], parent: StatRow | null) => {
       for (const r of rows) {
-        out.push(r);
-        if (expanded.has(r.path)) walk(r.children);
+        out.push({ r, parent });
+        if (expanded.has(r.path)) walk(r.children, r);
       }
     };
-    walk(stats.rows);
+    walk(stats.rows, null);
     return out;
   });
+  const measureLabel = $derived(MEASURES.find(([m]) => m === measure)![1]);
+  function shown(r: StatRow, parent: StatRow | null): string {
+    const v = measureValue(r, parent, stats, measure);
+    if (v === null) return '–';
+    return measure === 'parent' || measure === 'share' ? formatPercent(v) : formatCents(v);
+  }
 
   function choose(k: PeriodKind) {
     if (k === 'range' && kind !== 'range') {
@@ -75,8 +97,8 @@
     // The dates typed count from the period shown now.
     from = p.from ?? from;
     to = p.to ?? to;
-    if (which === 'from') from = value;
-    else to = value;
+    if (which === 'from') from = clamp(value);
+    else to = clamp(value);
     step = 0;
   }
   function toggle(set: Set<string>, path: string): Set<string> {
@@ -86,7 +108,7 @@
     return next;
   }
   function download(format: ExportFormat) {
-    const mode = real && ref ? `Real, in Preisen von ${monthLabel(ref)}${stats.estimated ? ' (≈ teils geschätzt)' : ''}` : 'Nominal';
+    const mode = real && ref ? `Real, in Preisen von ${monthLabel(ref)}${stats.estimated ? ' (teils geschätzt)' : ''}` : 'Nominal';
     const blob = exportFile(statsSheet(stats, mode), format);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -107,14 +129,32 @@
   const kinds: [PeriodKind, string][] = [
     ['month', 'Monat'],
     ['year', 'Jahr'],
+    ['last', 'Letzte'],
     ['range', 'Zeitraum'],
     ['all', 'Alles'],
   ];
 
-  // The bookings of an opened category in the shared table, in the stored order.
+  // A category's bookings open on their own screen (app.statOpen holds the row's key, as in the list below).
+  const rowKey = (r: StatRow) => (r.rest ? '\u0000' : '') + r.path;
+  const opened = $derived.by(() => {
+    if (!app.statOpen) return null;
+    const find = (rows: StatRow[]): StatRow | null => {
+      for (const r of rows) {
+        if (rowKey(r) === app.statOpen) return r;
+        const hit = find(r.children);
+        if (hit) return hit;
+      }
+      return null;
+    };
+    return find(stats.rows);
+  });
+  $effect(() => () => (app.statOpen = null)); // leaving Statistik closes it
 </script>
 
-<SelectionBar {app} />
+{#if !app.statOpen}<SelectionBar {app} />{/if}
+{#if app.statOpen}
+  <StatCategory {app} row={opened} path={app.statOpen.replace('\u0000', '')} period={p.label} />
+{/if}
 
 <section class="box">
   <div class="btns" role="radiogroup" aria-label="Zeitraum">
@@ -124,21 +164,29 @@
       </button>
     {/each}
   </div>
+  {#if kind === 'last'}
+    <!-- The months it really takes stand under the field (Vincent, 2026-12-08), also when there are fewer years of data. -->
+    <label class="field years">
+      <span>Jahre</span>
+      <input type="number" min="1" step="1" inputmode="numeric" bind:value={years} oninput={() => (step = 0)} data-testid="years" />
+      <small data-testid="years-hint">{dots(p.from)} – {dots(p.to)}{usedYears < years ? ` (${usedYears} ${usedYears === 1 ? 'Jahr' : 'Jahre'}, weniger Daten vorhanden)` : ''}</small>
+    </label>
+  {/if}
   {#if kind === 'range'}
     <div class="dates">
-      <label class="field"><span>Von</span><input type="date" value={p.from} onchange={(e) => setRange('from', e.currentTarget.value)} /></label>
-      <label class="field"><span>Bis</span><input type="date" value={p.to} onchange={(e) => setRange('to', e.currentTarget.value)} /></label>
+      <DateField label="Von" value={p.from ?? ''} min={first} max={last} onchange={(v) => setRange('from', v)} />
+      <DateField label="Bis" value={p.to ?? ''} min={first} max={last} onchange={(v) => setRange('to', v)} />
     </div>
   {/if}
   {#if kind !== 'all'}
     <div class="row">
-      <button class="btn" aria-label="Zeitraum davor" onclick={() => step--}><Icon name="left" />Davor</button>
-      <button class="btn" aria-label="Zeitraum danach" onclick={() => step++}>Danach<Icon name="right" /></button>
+      <button class="btn" aria-label="Zeitraum davor" disabled={!!p.from && p.from <= first} onclick={() => step--}><Icon name="left" />Davor</button>
+      <button class="btn" aria-label="Zeitraum danach" disabled={!!p.to && p.to >= last} onclick={() => step++}>Danach<Icon name="right" /></button>
     </div>
   {/if}
-  <div class="row"><span>Einnahmen</span><span class="num income" data-testid="income">{approx(stats.estimated)}{formatCents(stats.income)}</span></div>
-  <div class="row"><span>Ausgaben</span><span class="num" data-testid="expense">{approx(stats.estimated)}{formatCents(stats.expense)}</span></div>
-  <div class="row total"><span>Saldo</span><span class="num" class:income={stats.income + stats.expense > 0} data-testid="balance">{approx(stats.estimated)}{formatCents(stats.income + stats.expense)}</span></div>
+  <!-- No "≈" and no "Saldo" (Vincent, 2026-12-08). -->
+  <div class="row"><span>Einnahmen</span><span class="num income" data-testid="income">{formatCents(stats.income)}</span></div>
+  <div class="row"><span>Ausgaben</span><span class="num" data-testid="expense">{formatCents(stats.expense)}</span></div>
 </section>
 
 <section class="box" aria-label="Inflation">
@@ -153,7 +201,7 @@
   </div>
   {#if help}
     <div class="help small" data-testid="cpi-help">
-      <p>Real: Beträge in Preisen von {ref ? monthLabel(ref) : '–'}, umgerechnet mit dem Verbraucherpreisindex (Destatis, 2020 = 100). Der Index reicht bis {ref ? monthLabel(ref) : '–'}; spätere Monate rechnen mit dem letzten Wert und sind mit „≈“ markiert.</p>
+      <p>Real: Beträge in Preisen von {ref ? monthLabel(ref) : '–'}, umgerechnet mit dem Verbraucherpreisindex (Destatis, 2020 = 100). Der Index reicht bis {ref ? monthLabel(ref) : '–'}; spätere Monate rechnen mit dem letzten Wert.</p>
       <p>Neuere Werte: bei der Bundesbank die Zeitreihe {CPI_SERIES} als CSV laden und hier importieren.</p>
       <button class="btn" disabled={app.busy} onclick={() => cpiInput?.click()}><Icon name="upload" />Index importieren</button>
       <input bind:this={cpiInput} type="file" accept=".csv,text/csv" hidden data-testid="cpi-input" onchange={importCpi} />
@@ -165,10 +213,18 @@
   {#if !stats.rows.length}
     <p class="muted">Keine Umsätze in diesem Zeitraum.</p>
   {:else}
-    <div class="head muted"><span></span><span>Kategorie</span><span>Summe</span><span>{kind === 'month' ? '' : 'Ø/Monat'}</span></div>
+    <div class="row">
+      <label class="field">
+        <span>Werte</span>
+        <select bind:value={measure} data-testid="measure">
+          {#each MEASURES as [m, label] (m)}<option value={m}>{label}</option>{/each}
+        </select>
+      </label>
+    </div>
+    <div class="head"><span></span><span>Kategorie</span><span>{measure === 'total' ? 'Summe' : measureLabel}</span></div>
     <ul>
-      {#each visible as r (r.path)}
-        <li data-testid="stat-row" style="--depth: {r.depth}">
+      {#each visible as { r, parent } (rowKey(r))}
+        <li data-testid="stat-row" style="--depth: {r.depth}" class:parent={r.children.length > 0}>
           <div class="cat">
             {#if r.children.length}
               <button class="icon-btn twist" aria-label="{expanded.has(r.path) ? 'Unterkategorien verbergen' : 'Unterkategorien zeigen'}: {r.name}" aria-expanded={expanded.has(r.path)} onclick={() => (expanded = toggle(expanded, r.path))}>
@@ -177,23 +233,11 @@
             {:else}
               <span class="twist"></span>
             {/if}
-            <button class="open" aria-expanded={open.has(r.path)} onclick={() => (open = toggle(open, r.path))}>
+            <button class="open" aria-haspopup="dialog" onclick={() => (app.statOpen = rowKey(r))}>
               <span class="name">{r.name}</span>
-              <span class="num amount" class:income={r.cents > 0}>{approx(r.estimated)}{formatCents(r.cents)}</span>
-              <span class="num status muted">{#if kind !== 'month'}<span class="phone">Ø&nbsp;</span>{approx(r.estimated)}{formatCents(r.perMonth)}<span class="phone">/Monat</span>{/if}</span>
+              <span class="num amount" class:income={r.cents > 0} data-testid="stat-value">{shown(r, parent)}</span>
             </button>
           </div>
-          {#if open.has(r.path)}
-            {#if app.categoryNotes.get(r.path)}
-              <p class="detail note small" data-testid="category-note">{app.categoryNotes.get(r.path)}</p>
-            {/if}
-            <div class="detail muted small">{r.count} {r.count === 1 ? 'Umsatz' : 'Umsätze'}{r.children.length ? `, davon ${r.transactions.length} direkt` : ''}</div>
-            {#if r.transactions.length}
-              <div class="txs">
-                <TxTable {app} rows={r.transactions} ctx={app.rowContext} sel={app.selection} toggle={(id) => app.toggleSelected(id)} setSel={(n) => (app.selection = n)} testid="stat-tx" />
-              </div>
-            {/if}
-          {/if}
         </li>
       {/each}
     </ul>
@@ -211,12 +255,12 @@
 </section>
 
 <style>
-  .phone {
-    display: none;
-  }
   .open .name {
     overflow-wrap: break-word;
     hyphens: auto;
+  }
+  .years input {
+    width: 8rem;
   }
   .dates {
     display: flex;
@@ -240,17 +284,11 @@
     width: 0;
     overflow: hidden;
   }
-  .note {
-    white-space: pre-line;
-  }
   p {
     margin: 0;
   }
   .small {
     font-size: var(--text-secondary);
-  }
-  .total {
-    font-weight: 600;
   }
   .list {
     padding: 8px 0;
@@ -259,6 +297,9 @@
   .list > p {
     padding: 8px 16px;
   }
+  .list > .row {
+    padding: 0 16px 8px;
+  }
   ul {
     list-style: none;
     margin: 0;
@@ -266,7 +307,7 @@
   }
   .head {
     display: grid;
-    grid-template-columns: 40px minmax(0, 1fr) auto minmax(5.5em, auto);
+    grid-template-columns: 40px minmax(0, 1fr) auto;
     gap: 12px;
     align-items: center;
     padding: 0 16px 0 8px;
@@ -286,7 +327,7 @@
     flex: 1;
     min-width: 0;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(5.5em, auto);
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 12px;
     align-items: center;
     min-height: 56px;
@@ -296,12 +337,19 @@
     text-align: left;
     cursor: pointer;
   }
+  /* The column heads look like the table's (TxTable): label type, a line under them. */
   .head {
-    font-size: var(--text-secondary);
-    padding-bottom: 4px;
+    min-height: var(--md-touch);
+    border-bottom: 1px solid var(--md-outline-variant);
+    color: var(--md-on-surface-variant);
+    font: var(--md-label-large);
   }
-  .head span:nth-child(3),
-  .head span:nth-child(4) {
+  /* A category with sub-categories is their heading (Vincent, 2026-12-08: "kaum von den Kategorien zu unterscheiden"). */
+  li.parent > .cat .name,
+  li.parent > .cat .amount {
+    font-weight: 600;
+  }
+  .head span:nth-child(3) {
     text-align: right;
   }
   li {
@@ -317,39 +365,22 @@
     font-size: var(--text-amount);
     text-align: right;
   }
-  .status {
-    text-align: right;
-  }
-  .detail {
-    padding: 0 16px 4px 32px;
-  }
-  .txs {
-    margin: 0 -16px;
-  }
-  /* Phone: Ø/Monat goes under the name, so names keep their width. Last, so it wins. */
-  @media (max-width: 599px) {
-    .phone {
-      display: inline;
+  /* Wide windows: the value stands right after a name column of fixed width, not at the far edge (Vincent,
+     2026-12-08: "schwer zuzuordnen"). Each row's name column is shorter by its indent, so the values line up at every
+     depth; when the window is too narrow for that, they go to the right edge as on the phone. */
+  @media (min-width: 600px) {
+    .list {
+      --name-w: 24rem;
+      --value-w: 10rem;
+    }
+    li {
+      --indent: calc(var(--depth) * 16px + min(var(--depth), 1) * 2px);
     }
     .head {
-      grid-template-columns: 40px minmax(0, 1fr) auto;
-    }
-    .head span:nth-child(4) {
-      display: none;
+      grid-template-columns: 40px min(var(--name-w), 100% - 64px - var(--value-w)) var(--value-w);
     }
     .open {
-      grid-template-columns: minmax(0, 1fr) auto;
-      row-gap: 0;
-      padding-top: 6px;
-      padding-bottom: 6px;
-    }
-    .open .status {
-      grid-column: 1 / -1;
-      text-align: left;
-      font-size: var(--text-secondary);
-    }
-    .open .status:empty {
-      display: none;
+      grid-template-columns: min(var(--name-w) - var(--indent), 100% - 12px - var(--value-w)) var(--value-w);
     }
   }
 </style>

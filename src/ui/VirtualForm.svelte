@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DateField from './DateField.svelte';
   import DialogFooter from './DialogFooter.svelte';
   import { KEY, primary } from '../lib/shortcuts';
   import Mn from './Mn.svelte';
@@ -43,7 +44,7 @@
         <button class="btn" class:filled={income} role="radio" aria-checked={income} onclick={() => (income = true)}>Einnahme</button>
       </div>
       <label class="field"><span>Betrag in €</span><input class="num" inputmode="decimal" bind:value={amount} autocomplete="off" /></label>
-      <label class="field"><span>Datum</span><input type="date" bind:value={date} /></label>
+      <DateField label="Datum" bind:value={date} />
       <label class="field"><span>{income ? 'Von' : 'An'}</span><input bind:value={party} autocomplete="off" /></label>
       <label class="field"><span>Verwendungszweck</span><input bind:value={purpose} autocomplete="off" /></label>
       <label class="field"><span>Kommentar</span><input bind:value={comment} autocomplete="off" placeholder="Falls nötig" /></label>

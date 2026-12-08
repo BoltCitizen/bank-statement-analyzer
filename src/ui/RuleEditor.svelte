@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DateField from './DateField.svelte';
   import DialogFooter from './DialogFooter.svelte';
   import { KEY, primary } from '../lib/shortcuts';
   import SplitHandle from './SplitHandle.svelte';
@@ -345,10 +346,7 @@
                 <input class="num" inputmode="decimal" value={c.values[0] ?? ''} oninput={(e) => (c.values = [(e.currentTarget as HTMLInputElement).value])} onkeydown={(e) => e.key === 'Enter' && closeChip()} />
               </label>
             {:else}
-              <label class="field">
-                <span>Datum</span>
-                <input type="date" value={c.values[0] ?? ''} oninput={(e) => (c.values = [(e.currentTarget as HTMLInputElement).value])} />
-              </label>
+              <DateField label="Datum" value={c.values[0] ?? ''} onchange={(v) => (c.values = [v])} />
             {/if}
           {/if}
           </section>

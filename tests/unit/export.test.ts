@@ -16,8 +16,9 @@ describe('export', () => {
   it('lists the whole tree with level and path', () => {
     const sheet = statsSheet(computeStats(T, eff, period('year', '2026-01-01'), '2026-12-31'), 'Nominal');
     expect(sheet[0]).toEqual(['Zeitraum', '2026']);
-    expect(sheet[6]).toEqual(['Kategorie', 'Ebene', 'Pfad', 'Summe', 'Ø/Monat', 'Umsätze']);
-    expect(sheet.slice(7).map((r) => r.slice(0, 3))).toEqual([
+    expect(sheet.map((r) => r[0])).not.toContain('Saldo'); // Vincent, 2026-12-08
+    expect(sheet[5]).toEqual(['Kategorie', 'Ebene', 'Pfad', 'Summe', 'Ø/Monat', 'Umsätze']);
+    expect(sheet.slice(6).map((r) => r.slice(0, 3))).toEqual([
       ['Ohne Kategorie', '1', 'Ohne Kategorie'],
       ['Einnahmen', '2', 'Ohne Kategorie · Einnahmen'],
       ['Ausgaben', '1', 'Ausgaben'],

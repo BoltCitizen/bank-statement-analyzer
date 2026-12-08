@@ -185,6 +185,25 @@ test('1 to 5 switch the view; in Kategorisieren Ü skips the group and R makes a
   unique(await letters(page));
 });
 
+test('Statistik: the category screen has its letters; Escape ends the selection first, then closes the screen', async ({ page }) => {
+  await page.keyboard.press('3');
+  await page.getByRole('radio', { name: 'Alles' }).click();
+  await page.getByTestId('stat-row').first().getByRole('button').first().click();
+  await page.getByTestId('stat-row').nth(1).getByRole('button').first().click();
+  const screen = page.getByRole('dialog', { name: 'Ausgaben' });
+  await expect(screen).toBeVisible();
+  unique(await letters(page));
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Space');
+  await expect(page.getByTestId('selected-count')).toHaveText('1');
+  unique(await letters(page));
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('selected-count')).toHaveCount(0);
+  await expect(screen).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(screen).toBeHidden();
+});
+
 test('phone: no letters underlined (Vincent, 2026-12-07: PC only)', async ({ page }) => {
   await page.getByTestId('tx').first().getByRole('button').click();
   await page.getByRole('dialog', { name: 'Umsatz' }).getByRole('button', { name: 'Schließen' }).click();
