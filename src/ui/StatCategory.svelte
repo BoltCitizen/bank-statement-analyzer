@@ -18,7 +18,8 @@
    * app.moveCategory); "Zusammenführen" puts everything of it into another one (CategoryMerge, app.mergeCategory);
    * "Löschen" deletes the category (his choice
    * "Zuordnungen entfernen", see app.deleteCategory). The switch "Vorgang" marks a sub-category as a Vorgang (Vincent,
-   * 2026-12-08); "Abschließen" closes it once it is complete, "Wieder öffnen" opens it again (app.setVorgang). A row of
+   * 2026-12-08); "Abschließen" right under it closes it once it is complete, "Wieder öffnen" opens it again
+   * (app.setVorgang). A row of
    * Vorgänge that "Vorgänge" does not show holds their bookings and changes nothing.
    */
   let { app, row, path, period }: { app: App; row: StatRow | null; path: string; period: string } = $props();
@@ -72,18 +73,25 @@
       <div class="row"><span>Umsätze</span><span class="num">{row?.count ?? 0}</span></div>
       {#if sub}
         <div class="row">
-          <span id="statcat-vorgang">Vorgang</span>
+          <span id="statcat-vorgang" class="top">Vorgang</span>
+          <!-- "Abschließen" right under the switch (Vincent, 2026-12-08: in the footer he did not find it), on its own line
+               on every width, so nothing moves when the state changes; the button keeps the width of "Wieder öffnen". -->
           <span class="vorgang">
-            {#if state}<span class="muted" data-testid="vorgang-state">{state === 'closed' ? 'abgeschlossen' : 'offen'}</span>{/if}
-            <button
-              class="switch"
-              role="switch"
-              aria-checked={!!state}
-              aria-labelledby="statcat-vorgang"
-              data-testid="vorgang-switch"
-              disabled={app.busy || !!app.selection || !app.categoryNumbers.has(target) || !!app.vorgangProblem(target)}
-              onclick={() => app.setVorgang(target, state ? null : 'open')}><span class="handle"></span></button
-            >
+            <span class="line">
+              {#if state}<span class="muted" data-testid="vorgang-state">{state === 'closed' ? 'abgeschlossen' : 'offen'}</span>{/if}
+              <button
+                class="switch"
+                role="switch"
+                aria-checked={!!state}
+                aria-labelledby="statcat-vorgang"
+                data-testid="vorgang-switch"
+                disabled={app.busy || !!app.selection || !app.categoryNumbers.has(target) || !!app.vorgangProblem(target)}
+                onclick={() => app.setVorgang(target, state ? null : 'open')}><span class="handle"></span></button
+              >
+            </span>
+            <button class="btn" aria-keyshortcuts={KEY.closeVorgang} data-testid="close-vorgang" disabled={app.busy || !!app.selection || !state || (state === 'open' && !!closeProblem)} onclick={() => app.setVorgang(target, closedHere ? 'open' : 'closed')}>
+              <span class="stack"><span class="ghost" aria-hidden="true">Wieder öffnen</span><Mn text={closedHere ? 'Wieder öffnen' : 'Abschließen'} k={KEY.closeVorgang} /></span>
+            </button>
           </span>
         </div>
       {/if}
@@ -105,9 +113,6 @@
     </button>
     <button class="btn" aria-keyshortcuts={KEY.merge} aria-haspopup="dialog" disabled={app.busy || !!app.selection || only || !app.categoryNumbers.has(target)} onclick={() => (app.mergingCategory = target)}>
       <Mn text="Zusammenführen" k={KEY.merge} />
-    </button>
-    <button class="btn" aria-keyshortcuts={KEY.closeVorgang} data-testid="close-vorgang" disabled={app.busy || !!app.selection || !state || (state === 'open' && !!closeProblem)} onclick={() => app.setVorgang(target, closedHere ? 'open' : 'closed')}>
-      <Mn text={closedHere ? 'Wieder öffnen' : 'Abschließen'} k={KEY.closeVorgang} />
     </button>
     <button class="btn" aria-keyshortcuts={KEY.delete} disabled={app.busy || !!app.selection || (!use.manual.length && !use.rules.length)} onclick={() => app.deleteCategory(target, only)}>
       <Mn text="Löschen" k={KEY.delete} />
@@ -154,10 +159,37 @@
     text-align: right;
     overflow-wrap: anywhere;
   }
+  /* The label stands beside the switch, the button under it. */
+  .top {
+    align-self: flex-start;
+    display: flex;
+    align-items: center;
+    min-height: 32px;
+  }
   .row > .vorgang {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+  }
+  .vorgang .line {
     display: inline-flex;
     align-items: center;
     gap: 12px;
+  }
+  .vorgang .btn {
+    align-self: flex-end;
+  }
+  /* The longer text sets the width; the shown one lies over it. */
+  .stack {
+    display: inline-grid;
+    justify-items: center;
+  }
+  .stack > :global(*) {
+    grid-area: 1 / 1;
+  }
+  .ghost {
+    visibility: hidden;
   }
   .note {
     margin: 0;
