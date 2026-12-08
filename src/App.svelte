@@ -51,7 +51,7 @@
         if (!app.categoryUp?.()) app.pickCategory = null; // the back gesture goes up one level first
       }
       else if (app.filtering) app.filtering = null;
-      else if (app.sorting === 'columns') app.sorting = null; // the mode "Sortieren" inside "Tabelle" first
+      else if (app.sorting === 'columns') app.sorting = null; // the mode "Reihenfolge" inside "Tabelle" first
       else if (app.tableOpen) app.tableOpen = null;
       else if (app.editingCase !== null) app.editingCase = null;
       else if (app.pickingMany) app.pickingMany = null;
@@ -63,7 +63,7 @@
       else if (app.selection) app.selection = null;
       else if (app.statOpen) app.statOpen = null;
       else if (app.periodOpen) app.periodOpen = false;
-      else if (app.sorting) app.sorting = null; // the mode "Sortieren" of Auswertung or Regeln
+      else if (app.sorting) app.sorting = null; // the mode "Reihenfolge" of Auswertung or Regeln
       else if (app.pendingMigration) app.cancelMigration();
       else if (app.pendingImport) app.cancelImport();
       else app.view = (history.state?.view as typeof app.view | undefined) ?? 'start';

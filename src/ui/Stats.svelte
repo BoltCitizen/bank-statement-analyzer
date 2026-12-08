@@ -110,7 +110,7 @@
   });
   const ref = $derived(latestMonth(app.cpi));
   const stats = $derived(computeStats(app.transactions, app.effective, p, undefined, real && ref ? deflator(app.cpi, ref) : undefined, app.categoryNumbers));
-  // "Sortieren" (Vincent, 2026-12-08): the whole tree is open and every category has its grip on the left, where the
+  // "Reihenfolge" (Vincent, 2026-12-08): the whole tree is open and every category has its grip on the left, where the
   // arrow to open it stands otherwise; the sums stay, as they matter for the order. Without the mode, no grips.
   const sorting = $derived(app.sorting === 'categories');
   const isOpen = (r: StatRow) => r.children.length > 0 && (sorting || expanded.has(r.path));
@@ -186,11 +186,11 @@
     };
     return find(stats.rows);
   });
-  // Leaving Auswertung closes them and ends "Sortieren".
+  // Leaving Auswertung closes them and ends "Reihenfolge".
   $effect(() => () => ((app.statOpen = null), (app.periodOpen = false), app.sorting === 'categories' && (app.sorting = null)));
 
   // Dragging a category by its grip (Vincent, 2026-12-08: "per Drag and Drop verschieben", on the phone too), in the
-  // mode "Sortieren": on its level or into another branch; the levels it touches are numbered without gaps
+  // mode "Reihenfolge": on its level or into another branch; the levels it touches are numbered without gaps
   // (app.dropCategory).
   let treeEl = $state<HTMLElement>();
   const rowsByKey = $derived(new Map(visible.map(({ r }) => [rowKey(r), r])));
@@ -515,7 +515,7 @@
     padding: 0 16px 8px;
     align-items: flex-end;
   }
-  /* "Sortieren" on the line of the "Werte" field, not of its label. */
+  /* "Reihenfolge" on the line of the "Werte" field, not of its label. */
   .list > .row > :global(.sort) {
     align-self: flex-end;
     margin-bottom: calc((var(--md-field-height) - var(--md-button-height)) / 2);

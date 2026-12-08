@@ -12,7 +12,7 @@
    * The one list of rules (same purpose, same component): in Regeln, and in the list "Regeln" of selected
    * transactions (Vincent, 2026-12-08). The rule's number (its place in the order, Vincent 2026-12-08), condition and
    * Name, the number of transactions it decides, its category, and a trash icon. A tap opens the rule in the editor; a
-   * long press or "Alle" selects (Material), then a tap toggles. In Regeln, in the mode "Sortieren", a grip on the left
+   * long press or "Alle" selects (Material), then a tap toggles. In Regeln, in the mode "Reihenfolge", a grip on the left
    * sorts (reorder.svelte.ts).
    */
   let {
@@ -31,7 +31,7 @@
     setSel: (next: Set<string> | null) => void;
     /** The trash icon of one rule. */
     ondelete: (rule: string) => void;
-    /** The mode "Sortieren": the grip to drag a rule to another place (Regeln only: the whole order is there). */
+    /** The mode "Reihenfolge": the grip to drag a rule to another place (Regeln only: the whole order is there). */
     sortable?: boolean;
     /** Rules before the list's search and filter: "x von y" when fewer are shown. */
     total?: number;

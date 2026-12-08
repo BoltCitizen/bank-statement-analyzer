@@ -10,7 +10,7 @@
   let { app }: { app: App } = $props();
 
   const sel = $derived(app.selection);
-  $effect(() => () => void (app.sorting === 'rules' && (app.sorting = null))); // leaving Regeln ends "Sortieren"
+  $effect(() => () => void (app.sorting === 'rules' && (app.sorting = null))); // leaving Regeln ends "Reihenfolge"
   // Search and the chip "Ohne Name" (Vincent, 2026-12-08: "Such/Filterfunktion um schnell eine Regel zu finden").
   const shown = $derived(
     app.rules.filter(
