@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { categoryNumbers } from '../../src/lib/catsearch';
-import { numbersOf } from '../../src/lib/categorynumbers';
+import { dropNumbers, levelOf, numbersAfterDrop, numbersOf } from '../../src/lib/categorynumbers';
 import { DataFolder } from '../../src/lib/folder';
 import { MemoryStore } from '../../src/lib/store/memory';
 import { categoryKey } from '../../src/lib/names';
@@ -115,5 +115,65 @@ describe('numbers in the log', () => {
     expect(f.state.numbers.get(categoryKey('Arbeit'))).toBe(2);
     await f.undo();
     expect(f.state.numbers.has(categoryKey('Arbeit'))).toBe(false);
+  });
+});
+
+describe('dragging a category in Auswertung (Vincent, 2026-12-08: the levels it touches are numbered without gaps)', () => {
+  const W = 'Ausgaben · Wohnen';
+  const F = 'Ausgaben · Freizeit';
+  const nrs = new Map<string, string>([
+    ['Ausgaben', '1'],
+    [W, '1.1'],
+    [`${W} · Miete`, '1.1.1'],
+    [`${W} · Strom`, '1.1.2'],
+    [`${W} · Internet`, '1.1.3'],
+    ['Ausgaben · Mobilität', '1.2'],
+    [F, '1.3'],
+    [`${F} · Sport`, '1.3.1'],
+    [`${F} · Kino`, '1.3.2'],
+    [`${F} · Streaming`, '1.3.3'],
+    ['Einnahmen', '2'],
+  ]);
+  const obj = (m: Map<string, unknown>) => Object.fromEntries(m);
+
+  it('lists a level in number order', () => {
+    expect(levelOf(nrs, F)).toEqual([`${F} · Sport`, `${F} · Kino`, `${F} · Streaming`]);
+    expect(levelOf(nrs, '')).toEqual(['Ausgaben', 'Einnahmen']);
+  });
+
+  it('up on its level: it takes the place, the ones in between move down by one', () => {
+    expect(obj(dropNumbers(nrs, `${F} · Streaming`, { parent: F, after: null }))).toEqual({ [`${F} · Streaming`]: 1, [`${F} · Sport`]: 2, [`${F} · Kino`]: 3 });
+    expect(obj(dropNumbers(nrs, `${F} · Sport`, { parent: F, after: `${F} · Kino` }))).toEqual({ [`${F} · Kino`]: 1, [`${F} · Sport`]: 2 });
+  });
+
+  it('dropped where it is: nothing changes', () => {
+    expect(dropNumbers(nrs, `${F} · Kino`, { parent: F, after: `${F} · Sport` }).size).toBe(0);
+  });
+
+  it('into another branch: numbered there by its place; the level it left closes its gap', () => {
+    expect(obj(dropNumbers(nrs, `${W} · Internet`, { parent: F, after: `${F} · Sport` }))).toEqual({ [`${F} · Internet`]: 2, [`${F} · Kino`]: 3, [`${F} · Streaming`]: 4 });
+    expect(obj(dropNumbers(nrs, `${W} · Miete`, { parent: F, after: null }))).toEqual({
+      [`${F} · Miete`]: 1,
+      [`${F} · Sport`]: 2,
+      [`${F} · Kino`]: 3,
+      [`${F} · Streaming`]: 4,
+      [`${W} · Strom`]: 1,
+      [`${W} · Internet`]: 2,
+    });
+  });
+
+  it('closes gaps that were there, also typed ones', () => {
+    const gaps = new Map([['A', '1'], ['B', '3'], ['C', '9']]);
+    expect(obj(dropNumbers(gaps, 'C', { parent: '', after: 'B' }))).toEqual({ B: 2, C: 3 });
+  });
+
+  it('the live numbers: a node takes its sub-categories along, the others follow their parents', () => {
+    const after = numbersAfterDrop(nrs, W, { parent: '', after: 'Ausgaben' });
+    expect(after.get(W)).toBe('2');
+    expect(after.get(`${W} · Miete`)).toBe('2.1');
+    expect(after.get('Einnahmen')).toBe('3');
+    expect(after.get('Ausgaben · Mobilität')).toBe('1.1');
+    expect(after.get(`${F} · Sport`)).toBe('1.2.1');
+    expect(after.has('Ausgaben')).toBe(false);
   });
 });

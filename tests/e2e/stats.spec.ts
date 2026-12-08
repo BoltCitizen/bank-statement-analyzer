@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { categoryDialog, choosePeriod, deviceLine, longPress, narrowLaptop, openWith, picker } from './helpers';
+import { categoryDialog, choosePeriod, deviceLine, longPress, narrowLaptop, openWith, picker, storeFiles } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 const rule = JSON.stringify({ id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r_a', when: 'verwendungszweck contains "Contract"', category: 'Ausgaben · Wohnen', comment: '', pos: 0 }) + '\n';
@@ -11,21 +11,25 @@ test('totals per category and period, derived from the bookings', async ({ page 
   await expect(page.getByTestId('tx')).toHaveCount(5);
   await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
 
-  // Opens on the last 5 years up to the last full month (here the newest booking's), so all bookings.
+  // Opens on the last 5 years up to the last complete month: the data end on 29.05.2026, so with April
+  // (Vincent, 2026-12-08: complete means the data reach the month's last day).
   await expect(page.getByTestId('period')).toHaveText('Letzte 5 Jahre');
-  await expect(page.getByTestId('expense')).toHaveText('−8.428,69 €');
-  // A calendar month is "Letzter Monat", ending with the last full month; ‹ › move by it.
+  await expect(page.getByTestId('period-dates')).toHaveText('01.05.2025 – 30.04.2026 (1 Jahr, weniger Daten vorhanden)');
+  await expect(page.getByTestId('expense')).toHaveText('−8.400,40 €');
+  // A calendar month is "Letzter Monat", ending with the last complete month; ‹ › move by it.
   await choosePeriod(page, 'Letzte', async (s) => {
     await s.getByTestId('last-n').fill('1');
     await s.getByTestId('last-unit').selectOption({ label: 'Monate' });
     await expect(s.getByTestId('last-end')).toHaveValue('month');
   });
   await expect(page.getByTestId('period')).toHaveText('Letzter Monat');
-  await expect(page.getByTestId('period-dates')).toHaveText('01.05.2026 – 31.05.2026');
+  await expect(page.getByTestId('period-dates')).toHaveText('01.04.2026 – 30.04.2026');
+  await expect(page.getByTestId('expense')).toHaveText('−2.200,20 €');
+  await page.getByRole('button', { name: 'Zeitraum danach' }).click();
+  await expect(page.getByTestId('period')).toHaveText('1 Monat');
   await expect(page.getByTestId('expense')).toHaveText('−28,29 €');
   await expect(page.getByRole('button', { name: 'Zeitraum danach' })).toBeDisabled(); // no bookings after it
   await page.getByRole('button', { name: 'Zeitraum davor' }).click();
-  await expect(page.getByTestId('period')).toHaveText('1 Monat');
   await expect(page.getByTestId('expense')).toHaveText('−2.200,20 €');
 
   await choosePeriod(page, 'Alles');
@@ -196,42 +200,51 @@ test('Letzte x: unit, where it ends, whole years; the view stays and nothing mov
   const back = page.getByRole('button', { name: 'Zeitraum davor' });
   const at = await back.boundingBox();
 
-  // 5 years by default, ending with the last full month; the bookings (01.01.–29.05.2026) fill no whole year, so it
-  // takes one, up to the newest booking's month, and says so under the field (Vincent, 2026-12-08).
+  // 5 years by default, ending with the last complete month (April: the data end on 29.05.2026); the bookings
+  // (01.01.–29.05.2026) fill no whole year, so it takes one, and says so (Vincent, 2026-12-08).
   await page.getByTestId('period-field').click();
   const screen = page.getByRole('dialog', { name: 'Zeitraum' });
   await expect(screen.getByTestId('last-n')).toHaveValue('5');
   await expect(screen.getByTestId('last-end')).toHaveValue('month');
   await screen.getByRole('radio', { name: 'Letzte' }).check();
-  await expect(screen.getByTestId('last-dates')).toHaveText('01.06.2025 – 31.05.2026 (1 Jahr, weniger Daten vorhanden)');
+  await expect(screen.getByTestId('last-dates')).toHaveText('01.05.2025 – 30.04.2026 (1 Jahr, weniger Daten vorhanden)');
+  // The ⓘ explains "Endet" on these data (Vincent asked for it, 2026-12-08); it closes on its own.
+  await screen.getByRole('button', { name: 'Erklärung zu Endet' }).click();
+  const help = page.getByRole('dialog', { name: 'Endet' });
+  await expect(help).toContainText('letzter vollständiger Monat');
+  await expect(help).toContainText('29.05.2026');
+  await expect(help).toContainText('bis 30.04.2026');
+  await page.keyboard.press('Escape');
+  await expect(help).toBeHidden();
+  await expect(screen).toBeVisible();
   // "Endet" from fine to coarse: every unit ends now or with the last full day, each larger unit adds its own end;
   // a coarser end becomes the unit's own (Vincent, 2026-12-08).
   await screen.getByTestId('last-unit').selectOption({ label: 'Wochen' });
-  await expect(screen.getByTestId('last-end').locator('option')).toHaveText(['jetzt', 'am Ende des letzten vollen Tages', 'am Ende der letzten vollen Woche']);
+  await expect(screen.getByTestId('last-end').locator('option')).toHaveText(['letzte Daten (29.05.)', 'letzter vollständiger Tag', 'letzte vollständige Woche']);
   await expect(screen.getByTestId('last-end')).toHaveValue('week');
   await screen.getByTestId('last-unit').selectOption({ label: 'Tage' });
-  await expect(screen.getByTestId('last-end').locator('option')).toHaveText(['jetzt', 'am Ende des letzten vollen Tages']);
+  await expect(screen.getByTestId('last-end').locator('option')).toHaveText(['letzte Daten (29.05.)', 'letzter vollständiger Tag']);
   await expect(screen.getByTestId('last-end')).toHaveValue('day');
   await screen.getByTestId('last-unit').selectOption({ label: 'Monate' });
-  await expect(screen.getByTestId('last-end').locator('option')).toHaveText(['jetzt', 'am Ende des letzten vollen Tages', 'am Ende der letzten vollen Woche', 'am Ende des letzten vollen Monats']);
-  await screen.getByTestId('last-end').selectOption({ label: 'am Ende des letzten vollen Monats' });
+  await expect(screen.getByTestId('last-end').locator('option')).toHaveText(['letzte Daten (29.05.)', 'letzter vollständiger Tag', 'letzte vollständige Woche', 'letzter vollständiger Monat']);
+  await screen.getByTestId('last-end').selectOption({ label: 'letzter vollständiger Monat' });
   await screen.getByTestId('last-n').fill('');
   await expect(screen.getByRole('status')).toHaveText('Anzahl fehlt.');
   await expect(screen.getByRole('button', { name: 'Übernehmen' })).toBeDisabled();
   await screen.getByTestId('last-n').fill('3');
-  await expect(screen.getByTestId('last-dates')).toHaveText('01.03.2026 – 31.05.2026');
+  await expect(screen.getByTestId('last-dates')).toHaveText('01.02.2026 – 30.04.2026');
   await screen.getByRole('button', { name: 'Übernehmen' }).click();
   await expect(page.getByTestId('period')).toHaveText('Letzte 3 Monate');
-  await expect(page.getByTestId('period-dates')).toHaveText('01.03.2026 – 31.05.2026');
+  await expect(page.getByTestId('period-dates')).toHaveText('01.02.2026 – 30.04.2026');
   await back.click();
   await expect(page.getByTestId('period')).toHaveText('3 Monate');
-  await expect(page.getByTestId('period-dates')).toHaveText('01.12.2025 – 28.02.2026 (weniger Daten vorhanden)');
+  await expect(page.getByTestId('period-dates')).toHaveText('01.11.2025 – 31.01.2026 (weniger Daten vorhanden)');
   await expect(back).toBeDisabled();
 
   // The view stays when coming back (Vincent, 2026-12-08), and ‹ › never move whatever the field shows.
   await nav.getByRole('button', { name: 'Umsätze' }).click();
   await nav.getByRole('button', { name: 'Auswertung' }).click();
-  await expect(page.getByTestId('period-dates')).toHaveText('01.12.2025 – 28.02.2026 (weniger Daten vorhanden)');
+  await expect(page.getByTestId('period-dates')).toHaveText('01.11.2025 – 31.01.2026 (weniger Daten vorhanden)');
   expect(await back.boundingBox()).toEqual(at);
   // The kind and its settings stay on this device; the place ‹ › moved to only until the app closes.
   await page.reload();
@@ -383,9 +396,145 @@ test('PC: the choices stay open in the left pane and apply at once', async ({ pa
   await pane.getByTestId('last-n').fill('1');
   await pane.getByTestId('last-unit').selectOption({ label: 'Monate' });
   await expect(page.getByTestId('period')).toHaveText('Letzter Monat');
-  await expect(page.getByTestId('period-dates')).toHaveText('01.05.2026 – 31.05.2026');
+  await expect(page.getByTestId('period-dates')).toHaveText('01.04.2026 – 30.04.2026');
   await pane.getByTestId('last-n').fill('');
   await expect(pane.getByTestId('last-n')).toHaveAttribute('aria-invalid', 'true');
   await expect(page.getByTestId('period')).toHaveText('Letzter Monat');
   expect(await back.boundingBox()).toEqual(at); // nothing moves
+});
+
+// Dragging categories in the tree (Vincent, 2026-12-08: "per Drag and Drop verschieben", the grip also on the phone;
+// every level it leaves or enters is numbered 1, 2, 3 … without gaps, his choice).
+const TREE: [string, string][] = [
+  ['Miete', 'Ausgaben · Wohnen · Miete'],
+  ['Strom', 'Ausgaben · Wohnen · Strom'],
+  ['Internet', 'Ausgaben · Wohnen · Internet'],
+  ['Router', 'Ausgaben · Internet'],
+  ['Sport', 'Ausgaben · Freizeit · Sport'],
+  ['Kino', 'Ausgaben · Freizeit · Kino'],
+  ['Streaming', 'Ausgaben · Freizeit · Streaming'],
+  ['Gehalt', 'Einnahmen · Gehalt'],
+];
+const TREE_NUMBERS: [string, number][] = [
+  ['Ausgaben', 1], ['Einnahmen', 2], ['Ausgaben · Wohnen', 1], ['Ausgaben · Freizeit', 2], ['Ausgaben · Internet', 3],
+  ['Ausgaben · Wohnen · Miete', 1], ['Ausgaben · Wohnen · Strom', 2], ['Ausgaben · Wohnen · Internet', 3],
+  ['Ausgaben · Freizeit · Sport', 1], ['Ausgaben · Freizeit · Kino', 2], ['Ausgaben · Freizeit · Streaming', 3],
+  ['Einnahmen · Gehalt', 1],
+];
+function treeFiles(): Record<string, string> {
+  let seq = 2;
+  const line = (o: Record<string, unknown>) => JSON.stringify({ ...o, id: `handy:${seq}`, device: 'handy', seq, ts: `2026-01-01T10:00:${String(seq).padStart(2, '0')}.000Z`, action: `handy:${seq++}`, v: 3 }) + '\n';
+  let log = deviceLine('handy', 'Handy');
+  TREE.forEach(([w, c], i) => (log += line({ type: 'rule', rule: `r${i}`, when: `verwendungszweck contains "${w}"`, category: c, comment: '', pos: i })));
+  TREE_NUMBERS.forEach(([c, n]) => (log += line({ type: 'categoryNumber', category: c, n })));
+  return { 'log/handy.jsonl': log };
+}
+function treeCsv(): Buffer {
+  const head =
+    '"Girokonto";"DE123"\n"Zeitraum:";"01.01.2026 – 31.01.2026";\n"Kontostand vom 31.01.2026:";"9.999,99 €"\n""\n' +
+    '"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"\n';
+  const rows = TREE.map(([w], i) => {
+    const d = `${String(i + 2).padStart(2, '0')}.01.26`;
+    const income = w === 'Gehalt';
+    return `"${d}";"${d}";"Gebucht";"Kim Muster";"Laden ${i}";"${w} Januar";"${income ? 'Eingang' : 'Ausgang'}";"DE00${1000 + i}";"${income ? '' : '-'}${10 + i},00";"";"";"KR${i}"`;
+  });
+  return Buffer.from(head + rows.join('\n') + '\n');
+}
+async function openTree(page: Page) {
+  await openWith(page, treeFiles(), 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: treeCsv() });
+  await expect(page.getByTestId('tx')).toHaveCount(TREE.length);
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+  await choosePeriod(page, 'Alles');
+  for (const n of ['Ausgaben', 'Wohnen', 'Freizeit']) await page.getByRole('button', { name: `Unterkategorien zeigen: ${n}` }).click();
+}
+/** The tree as "number name" per shown row. */
+const tree = (page: Page) =>
+  page.getByTestId('stat-row').evaluateAll((rows) => rows.map((r) => `${r.querySelector('.nr')?.textContent ?? ''} ${r.querySelector('.name > span:last-child')?.textContent ?? ''}`.trim()));
+const statRow = (page: Page, name: string) => page.getByTestId('stat-row').filter({ has: page.getByRole('button', { name: `Verschieben: ${name}`, exact: true }) });
+
+/** Drags a category's grip to a share of another row's height (pointer events, like a finger), dx sideways. */
+async function dragCategory(page: Page, name: string, onto: Locator, at: number, dx = 0, keep = false) {
+  const grip = page.getByRole('button', { name: `Verschieben: ${name}`, exact: true });
+  // Both rows in the middle of the window, away from the edges where the page scrolls along (and the PC's header).
+  const top = async (l: Locator) => (await l.evaluate((e) => e.getBoundingClientRect().top + scrollY));
+  const mid = ((await top(grip)) + (await top(onto))) / 2;
+  await page.evaluate((y) => scrollTo(0, y - innerHeight * 0.55), mid);
+  const g = (await grip.boundingBox())!;
+  const t = (await onto.boundingBox())!;
+  await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(g.x + g.width / 2 + dx, t.y + t.height * at, { steps: 10 });
+  if (!keep) await page.mouse.up();
+}
+
+test('a category is dragged into another branch: both levels are numbered without gaps, its rule follows, one step', async ({ page }) => {
+  await openTree(page);
+  expect(await tree(page)).toEqual(['1 Ausgaben', '1.1 Wohnen', '1.1.1 Miete', '1.1.2 Strom', '1.1.3 Internet', '1.2 Freizeit', '1.2.1 Sport', '1.2.2 Kino', '1.2.3 Streaming', '1.3 Internet', '2 Einnahmen']);
+  // While dragging, the numbers the drop gives show in their rows, and the gap shows where it lands.
+  await dragCategory(page, 'Miete', statRow(page, 'Kino'), 0.3, 0, true);
+  await expect(page.getByTestId('drop-slot')).toHaveCount(1);
+  await expect(statRow(page, 'Kino').getByTestId('stat-nr')).toHaveText('1.2.3');
+  await expect(statRow(page, 'Strom').getByTestId('stat-nr')).toHaveText('1.1.1');
+  await page.mouse.up();
+  await expect(page.getByTestId('drop-slot')).toHaveCount(0);
+  expect(await tree(page)).toEqual(['1 Ausgaben', '1.1 Wohnen', '1.1.1 Strom', '1.1.2 Internet', '1.2 Freizeit', '1.2.1 Sport', '1.2.2 Miete', '1.2.3 Kino', '1.2.4 Streaming', '1.3 Internet', '2 Einnahmen']);
+  // The rule giving it moved along: its booking is still on it.
+  await expect(statRow(page, 'Miete').getByTestId('stat-value')).toHaveText('−10,00 €');
+  const log = (await storeFiles(page))['log/handy.jsonl']!.trim().split('\n').map((l) => JSON.parse(l));
+  const step = log.filter((e) => e.action === log.at(-1).action);
+  expect(step.map((e) => [e.type, e.category, e.n])).toEqual([
+    ['rule', 'Ausgaben · Freizeit · Miete', undefined],
+    ['categoryNumber', 'Ausgaben · Wohnen · Miete', null],
+    ['categoryNumber', 'Ausgaben · Freizeit · Miete', 2],
+    ['categoryNumber', 'Ausgaben · Freizeit · Kino', 3],
+    ['categoryNumber', 'Ausgaben · Freizeit · Streaming', 4],
+    ['categoryNumber', 'Ausgaben · Wohnen · Strom', 1],
+    ['categoryNumber', 'Ausgaben · Wohnen · Internet', 2],
+  ]);
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(statRow(page, 'Miete').getByTestId('stat-nr')).toHaveText('1.1.1');
+  expect(await tree(page)).toEqual(['1 Ausgaben', '1.1 Wohnen', '1.1.1 Miete', '1.1.2 Strom', '1.1.3 Internet', '1.2 Freizeit', '1.2.1 Sport', '1.2.2 Kino', '1.2.3 Streaming', '1.3 Internet', '2 Einnahmen']);
+});
+
+test('dragging on its level renumbers the ones in between; sideways after a closed Oberkategorie puts it at its end', async ({ page }) => {
+  await openTree(page);
+  await dragCategory(page, 'Streaming', statRow(page, 'Sport'), 0.2);
+  await expect(statRow(page, 'Streaming').getByTestId('stat-nr')).toHaveText('1.2.1');
+  expect((await tree(page)).slice(5, 9)).toEqual(['1.2 Freizeit', '1.2.1 Streaming', '1.2.2 Sport', '1.2.3 Kino']);
+  // Freizeit closed: Strom dragged right below it, at its own level, goes in at its end; Freizeit opens.
+  await page.getByRole('button', { name: 'Unterkategorien verbergen: Freizeit' }).click();
+  await dragCategory(page, 'Strom', statRow(page, 'Internet').last(), 0.3);
+  await expect(page.getByRole('button', { name: 'Unterkategorien verbergen: Freizeit' })).toBeVisible();
+  await expect(statRow(page, 'Strom').getByTestId('stat-nr')).toHaveText('1.2.4');
+  await expect(statRow(page, 'Internet').getByTestId('stat-nr')).toHaveText(['1.1.2', '1.3']);
+  // Sideways chooses the level: Kino below the last category of Ausgaben, a step to the left, goes up to that level.
+  await dragCategory(page, 'Kino', page.getByTestId('stat-row').last(), 0.3, -40);
+  await expect(statRow(page, 'Kino').getByTestId('stat-nr')).toHaveText('1.4');
+  await expect(statRow(page, 'Strom').getByTestId('stat-nr')).toHaveText('1.2.3');
+});
+
+test('the grip moves a category with the arrow keys and keeps the focus; a Name its new level has is refused', async ({ page }) => {
+  await openTree(page);
+  const grip = (name: string) => page.getByRole('button', { name: `Verschieben: ${name}`, exact: true });
+  await grip('Streaming').focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(statRow(page, 'Streaming').getByTestId('stat-nr')).toHaveText('1.2.2');
+  await expect(grip('Streaming')).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp'); // already first
+  await expect(statRow(page, 'Streaming').getByTestId('stat-nr')).toHaveText('1.2.1');
+  // ← out of Freizeit, right after it; → back into the category above, at its end.
+  await page.keyboard.press('ArrowLeft');
+  await expect(statRow(page, 'Streaming').getByTestId('stat-nr')).toHaveText('1.3');
+  await expect(statRow(page, 'Internet').getByTestId('stat-nr')).toHaveText(['1.1.3', '1.4']);
+  await expect(grip('Streaming')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(statRow(page, 'Streaming').getByTestId('stat-nr')).toHaveText('1.2.3');
+  await expect(grip('Streaming')).toBeFocused();
+  // "Ausgaben · Internet" exists: Internet of Wohnen can't go out to that level.
+  await statRow(page, 'Internet').first().getByRole('button', { name: 'Verschieben: Internet' }).focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByRole('alert')).toContainText('„Ausgaben · Internet“ gibt es schon.');
+  await expect(statRow(page, 'Internet').getByTestId('stat-nr')).toHaveText(['1.1.3', '1.3']);
 });

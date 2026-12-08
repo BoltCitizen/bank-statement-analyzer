@@ -180,7 +180,7 @@
     justify-items: center;
   }
   .week span {
-    font: var(--md-body-small);
+    font-size: 0.75rem;
     color: var(--md-on-surface-variant);
     line-height: 32px;
   }

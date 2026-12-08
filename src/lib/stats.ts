@@ -73,12 +73,13 @@ export function period(kind: CalendarKind | 'all', anchor: string, step = 0): Pe
 /** "Letzte x <Einheit>" (Vincent, 2026-12-08): no quarters. */
 export type LastUnit = 'year' | 'month' | 'week' | 'day';
 /**
- * Where "Letzte x" ends (Vincent, 2026-12-08, his wording): now, or with the last full day, week, month or year
- * before today's. Every unit takes now and the last full day (a download made during the day holds only half of
- * today), and each larger unit adds its own end: weeks the week, months the month, years the year. Never an end
- * coarser than the unit.
+ * Where "Letzte x" ends (Vincent, 2026-12-08), always at the data, never at today's date: with the newest booking
+ * ("mit den letzten Daten", may hold half a day), or at the end of the last complete day, week, month or year. Complete
+ * means: the data reach up to and including its last day. Every unit takes the newest data and the last complete day,
+ * and each larger unit adds its own end: weeks the week, months the month, years the year. Never an end coarser than
+ * the unit. Fine to coarse.
  */
-export type LastEnd = 'today' | 'day' | 'week' | 'month' | 'year';
+export type LastEnd = 'latest' | 'day' | 'week' | 'month' | 'year';
 export interface LastSpec {
   n: number;
   unit: LastUnit;
@@ -92,34 +93,65 @@ export const LAST_UNITS: [LastUnit, string, string, string][] = [
   ['day', 'Tag', 'Tage', 'Letzter Tag'],
 ];
 /** The ends from fine to coarse. */
-const ENDS: LastEnd[] = ['today', 'day', 'week', 'month', 'year'];
+const ENDS: LastEnd[] = ['latest', 'day', 'week', 'month', 'year'];
 export const LAST_ENDS: Record<LastUnit, LastEnd[]> = {
   day: ENDS.slice(0, 2),
   week: ENDS.slice(0, 3),
   month: ENDS.slice(0, 4),
   year: ENDS.slice(0, 5),
 };
-export const END_LABELS: Record<LastEnd, string> = {
-  today: 'jetzt',
-  day: 'am Ende des letzten vollen Tages',
-  week: 'am Ende der letzten vollen Woche',
-  month: 'am Ende des letzten vollen Monats',
-  year: 'am Ende des letzten vollen Jahres',
+/**
+ * "Endet: …", short enough for the phone and the same words as its ⓘ (endHelp); the newest data name their day.
+ * "voll" became "vollständig" (Vincent, 2026-12-08: what "voll" meant was unclear).
+ */
+export function endLabel(end: LastEnd, b: Bookings): string {
+  return end === 'latest' ? `letzte Daten (${dmy(b.newest).slice(0, 6)})` : END_TERMS[end];
+}
+const END_TERMS: Record<Exclude<LastEnd, 'latest'>, string> = {
+  day: 'letzter vollständiger Tag',
+  week: 'letzte vollständige Woche',
+  month: 'letzter vollständiger Monat',
+  year: 'letztes vollständiges Jahr',
 };
-/** An end the unit takes: a coarser one becomes the unit's coarsest (months "am Ende des letzten vollen Jahres" → Monats). */
+/** An end the unit takes: a coarser one becomes the unit's coarsest (months "… Jahres" → "… Monats"). */
 export function fitEnd(unit: LastUnit, end: unknown): LastEnd {
-  const i = ENDS.indexOf(end as LastEnd);
-  if (i < 0) return 'today';
+  // "today" (until 2026-12-08: "jetzt", the calendar date) is now the newest data.
+  const i = ENDS.indexOf((end === 'today' ? 'latest' : end) as LastEnd);
+  if (i < 0) return 'latest';
   const ok = LAST_ENDS[unit];
   return ok[Math.min(i, ok.length - 1)]!;
 }
 export const DEFAULT_LAST: LastSpec = { n: 5, unit: 'year', end: 'month' };
 
-/** The dates a period is computed from: the first and the newest booking, and today. */
+/** The dates a period is computed from: the first and the newest booking, and the last complete day (lastFullDay). */
 export interface Bookings {
   first: string;
   newest: string;
-  today: string;
+  full: string;
+}
+
+/**
+ * The last day whose bookings are complete (Vincent, 2026-12-08: a download during the day holds only half of it).
+ * A statement is complete up to the day before it was imported, or to the end of its "Zeitraum" when that is earlier;
+ * the newest booking's day counts when some statement is complete up to it. The import's day stands for the download's,
+ * which the file does not say. Without statements (only bookings entered by hand): the day before today.
+ */
+export function lastFullDay(newest: string, imported: readonly { day: string; to: string | null }[], today: string): string {
+  let through: string | null = null;
+  for (const i of imported) {
+    const before = addDays(i.day, -1);
+    const end = i.to && i.to < before ? i.to : before;
+    if (!through || end > through) through = end;
+  }
+  through ??= addDays(today, -1);
+  return through < newest ? through : newest;
+}
+
+/** The end of the last calendar period of this kind that the data cover up to its last day. */
+function completeEnd(k: CalendarKind | 'day', b: Bookings): string {
+  if (k === 'day') return b.full;
+  const own = period(k, b.full).to!;
+  return own === b.full ? own : period(k, b.full, -1).to!;
 }
 
 function addUnits(iso: string, n: number, unit: LastUnit): string {
@@ -128,20 +160,18 @@ function addUnits(iso: string, n: number, unit: LastUnit): string {
   return addMonths(iso, unit === 'year' ? 12 * n : n);
 }
 
+/** The day "Letzte x" ends with. */
+export function lastEndDay(end: LastEnd, b: Bookings): string {
+  return end === 'latest' ? b.newest : completeEnd(end, b);
+}
+
 /**
- * The last n units, moved by step times their length. A full day, week, month or year ends before today's, or with
- * the newest booking's when that is earlier (so the first view is never empty). In years it takes only whole years of
+ * The last n units, moved by step times their length, ending as lastEndDay says. In years it takes only whole years of
  * bookings (Vincent, 2026-12-08: every season counts equally often): with fewer, the whole years there are (at least
  * one), in "used".
  */
 export function lastPeriod(spec: LastSpec, b: Bookings, step = 0): Period {
-  const end = fitEnd(spec.unit, spec.end);
-  const fullBefore = (k: CalendarKind | 'day') => {
-    const before = k === 'day' ? addDays(b.today, -1) : period(k, b.today, -1).to!;
-    const own = k === 'day' ? b.newest : period(k, b.newest).to!;
-    return own < before ? own : before;
-  };
-  const to = end === 'today' ? b.today : fullBefore(end);
+  const to = lastEndDay(fitEnd(spec.unit, spec.end), b);
   const after = addDays(to, 1); // the day after the period, exclusive
   let n = Math.max(1, Math.floor(spec.n) || 1);
   let used: number | undefined;
@@ -153,6 +183,29 @@ export function lastPeriod(spec: LastSpec, b: Bookings, step = 0): Period {
   const from = addUnits(stop, -n, spec.unit);
   const last = addDays(stop, -1);
   return { kind: 'last', from, to: last, label: `${dmy(from)}–${dmy(last)}`, ...(used !== undefined ? { used } : {}) };
+}
+
+/**
+ * The ⓘ of "Endet" (Vincent, 2026-12-08: "Mach ein gutes Erklärfenster rein"): one line per end, with the day it gives
+ * on these data.
+ */
+export function endHelp(b: Bookings): { term: string; text: string }[] {
+  const week = period('week', completeEnd('week', b));
+  const month = completeEnd('month', b);
+  const year = completeEnd('year', b);
+  return [
+    {
+      term: 'letzte Daten',
+      text: `Bis einschließlich zum Tag der neuesten Buchung, hier ${dmy(b.newest)}. Wurde an diesem Tag importiert, kann er unvollständig sein.`,
+    },
+    {
+      term: END_TERMS.day,
+      text: `Der Tag der neuesten Buchung, außer an ihm wurde importiert: dann lief der Tag beim Herunterladen noch, und es zählt der Tag davor. Hier ${dmy(b.full)}.`,
+    },
+    { term: END_TERMS.week, text: `Die letzte Woche (Montag bis Sonntag), für die deine Daten bis einschließlich Sonntag reichen. Hier ${dmy(week.from!)} – ${dmy(week.to!)}.` },
+    { term: END_TERMS.month, text: `Der letzte Monat, für den deine Daten bis einschließlich Monatsende reichen. Hier bis ${dmy(month)}.` },
+    { term: END_TERMS.year, text: `Das letzte Kalenderjahr, für das deine Daten bis einschließlich 31.12. reichen. Hier ${year.slice(0, 4)}.` },
+  ];
 }
 
 /** Exact dates from–to (both inclusive), moved by step times its own length. */
@@ -183,7 +236,7 @@ export function normalizeChoice(v: { kind?: unknown; last?: unknown; from?: unkn
   const l = (v.last && typeof v.last === 'object' ? v.last : {}) as Partial<Record<keyof LastSpec, unknown>>;
   const unit = LAST_UNITS.some(([u]) => u === l.unit) ? (l.unit as LastUnit) : DEFAULT_LAST.unit;
   const n = Number.isInteger(l.n) && (l.n as number) >= 1 ? (l.n as number) : Number.isInteger(v.years) && (v.years as number) >= 1 ? (v.years as number) : DEFAULT_LAST.n;
-  const end = fitEnd(unit, ENDS.includes(l.end as LastEnd) ? l.end : DEFAULT_LAST.end);
+  const end = fitEnd(unit, ENDS.includes(l.end as LastEnd) || l.end === 'today' ? l.end : DEFAULT_LAST.end);
   return {
     kind: KINDS.includes(v.kind as ChoiceKind) ? (v.kind as ChoiceKind) : 'last',
     last: { n, unit, end },
@@ -234,14 +287,18 @@ export function periodName(c: PeriodChoice, p: Period, step: number): string {
  * (Vincent asked for "(2 Jahre, weniger Daten vorhanden)", 2026-12-08). "Alles" runs from the first to the newest booking.
  */
 export function periodDates(c: PeriodChoice, p: Period, b: Bookings): string {
-  const from = p.from ?? b.first;
-  const to = p.to ?? b.newest;
-  let text = `${dmy(from)} – ${dmy(to)}`;
-  if (c.kind === 'last') {
-    if (p.used !== undefined && p.used < c.last.n) text += ` (${p.used} ${p.used === 1 ? 'Jahr' : 'Jahre'}, weniger Daten vorhanden)`;
-    else if (from < b.first) text += ' (weniger Daten vorhanden)';
-  }
-  return text;
+  const note = periodNote(c, p, b);
+  return `${periodRange(p, b)}${note ? ` (${note})` : ''}`;
+}
+/** From – to of a period; "Alles" from the first to the newest booking. */
+export function periodRange(p: Period, b: Bookings): string {
+  return `${dmy(p.from ?? b.first)} – ${dmy(p.to ?? b.newest)}`;
+}
+/** What "Letzte" says when there are fewer bookings than asked for, else "". */
+export function periodNote(c: PeriodChoice, p: Period, b: Bookings): string {
+  if (c.kind !== 'last') return '';
+  if (p.used !== undefined && p.used < c.last.n) return `${p.used} ${p.used === 1 ? 'Jahr' : 'Jahre'}, weniger Daten vorhanden`;
+  return (p.from ?? b.first) < b.first ? 'weniger Daten vorhanden' : '';
 }
 
 export const UNCATEGORIZED = 'Ohne Kategorie';
