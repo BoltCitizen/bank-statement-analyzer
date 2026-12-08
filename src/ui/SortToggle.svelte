@@ -1,0 +1,20 @@
+<script lang="ts">
+  import Icon from './Icon.svelte';
+  import type { App, SortList } from '../lib/app.svelte';
+  /**
+   * The button "Sortieren" of every list sorted by dragging (Vincent, 2026-12-08: same everywhere): it turns the mode on
+   * and off, filled while on, with the same text and width. Only in the mode do the rows have the grip, on the left; a
+   * tree is fully open then. The back gesture and Escape end it too (App.svelte).
+   */
+  let { app, list }: { app: App; list: SortList } = $props();
+  const on = $derived(app.sorting === list);
+</script>
+
+<button class="btn sort" class:filled={on} aria-pressed={on} data-testid="sort-toggle" onclick={() => (app.sorting = on ? null : list)}><Icon name="drag" />Sortieren</button>
+
+<style>
+  .sort {
+    flex: none;
+    align-self: center;
+  }
+</style>

@@ -4,11 +4,13 @@
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
   import RuleList from './RuleList.svelte';
+  import SortToggle from './SortToggle.svelte';
   import { ruleMatches } from '../lib/rules/search';
   import { whenLabel } from '../lib/rules/chips';
   let { app }: { app: App } = $props();
 
   const sel = $derived(app.selection);
+  $effect(() => () => void (app.sorting === 'rules' && (app.sorting = null))); // leaving Regeln ends "Sortieren"
   // Search and the chip "Ohne Name" (Vincent, 2026-12-08: "Such/Filterfunktion um schnell eine Regel zu finden").
   const shown = $derived(
     app.rules.filter(
@@ -44,9 +46,10 @@
   {#if app.rules.length === 0}
     <p class="muted">Noch keine Regeln.</p>
   {:else}
-    <RuleList {app} rules={shown} total={app.rules.length} sortable {sel} setSel={(n) => (app.selection = n)} ondelete={(id) => app.deleteRules(new Set([id]))}>
+    <RuleList {app} rules={shown} total={app.rules.length} sortable={app.sorting === 'rules'} {sel} setSel={(n) => (app.selection = n)} ondelete={(id) => app.deleteRules(new Set([id]))}>
       {#snippet tools()}
         <button class="chip" class:selected={app.ruleNoName} aria-pressed={app.ruleNoName} onclick={() => (app.ruleNoName = !app.ruleNoName)}>Ohne Name</button>
+        <SortToggle {app} list="rules" />
       {/snippet}
     </RuleList>
     {#if !shown.length}<p class="muted">Keine Regel passt.</p>{/if}

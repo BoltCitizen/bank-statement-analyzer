@@ -36,7 +36,7 @@
 
   // Every full-screen layer; sub-screens (Umsatz details, Kategorie for a form, a column's filter) sit above the one they came from.
   const isOpen = () =>
-    !!app.pendingImport || !!app.picking || !!app.pickingMany || !!app.pickCategory || app.editingChip || !!app.followingUp || !!app.pendingMigration || app.editingRule !== null || !!app.listing || !!app.selection || app.editingVirtual !== null || app.editingCase !== null || !!app.tableOpen || !!app.filtering || !!app.statOpen || !!app.renamingCategory || !!app.movingCategory || app.periodOpen || !!datePick.req || !!info.req;
+    !!app.pendingImport || !!app.picking || !!app.pickingMany || !!app.pickCategory || app.editingChip || !!app.followingUp || !!app.pendingMigration || app.editingRule !== null || !!app.listing || !!app.selection || app.editingVirtual !== null || app.editingCase !== null || !!app.tableOpen || !!app.filtering || !!app.statOpen || !!app.renamingCategory || !!app.movingCategory || app.periodOpen || !!app.sorting || !!datePick.req || !!info.req;
 
   $effect(() => {
     // The back gesture closes the topmost layer instead of leaving the app.
@@ -51,6 +51,7 @@
         if (!app.categoryUp?.()) app.pickCategory = null; // the back gesture goes up one level first
       }
       else if (app.filtering) app.filtering = null;
+      else if (app.sorting === 'columns') app.sorting = null; // the mode "Sortieren" inside "Tabelle" first
       else if (app.tableOpen) app.tableOpen = null;
       else if (app.editingCase !== null) app.editingCase = null;
       else if (app.pickingMany) app.pickingMany = null;
@@ -62,6 +63,7 @@
       else if (app.selection) app.selection = null;
       else if (app.statOpen) app.statOpen = null;
       else if (app.periodOpen) app.periodOpen = false;
+      else if (app.sorting) app.sorting = null; // the mode "Sortieren" of Auswertung or Regeln
       else if (app.pendingMigration) app.cancelMigration();
       else if (app.pendingImport) app.cancelImport();
       else app.view = (history.state?.view as typeof app.view | undefined) ?? 'start';

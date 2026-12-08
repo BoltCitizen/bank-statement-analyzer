@@ -22,7 +22,7 @@
   }
 </script>
 
-<nav aria-label="Ansichten" inert={!!app.selection} class:off={!!app.selection}>
+<nav aria-label="Ansichten" inert={!!app.selection || !!app.sorting} class:off={!!app.selection || !!app.sorting}>
   {#each items as it, i (it.view)}
     <!-- Keys 1 to 5 switch the view on the PC (Vincent, 2026-12-07). -->
     <button title="{it.label} ({i + 1})" aria-keyshortcuts={String(i + 1)} class:active={app.view === it.view} aria-current={app.view === it.view ? 'page' : undefined} onclick={() => go(it.view)}>
@@ -33,7 +33,8 @@
 </nav>
 
 <style>
-  /* During a selection the views stay where they are but can't be switched; the selection's bar covers them on the phone. */
+  /* During a selection or "Sortieren" the views stay where they are but can't be switched (the back gesture ends the
+     mode first); the selection's bar covers them on the phone. */
   nav.off {
     opacity: 0.38;
   }

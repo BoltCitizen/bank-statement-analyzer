@@ -16,6 +16,7 @@
   import PeriodLayer from './PeriodLayer.svelte';
   import PeriodChoices from './PeriodChoices.svelte';
   import SplitHandle from './SplitHandle.svelte';
+  import SortToggle from './SortToggle.svelte';
   import { formatCents, formatPercent } from '../lib/format';
   import { TreeReorder, type TreeRow } from './reorder.svelte';
   import { levelOf, numbersAfterDrop, type Place } from '../lib/categorynumbers';
@@ -108,13 +109,17 @@
   });
   const ref = $derived(latestMonth(app.cpi));
   const stats = $derived(computeStats(app.transactions, app.effective, p, undefined, real && ref ? deflator(app.cpi, ref) : undefined, app.categoryNumbers));
+  // "Sortieren" (Vincent, 2026-12-08): the whole tree is open and every category has its grip on the left, where the
+  // arrow to open it stands otherwise; the sums stay, as they matter for the order. Without the mode, no grips.
+  const sorting = $derived(app.sorting === 'categories');
+  const isOpen = (r: StatRow) => r.children.length > 0 && (sorting || expanded.has(r.path));
   // Each shown row with the category above it (null at the top), for "% der Oberkategorie".
   const visible = $derived.by(() => {
     const out: { r: StatRow; parent: StatRow | null }[] = [];
     const walk = (rows: StatRow[], parent: StatRow | null) => {
       for (const r of rows) {
         out.push({ r, parent });
-        if (expanded.has(r.path)) walk(r.children, r);
+        if (isOpen(r)) walk(r.children, r);
       }
     };
     walk(stats.rows, null);
@@ -180,10 +185,12 @@
     };
     return find(stats.rows);
   });
-  $effect(() => () => ((app.statOpen = null), (app.periodOpen = false))); // leaving Auswertung closes them
+  // Leaving Auswertung closes them and ends "Sortieren".
+  $effect(() => () => ((app.statOpen = null), (app.periodOpen = false), app.sorting === 'categories' && (app.sorting = null)));
 
-  // Dragging a category by its grip (Vincent, 2026-12-08: "per Drag and Drop verschieben", on the phone too): on its
-  // level or into another branch; the levels it touches are numbered without gaps (app.dropCategory).
+  // Dragging a category by its grip (Vincent, 2026-12-08: "per Drag and Drop verschieben", on the phone too), in the
+  // mode "Sortieren": on its level or into another branch; the levels it touches are numbered without gaps
+  // (app.dropCategory).
   let treeEl = $state<HTMLElement>();
   const rowsByKey = $derived(new Map(visible.map(({ r }) => [rowKey(r), r])));
   /** A row's category (null for "Ohne Kategorie" and "Ohne Unterkategorie", which can't be dragged). */
@@ -192,12 +199,12 @@
     const r = rowsByKey.get(key);
     if (!r) return { path: null, at: key, depth: 0, node: false, expanded: false };
     const path = categoryOf(r);
-    return { path, at: r.path, depth: r.depth, node: !!path && levelOf(app.categoryNumbers, path).length > 0, expanded: expanded.has(r.path) };
+    return { path, at: r.path, depth: r.depth, node: !!path && levelOf(app.categoryNumbers, path).length > 0, expanded: isOpen(r) };
   }
   async function place(path: string, to: Place) {
     const next = joinCategory(to.parent, path.split(CATEGORY_SEP).at(-1)!);
     await app.dropCategory(path, to);
-    // The open sub-categories go along, and the Oberkategorie it went into opens, so it stays in view.
+    // The open sub-categories go along, and the Oberkategorie it went into opens, so it stays in view after the mode.
     const moved = (e: string) => (e === path || e.startsWith(path + CATEGORY_SEP) ? next + e.slice(path.length) : e);
     const open = new Set([...expanded].map(moved));
     const parts = to.parent ? to.parent.split(CATEGORY_SEP) : [];
@@ -298,6 +305,7 @@
           {#each MEASURES as [m, label] (m)}<option value={m}>{label}</option>{/each}
         </select>
       </label>
+      <SortToggle {app} list="categories" />
     </div>
     <div class="head"><span></span><span>Kategorie</span><span>{measure === 'total' ? 'Summe' : measureLabel}</span></div>
     <ul bind:this={treeEl} class:dragging={!!reorder.dragging} class:dropping={reorder.dropping}>
@@ -306,7 +314,18 @@
         {@const path = categoryOf(r)}
         <li data-testid="stat-row" data-key={key} style="--depth: {r.depth}" class:parent={r.children.length > 0} class:lifted={reorder.moving.has(key)} class:first={reorder.dragging === key} style:transform={moveOf(key)}>
           <div class="cat">
-            {#if r.children.length}
+            {#if sorting && path}
+              <button
+                class="icon-btn twist grip"
+                data-grip
+                aria-label="Verschieben: {r.name}"
+                title="Ziehen, oder ↑/↓/←/→"
+                disabled={app.busy}
+                onpointerdown={(e) => reorder.grab(e, key)}
+                onkeydown={(e) => reorder.treeKey(e, key)}
+                oncontextmenu={(e) => e.preventDefault()}><Icon name="drag" /></button
+              >
+            {:else if r.children.length && !sorting}
               <button class="icon-btn twist" aria-label="{expanded.has(r.path) ? 'Unterkategorien verbergen' : 'Unterkategorien zeigen'}: {r.name}" aria-expanded={expanded.has(r.path)} onclick={() => (expanded = toggle(expanded, r.path))}>
                 <Icon name={expanded.has(r.path) ? 'expand' : 'right'} />
               </button>
@@ -317,20 +336,6 @@
               <span class="name" class:numbered={!!nrWidth[r.depth]} style:--nr-w={nrWidth[r.depth] ? `${nrWidth[r.depth]}ch` : undefined}>{#if nrWidth[r.depth]}<span class="nr" class:changed={!!preview?.has(r.path)} data-testid="stat-nr">{r.rest ? '' : (preview?.get(r.path) ?? app.categoryNumbers.get(r.path) ?? '')}</span>{/if}<span>{r.name}</span></span>
               <span class="num amount" class:income={r.cents > 0} data-testid="stat-value">{shown(r, parent)}</span>
             </button>
-            {#if path}
-              <button
-                class="icon-btn grip"
-                data-grip
-                aria-label="Verschieben: {r.name}"
-                title="Ziehen, oder ↑/↓/←/→"
-                disabled={app.busy}
-                onpointerdown={(e) => reorder.grab(e, key)}
-                onkeydown={(e) => reorder.treeKey(e, key)}
-                oncontextmenu={(e) => e.preventDefault()}><Icon name="drag" /></button
-              >
-            {:else}
-              <span class="grip"></span>
-            {/if}
           </div>
         </li>
       {/each}
@@ -503,6 +508,12 @@
   }
   .list > .row {
     padding: 0 16px 8px;
+    align-items: flex-end;
+  }
+  /* "Sortieren" on the line of the "Werte" field, not of its label. */
+  .list > .row > :global(.sort) {
+    align-self: flex-end;
+    margin-bottom: calc((var(--md-field-height) - var(--md-button-height)) / 2);
   }
   ul {
     position: relative;
@@ -510,18 +521,16 @@
     margin: 0;
     padding: 0;
   }
-  /* The grip has its own column on the right (like Regeln), so the head leaves room for it. */
   .head {
     display: grid;
     grid-template-columns: 40px minmax(0, 1fr) auto;
     gap: 12px;
     align-items: center;
-    padding: 0 calc(16px + var(--md-touch)) 0 8px;
+    padding: 0 16px 0 8px;
   }
-  /* The grip takes the finger at once (no scrolling), and no menu on a long press (as in Regeln). */
+  /* The grip stands where the arrow does, so no name moves when the mode starts. It takes the finger at once (no
+     scrolling), and no menu on a long press (as in Regeln). */
   .grip {
-    flex: none;
-    width: var(--md-touch);
     touch-action: none;
     cursor: grab;
     user-select: none;
@@ -555,7 +564,7 @@
   li.slot {
     position: absolute;
     left: calc(var(--depth) * 16px + 8px);
-    right: var(--md-touch);
+    right: 8px;
     padding: 0;
     border: 2px dashed var(--md-primary);
     border-radius: var(--md-shape-card);

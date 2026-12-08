@@ -404,7 +404,8 @@ test('PC: the choices stay open in the left pane and apply at once', async ({ pa
 });
 
 // Dragging categories in the tree (Vincent, 2026-12-08: "per Drag and Drop verschieben", the grip also on the phone;
-// every level it leaves or enters is numbered 1, 2, 3 … without gaps, his choice).
+// every level it leaves or enters is numbered 1, 2, 3 … without gaps, his choice), in the mode "Sortieren": the whole
+// tree open, the grip on the left where the arrow stands, the sums stay (Vincent, 2026-12-08).
 const TREE: [string, string][] = [
   ['Miete', 'Ausgaben · Wohnen · Miete'],
   ['Strom', 'Ausgaben · Wohnen · Strom'],
@@ -440,14 +441,15 @@ function treeCsv(): Buffer {
   });
   return Buffer.from(head + rows.join('\n') + '\n');
 }
-async function openTree(page: Page) {
+async function openTree(page: Page, sort = true) {
   await openWith(page, treeFiles(), 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: treeCsv() });
   await expect(page.getByTestId('tx')).toHaveCount(TREE.length);
   await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
   await choosePeriod(page, 'Alles');
-  for (const n of ['Ausgaben', 'Wohnen', 'Freizeit']) await page.getByRole('button', { name: `Unterkategorien zeigen: ${n}` }).click();
+  if (sort) await page.getByRole('button', { name: 'Sortieren' }).click();
 }
+const ALL = ['1 Ausgaben', '1.1 Wohnen', '1.1.1 Miete', '1.1.2 Strom', '1.1.3 Internet', '1.2 Freizeit', '1.2.1 Sport', '1.2.2 Kino', '1.2.3 Streaming', '1.3 Internet', '2 Einnahmen', '2.1 Gehalt'];
 /** The tree as "number name" per shown row. */
 const tree = (page: Page) =>
   page.getByTestId('stat-row').evaluateAll((rows) => rows.map((r) => `${r.querySelector('.nr')?.textContent ?? ''} ${r.querySelector('.name > span:last-child')?.textContent ?? ''}`.trim()));
@@ -468,9 +470,46 @@ async function dragCategory(page: Page, name: string, onto: Locator, at: number,
   if (!keep) await page.mouse.up();
 }
 
+test('"Sortieren" opens the whole tree, a grip left of every category instead of the arrow; nothing moves, sums stay', async ({ page }) => {
+  await openTree(page, false);
+  // Without the mode: no grip, the tree as it was left.
+  await expect(page.locator('[data-grip]')).toHaveCount(0);
+  expect(await tree(page)).toEqual(['1 Ausgaben', '2 Einnahmen']);
+  const name = page.getByTestId('stat-row').first().locator('.name');
+  const before = (await name.boundingBox())!;
+  const sort = page.getByRole('button', { name: 'Sortieren' });
+  const width = (await sort.boundingBox())!.width;
+  await sort.click();
+  await expect(sort).toHaveAttribute('aria-pressed', 'true');
+  expect((await sort.boundingBox())!.width).toBe(width);
+  expect(await tree(page)).toEqual(ALL);
+  await expect(page.locator('[data-grip]')).toHaveCount(ALL.length);
+  await expect(page.getByRole('button', { name: /^Unterkategorien/ })).toHaveCount(0);
+  expect(await name.boundingBox()).toEqual(before);
+  const grip = (await statRow(page, 'Ausgaben').getByRole('button', { name: 'Verschieben: Ausgaben' }).boundingBox())!;
+  expect(grip.x + grip.width).toBeLessThanOrEqual(before.x);
+  await expect(statRow(page, 'Ausgaben').getByTestId('stat-value')).toHaveText('−91,00 €');
+  await expect(page.getByRole('navigation', { name: 'Ansichten' })).toHaveAttribute('inert');
+  // Escape ends it, and the tree is as before; a category moved into a closed one opens its way.
+  await page.keyboard.press('Escape');
+  await expect(sort).toHaveAttribute('aria-pressed', 'false');
+  expect(await tree(page)).toEqual(['1 Ausgaben', '2 Einnahmen']);
+  await sort.click();
+  await dragCategory(page, 'Strom', statRow(page, 'Internet').last(), 0.3);
+  await expect(statRow(page, 'Strom').getByTestId('stat-nr')).toHaveText('1.2.4');
+  await sort.click();
+  expect(await tree(page)).toEqual(['1 Ausgaben', '1.1 Wohnen', '1.2 Freizeit', '1.2.1 Sport', '1.2.2 Kino', '1.2.3 Streaming', '1.2.4 Strom', '1.3 Internet', '2 Einnahmen']);
+  await expect(page.locator('[data-grip]')).toHaveCount(0);
+  // The back gesture ends it too.
+  await sort.click();
+  await page.goBack();
+  await expect(sort).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('navigation', { name: 'Ansichten' })).not.toHaveAttribute('inert');
+});
+
 test('a category is dragged into another branch: both levels are numbered without gaps, its rule follows, one step', async ({ page }) => {
   await openTree(page);
-  expect(await tree(page)).toEqual(['1 Ausgaben', '1.1 Wohnen', '1.1.1 Miete', '1.1.2 Strom', '1.1.3 Internet', '1.2 Freizeit', '1.2.1 Sport', '1.2.2 Kino', '1.2.3 Streaming', '1.3 Internet', '2 Einnahmen']);
+  expect(await tree(page)).toEqual(ALL);
   // While dragging, the numbers the drop gives show in their rows, and the gap shows where it lands.
   await dragCategory(page, 'Miete', statRow(page, 'Kino'), 0.3, 0, true);
   await expect(page.getByTestId('drop-slot')).toHaveCount(1);
@@ -478,7 +517,7 @@ test('a category is dragged into another branch: both levels are numbered withou
   await expect(statRow(page, 'Strom').getByTestId('stat-nr')).toHaveText('1.1.1');
   await page.mouse.up();
   await expect(page.getByTestId('drop-slot')).toHaveCount(0);
-  expect(await tree(page)).toEqual(['1 Ausgaben', '1.1 Wohnen', '1.1.1 Strom', '1.1.2 Internet', '1.2 Freizeit', '1.2.1 Sport', '1.2.2 Miete', '1.2.3 Kino', '1.2.4 Streaming', '1.3 Internet', '2 Einnahmen']);
+  expect(await tree(page)).toEqual(['1 Ausgaben', '1.1 Wohnen', '1.1.1 Strom', '1.1.2 Internet', '1.2 Freizeit', '1.2.1 Sport', '1.2.2 Miete', '1.2.3 Kino', '1.2.4 Streaming', '1.3 Internet', '2 Einnahmen', '2.1 Gehalt']);
   // The rule giving it moved along: its booking is still on it.
   await expect(statRow(page, 'Miete').getByTestId('stat-value')).toHaveText('−10,00 €');
   const log = (await storeFiles(page))['log/handy.jsonl']!.trim().split('\n').map((l) => JSON.parse(l));
@@ -494,22 +533,20 @@ test('a category is dragged into another branch: both levels are numbered withou
   ]);
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(statRow(page, 'Miete').getByTestId('stat-nr')).toHaveText('1.1.1');
-  expect(await tree(page)).toEqual(['1 Ausgaben', '1.1 Wohnen', '1.1.1 Miete', '1.1.2 Strom', '1.1.3 Internet', '1.2 Freizeit', '1.2.1 Sport', '1.2.2 Kino', '1.2.3 Streaming', '1.3 Internet', '2 Einnahmen']);
+  expect(await tree(page)).toEqual(ALL);
 });
 
-test('dragging on its level renumbers the ones in between; sideways after a closed Oberkategorie puts it at its end', async ({ page }) => {
+test('dragging on its level renumbers the ones in between; sideways chooses the level', async ({ page }) => {
   await openTree(page);
   await dragCategory(page, 'Streaming', statRow(page, 'Sport'), 0.2);
   await expect(statRow(page, 'Streaming').getByTestId('stat-nr')).toHaveText('1.2.1');
   expect((await tree(page)).slice(5, 9)).toEqual(['1.2 Freizeit', '1.2.1 Streaming', '1.2.2 Sport', '1.2.3 Kino']);
-  // Freizeit closed: Strom dragged right below it, at its own level, goes in at its end; Freizeit opens.
-  await page.getByRole('button', { name: 'Unterkategorien verbergen: Freizeit' }).click();
+  // Strom dragged below the last of Freizeit, at its own level, goes in at its end.
   await dragCategory(page, 'Strom', statRow(page, 'Internet').last(), 0.3);
-  await expect(page.getByRole('button', { name: 'Unterkategorien verbergen: Freizeit' })).toBeVisible();
   await expect(statRow(page, 'Strom').getByTestId('stat-nr')).toHaveText('1.2.4');
   await expect(statRow(page, 'Internet').getByTestId('stat-nr')).toHaveText(['1.1.2', '1.3']);
   // Sideways chooses the level: Kino below the last category of Ausgaben, a step to the left, goes up to that level.
-  await dragCategory(page, 'Kino', page.getByTestId('stat-row').last(), 0.3, -40);
+  await dragCategory(page, 'Kino', statRow(page, 'Einnahmen'), 0.3, -40);
   await expect(statRow(page, 'Kino').getByTestId('stat-nr')).toHaveText('1.4');
   await expect(statRow(page, 'Strom').getByTestId('stat-nr')).toHaveText('1.2.3');
 });

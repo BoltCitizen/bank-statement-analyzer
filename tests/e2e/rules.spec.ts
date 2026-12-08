@@ -114,10 +114,20 @@ async function drag(page: Page, from: number, to: number, below = false) {
   await page.mouse.up();
 }
 
-test('every rule has its number; the grip drags it to another place, one step for Rückgängig', async ({ page }) => {
+test('every rule has its number; in "Sortieren" the grip drags it to another place, one step for Rückgängig', async ({ page }) => {
   await start(page, three());
   const rows = page.getByTestId('rule');
   await expect(page.getByTestId('rule-nr')).toHaveText(['1', '2', '3']);
+  // Without the mode no grip; with it the grip stands left of the number (Vincent, 2026-12-08: same in every list).
+  await expect(page.locator('[data-grip]')).toHaveCount(0);
+  const sort = page.getByRole('button', { name: 'Sortieren' });
+  await sort.click();
+  await expect(sort).toHaveAttribute('aria-pressed', 'true');
+  const g = (await rows.first().getByRole('button', { name: /^Verschieben/ }).boundingBox())!;
+  const nr = (await page.getByTestId('rule-nr').first().boundingBox())!;
+  expect(g.x + g.width).toBeLessThanOrEqual(nr.x);
+  // The grip takes the trash icon's room: the rows keep their width.
+  await expect(page.getByRole('button', { name: /^Regel löschen/ })).toHaveCount(0);
   // The first match decides: moved before "Contract", "Betrag < 0" decides all five.
   await drag(page, 1, 0);
   await expect(rows).toHaveText([/Betrag < 0.*5.*Sonstiges/, /Contract.*0.*Wohnen/, /VISA.*0.*Karte/]);
@@ -131,13 +141,20 @@ test('every rule has its number; the grip drags it to another place, one step fo
   await drag(page, 1, 1);
   await expect(rows).toHaveText([/Betrag < 0/, /Contract/, /VISA/]);
   // The opened rule shows its number.
-  await rows.nth(2).getByRole('button').first().click();
+  await rows.nth(2).locator('button.rule').click();
   await expect(page.getByRole('heading', { name: 'Regel 3', level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: 'Schließen' }).first().click();
+  // The back gesture ends the mode, like a selection.
+  await expect(sort).toHaveAttribute('aria-pressed', 'true');
+  await page.goBack();
+  await expect(sort).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('[data-grip]')).toHaveCount(0);
 });
 
 test('the grip moves with ↑/↓ and keeps the focus; a selected block moves together', async ({ page }) => {
   await start(page, three());
   const rows = page.getByTestId('rule');
+  await page.getByRole('button', { name: 'Sortieren' }).click();
   const grip = rows.nth(2).getByRole('button', { name: /^Verschieben/ });
   await grip.focus();
   await page.keyboard.press('ArrowUp');
@@ -148,8 +165,8 @@ test('the grip moves with ↑/↓ and keeps the focus; a selected block moves to
   await page.keyboard.press('ArrowUp'); // already first
   await expect(rows).toHaveText([/VISA/, /Contract/, /Betrag < 0/]);
   // Two selected ones go as one block.
-  await longPress(page, rows.nth(0).getByRole('button').first());
-  await rows.nth(1).getByRole('button').first().click();
+  await longPress(page, rows.nth(0).locator('button.rule'));
+  await rows.nth(1).locator('button.rule').click();
   await expect(page.getByTestId('selected-count')).toHaveText('2');
   await rows.nth(1).getByRole('button', { name: /^Verschieben/ }).focus();
   await page.keyboard.press('ArrowDown');

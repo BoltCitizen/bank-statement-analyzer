@@ -12,7 +12,8 @@
    * The one list of rules (same purpose, same component): in Regeln, and in the list "Regeln" of selected
    * transactions (Vincent, 2026-12-08). The rule's number (its place in the order, Vincent 2026-12-08), condition and
    * Name, the number of transactions it decides, its category, and a trash icon. A tap opens the rule in the editor; a
-   * long press or "Alle" selects (Material), then a tap toggles. In Regeln a grip on the right sorts (reorder.svelte.ts).
+   * long press or "Alle" selects (Material), then a tap toggles. In Regeln, in the mode "Sortieren", a grip on the left
+   * sorts (reorder.svelte.ts).
    */
   let {
     app,
@@ -30,7 +31,7 @@
     setSel: (next: Set<string> | null) => void;
     /** The trash icon of one rule. */
     ondelete: (rule: string) => void;
-    /** The grip to drag a rule to another place (Regeln only: the whole order is there). */
+    /** The mode "Sortieren": the grip to drag a rule to another place (Regeln only: the whole order is there). */
     sortable?: boolean;
     /** Rules before the list's search and filter: "x von y" when fewer are shown. */
     total?: number;
@@ -74,6 +75,18 @@
 <ul bind:this={listEl} class:dragging={!!reorder.dragging} class:dropping={reorder.dropping}>
   {#each rules as r (r.entry.rule)}
     <li data-testid="rule" data-key={r.entry.rule} class:lifted={reorder.dragging === r.entry.rule} style:transform={reorder.shift(r.entry.rule) ? `translateY(${reorder.shift(r.entry.rule)}px)` : null}>
+      {#if sortable}
+        <button
+          class="icon-btn grip"
+          data-grip
+          aria-label="Verschieben: {app.ruleNames.get(r.entry.rule) ?? whenLabel(r.entry.when)}"
+          title="Ziehen, oder ↑/↓"
+          disabled={app.busy}
+          onpointerdown={(e) => reorder.start(e, r.entry.rule, moving(r.entry.rule))}
+          onkeydown={(e) => reorder.key(e, r.entry.rule, moving(r.entry.rule))}
+          oncontextmenu={(e) => e.preventDefault()}><Icon name="drag" /></button
+        >
+      {/if}
       <button
         class="rule"
         class:selected={sel?.has(r.entry.rule)}
@@ -89,18 +102,9 @@
         <span class="num amount" aria-label="Umsätze">{app.ruleCounts.get(r.entry.rule) ?? 0}</span>
         <span class="status">{r.entry.category}</span>
       </button>
-      <button class="icon-btn" aria-label="Regel löschen: {whenLabel(r.entry.when)}" title="Regel löschen" disabled={app.busy || !!sel} onclick={() => ondelete(r.entry.rule)}><Icon name="delete" /></button>
-      {#if sortable}
-        <button
-          class="icon-btn grip"
-          data-grip
-          aria-label="Verschieben: {app.ruleNames.get(r.entry.rule) ?? whenLabel(r.entry.when)}"
-          title="Ziehen, oder ↑/↓"
-          disabled={app.busy}
-          onpointerdown={(e) => reorder.start(e, r.entry.rule, moving(r.entry.rule))}
-          onkeydown={(e) => reorder.key(e, r.entry.rule, moving(r.entry.rule))}
-          oncontextmenu={(e) => e.preventDefault()}><Icon name="drag" /></button
-        >
+      <!-- While sorting the grip takes the trash icon's room, so the rows keep their width and their text its lines. -->
+      {#if !sortable}
+        <button class="icon-btn" aria-label="Regel löschen: {whenLabel(r.entry.when)}" title="Regel löschen" disabled={app.busy || !!sel} onclick={() => ondelete(r.entry.rule)}><Icon name="delete" /></button>
       {/if}
     </li>
   {/each}
@@ -138,9 +142,12 @@
     background: var(--md-surface-container-high);
     box-shadow: 0 2px 6px rgb(0 0 0 / 0.3);
   }
-  /* The grip takes the finger at once (no scrolling), and no menu on a long press. */
+  /* The grip takes the finger at once (no scrolling), and no menu on a long press. Left of the number, like the tree's
+     in Auswertung; the row's own inset gives way to it. */
   .grip {
     flex: none;
+    width: 40px;
+    margin-left: 8px;
     touch-action: none;
     cursor: grab;
     user-select: none;
@@ -164,6 +171,10 @@
   }
   li > .icon-btn {
     flex: none;
+  }
+  .grip + .rule {
+    padding-left: 4px;
+    padding-right: 12px;
   }
   .rule {
     flex: 1;
