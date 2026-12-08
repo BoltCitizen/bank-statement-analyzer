@@ -29,7 +29,7 @@
   import { fieldKind, type Field } from '../lib/rules/ast';
   import { parseCondition } from '../lib/rules/parse';
   import { evaluate } from '../lib/rules/evaluate';
-  import { placesFor } from '../lib/rules/conflicts';
+  import { placesFor, ruleDeleteEffect } from '../lib/rules/conflicts';
   import TxTable from './TxTable.svelte';
   import { typedPath } from '../lib/catsearch';
   let { app }: { app: App } = $props();
@@ -55,7 +55,7 @@
     if (!app.editingChip && openChip !== null) leaveChip();
   });
   // The category is chosen on its own screen (Vincent, 2026-12-07: sub-steps are full screens, not inline).
-  // Kategorie, Kommentar, Nachverfolgen: the same fields in the same order as the "Kategorie" dialog (CategoryFields, Vincent, 2026-12-07).
+  // Kategorie, Kommentar, Nachverfolgen: the same fields in the same order as the "Manuell" dialog (CategoryFields, Vincent, 2026-12-07).
   let catExact = $state<string | null | undefined>(existing?.category ?? (draft?.category ? typedPath(draft.category) : null) ?? undefined);
   // The rule's own Name (stored as "comment", the Python app's rule_comment) and its Kommentar (Vincent, 2026-12-07: two fields).
   let comment = $state(existing?.comment ?? draft?.comment ?? '');
@@ -138,6 +138,18 @@
 
   const problem = $derived(checked.message ?? (!catExact ? 'Kategorie wählen.' : null));
   const problemBad = $derived(checked.states.includes('bad'));
+  // A saved rule can be deleted here too (Vincent, 2026-12-08: like a manual category in "Manuell"); the footer says
+  // before what that does, unless something is missing for "Speichern".
+  const deleteText = $derived.by(() => {
+    if (!existing) return '';
+    const e = ruleDeleteEffect(app.transactions, app.effective, app.rules, new Set([id]), { comments: app.folder?.state.comments, followUps: app.folder?.state.followUps });
+    const after = [e.none ? `${e.none} ohne Kategorie` : '', e.other ? `${e.other} mit anderer Regel` : ''].filter(Boolean).join(', ');
+    return after ? `Löschen: danach ${after}.` : 'Löschen ändert keinen Umsatz.';
+  });
+  async function remove() {
+    app.closeRuleEditor();
+    await app.deleteRules(new Set([id]), false);
+  }
 
   async function focusLine() {
     await tick();
@@ -431,7 +443,10 @@
     {/if}
     </div>
   </div>
-  <DialogFooter full status={problem ?? ''} bad={problemBad} testid="rule-problem">
+  <DialogFooter full status={problem ?? deleteText} bad={!!problem && problemBad} testid="rule-problem">
+    {#if existing}
+      <button class="btn" aria-keyshortcuts={KEY.delete} disabled={app.busy} onclick={remove}><Mn text="Löschen" k={KEY.delete} /></button>
+    {/if}
     <button class="btn filled" aria-keyshortcuts={primary(KEY.save)} title="Strg+Enter" disabled={!!problem || app.busy} onclick={save}><Mn text="Speichern" k={KEY.save} /></button>
   </DialogFooter>
 </div>

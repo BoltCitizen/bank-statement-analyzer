@@ -126,7 +126,7 @@ export class App {
    * A list for the selected transactions, from the selection bar (Vincent, 2026-12-08): the rules that decide them,
    * the ones categorized by hand, or the ones entered by hand. Each is changed or deleted there.
    */
-  listing = $state.raw<{ kind: 'rules' | 'manual' | 'virtual'; ids: string[] } | null>(null);
+  listing = $state.raw<{ kind: 'rules' | 'virtual'; ids: string[] } | null>(null);
   /** Transactions each rule decides (manual choices and earlier rules win). */
   ruleCounts = $state.raw<Map<string, number>>(new Map());
   /** All notes per transaction, merged into one text (column "Kommentar"). */
@@ -404,14 +404,14 @@ export class App {
   }
 
   /**
-   * One category (null = none) for several transactions, with an optional Kommentar on the categorization and an optional
-   * Nachverfolgen note (Vincent, 2026-12-07: both must be possible before the transactions leave Kategorisieren).
-   * One undoable step; closes the picker and ends the selection.
+   * "Löschen" in the dialog "Manuell": these lose their manual category in one step and a rule or none applies again.
+   * Closes the dialog and ends the selection, like "Speichern".
    */
-  /** "Löschen" in the list "Manuell": these lose their manual category in one step; a rule or none applies again. */
   async deleteManual(ids: Iterable<string>): Promise<void> {
     await this.guard(async () => {
       const f = this.folder!;
+      this.pickingMany = null;
+      this.selection = null;
       const entries: NewEntry[] = [];
       for (const tx of ids) {
         const cur = f.state.tx.get(tx);
@@ -423,6 +423,11 @@ export class App {
     });
   }
 
+  /**
+   * One category (null = none) for several transactions, with an optional Kommentar on the categorization and an optional
+   * Nachverfolgen note (Vincent, 2026-12-07: both must be possible before the transactions leave Kategorisieren).
+   * One undoable step; closes the picker and ends the selection.
+   */
   async categorizeMany(ids: string[], category: string | null, extra: { comment?: string; followUp?: string } = {}): Promise<void> {
     await this.guard(async () => {
       const name = category === null ? null : canonicalCategory(category, this.knownCategories);
@@ -471,7 +476,7 @@ export class App {
     });
   }
 
-  /** Einstellungen → "Regel erstellen": proposals with or without the Umsatztyp (one step). */
+  /** Einstellungen → "Neue Regel": proposals with or without the Umsatztyp (one step). */
   async setRuleUmsatztyp(on: boolean): Promise<void> {
     await this.guard(async () => {
       await this.folder!.record([{ type: 'ruleSettings', umsatztyp: on }]);
@@ -494,13 +499,14 @@ export class App {
   }
 
   /**
-   * "Regel erstellen" for chosen transactions: the editor starts with everything they share (Python: examples → suggested condition).
-   * From a group, its Kriterium is the suggested Name (Vincent, 2026-12-07).
+   * A new rule from chosen transactions ("Regel" in the bar, "Neue Regel" in its list): the editor starts with everything they share (Python: examples → suggested condition).
+   * From a group, its Kriterium is the suggested Name (Vincent, 2026-12-07). From the list "Regel" (endSelection false)
+   * the selection stays, so the list is still there afterwards.
    */
-  newRuleFrom(ids: string[], fallback = '', name = ''): void {
+  newRuleFrom(ids: string[], fallback = '', name = '', endSelection = true): void {
     const txs = this.transactions.filter((t) => ids.includes(t.id));
     const when = suggestCondition(txs, this.folder?.state.exclusions ?? [], this.groupSettings) ?? fallback;
-    this.selection = null;
+    if (endSelection) this.selection = null;
     this.newRule(when, name, ids);
   }
 
