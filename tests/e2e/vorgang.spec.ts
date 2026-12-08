@@ -40,6 +40,9 @@ async function openHoliday(page: Page) {
   return page.getByRole('dialog', { name: 'Urlaub' });
 }
 
+/** A box in whole pixels: text in its own span may be a hundredth of a pixel wider. */
+const px = (b: { x: number; y: number; width: number; height: number } | null) => b && { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height) };
+
 /** Marks the trip as a Vorgang and closes it ("Abschließen"); its screen closes. */
 async function closeTrip(page: Page) {
   const screen = await openTrip(page);
@@ -59,10 +62,19 @@ test('a Vorgang is closed with "Abschließen": hidden in Auswertung, its sum sta
   // Only a Vorgang can be closed: the switch makes one, open.
   await expect(screen.getByRole('button', { name: 'Abschließen' })).toBeDisabled();
   await expect(screen.getByTestId('vorgang-switch')).toHaveAttribute('aria-checked', 'false');
+  // "Abschließen" stands right under the switch, not in the footer (Vincent, 2026-12-08: he did not find it there).
+  await expect(screen.locator('footer').getByTestId('close-vorgang')).toHaveCount(0);
+  const switchBox = (await screen.getByTestId('vorgang-switch').boundingBox())!;
+  const closeBox = (await screen.getByTestId('close-vorgang').boundingBox())!;
+  expect(closeBox.y - (switchBox.y + switchBox.height)).toBeGreaterThanOrEqual(0);
+  expect(closeBox.y - (switchBox.y + switchBox.height)).toBeLessThan(24);
   await screen.getByTestId('vorgang-switch').click();
   await expect(screen.getByTestId('vorgang-switch')).toHaveAttribute('aria-checked', 'true');
   await expect(screen.getByTestId('vorgang-state')).toHaveText('offen');
   await expect(screen.getByRole('button', { name: 'Abschließen' })).toBeEnabled();
+  // Nothing moved when the state changed.
+  expect(px(await screen.getByTestId('vorgang-switch').boundingBox())).toEqual(px(switchBox));
+  expect(px(await screen.getByTestId('close-vorgang').boundingBox())).toEqual(px(closeBox));
   await expect(screen.locator('h1 [data-vorgang="open"]')).toHaveText('Teneriffa 2026');
   await screen.getByRole('button', { name: 'Zurück' }).click();
   // A Vorgang above an open one closes only after it (Vincent, 2026-12-08: nothing closed by mistake).
@@ -98,8 +110,11 @@ test('a Vorgang is closed with "Abschließen": hidden in Auswertung, its sum sta
   await trip.getByRole('button', { name: /Teneriffa 2026/ }).click();
   await expect(screen.getByTestId('vorgang-state')).toHaveText('abgeschlossen');
   await expect(screen.getByTestId('vorgang-switch')).toBeDisabled();
+  const reopenBox = await screen.getByTestId('close-vorgang').boundingBox();
   await screen.getByRole('button', { name: 'Wieder öffnen' }).click();
   await expect(screen.getByTestId('vorgang-state')).toHaveText('offen');
+  // The button keeps its place and width with the other text.
+  expect(px(await screen.getByTestId('close-vorgang').boundingBox())).toEqual(px(reopenBox));
   await screen.getByRole('button', { name: 'Zurück' }).click();
   await expect(trip.locator('[data-vorgang="open"]')).toHaveText('Teneriffa 2026');
   // Rückgängig takes the step back: closed again.
