@@ -59,7 +59,7 @@
   </header>
   <div class="content">
     <section class="box">
-      <div class="row">
+      <div class="row pair">
         <span>Summe</span>
         <span class="num" class:income={sum > 0}>{formatCents(sum)}</span>
       </div>

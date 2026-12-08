@@ -57,7 +57,7 @@
   </header>
   <div class="content">
     <section class="box">
-      <div class="row"><span>Kategorie</span><span>{path}</span></div>
+      <div class="row pair"><span>Kategorie</span><span>{path}</span></div>
       <label class="field"><span>Name</span><input bind:this={input} bind:value={name} autocomplete="off" data-testid="rename-name" onkeydown={(e) => e.key === 'Enter' && save()} /></label>
       <label class="field">
         <span>Nummer</span>
