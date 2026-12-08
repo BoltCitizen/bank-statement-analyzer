@@ -29,7 +29,7 @@
   const title = { rules: 'Regel', virtual: 'Virtuell' }[kind];
   const empty = { rules: 'Keine Regel entscheidet diese Umsätze.', virtual: 'Keiner dieser Umsätze ist virtuell.' }[kind];
 
-  // The list's own selection (like the case form's lists); it ends with the last one taken out.
+  // The list's own selection (like every list's); it ends with the last one taken out.
   let chosen = $state<Set<string> | null>(null);
   function toggle(id: string) {
     const next = new Set(chosen ?? []);
