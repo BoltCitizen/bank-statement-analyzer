@@ -19,7 +19,9 @@
     opsFor,
     suggest,
     suggestedName,
+    ruleNameSuggestion,
     toTokens,
+    whenLabel,
     type Cond,
     type Suggestion,
     type Token,
@@ -108,6 +110,12 @@
 
   // Of the matches, those without any category yet.
   const fresh = $derived(existing ? null : (matches ?? []).filter((t) => !app.effective.get(t.id)));
+  // "Vorschlagen" for a saved rule (Vincent, 2026-12-08: "für Regeln ohne Namen, Namen vorschlagen"): the same Name a
+  // new rule would get, from what its condition matches. A new rule has none: its Name follows the suggestion, and
+  // "Zurücksetzen" brings it back.
+  const named = $derived(existing && checked.when ? ruleNameSuggestion(checked.when, matches ?? []) : null);
+  // Its number: its place in the order (Vincent, 2026-12-08).
+  const nr = $derived(app.ruleNumbers.get(id));
   // "Reihenfolge" (Vincent, 2026-12-08): when rules already decide some of the transactions a new rule is made from
   // (the chosen ones, else all it matches), it can go before any of them or at the end, each with what it decides
   // there. Preselected: before the first one, so it decides what it was made for; at the end it can't change them.
@@ -271,7 +279,7 @@
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="rule-title">
   <header>
     <button class="icon-btn" aria-label="Schließen" onclick={() => app.closeRuleEditor()}><Icon name="close" /></button>
-    <h1 id="rule-title">{existing ? 'Regel' : 'Neue Regel'}</h1>
+    <h1 id="rule-title">{existing ? `Regel ${nr ?? ''}`.trim() : 'Neue Regel'}</h1>
   </header>
   <div class="content">
     <!-- Wide windows: the fields left, "Betroffene Umsätze" right and always open, like Kategorisieren (Vincent, 2026-12-07). -->
@@ -401,11 +409,15 @@
     <section class="box rulebox" aria-label="Regel">
       <div class="row">
         <h2>Regel</h2>
-        <button class="btn" aria-label="Name zurücksetzen" disabled={!nameChanged} onclick={resetName}>Zurücksetzen</button>
+        <span class="btns">
+          {#if existing}<button class="btn" aria-label="Namen vorschlagen" aria-keyshortcuts={KEY.suggestName} disabled={!named || comment.trim() === named} onclick={() => (comment = named ?? comment)}><Mn text="Vorschlagen" k={KEY.suggestName} /></button>{/if}
+          <button class="btn" aria-label="Name zurücksetzen" disabled={!nameChanged} onclick={resetName}>Zurücksetzen</button>
+        </span>
       </div>
+      <!-- Never needed, always optional (Vincent, 2026-12-08): empty, the rule goes by its condition, so that shows grey (App-Präferenzen). -->
       <label class="field">
         <span>Name</span>
-        <input bind:value={comment} oninput={() => (nameTouched = true)} autocomplete="off" placeholder="Name der Regel, falls nötig" />
+        <input bind:value={comment} oninput={() => (nameTouched = true)} autocomplete="off" placeholder={checked.when ? whenLabel(checked.when) : 'optional'} data-testid="rule-name" />
       </label>
     </section>
 
@@ -419,7 +431,7 @@
           {#each places as p (p.before ?? '')}
             <label class="place">
               <input type="radio" name="rule-place" checked={place === p.before} onchange={() => (placeChoice = p.before)} />
-              <span class="what">{p.before ? `Vor „${ruleName(p.before)}“` : 'Am Ende'}</span>
+              <span class="what">{p.before ? `Vor Regel ${app.ruleNumbers.get(p.before) ?? ''} „${ruleName(p.before)}“` : 'Am Ende'}</span>
               <span class="effect" data-testid="place-effect">
                 <span class="num">{p.decides}</span>
                 {p.decides === 1 ? 'Umsatz' : 'Umsätze'}{#if p.unchosen}, davon <span class="num">{p.unchosen}</span> nicht ausgewählt{/if}
@@ -646,6 +658,12 @@
   }
   .catbox {
     display: contents;
+  }
+  .btns {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
   }
   .places {
     display: flex;

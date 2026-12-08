@@ -39,8 +39,8 @@ export const KEY = {
    * selected ones to change or delete them, and "+ Virtuell" gives up the key (like "Überspringen").
    */
   virtual: 'V',
-  moveUp: 'O',
-  moveDown: 'U',
+  /** Namen vorschlagen: in Regeln for the selected rules, in the rule editor for its Name (Vincent, 2026-12-08). */
+  suggestName: 'O',
   newCase: 'F',
   save: 'S',
   /** Erledigt: a follow-up. */
