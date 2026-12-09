@@ -135,6 +135,66 @@ test('Kommentar and Nachverfolgen go with the category, as one step', async ({ p
   await expect(page.getByText('Wohnen')).toHaveCount(0);
 });
 
+test('a manual Kommentar can be emptied, "Verschiedene" keep their own, and Löschen takes it along (Vincent, 2026-12-09)', async ({ page }) => {
+  const rows = page.getByTestId('tx');
+  const dialog = categoryDialog(page);
+  const pick = picker(page);
+  const field = dialog.getByLabel('Kommentar');
+  const manuell = async (...n: number[]) => {
+    await longPress(page, rows.nth(n[0]!).getByRole('button'));
+    for (const i of n.slice(1)) await rows.nth(i).getByRole('button').click();
+    await bar(page).getByRole('button', { name: 'Manuell' }).click();
+  };
+  const wohnen = async (comment: string) => {
+    await pick.getByLabel('Suche').fill('#Wohnen');
+    await pick.getByLabel('Suche').press('Enter');
+    await field.fill(comment);
+    await dialog.getByRole('button', { name: 'Speichern' }).click();
+    await expect(dialog).toBeHidden();
+  };
+  await manuell(1);
+  await wohnen('Kaution');
+  await manuell(2);
+  await wohnen('Nebenkosten');
+  await expect(rows.nth(1)).toContainText('Kaution');
+  await expect(rows.nth(2)).toContainText('Nebenkosten');
+  // Theirs differ: the field says so and, left as it is, each keeps its own.
+  await manuell(1, 2);
+  await expect(field).toHaveValue('');
+  await expect(field).toHaveAttribute('placeholder', 'Verschiedene');
+  await dialog.getByTestId('category-field').click();
+  await pick.getByLabel('Suche').fill('#Wohnen · Miete');
+  await pick.getByRole('button', { name: 'Neue Kategorie' }).click();
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(rows.nth(1)).toContainText('Miete');
+  await expect(rows.nth(1)).toContainText('Kaution');
+  await expect(rows.nth(2)).toContainText('Nebenkosten');
+  // Emptied, the field takes it away.
+  await manuell(1);
+  await expect(field).toHaveValue('Kaution');
+  await field.fill('');
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(rows.nth(1)).toContainText('Miete');
+  await expect(rows.nth(1)).not.toContainText('Kaution');
+  // Löschen takes the Kommentar with the category: set again by hand, the old one doesn't come back.
+  await manuell(2);
+  await dialog.getByRole('button', { name: 'Löschen' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(rows.nth(2)).not.toContainText('Nebenkosten');
+  await manuell(2);
+  await expect(field).toHaveValue('');
+  await expect(field).toHaveAttribute('placeholder', 'optional');
+  await wohnen('');
+  await expect(rows.nth(2)).toContainText('Wohnen');
+  await expect(rows.nth(2)).not.toContainText('Nebenkosten');
+  // "Rückgängig" goes back step by step: the category set again, then Löschen, which brings the Kommentar back.
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(rows.nth(2)).toContainText('Nebenkosten');
+});
+
 test('a typo never creates a category: "Meintest du …?" comes first; "Ohne" clears', async ({ page }) => {
   const row = page.getByTestId('tx').first();
   const dialog = categoryDialog(page);

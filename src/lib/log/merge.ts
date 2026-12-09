@@ -160,6 +160,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
     if (e.type === 'import') imports.push(e);
     else if (e.type === 'categorize') {
       applyCategorize(tx, e);
+      applyComment(comments, e);
       if (older.has(e)) olderTx.set(e.tx, e.category);
     } else if (e.type === 'rule') {
       rules.set(e.rule, e);
@@ -204,9 +205,6 @@ export function mergeLogs(logs: LogEntry[][]): State {
       if (e.deleted) exclusions.delete(exclusionKey(e.field, e.value));
       else exclusions.add(exclusionKey(e.field, e.value));
     }
-    if (e.type === 'categorize') {
-      if (e.comment) comments.set(e.tx, e.comment);
-    }
   }
   const legacy = new Set<string>();
   for (const c of olderTx.values()) if (c) legacy.add(c);
@@ -231,6 +229,17 @@ function applyCategorize(tx: Map<string, TxState>, e: CategorizeEntry): void {
     conflict = { winner: e.id, loser: cur.by, loserCategory: cur.category };
   }
   tx.set(e.tx, { category: e.category, by: e.id, conflict });
+}
+
+/**
+ * The Kommentar belongs to the manual categorization (the Python app's mc_comment, a field of its row): a line without a
+ * category takes it away with the category, so it never comes back when a category is set by hand again; `comment: ""`
+ * takes it away (Vincent, 2026-12-09: it could not be emptied). A line without the field keeps the one before, as lines
+ * of every format did.
+ */
+function applyComment(comments: Map<string, string>, e: CategorizeEntry): void {
+  if (e.category === null || e.comment === '') comments.delete(e.tx);
+  else if (e.comment) comments.set(e.tx, e.comment);
 }
 
 function deviceOf(id: string): string {
