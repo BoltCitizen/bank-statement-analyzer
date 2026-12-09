@@ -48,12 +48,12 @@ test('Bereinigen lists the checks in sections; a rule\'s Umsätze open on their 
   const status = screen.getByTestId('cleanup-status');
   await expect(status).toHaveText('Regeln auswählen.');
   await longPress(page, rows.nth(0).getByRole('button').first());
-  await expect(status).toHaveText('Löschen entfernt 1 Regel; keine Kategorie ändert sich.');
+  await expect(status).toHaveText('Löschen entfernt 1 Regel.');
   await screen.getByRole('button', { name: 'Löschen', exact: true }).click();
   await expect(sections).toHaveText(['Entscheidet nichts · 1', 'Überflüssig · 1']);
   // Deleting the one that decides: its transaction goes to the other rule, same category.
   await longPress(page, rows.nth(1).getByRole('button').first());
-  await expect(status).toHaveText('Löschen entfernt 1 Regel; keine Kategorie ändert sich.');
+  await expect(status).toHaveText('Löschen entfernt 1 Regel; danach 1 mit anderer Regel, gleiche Kategorie.');
   await screen.getByRole('button', { name: 'Zurück' }).click();
   await expect(page.getByTestId('rule')).toHaveCount(3);
 });

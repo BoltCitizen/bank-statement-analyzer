@@ -30,7 +30,7 @@
 </script>
 
 <span class="cond" class:big
-  >{#each pieces as piece, k (k)}{#if k}<span class="rest"> {WORD_LABELS.and} </span>{/if}<span class:diff={piece.mark}
+  >{#each pieces as piece, k (k)}{#if k}<span class="rest">{` ${WORD_LABELS.and} `}</span>{/if}<span class:diff={piece.mark}
       >{#each piece.parts as p, i (i)}<span class:value={p.value} class:rest={!p.value}>{p.text}</span>{/each}</span
     >{/each}</span
 >

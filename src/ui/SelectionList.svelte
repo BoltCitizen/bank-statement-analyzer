@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { App } from '../lib/app.svelte';
-  import { ruleDeleteEffect, rulesDeciding } from '../lib/rules/conflicts';
+  import { rulesDeciding } from '../lib/rules/conflicts';
+  import { deleteEffect, ruleDeleteText } from '../lib/rules/cleanup';
   import { KEY } from '../lib/shortcuts';
   import DialogFooter from './DialogFooter.svelte';
   import Icon from './Icon.svelte';
@@ -20,7 +21,6 @@
 
   const kind = untrack(() => app.listing!.kind);
   const ids = untrack(() => new Set(app.listing!.ids));
-  const notes = $derived({ comments: app.folder?.state.comments, followUps: app.folder?.state.followUps });
 
   const rules = $derived(kind === 'rules' ? rulesDeciding(ids, app.effective, app.rules) : []);
   const rows = $derived(kind === 'virtual' ? app.transactions.filter((t) => ids.has(t.id) && t.virtual) : []);
@@ -51,9 +51,7 @@
   const status = $derived.by(() => {
     if (!chosen) return kind === 'rules' ? 'Regeln auswählen.' : 'Umsätze auswählen.';
     if (kind === 'rules') {
-      const e = ruleDeleteEffect(app.transactions, app.effective, app.rules, chosen, notes);
-      const after = [e.none ? `${e.none} ohne Kategorie` : '', e.other ? `${e.other} mit anderer Regel` : ''].filter(Boolean).join(', ');
-      return `Löschen entfernt ${n(chosen.size, 'Regel', 'Regeln')}${after ? `; danach ${after}` : ''}.`;
+      return ruleDeleteText(chosen.size, deleteEffect(app.cleanupInput(), chosen));
     }
     return `Löschen entfernt ${n(chosen.size, 'virtuellen Umsatz', 'virtuelle Umsätze')}.`;
   });

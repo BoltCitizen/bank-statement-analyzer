@@ -398,6 +398,19 @@ export function mergeEffect(input: CleanupInput, ids: string[], when: string): {
 }
 
 /**
+ * The footer's text for deleting rules, the same in Bereinigen and in the selection's list "Regel": how many then have
+ * no category, and how many another rule decides, with the same or another category.
+ */
+export function ruleDeleteText(count: number, e: { same: number; other: number; none: number }): string {
+  const rules = e.same + e.other;
+  const after = [
+    e.none ? `${e.none} ohne Kategorie` : '',
+    rules ? `${rules} mit anderer Regel${!e.other ? ', gleiche Kategorie' : e.other === rules ? ' und anderer Kategorie' : `, davon ${e.other} mit anderer Kategorie`}` : '',
+  ].filter(Boolean);
+  return `Löschen entfernt ${count} ${count === 1 ? 'Regel' : 'Regeln'}${after.length ? `; danach ${after.join(', ')}` : ''}.`;
+}
+
+/**
  * What deleting these rules does to the transactions they decide (said before in the footer): how many then get the
  * same category from another rule, another category, or none.
  */

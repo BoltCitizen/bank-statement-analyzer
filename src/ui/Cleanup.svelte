@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { App } from '../lib/app.svelte';
-  import { CHECKS, deleteEffect, mergeWays } from '../lib/rules/cleanup';
+  import { CHECKS, deleteEffect, mergeWays, ruleDeleteText } from '../lib/rules/cleanup';
   import type { RuleSection } from '../lib/ruletable';
   import { categoryKey } from '../lib/names';
   import { KEY } from '../lib/shortcuts';
@@ -47,13 +47,10 @@
   // "Zusammenführen" needs two or more rules of one category, all readable.
   const mergeable = $derived(picked.length >= 2 && picked.every((r) => categoryKey(r.entry.category) === categoryKey(picked[0]!.entry.category)) && mergeWays(picked).length > 0);
 
-  const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
   // What "Löschen" does, before it is pressed (Vincent, 2026-12-08: no question, the footer says it).
   const status = $derived.by(() => {
     if (!chosen) return 'Regeln auswählen.';
-    const e = deleteEffect(app.cleanupInput(), chosen);
-    const after = [e.none ? `${e.none} ohne Kategorie` : '', e.other ? `${e.other} mit anderer Kategorie` : ''].filter(Boolean).join(', ');
-    return `Löschen entfernt ${n(chosen.size, 'Regel', 'Regeln')}; ${after ? `danach ${after}` : 'keine Kategorie ändert sich'}.`;
+    return ruleDeleteText(chosen.size, deleteEffect(app.cleanupInput(), chosen));
   });
 
   async function remove() {

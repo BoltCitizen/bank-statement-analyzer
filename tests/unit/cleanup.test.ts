@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DataFolder } from '../../src/lib/folder';
 import { previewImport } from '../../src/lib/importer';
 import { compileRules, effectiveCategories } from '../../src/lib/rules/apply';
-import { alike, findCleanups, mergeEffect, mergeWays, wordsOf, type CheckKey } from '../../src/lib/rules/cleanup';
+import { alike, findCleanups, mergeEffect, mergeWays, ruleDeleteText, wordsOf, type CheckKey } from '../../src/lib/rules/cleanup';
 import { evaluate } from '../../src/lib/rules/evaluate';
 import { normalizeCondition, parseCondition } from '../../src/lib/rules/parse';
 import { MemoryStore } from '../../src/lib/store/memory';
@@ -155,5 +155,13 @@ describe('Bereinigen: what Löschen does', () => {
     const { deleteEffect } = await import('../../src/lib/rules/cleanup');
     expect(deleteEffect(input, new Set(['r_1']))).toEqual({ same: 1, other: 0, none: 0 });
     expect(deleteEffect(input, new Set(['r_2']))).toEqual({ same: 0, other: 1, none: 1 });
+  });
+
+  it('says what deleting does in the same words in every list of rules', () => {
+    expect(ruleDeleteText(1, { same: 0, other: 0, none: 0 })).toBe('Löschen entfernt 1 Regel.');
+    expect(ruleDeleteText(1, { same: 0, other: 0, none: 4 })).toBe('Löschen entfernt 1 Regel; danach 4 ohne Kategorie.');
+    expect(ruleDeleteText(2, { same: 3, other: 0, none: 0 })).toBe('Löschen entfernt 2 Regeln; danach 3 mit anderer Regel, gleiche Kategorie.');
+    expect(ruleDeleteText(2, { same: 1, other: 1, none: 3 })).toBe('Löschen entfernt 2 Regeln; danach 3 ohne Kategorie, 2 mit anderer Regel, davon 1 mit anderer Kategorie.');
+    expect(ruleDeleteText(1, { same: 0, other: 2, none: 0 })).toBe('Löschen entfernt 1 Regel; danach 2 mit anderer Regel und anderer Kategorie.');
   });
 });

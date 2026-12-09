@@ -750,12 +750,14 @@
     accent-color: var(--md-primary);
     cursor: pointer;
   }
+  /* Too narrow for both in one line (the phone): the effect goes under the choice, in line with its text. */
   .place .what {
-    flex: 1;
+    flex: 1 1 10rem;
     min-width: 0;
     overflow-wrap: anywhere;
   }
   .place .effect {
+    padding-left: 32px;
     color: var(--md-on-surface-variant);
     font-size: var(--text-secondary);
   }

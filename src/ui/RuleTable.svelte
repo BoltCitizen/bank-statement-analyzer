@@ -90,6 +90,9 @@
     if (sel) toggle(id);
     else app.editingRule = id;
   }
+  // Wider than the window (the phone): the table scrolls sideways under the count and trash, which a line sets apart.
+  let scrollW = $state(0);
+  let tableW = $state(0);
   const marked = (g: RuleGroup, id: string, a: Aspect | undefined) => !!a && !!g.marks?.get(id)?.has(a) && a !== 'when';
 </script>
 
@@ -98,12 +101,12 @@
   <!-- On the right, so nothing moves when "Alle" turns into "3 ausgewählt" (Vincent, 2026-12-07). -->
   <span class="right">
     {#if total !== undefined && count !== total}<span class="muted num" data-testid="rules-shown">{count} von {total}</span>{/if}
-    {@render tools?.()}
+    {#if tools}<span class="chips">{@render tools()}</span>{/if}
     <button class="icon-btn" aria-label="Tabelle" title="Spalten" onclick={() => (app.tableOpen = { rules: true, list: 'rules', rows: [] })}><Icon name="columns" /></button>
   </span>
 </div>
-<div class="scroll">
-  <div class="table" style:min-width="calc({grid.minRem}rem + {sortable ? 48 : 0}px + 152px)" style:--cols={grid.template}>
+<div class="scroll" class:overflow={tableW > scrollW + 1} bind:clientWidth={scrollW}>
+  <div class="table" bind:clientWidth={tableW} style:min-width="calc({grid.minRem}rem + {sortable ? 48 : 0}px + 152px)" style:--cols={grid.template}>
     <div class="row head" role="row">
       {#if sortable}<span class="gripcell"></span>{/if}
       <div class="cells">
@@ -308,14 +311,19 @@
     right: 0;
     background: var(--md-surface-container-low);
   }
-  .head .ends {
-    background: transparent;
+  /* A selected row is coloured to its end, the sticky buttons included. */
+  .row:has(.rule.selected) .ends {
+    background: var(--md-secondary-container);
+  }
+  .overflow .ends {
+    border-left: 1px solid var(--md-outline-variant);
   }
   .spacer {
     width: 40px;
     flex: none;
   }
   .count {
+    align-self: center;
     min-width: 72px;
     padding: 0 12px;
     gap: 6px;
@@ -370,13 +378,23 @@
     align-items: center;
     gap: 8px;
     margin-left: auto;
+    min-width: 0;
     white-space: nowrap;
   }
   /* "Alle" and the count at the head of the list (Vincent, 2026-12-07: no bar on top, nothing moves). */
+  /* One row like every list's head (nothing stacks); the chips wrap among themselves on a narrow window. */
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 4px 8px;
+    min-width: 0;
+    white-space: normal;
+  }
   .listhead {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
     gap: 4px 8px;
     min-height: 48px;
     padding: 0 8px 0 16px;
