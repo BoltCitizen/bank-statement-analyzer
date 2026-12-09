@@ -22,6 +22,11 @@
    * chosen too (Vincent, 2026-12-08: "Medien" was not offered as an Oberkategorie): the search and the numbers list
    * the levels like categories, and an open level is the first row of its list. Without allowNew ("Zusammenführen":
    * only into a category that is there) it never makes one.
+   * Every row has "›" at its end, which opens that category as the level, also one without sub-categories, so a new one
+   * can be made below what the search found (Vincent, 2026-12-09: "falsch" found "Falsches Konto · Nats", a tap chose it,
+   * and "Neue Kategorie" made "Falsch" on the top level); a tap on the row still chooses it. On the PC → does it for the
+   * row marked with ↑/↓. With vorgang ("Manuell", the rule editor) "Neuer Vorgang" beside "Neue Kategorie" makes the new
+   * sub-category an open Vorgang when the form saves.
    */
   let {
     app,
@@ -31,6 +36,7 @@
     archived = false,
     allowNew = true,
     levels = false,
+    vorgang = false,
     onpick,
   }: {
     app: App;
@@ -46,7 +52,9 @@
     allowNew?: boolean;
     /** Levels with sub-categories can be chosen too (an Oberkategorie, a Zielkategorie). */
     levels?: boolean;
-    onpick: (category: string | null) => void;
+    /** Offer "Neuer Vorgang" (with allowNew): onpick then gets vorgang true. */
+    vorgang?: boolean;
+    onpick: (category: string | null, vorgang?: boolean) => void;
   } = $props();
   // The open level (its names) and what is typed below it.
   let node = $state<string[]>([]);
@@ -108,13 +116,29 @@
   // "Neue Kategorie": what is typed, under the open level, unless it exists; a new level is never a number.
   const fresh = $derived(allowNew && text.trim() && typed && !exact && !hidden && !pathParts(typed, known).some((p) => p.isNew && looksLikeNumber(p.name)) ? typed : null);
   const parts = $derived(fresh ? pathParts(fresh, known) : []);
-  function pick(c: string | null) {
+  // "Neuer Vorgang": only a sub-category, not below a closed one; why not stands right under it, with the way there.
+  const vorgangWhy = $derived.by(() => {
+    if (!vorgang || !fresh) return null;
+    if (!fresh.includes(CATEGORY_SEP)) return 'Vorgang nur unter einer Oberkategorie: › öffnet sie.';
+    const why = app.vorgangProblem(fresh);
+    return why && `„Neuer Vorgang“: ${why}`;
+  });
+  // The levels that have sub-categories here; "›" opens them, and any row when a new one can be made below it.
+  const parents = $derived(new Set(pickable.flatMap((c) => c.split(CATEGORY_SEP).slice(0, -1).map((_, i, a) => a.slice(0, i + 1).join(CATEGORY_SEP)))));
+  const here = $derived(node.join(CATEGORY_SEP));
+  const canOpen = (c: string) => c !== here && (allowNew || parents.has(c));
+  function pick(c: string | null, asVorgang = false) {
     input?.blur();
-    onpick(c);
+    onpick(c, asVorgang);
   }
   function open(levels: string[]) {
     node = levels;
     text = '';
+  }
+  /** "›" on a row: its category becomes the open level (the keyboard goes away, as with a level chip). */
+  function openRow(c: string) {
+    input?.blur();
+    open(c.split(CATEGORY_SEP));
   }
   function level(d: { path: string; leaf: boolean }) {
     input?.blur();
@@ -136,6 +160,11 @@
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       if (options.length) active = e.key === 'ArrowDown' ? Math.min(active + 1, options.length - 1) : Math.max(active - 1, 0);
+      return;
+    }
+    if (e.key === 'ArrowRight' && active >= 0 && active < offers.length && canOpen(offers[active]!)) {
+      e.preventDefault();
+      open(offers[active]!.split(CATEGORY_SEP));
       return;
     }
     if (e.key === 'Backspace' && !text && node.length) {
@@ -195,9 +224,15 @@
     {/if}
     {#if allowNew}
       <button class="btn" disabled={!fresh} onmousedown={noSel} onclick={() => fresh && pick(fresh)}><Icon name="add" />Neue Kategorie</button>
+      {#if vorgang}
+        <button class="btn new-vorgang" disabled={!fresh || !!vorgangWhy} data-testid="new-vorgang" onmousedown={noSel} onclick={() => fresh && !vorgangWhy && pick(fresh, true)}><Icon name="vorgangOpen" />Neuer Vorgang</button>
+      {/if}
     {/if}
     {#if fresh}
       <span class="fresh" data-testid="new-category">{#each parts as p, i (i)}{#if i}{CATEGORY_SEP}{/if}<span class:new={p.isNew}>{p.name}</span>{/each}</span>
+    {/if}
+    {#if vorgangWhy}
+      <span class="why muted" data-testid="new-vorgang-why">{vorgangWhy}</span>
     {/if}
   </div>
 {/if}
@@ -211,7 +246,13 @@
   {/if}
   <ul id="cs-options" aria-label="Kategorien">
     {#each offers as c, i (c)}
-      <li><button id="cs-opt-{i}" class="item" class:selected={current === c} class:active={active === i} onmousedown={noSel} onclick={() => pick(c)}>{#if numbers.get(c)}<span class="nr">{numbers.get(c)}</span>{' '}{/if}<CategoryName {app} path={c} /></button></li>
+      <li class="row-item" class:selected={current === c}>
+        <button id="cs-opt-{i}" class="item" data-testid="category-option" class:active={active === i} onmousedown={noSel} onclick={() => pick(c)}>{#if numbers.get(c)}<span class="nr">{numbers.get(c)}</span>{' '}{/if}<CategoryName {app} path={c} /></button>
+        {#if canOpen(c)}
+          {@const name = c.split(CATEGORY_SEP).at(-1)}
+          <button class="icon-btn open" aria-label="Ebene öffnen: {name}" title="Ebene öffnen: {name}" data-testid="open-level" onmousedown={noSel} onclick={() => openRow(c)}><Icon name="right" /></button>
+        {/if}
+      </li>
     {/each}
     {#if similar.length}
       <li class="hint" data-testid="meintest-du">
@@ -267,13 +308,29 @@
   .fresh {
     overflow-wrap: anywhere;
   }
-  .item.selected {
+  .row-item {
+    display: flex;
+    align-items: center;
+    padding-right: 4px;
+  }
+  .row-item.selected {
     background: var(--md-primary);
     color: var(--md-on-primary);
-    border-color: transparent;
   }
-  .item.selected .nr {
+  .row-item.selected .item,
+  .row-item.selected .open,
+  .row-item.selected .nr {
     color: inherit;
+  }
+  .open {
+    flex: none;
+    color: var(--md-on-surface-variant);
+  }
+  .new-vorgang :global(svg) {
+    fill: var(--vorgang-open);
+  }
+  .why {
+    flex-basis: 100%;
   }
   .list {
     padding: 8px 0;
@@ -299,6 +356,8 @@
     cursor: pointer;
   }
   .item {
+    flex: 1;
+    min-width: 0;
     width: 100%;
     min-height: 48px;
     padding: 0 16px;
