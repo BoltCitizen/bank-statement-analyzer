@@ -57,6 +57,8 @@
   // The category is chosen on its own screen (Vincent, 2026-12-07: sub-steps are full screens, not inline).
   // Kategorie, Kommentar, Nachverfolgen: the same fields in the same order as the "Manuell" dialog (CategoryFields, Vincent, 2026-12-07).
   let catExact = $state<string | null | undefined>(existing?.category ?? (draft?.category ? typedPath(draft.category) : null) ?? undefined);
+  // Chosen with "Neuer Vorgang": saved, the rule's new category becomes an open Vorgang (Vincent, 2026-12-09).
+  let newVorgang = $state(false);
   // The rule's own Name (stored as "comment", the Python app's rule_comment) and its Kommentar (Vincent, 2026-12-07: two fields).
   let comment = $state(existing?.comment ?? draft?.comment ?? '');
   // A new rule suggests its Name from the other party (never the account holder), else the group's Kriterium; it
@@ -291,7 +293,7 @@
 
   async function save() {
     if (!checked.when || !catExact) return;
-    await app.saveRule({ rule: id, when: checked.when, category: catExact, comment: comment.trim(), note: note.trim(), followUp, before: place });
+    await app.saveRule({ rule: id, when: checked.when, category: catExact, comment: comment.trim(), note: note.trim(), followUp, before: place, vorgang: newVorgang });
   }
 </script>
 
@@ -440,7 +442,7 @@
       </label>
     </section>
 
-    <div class="catbox"><CategoryFields {app} bind:category={catExact} bind:comment={note} bind:followUp followUpHint="Für jeden Umsatz, den die Regel neu kategorisiert, auch künftige" /></div>
+    <div class="catbox"><CategoryFields {app} bind:category={catExact} bind:newVorgang bind:comment={note} bind:followUp followUpHint="Für jeden Umsatz, den die Regel neu kategorisiert, auch künftige" /></div>
 
     <!-- Last in the column: when it comes or goes with the condition, nothing above it moves. -->
     {#if places.length}

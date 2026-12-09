@@ -583,9 +583,9 @@ test('"Zusammenführen" of a node: a sub-category of the same Name meets its nam
   const merge = page.getByRole('dialog', { name: 'Zusammenführen' });
   // A level without bookings of its own can be chosen: typed, or as the first row of its open level; the search finds it.
   await picker.getByRole('combobox').fill('Freizeit');
-  await expect(picker.getByRole('list', { name: 'Kategorien' }).getByRole('button').first()).toHaveText('1.2 Ausgaben · Freizeit');
+  await expect(picker.getByRole('list', { name: 'Kategorien' }).getByTestId('category-option').first()).toHaveText('1.2 Ausgaben · Freizeit');
   await picker.getByRole('combobox').fill('Ausgaben');
-  await expect(picker.getByRole('list', { name: 'Kategorien' }).getByRole('button').first()).toHaveText('1 Ausgaben');
+  await expect(picker.getByRole('list', { name: 'Kategorien' }).getByTestId('category-option').first()).toHaveText('1 Ausgaben');
   await picker.getByRole('combobox').press('Enter');
   await expect(merge.getByTestId('merge-target')).toContainText('1 Ausgaben');
   await expect(merge.getByTestId('merge-sub')).toHaveText(['Miete 1.1 Ausgaben · Miete neu', 'Strom 1.4 Ausgaben · Strom neu', 'Internet 1.3 Ausgaben · Internet']);
@@ -617,7 +617,7 @@ test('"Verschieben" offers an Oberkategorie that has sub-categories: typed, by i
   const picker = page.getByRole('dialog', { name: 'Oberkategorie wählen' });
   const move = page.getByRole('dialog', { name: 'Verschieben' });
   const field = picker.getByRole('combobox');
-  const offers = picker.getByRole('list', { name: 'Kategorien' }).getByRole('button');
+  const offers = picker.getByRole('list', { name: 'Kategorien' }).getByTestId('category-option');
   await field.fill('Ausgaben > Medien');
   await picker.getByRole('button', { name: 'Neue Kategorie' }).click();
   await expect(move.getByTestId('move-next')).toHaveText('1.3.1 Ausgaben · Medien · Internet');
