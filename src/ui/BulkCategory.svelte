@@ -8,6 +8,7 @@
   import { untrack } from 'svelte';
   import { formatCents } from '../lib/format';
   import { manualDeleteEffect } from '../lib/rules/conflicts';
+  import { sharedValue } from '../lib/followups';
   /**
    * "Manuell" (Vincent, 2026-12-08): the category set by hand for the selected ones. "Speichern" sets the chosen one,
    * "Löschen" takes it away from those that have one (a rule or none applies again), like a rule in its editor.
@@ -23,18 +24,21 @@
     return cats.size === 1 ? [...cats][0]! : undefined;
   });
   // Kommentar and Nachverfolgen go with the category (Vincent, 2026-12-07): afterwards the transactions leave Kategorisieren.
-  // The Kommentar they share, undefined if they differ.
-  const sharedComment = $derived.by(() => {
-    const notes = new Set(ids.map((id) => app.folder?.state.comments.get(id) ?? ''));
-    return notes.size === 1 ? [...notes][0]! : undefined;
-  });
+  // Both show what they share, undefined if they differ; emptied, they take theirs away (Vincent, 2026-12-09: "dann
+  // kann das Follow-up weg"); different ones each keep their own until the field is edited.
+  const sharedComment = $derived(sharedValue(ids.map((id) => app.folder?.state.comments.get(id))));
+  const sharedFollowUp = $derived(sharedValue(ids.map((id) => app.folder?.state.followUps.get(id))));
   let comment = $state('');
-  // Different ones: each keeps its own until the field is edited; emptied, it takes theirs away (Vincent, 2026-12-09).
   let commentMixed = $state(false);
   let followUp = $state('');
+  let followUpMixed = $state(false);
   $effect(() => {
     comment = sharedComment ?? '';
     commentMixed = sharedComment === undefined;
+  });
+  $effect(() => {
+    followUp = sharedFollowUp ?? '';
+    followUpMixed = sharedFollowUp === undefined;
   });
   // Choosing only marks the category; "Speichern" saves it with Kommentar and Nachverfolgen (Vincent, 2026-12-07: "nur Speichern speichert").
   // undefined: nothing chosen yet; null: "Ohne". The same fields in the same order as the rule editor (CategoryFields).
@@ -55,7 +59,7 @@
   // Choosing is the usual aim: "Kategorie wählen" opens at once unless they share one category set by hand (then
   // "Löschen" may be the aim; its back arrow leads to "Löschen" in any case).
   const autoOpen = untrack(() => typeof current !== 'string');
-  const save = () => chosen !== undefined && app.categorizeMany(ids, chosen, { comment: commentMixed ? undefined : comment, followUp, vorgang: newVorgang });
+  const save = () => chosen !== undefined && app.categorizeMany(ids, chosen, { comment: commentMixed ? undefined : comment, followUp: followUpMixed ? undefined : followUp, vorgang: newVorgang });
 </script>
 
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="bulk-title">
@@ -70,7 +74,7 @@
         <span class="num" class:income={sum > 0}>{formatCents(sum)}</span>
       </div>
     </section>
-    <CategoryFields {app} bind:category={chosen} bind:newVorgang bind:comment bind:commentMixed bind:followUp allowNone archived {autoOpen} />
+    <CategoryFields {app} bind:category={chosen} bind:newVorgang bind:comment bind:commentMixed bind:followUp bind:followUpMixed allowNone archived {autoOpen} />
   </div>
   <DialogFooter {status} testid="bulk-chosen">
     <button class="btn" aria-keyshortcuts={KEY.delete} disabled={!manual.length || app.busy} onclick={() => app.deleteManual(manual.map((t) => t.id))}><Mn text="Löschen" k={KEY.delete} /></button>

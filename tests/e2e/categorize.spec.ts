@@ -139,7 +139,7 @@ test('a manual Kommentar can be emptied, "Verschiedene" keep their own, and Lös
   const rows = page.getByTestId('tx');
   const dialog = categoryDialog(page);
   const pick = picker(page);
-  const field = dialog.getByLabel('Kommentar');
+  const field = dialog.getByRole('textbox', { name: 'Kommentar' });
   const manuell = async (...n: number[]) => {
     await longPress(page, rows.nth(n[0]!).getByRole('button'));
     for (const i of n.slice(1)) await rows.nth(i).getByRole('button').click();
@@ -193,6 +193,152 @@ test('a manual Kommentar can be emptied, "Verschiedene" keep their own, and Lös
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(rows.nth(2)).toContainText('Nebenkosten');
+});
+
+// Vincent, 2026-12-09: "Man guckt sich Transaktionen mit Follow-up an, … weiß dann, wie man sie einkategorisiert. Mit
+// einer Regel oder mit einer manuellen Kategorisierung. Dann kann das Follow-up weg."
+async function followUpOn(page: Page, note: string, ...n: number[]) {
+  const rows = page.getByTestId('tx');
+  await longPress(page, rows.nth(n[0]!).getByRole('button'));
+  for (const i of n.slice(1)) await rows.nth(i).getByRole('button').click();
+  await (await barAction(page, 'Nachverfolgen')).click();
+  const form = page.getByRole('dialog', { name: /^Nachverfolgen · / });
+  await form.getByLabel('Notiz').fill(note);
+  await form.getByRole('button', { name: 'Speichern' }).click();
+  await expect(form).toBeHidden();
+}
+
+test('Nachverfolgen in Manuell shows theirs; emptied it goes like "Erledigt"; "Verschiedene" keep, get or lose it together', async ({ page }) => {
+  const rows = page.getByTestId('tx');
+  const flagged = rows.filter({ has: page.getByRole('img', { name: 'Nachverfolgen' }) });
+  const dialog = categoryDialog(page);
+  const pick = picker(page);
+  const field = dialog.getByRole('textbox', { name: 'Nachverfolgen' });
+  const trash = dialog.getByRole('button', { name: 'Nachverfolgen bei allen löschen' });
+  const manuell = async (...n: number[]) => {
+    await longPress(page, rows.nth(n[0]!).getByRole('button'));
+    for (const i of n.slice(1)) await rows.nth(i).getByRole('button').click();
+    await bar(page).getByRole('button', { name: 'Manuell' }).click();
+  };
+  const wohnen = async () => {
+    await pick.getByLabel('Suche').fill('#Wohnen');
+    await pick.getByLabel('Suche').press('Enter');
+    await expect(pick).toBeHidden();
+  };
+  const save = async () => {
+    await dialog.getByRole('button', { name: 'Speichern' }).click();
+    await expect(dialog).toBeHidden();
+  };
+  await followUpOn(page, 'Beleg suchen', 1, 2);
+  await followUpOn(page, 'Quittung', 3);
+  await expect(flagged).toHaveCount(3);
+
+  // They share one: it stands in the field; emptied, it goes with the category in one step.
+  await manuell(1, 2);
+  await wohnen();
+  await expect(field).toHaveValue('Beleg suchen');
+  await expect(trash).toHaveCount(0);
+  await field.fill('');
+  await save();
+  await expect(rows.nth(1)).toContainText('Wohnen');
+  await expect(flagged).toHaveCount(1);
+  await expect(rows.nth(1)).not.toContainText('Beleg suchen');
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(flagged).toHaveCount(3);
+  await expect(rows.nth(1)).not.toContainText('Wohnen');
+
+  // Theirs differ (one has none): "Verschiedene"; left as it is, each keeps its own.
+  await manuell(2, 3, 4);
+  await wohnen();
+  await expect(field).toHaveValue('');
+  await expect(field).toHaveAttribute('placeholder', 'Verschiedene');
+  await expect(dialog.getByRole('button', { name: 'Kommentar bei allen löschen' })).toHaveCount(0); // theirs are the same: none
+  await save();
+  await expect(rows.nth(2)).toContainText('Wohnen');
+  await expect(rows.nth(2)).toContainText('Beleg suchen');
+  await expect(rows.nth(3)).toContainText('Quittung');
+  await expect(flagged).toHaveCount(3);
+
+  // The trash icon in the field takes them away from all.
+  await manuell(2, 3, 4);
+  await expect(pick).toBeHidden(); // they share Wohnen
+  await expect(field).toHaveAttribute('placeholder', 'Verschiedene');
+  await trash.click();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveAttribute('placeholder', 'optional');
+  await expect(trash).toHaveCount(0);
+  await save();
+  await expect(flagged).toHaveCount(1);
+  await expect(rows.nth(2)).toContainText('Wohnen');
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(flagged).toHaveCount(3);
+
+  // Typed, the text goes to all of them.
+  await manuell(2, 3, 4);
+  await field.fill('Rückruf');
+  await save();
+  await expect(flagged).toHaveCount(4);
+  for (const i of [2, 3, 4]) await expect(rows.nth(i)).toContainText('Rückruf');
+  await expect(rows.nth(1)).toContainText('Beleg suchen');
+
+  // The bar's "Nachverfolgen" says "Verschiedene" too.
+  await longPress(page, rows.nth(1).getByRole('button'));
+  await rows.nth(2).getByRole('button').click();
+  await (await barAction(page, 'Nachverfolgen')).click();
+  const form = page.getByRole('dialog', { name: /^Nachverfolgen · / });
+  await expect(form.getByLabel('Notiz')).toHaveAttribute('placeholder', 'Verschiedene');
+});
+
+test('a new rule from transactions with Nachverfolgen: "Nachverfolgen der Ausgewählten", emptied it goes with the rule', async ({ page }) => {
+  const rows = page.getByTestId('tx');
+  const flagged = rows.filter({ has: page.getByRole('img', { name: 'Nachverfolgen' }) });
+  const editor = page.getByRole('dialog', { name: 'Neue Regel' });
+  const selected = editor.getByRole('textbox', { name: 'Nachverfolgen der Ausgewählten' });
+  const own = editor.getByRole('textbox', { name: 'Nachverfolgen', exact: true });
+  const ruleFrom = async (...n: number[]) => {
+    await longPress(page, rows.nth(n[0]!).getByRole('button'));
+    for (const i of n.slice(1)) await rows.nth(i).getByRole('button').click();
+    await (await barAction(page, 'Regel')).click();
+    await expect(editor).toBeVisible();
+  };
+  // Without an open one among them, the field isn't there.
+  await ruleFrom(1, 2);
+  await expect(selected).toHaveCount(0);
+  await editor.getByRole('button', { name: 'Schließen' }).click();
+
+  await followUpOn(page, 'Vertrag prüfen', 1, 2);
+  await ruleFrom(1, 2);
+  await expect(selected).toHaveValue('Vertrag prüfen');
+  await expect(editor.getByTestId('selected-followup-hint')).toHaveText('Nur für die 2 ausgewählten Umsätze');
+  // The rule's own one stays empty: it would go to future imports too.
+  await expect(own).toHaveValue('');
+  await editor.getByTestId('category-field').click();
+  await picker(page).getByLabel('Suche').fill('#Wohnen');
+  await picker(page).getByLabel('Suche').press('Enter');
+  await selected.fill('');
+  await editor.getByRole('button', { name: 'Speichern' }).click();
+  await expect(editor).toBeHidden();
+  await expect(rows.nth(1)).toContainText('Wohnen');
+  await expect(flagged).toHaveCount(0);
+  // Rule and the closed Nachverfolgen are one step.
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(flagged).toHaveCount(2);
+  await expect(rows.nth(1)).not.toContainText('Wohnen');
+
+  // Different ones: "Verschiedene", untouched each keeps its own; the rule's own note is added after it.
+  await followUpOn(page, 'Anderes', 2);
+  await ruleFrom(1, 2);
+  await expect(selected).toHaveValue('');
+  await expect(selected).toHaveAttribute('placeholder', 'Verschiedene');
+  await expect(editor.getByRole('button', { name: 'Nachverfolgen der Ausgewählten bei allen löschen' })).toBeVisible();
+  await editor.getByTestId('category-field').click();
+  await picker(page).getByLabel('Suche').fill('#Wohnen');
+  await picker(page).getByLabel('Suche').press('Enter');
+  await own.fill('Mietvertrag');
+  await editor.getByRole('button', { name: 'Speichern' }).click();
+  await expect(editor).toBeHidden();
+  await expect(rows.nth(1)).toContainText('Vertrag prüfen · Mietvertrag');
+  await expect(rows.nth(2)).toContainText('Anderes · Mietvertrag');
 });
 
 test('a typo never creates a category: "Meintest du …?" comes first; "Ohne" clears', async ({ page }) => {

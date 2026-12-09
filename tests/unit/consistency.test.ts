@@ -20,6 +20,13 @@ describe('consistency', () => {
     expect(files.filter((f) => f.src.includes('<CategoryFields')).map((f) => f.name).sort()).toEqual(['BulkCategory.svelte', 'RuleEditor.svelte']);
   });
 
+  it('a text field for several transactions is one component: what they share, emptied takes it away, "Verschiedene" (Vincent, 2026-12-09)', () => {
+    const users = files.filter((f) => f.src.includes('<NoteField')).map((f) => f.name).sort();
+    expect(users).toEqual(['CategoryFields.svelte', 'RuleEditor.svelte']);
+    // Only the bar's own "Nachverfolgen" dialog shows "Verschiedene" without it: it has "Erledigt" for taking them away.
+    expect(files.filter((f) => f.src.includes("'Verschiedene'")).map((f) => f.name).sort()).toEqual(['FollowUpForm.svelte', 'NoteField.svelte']);
+  });
+
   it('one rule table: in Regeln, the selection\'s list "Regel" and Bereinigen (Vincent, 2026-12-09)', () => {
     expect(files.filter((f) => f.src.includes('<RuleTable')).map((f) => f.name).sort()).toEqual(['Cleanup.svelte', 'Rules.svelte', 'SelectionList.svelte']);
   });

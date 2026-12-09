@@ -14,6 +14,7 @@ import { vorgangLevel, type Vorgang } from './vorgang';
 import { mergePlan, within } from './catmerge';
 import { CHECKED_NO, CHECKED_YES, barTurnsOn, checkLines, checkStateOf, movedChecks, type CheckState } from './checked';
 import { planMigration, type MigrationPlan } from './migration';
+import { followUpEdits } from './followups';
 import { CSV_FOLDER_ERROR, findCsv } from './store/csvguard';
 import type { RuleEntry } from './log/types';
 import { compileRules, effectiveCategories, type CompiledRule, type Effective } from './rules/apply';
@@ -553,7 +554,8 @@ export class App {
    * Nachverfolgen note (Vincent, 2026-12-07: both must be possible before the transactions leave Kategorisieren).
    * The Kommentar goes to all of them, an empty one takes theirs away (Vincent, 2026-12-09); undefined leaves each its
    * own (the "Manuell" dialog when theirs differ and the field wasn't edited). "Ohne" takes it away with the category.
-   * One undoable step; closes the picker and ends the selection. With vorgang the category, new from "Neuer Vorgang" in
+   * The Nachverfolgen likewise: a text goes to all, empty closes theirs like "Erledigt" (Vincent, 2026-12-09: "dann kann
+   * das Follow-up weg"), undefined leaves each its own (followUpEdits). One undoable step; closes the picker and ends the selection. With vorgang the category, new from "Neuer Vorgang" in
    * "Kategorie wählen", becomes an open Vorgang in the same step (Vincent, 2026-12-09).
    */
   async categorizeMany(ids: string[], category: string | null, extra: { comment?: string; followUp?: string; vorgang?: boolean } = {}): Promise<void> {
@@ -562,7 +564,6 @@ export class App {
       if (name === '') return;
       const f = this.folder!;
       const comment = name === null ? undefined : extra.comment?.trim();
-      const followUp = extra.followUp?.trim() ?? '';
       this.pickingMany = null;
       this.selection = null;
       const entries: NewEntry[] = [];
@@ -572,11 +573,7 @@ export class App {
         // Always written when it applies, also empty: the line says the Kommentar the user saw (merge.ts).
         entries.push({ type: 'categorize', tx, category: name, prev: cur?.by ?? null, ...(comment === undefined ? {} : { comment }) });
       }
-      if (followUp) {
-        for (const tx of ids) {
-          if (f.state.followUps.get(tx) !== followUp) entries.push({ type: 'followup', tx, note: followUp, due: f.state.followUpDue.get(tx) ?? null });
-        }
-      }
+      entries.push(...followUpEdits(f.state, ids, extra.followUp));
       if (extra.vorgang && name) entries.push(...this.newVorgang(name));
       if (!entries.length) return;
       await f.record(entries);
@@ -694,9 +691,10 @@ export class App {
    * Saves the rule from the editor (rule "" = new). Saving without a change is no step. A new rule goes at the end,
    * or before the rule `before` (Vincent, 2026-12-08: so it decides what that rule decided); the rules from there on
    * move down in the same step. Its Nachverfolgen goes to every transaction it starts to categorize, now and later
-   * (DataFolder.write, rules/followup.ts).
+   * (DataFolder.write, rules/followup.ts). `selected`: the "Nachverfolgen der Ausgewählten" of a new rule made from
+   * transactions (Vincent, 2026-12-09), for those only and in the same step, like the field in "Manuell".
    */
-  async saveRule(r: { rule: string; when: string; category: string; comment: string; note: string; followUp: string; before?: string | null; merged?: string[]; vorgang?: boolean }): Promise<void> {
+  async saveRule(r: { rule: string; when: string; category: string; comment: string; note: string; followUp: string; before?: string | null; merged?: string[]; vorgang?: boolean; selected?: { ids: string[]; followUp: string | undefined } }): Promise<void> {
     // No rule leads into a closed Vorgang (Vincent, 2026-12-08); the editor says so before.
     if (this.archivedLevel(r.category)) return;
     await this.guard(async () => {
@@ -708,7 +706,8 @@ export class App {
       const same = cur && cur.when === r.when && cur.category === category && cur.comment === r.comment && (cur.note ?? '') === r.note && (cur.followUp ?? '') === followUp;
       // "Zusammenführen" (Vincent, 2026-12-09): the other rules go in the same step, so "Rückgängig" brings all back.
       const merged = f.state.rules.filter((x) => x.rule !== r.rule && r.merged?.includes(x.rule)).map(({ rule, when, category, comment, note, followUp, pos }): NewEntry => ({ type: 'rule', rule, when, category, comment, ...(note ? { note } : {}), ...(followUp ? { followUp } : {}), pos, deleted: true }));
-      if (same && !merged.length) return;
+      const selected = r.selected ? followUpEdits(f.state, r.selected.ids, r.selected.followUp) : [];
+      if (same && !merged.length && !selected.length) return;
       const rule = cur ? cur.rule : `r_${f.device}_${f.ownSeq + 1}`;
       const at = cur || !r.before ? -1 : f.state.rules.findIndex((x) => x.rule === r.before);
       const moved: NewEntry[] = [];
@@ -728,7 +727,7 @@ export class App {
       const line: NewEntry[] = same ? [] : [{ type: 'rule', rule, when: r.when, category, comment: r.comment, ...(r.note ? { note: r.note } : {}), ...(followUp ? { followUp } : {}), pos }];
       // "Neuer Vorgang" (a category the rule makes new): it becomes an open Vorgang in the same step.
       const vorgang = r.vorgang && !same ? this.newVorgang(category) : [];
-      await f.record([...line, ...moved, ...merged, ...vorgang]);
+      await f.record([...line, ...moved, ...merged, ...vorgang, ...selected]);
       await this.saved();
     });
   }
@@ -753,9 +752,7 @@ export class App {
       this.followingUp = null;
       this.selection = null;
       if (!clean) return;
-      const entries: NewEntry[] = ids
-        .filter((tx) => st.followUps.get(tx) !== clean)
-        .map((tx) => ({ type: 'followup', tx, note: clean, due: st.followUpDue.get(tx) ?? null }));
+      const entries = followUpEdits(st, ids, clean);
       if (!entries.length) return;
       await this.folder!.record(entries);
       await this.saved();
@@ -768,9 +765,7 @@ export class App {
       const st = this.folder!.state;
       this.followingUp = null;
       this.selection = null;
-      const entries: NewEntry[] = ids
-        .filter((tx) => st.followUps.has(tx))
-        .map((tx) => ({ type: 'followup', tx, note: st.followUps.get(tx)!, due: st.followUpDue.get(tx) ?? null, done: true }));
+      const entries = followUpEdits(st, ids, '');
       if (!entries.length) return;
       await this.folder!.record(entries);
       await this.saved();
