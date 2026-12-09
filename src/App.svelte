@@ -22,6 +22,8 @@
   import TableSettings from './ui/TableSettings.svelte';
   import ColumnFilter from './ui/ColumnFilter.svelte';
   import SelectionList from './ui/SelectionList.svelte';
+  import Cleanup from './ui/Cleanup.svelte';
+  import RuleTransactions from './ui/RuleTransactions.svelte';
   import { viewOf, type App } from './lib/app.svelte';
   import { tick } from 'svelte';
   import { KEY } from './lib/shortcuts';
@@ -36,7 +38,7 @@
 
   // Every full-screen layer; sub-screens (Umsatz details, Kategorie for a form, a column's filter) sit above the one they came from.
   const isOpen = () =>
-    !!app.pendingImport || !!app.picking || !!app.pickingMany || !!app.pickCategory || app.editingChip || !!app.followingUp || !!app.pendingMigration || app.editingRule !== null || !!app.listing || !!app.selection || app.editingVirtual !== null || !!app.tableOpen || !!app.filtering || !!app.statOpen || !!app.renamingCategory || !!app.movingCategory || !!app.mergingCategory || !!app.confirmingClose || app.periodOpen || !!app.sorting || !!datePick.req || !!info.req;
+    !!app.pendingImport || !!app.picking || !!app.pickingMany || !!app.pickCategory || app.editingChip || !!app.followingUp || !!app.pendingMigration || app.editingRule !== null || !!app.listing || app.cleaning || !!app.ruleTxOpen || !!app.selection || app.editingVirtual !== null || !!app.tableOpen || !!app.filtering || !!app.statOpen || !!app.renamingCategory || !!app.movingCategory || !!app.mergingCategory || !!app.confirmingClose || app.periodOpen || !!app.sorting || !!datePick.req || !!info.req;
 
   $effect(() => {
     // The back gesture closes the topmost layer instead of leaving the app.
@@ -54,10 +56,12 @@
       else if (app.filtering) app.filtering = null;
       else if (app.sorting === 'columns') app.sorting = null; // the mode "Reihenfolge" inside "Tabelle" first
       else if (app.tableOpen) app.tableOpen = null;
+      else if (app.ruleTxOpen) app.ruleTxOpen = null; // a rule's transactions, back to its table
       else if (app.pickingMany) app.pickingMany = null;
       else if (app.followingUp) app.followingUp = null;
       else if (app.editingRule !== null) app.closeRuleEditor();
       else if (app.listing) app.listing = null;
+      else if (app.cleaning) app.cleaning = false;
       else if (app.renamingCategory) app.renamingCategory = null;
       else if (app.movingCategory) app.movingCategory = null;
       else if (app.mergingCategory) app.mergingCategory = null;
@@ -151,7 +155,7 @@
 
   // Focus: a layer takes it when it opens; when it closes, it goes back where it was (else to a row), so the keys go on.
   const depth = () =>
-    [app.pendingImport, app.listing, app.pickingMany, app.followingUp, app.editingVirtual !== null, app.editingRule !== null, app.pendingMigration, app.tableOpen, app.filtering, app.pickCategory, app.editingChip, app.picking, app.statOpen, app.renamingCategory, app.movingCategory, app.mergingCategory, app.confirmingClose, app.periodOpen, datePick.req, info.req].filter(Boolean).length;
+    [app.pendingImport, app.cleaning, app.listing, app.ruleTxOpen, app.pickingMany, app.followingUp, app.editingVirtual !== null, app.editingRule !== null, app.pendingMigration, app.tableOpen, app.filtering, app.pickCategory, app.editingChip, app.picking, app.statOpen, app.renamingCategory, app.movingCategory, app.mergingCategory, app.confirmingClose, app.periodOpen, datePick.req, info.req].filter(Boolean).length;
   let shownDepth = 0;
   const focusStack: (Element | null)[] = [];
   $effect(() => {
@@ -232,9 +236,17 @@
   {#if app.pendingImport}
     <ImportMatch {app} />
   {/if}
+  <!-- "Bereinigen" lies below what opens from it: the rule editor, a rule's transactions, "Tabelle". -->
+  {#if app.cleaning}
+    <Cleanup {app} />
+  {/if}
   <!-- The selection's lists ("Regeln", "Manuell", "Virtuell") lie below what opens from them: the rule editor, "Kategorie", "Virtuell", the details. -->
   {#if app.listing}
     {#key app.listing}<SelectionList {app} />{/key}
+  {/if}
+  <!-- A rule's transactions (the count button in the rule table), below the details that open from them. -->
+  {#if app.ruleTxOpen}
+    {#key app.ruleTxOpen}<RuleTransactions {app} />{/key}
   {/if}
   {#if app.pickingMany}
     <BulkCategory {app} />

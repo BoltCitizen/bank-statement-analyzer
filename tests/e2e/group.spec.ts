@@ -95,7 +95,7 @@ test('"Neue Regel" opens the editor with everything the group shares; preview, c
   await nav(page, 'Umsätze').click();
   await expect(page.getByTestId('tx').filter({ hasText: 'Mietvertrag prüfen' })).toHaveCount(4);
   await nav(page, 'Regeln').click();
-  await expect(page.getByTestId('rule')).toHaveText([/usher.*MREF-1010101.*4.*Miete/i]);
+  await expect(page.getByTestId('rule')).toHaveText([/usher.*MREF-1010101.*Miete.*4/i]);
   await page.getByTestId('rule').getByRole('button').first().click();
   await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Name' })).toHaveValue('Wohnung');
   // A saved rule's Name goes back to the saved one.

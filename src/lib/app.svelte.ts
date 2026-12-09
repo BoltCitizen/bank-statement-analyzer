@@ -16,6 +16,7 @@ import { planMigration, type MigrationPlan } from './migration';
 import { CSV_FOLDER_ERROR, findCsv } from './store/csvguard';
 import type { RuleEntry } from './log/types';
 import { compileRules, effectiveCategories, type CompiledRule, type Effective } from './rules/apply';
+import { findCleanups, type CleanupInput, type Finding } from './rules/cleanup';
 import { ruleNameSuggestion, whenLabel } from './rules/chips';
 import { moveTo, type Where } from './order';
 import { evaluate } from './rules/evaluate';
@@ -142,6 +143,14 @@ export class App {
   ruleNames = $state.raw<Map<string, string>>(new Map());
   /** Each rule's number: its place in the order, from 1 (Vincent, 2026-12-08). Derived, never stored. */
   ruleNumbers = $state.raw<Map<string, number>>(new Map());
+  /** When each rule was first written (the rule table's column "Angelegt"). */
+  ruleCreated = $state.raw<Map<string, string>>(new Map());
+  /** The rule whose transactions are open on their own screen (the count button at the end of its row, Vincent 2026-12-09). */
+  ruleTxOpen = $state<string | null>(null);
+  /** "Bereinigen" is open (from Regeln, Vincent 2026-12-09). */
+  cleaning = $state(false);
+  /** "Zusammenführen": the rules the open editor merges into the first of them (Vincent, 2026-12-09). */
+  mergeDraft = $state.raw<string[] | null>(null);
   /** The search in Regeln and its chip "Ohne Name"; kept for the session, never stored. */
   ruleQuery = $state('');
   ruleNoName = $state(false);
@@ -360,6 +369,7 @@ export class App {
     const ruleComment = new Map(this.rules.map((r) => [r.entry.rule, r.entry.note]));
     this.ruleNames = new Map(this.rules.map((r) => [r.entry.rule, r.entry.comment || whenLabel(r.entry.when)]));
     this.ruleNumbers = new Map(this.rules.map((r, i) => [r.entry.rule, i + 1]));
+    this.ruleCreated = st ? new Map(st.ruleCreated) : new Map();
     const notes = new Map<string, NotePart[]>();
     for (const t of this.transactions) {
       const eff = this.effective.get(t.id);
@@ -605,7 +615,7 @@ export class App {
    * move down in the same step. Its Nachverfolgen goes to every transaction it starts to categorize, now and later
    * (DataFolder.write, rules/followup.ts).
    */
-  async saveRule(r: { rule: string; when: string; category: string; comment: string; note: string; followUp: string; before?: string | null }): Promise<void> {
+  async saveRule(r: { rule: string; when: string; category: string; comment: string; note: string; followUp: string; before?: string | null; merged?: string[] }): Promise<void> {
     // No rule leads into a closed Vorgang (Vincent, 2026-12-08); the editor says so before.
     if (this.archivedLevel(r.category)) return;
     await this.guard(async () => {
@@ -615,7 +625,9 @@ export class App {
       this.closeRuleEditor();
       const followUp = r.followUp.trim();
       const same = cur && cur.when === r.when && cur.category === category && cur.comment === r.comment && (cur.note ?? '') === r.note && (cur.followUp ?? '') === followUp;
-      if (same) return;
+      // "Zusammenführen" (Vincent, 2026-12-09): the other rules go in the same step, so "Rückgängig" brings all back.
+      const merged = f.state.rules.filter((x) => x.rule !== r.rule && r.merged?.includes(x.rule)).map(({ rule, when, category, comment, note, followUp, pos }): NewEntry => ({ type: 'rule', rule, when, category, comment, ...(note ? { note } : {}), ...(followUp ? { followUp } : {}), pos, deleted: true }));
+      if (same && !merged.length) return;
       const rule = cur ? cur.rule : `r_${f.device}_${f.ownSeq + 1}`;
       const at = cur || !r.before ? -1 : f.state.rules.findIndex((x) => x.rule === r.before);
       const moved: NewEntry[] = [];
@@ -632,7 +644,8 @@ export class App {
           next++;
         }
       }
-      await f.record([{ type: 'rule', rule, when: r.when, category, comment: r.comment, ...(r.note ? { note: r.note } : {}), ...(followUp ? { followUp } : {}), pos }, ...moved]);
+      const line: NewEntry[] = same ? [] : [{ type: 'rule', rule, when: r.when, category, comment: r.comment, ...(r.note ? { note: r.note } : {}), ...(followUp ? { followUp } : {}), pos }];
+      await f.record([...line, ...moved, ...merged]);
       await this.saved();
     });
   }
@@ -779,6 +792,30 @@ export class App {
     this.editingRule = null;
     this.editingChip = false;
     this.ruleDraft = null;
+    this.mergeDraft = null;
+  }
+
+  /** What "Bereinigen" looks at: every transaction, manual categories, rules, notes and the categories now. */
+  cleanupInput(): CleanupInput {
+    const st = this.folder?.state;
+    return { transactions: this.transactions, manual: st?.tx ?? new Map(), rules: this.rules, notes: { comments: st?.comments, followUps: st?.followUps }, effective: this.effective };
+  }
+
+  /** "Bereinigen" for rules (Vincent, 2026-12-09): what the checks find now (rules/cleanup.ts). */
+  cleanups(): Finding[] {
+    return findCleanups(this.cleanupInput());
+  }
+
+  /**
+   * "Zusammenführen" (Vincent, 2026-12-09): the editor opens on the first of these rules in their order, with a box
+   * for the ways to merge them; saving keeps that one with the chosen condition and deletes the others, in one step.
+   */
+  mergeRules(ids: Iterable<string>): void {
+    const set = new Set(ids);
+    const list = this.rules.filter((r) => set.has(r.entry.rule)).map((r) => r.entry.rule);
+    if (list.length < 2) return;
+    this.mergeDraft = list;
+    this.editingRule = list[0]!;
   }
 
   /** Deletes rules in one step. From Regeln it ends the selection of rules; from the list "Regeln" of selected transactions, that selection stays. */

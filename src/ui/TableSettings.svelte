@@ -6,7 +6,12 @@
   import Icon from './Icon.svelte';
   import { Reorder } from './reorder.svelte';
   import SortToggle from './SortToggle.svelte';
+  import { RULE_COLUMN, placeRuleColumns, resetRuleColumns, ruleColumnsOf, toggleRuleColumn } from '../lib/ruletable';
   let { app }: { app: App } = $props();
+
+  // The rule table has its "Tabelle" too (Vincent, 2026-12-09: "Überall dieselbe Regeltabelle"): only its columns,
+  // since its rows keep the rules' order and it has no filters.
+  const forRules = untrack(() => !!app.tableOpen!.rules);
 
   // Changes apply at once; they are a view, not data, so "Rückgängig" does not take them back.
   const view = $derived(app.tableView);
@@ -21,7 +26,8 @@
     wideQuery.addEventListener('change', on);
     return () => wideQuery.removeEventListener('change', on);
   });
-  const columns = $derived(columnsOf(view, compact));
+  const columns = $derived(forRules ? ruleColumnsOf(view, compact) : columnsOf(view, compact));
+  const label = (key: string) => (forRules ? RULE_COLUMN.get(key as never)!.label : COLUMN.get(key as ColumnKey)!.label);
   const unsorted = $derived(COLUMNS.filter((c) => !view.sort.some((s) => s.key === c.key)));
   // Widths have their own button, so this reset leaves them alone.
   const isDefault = $derived(
@@ -64,7 +70,7 @@
   let contentEl = $state<HTMLElement>();
   const reorder = new Reorder(
     () => colsEl,
-    (keys, target, where) => app.setTableView(placeColumns(app.tableView, keys, target, where, compact)),
+    (keys, target, where) => app.setTableView(forRules ? placeRuleColumns(app.tableView, keys, target, where, compact) : placeColumns(app.tableView, keys, target, where, compact)),
     () => contentEl,
   );
   $effect.pre(() => {
@@ -82,6 +88,7 @@
     <h1 id="table-title">Tabelle</h1>
   </header>
   <div class="content" bind:this={contentEl}>
+    {#if !forRules}
     <section class="box" aria-labelledby="sort-title">
       <h2 id="sort-title">Sortierung</h2>
       <ol class="levels">
@@ -117,19 +124,22 @@
         </label>
       {/if}
     </section>
+    {/if}
 
     <section class="box" aria-labelledby="cols-title">
       <div class="row"><h2 id="cols-title">Spalten</h2><SortToggle {app} list="columns" /></div>
       <p class="muted">{compact ? 'Für schmale Fenster (Handy), getrennt vom großen Fenster. Passen sie nicht nebeneinander, wischt die Tabelle seitwärts.' : 'Für große Fenster, getrennt vom Handy.'}</p>
       <!-- The width actions sit with the columns, not in the footer: three buttons there took four lines on the phone. -->
+      {#if !forRules}
       <div class="widths">
         <button class="btn fit" aria-label="An Bildschirm anpassen" disabled={!rows.length} onclick={fitScreen}><span class:hide={fitted}>An Bildschirm anpassen</span><span class:hide={!fitted} aria-hidden={!fitted}><Icon name="check" /></span></button>
         <button class="btn" disabled={!Object.keys(widthsOf(view, compact)).length} onclick={() => app.setTableView(resetWidths(view, compact))}>Spaltenbreiten zurücksetzen</button>
       </div>
       {#if fitNote}<p class="muted" role="status">{fitNote}</p>{/if}
+      {/if}
       <ul class="cols" bind:this={colsEl} class:dragging={!!reorder.dragging} class:dropping={reorder.dropping}>
         {#each columns as c (c.key)}
-          {@const def = COLUMN.get(c.key)!}
+          {@const def = { label: label(c.key) }}
           <li class="col" data-testid="col-{c.key}" data-key={c.key} class:lifted={reorder.dragging === c.key} style:transform={reorder.shift(c.key) ? `translateY(${reorder.shift(c.key)}px)` : null}>
             {#if sorting}
               <button
@@ -144,16 +154,22 @@
             {/if}
             <label class="check grow"><input type="checkbox" checked={c.shown} onchange={() => {
                   fitNote = ''; // about the columns shown before
-                  app.setTableView(toggleColumn(view, c.key, compact));
+                  app.setTableView(forRules ? toggleRuleColumn(view, c.key as never, compact) : toggleColumn(view, c.key as ColumnKey, compact));
                 }} />{def.label}</label>
-            <button class="icon-btn fbtn" class:active={isActive(filters[c.key])} aria-label="Filter {def.label}" onclick={() => (app.filtering = { list, rows, key: c.key })}><Icon name="filter" /></button>
+            {#if !forRules}
+              <button class="icon-btn fbtn" class:active={isActive(filters[c.key as ColumnKey])} aria-label="Filter {def.label}" onclick={() => (app.filtering = { list, rows, key: c.key as ColumnKey })}><Icon name="filter" /></button>
+            {/if}
           </li>
         {/each}
       </ul>
     </section>
   </div>
   <DialogFooter>
-    <button class="btn" disabled={isDefault} onclick={reset}>Spalten, Sortierung und Filter zurücksetzen</button>
+    {#if forRules}
+      <button class="btn" disabled={!(compact ? view.compactRuleColumns : view.ruleColumns)} onclick={() => app.setTableView(resetRuleColumns(view, compact))}>Spalten zurücksetzen</button>
+    {:else}
+      <button class="btn" disabled={isDefault} onclick={reset}>Spalten, Sortierung und Filter zurücksetzen</button>
+    {/if}
   </DialogFooter>
 </div>
 
@@ -207,7 +223,7 @@
   .col + .col {
     border-top: 1px solid var(--md-outline-variant);
   }
-  /* While dragging the others move aside (App-Präferenzen); the same as the rules in Regeln (RuleList). */
+  /* While dragging the others move aside (App-Präferenzen); the same as the rules in Regeln (RuleTable). */
   .dragging .col:not(.lifted) {
     transition: transform 150ms ease;
   }
