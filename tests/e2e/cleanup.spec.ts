@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { deviceLine, longPress, openWith, storeFiles } from './helpers';
+import { barAction, categoryDialog, deviceLine, longPress, openWith, picker, storeFiles } from './helpers';
 
 // "Bereinigen" for rules (Vincent, 2026-12-09): one list in sections per check, similar rules under each other with
 // what differs reddish, each rule's Umsätze on their own screen, Löschen and Zusammenführen as one step each.
@@ -101,4 +101,82 @@ test('I opens Bereinigen from Regeln, Escape closes it; U and L act on the selec
   await expect(screen).toBeVisible();
   await expect(screen.getByRole('button', { name: 'Zusammenführen' })).toHaveAttribute('aria-keyshortcuts', 'U');
   await expect(screen.getByRole('button', { name: 'Löschen', exact: true })).toHaveAttribute('aria-keyshortcuts', 'L');
+});
+
+// "Manuell wie Regel" (Vincent, 2026-12-09): manual categorizations a rule already gives the same category, the last
+// section, with the columns "Manuell" and "Regel" and what differs between them reddish; Löschen keeps follow-ups.
+test('"Manuell wie Regel" lists manual categories a rule gives too, with differences reddish; Löschen is one step', async ({ page }) => {
+  const rent = JSON.stringify({ id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r_rent', when: 'verwendungszweck contains "Contract"', category: 'Wohnen', comment: 'Vermieter', note: 'Miete', pos: 0 }) + '\n';
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + rent }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
+  const rows = page.getByTestId('tx');
+  await expect(rows).toHaveCount(5);
+  // By hand: January as the rule (same Kommentar), February with its own Kommentar and Nachverfolgen, March elsewhere.
+  const manual = async (month: string, category: string, comment = '', followUp = '') => {
+    await rows.filter({ hasText: `${month} 26` }).getByRole('button').click();
+    await (await barAction(page, 'Manuell')).click();
+    await picker(page).getByLabel('Suche').fill(category);
+    const create = picker(page).getByRole('button', { name: 'Neue Kategorie' });
+    if (await create.isEnabled()) await create.click();
+    else await picker(page).getByLabel('Suche').press('Enter');
+    const dialog = categoryDialog(page);
+    if (comment) await dialog.getByLabel('Kommentar').fill(comment);
+    if (followUp) await dialog.getByLabel('Nachverfolgen').fill(followUp);
+    await dialog.getByRole('button', { name: 'Speichern' }).click();
+    await expect(dialog).toBeHidden();
+  };
+  await manual('Jan', 'Wohnen', 'Miete');
+  await manual('Feb', 'Wohnen', 'Nebenkosten', 'Beleg');
+  await manual('Mar', 'Haushalt');
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Regeln' }).click();
+  await page.getByRole('button', { name: 'Bereinigen' }).click();
+  const screen = page.getByRole('dialog', { name: 'Bereinigen' });
+
+  await expect(screen.getByTestId('cleanup-section')).toHaveText(['Manuell wie Regel · 2']);
+  const txs = screen.getByTestId('cleanup-tx');
+  await expect(txs).toHaveCount(2);
+  // Its own columns after Kategorie, in the place of "Regel" and "Kommentar", which would repeat them.
+  await expect(screen.getByTestId('th-manualSide')).toHaveText('Manuell');
+  await expect(screen.getByTestId('th-ruleSide')).toHaveText('Regel');
+  await expect(screen.getByTestId('th-rule')).toHaveCount(0);
+  await expect(screen.getByTestId('th-comment')).toHaveCount(0);
+  const feb = txs.filter({ hasText: 'Feb 26' });
+  await expect(feb.locator('[data-col="manualSide"] .nline')).toHaveText(['Nebenkosten', 'Beleg']);
+  await expect(feb.locator('[data-col="ruleSide"] .nline')).toHaveText(['1 · Vermieter', 'Miete', 'kein Nachverfolgen']);
+  await expect(feb.locator('[data-col="manualSide"] .nline.diff')).toHaveCount(2);
+  await expect(feb.locator('[data-col="ruleSide"] .nline.diff')).toHaveText(['Miete', 'kein Nachverfolgen']);
+  const jan = txs.filter({ hasText: 'Jan 26' });
+  await expect(jan.locator('[data-col="manualSide"] .nline')).toHaveText(['Miete']);
+  await expect(jan.locator('.nline.diff')).toHaveCount(0);
+
+  // Marked by a tap, like in every list; the footer says first what Löschen does.
+  const status = screen.getByTestId('cleanup-status');
+  await expect(status).toHaveText('Umsätze auswählen.');
+  await expect(screen.getByRole('button', { name: 'Regel', exact: true })).toBeDisabled();
+  await feb.getByRole('button').click();
+  await expect(status).toHaveText('Löschen: 1 manuell, danach 1 mit Regel, gleiche Kategorie; 1 mit anderem Kommentar.');
+  await expect(screen.getByRole('button', { name: 'Details' })).toBeEnabled();
+  await expect(screen.getByRole('button', { name: 'Details' })).toHaveAttribute('aria-keyshortcuts', 'D');
+  await expect(screen.getByRole('button', { name: 'Regel', exact: true })).toHaveAttribute('aria-keyshortcuts', 'R');
+  // "Regel" opens the covering rule's editor, which returns here.
+  await screen.getByRole('button', { name: 'Regel', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: 'Regel 1' });
+  await expect(editor).toBeVisible();
+  await editor.getByRole('button', { name: 'Schließen' }).click();
+  await expect(editor).toBeHidden();
+  await jan.getByRole('button').click();
+  await expect(status).toHaveText('Löschen: 2 manuell, danach 2 mit Regel, gleiche Kategorie; 1 mit anderem Kommentar.');
+  await screen.getByRole('button', { name: 'Löschen', exact: true }).click();
+  await expect(screen.getByTestId('cleanup-empty')).toHaveText('Nichts zu bereinigen.');
+  const lines = (await storeFiles(page))['log/handy.jsonl']!.trim().split('\n').map((l) => JSON.parse(l));
+  const last = lines.filter((l) => l.action === lines.at(-1).action);
+  expect(last).toHaveLength(2);
+  expect(last.every((l) => l.type === 'categorize' && l.category === null)).toBe(true);
+  // One step for "Rückgängig"; the follow-up of February stayed all along (Vincent: "lässt Nachverfolgen wie es war").
+  await screen.getByRole('button', { name: 'Zurück' }).click();
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Umsätze' }).click();
+  await expect(rows.filter({ hasText: 'Feb 26' })).toContainText('Beleg');
+  await expect(rows.filter({ hasText: 'Feb 26' })).toContainText('Miete');
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(rows.filter({ hasText: 'Feb 26' })).toContainText('Nebenkosten');
 });

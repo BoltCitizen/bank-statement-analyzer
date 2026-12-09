@@ -14,7 +14,7 @@
   import CategoryName from './CategoryName.svelte';
   import SelectAll from './SelectAll.svelte';
   import { ROW, rememberRow } from '../lib/keys';
-  import { MANUAL, NOTE_SOURCE, WIDE_QUERY, activeFilters, addSort, applyView, clickSort, filterLabel, fitWidths, freezeWidths, gridTemplate, withSomeWidths, isActive, moveColumn, setWidth, shownColumns, widthsOf, type ColumnDef, type ColumnKey, type RowContext, type TableView } from '../lib/table';
+  import { MANUAL, NOTE_SOURCE, WIDE_QUERY, activeFilters, addSort, applyView, clickSort, filterLabel, fitWidths, freezeWidths, gridTemplate, withSomeWidths, isActive, moveColumn, setWidth, shownColumns, widthsOf, type ColumnDef, type ColumnKey, type OwnColumn, type RowContext, type TableView } from '../lib/table';
   import type { Transaction } from '../lib/transactions';
   let {
     app,
@@ -26,6 +26,7 @@
     empty = 'Keine Umsätze.',
     setSel,
     onopen = (id) => (app.picking = id),
+    own = null,
   }: {
     app: App;
     /** The list's transactions; the table filters and sorts them. */
@@ -40,6 +41,12 @@
     setSel?: (next: Set<string> | null) => void;
     /** Opens a transaction: double click and Enter (default: the "Umsatz" dialog); a tap in a list that can't select. */
     onopen?: (id: string) => void;
+    /**
+     * Columns only this list has, after "Kategorie" (else at the end; on the phone first), in the place
+     * of the shared columns they would repeat (Vincent, 2026-12-09: Bereinigen's "Manuell" and "Regel"; the only list
+     * with its own columns).
+     */
+    own?: { replaces: ColumnKey[]; columns: OwnColumn[] } | null;
   } = $props();
 
   const view = $derived(app.tableView);
@@ -165,8 +172,17 @@
     return () => wideQuery.removeEventListener('change', on);
   });
 
-  const cols = $derived(shownColumns(view, !wide));
-  const grid = $derived(gridTemplate(cols, widthsOf(view, !wide)));
+  const cols = $derived(own ? shownColumns(view, !wide).filter((c) => !own.replaces.includes(c.key)) : shownColumns(view, !wide));
+  // The shared columns and the list's own ones, in their places.
+  type Col = { own: false; c: ColumnDef } | { own: true; c: OwnColumn };
+  const layout = $derived.by<Col[]>(() => {
+    const shared = cols.map((c): Col => ({ own: false, c }));
+    if (!own) return shared;
+    // On the phone first, so both are in view without swiping: comparing them is what the list is for.
+    const at = !wide ? 0 : cols.findIndex((c) => c.key === 'category') + 1 || cols.length;
+    return [...shared.slice(0, at), ...own.columns.map((c): Col => ({ own: true, c })), ...shared.slice(at)];
+  });
+  const grid = $derived(gridTemplate(layout.map((x) => x.c), widthsOf(view, !wide)));
   const sortLevel = (key: ColumnKey) => {
     const i = view.sort.findIndex((s) => s.key === key);
     return i < 0 ? null : { n: i + 1, desc: view.sort[i]!.desc, abs: !!view.sort[i]!.abs };
@@ -267,7 +283,7 @@
       }
       need[c.key] = px / rem + 0.5;
     }
-    const avail = scrollEl.clientWidth / rem - 2 - Math.max(0, cols.length - 1);
+    const avail = scrollEl.clientWidth / rem - 2 - Math.max(0, layout.length - 1) - (own?.columns.reduce((s, c) => s + c.min, 0) ?? 0);
     const r = fitWidths(cols, need, avail);
     app.setTableView(withSomeWidths(view, r.widths, !wide));
     return r.fits;
@@ -319,7 +335,11 @@
 <div class="scroll" bind:this={scrollEl} use:hscroll onscroll={fromTable}>
     <div class="table" style:min-width="{grid.minRem}rem" bind:this={tableEl}>
       <div class="thead" role="row" style:grid-template-columns={grid.template}>
-        {#each cols as c (c.key)}
+        {#each layout as x (x.c.key)}
+          {#if x.own}
+            <div class="th" role="columnheader" data-testid="th-{x.c.key}" data-col={x.c.key}><span class="sort"><span class="label">{x.c.label}</span></span></div>
+          {:else}
+          {@const c = x.c}
           {@const lvl = sortLevel(c.key)}
           <div
             class="th"
@@ -362,6 +382,7 @@
               ondblclick={() => autoWidth(c.key)}
             ></span>
           </div>
+          {/if}
         {/each}
       </div>
       <ul>
@@ -383,7 +404,16 @@
               aria-pressed={selectable ? !!sel?.has(t.id) : undefined}
               aria-label={counterparty(t)}
             >
-              {#each cols as c (c.key)}
+              {#each layout as x (x.c.key)}
+                {#if x.own}
+                  <!-- The list's own column: one line per value with its symbol; what differs from the other side is reddish. -->
+                  <span class="td note" data-col={x.c.key}>
+                    {#each x.c.lines(t) as l, j (j)}
+                      <span class="nline" class:diff={l.diff} data-diff={l.diff ? '' : undefined}>{#if l.icon}<span class="src" role="img" aria-label={l.label} title={l.label}><Icon name={l.icon} /></span>{/if}<span class="ntext">{l.text}</span></span>
+                    {/each}
+                  </span>
+                {:else}
+                {@const c = x.c}
                 {#if c.key === 'category'}
                   <span class="td" data-col={c.key} class:conflict={cat?.conflict} class:muted={eff?.rule}>{#if eff}<CategoryName {app} path={eff.category} fit />{/if}{cat?.conflict ? ' ⚠' : ''}</span>
                 {:else if c.key === 'comment'}
@@ -400,6 +430,7 @@
                   <span class="td num end" data-col={c.key} class:income={t.amountCents > 0}>{text(c, t)}</span>
                 {:else}
                   <span class="td" data-col={c.key} class:num={c.kind === 'date' || c.key === 'iban'} title={c.kind === 'text' ? text(c, t) : undefined}>{text(c, t)}</span>
+                {/if}
                 {/if}
               {/each}
             </button>
@@ -675,6 +706,14 @@
     min-width: 0;
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+  /* What differs between the two sides of a list's own columns (Bereinigen), like the rule table's cells. */
+  .nline.diff {
+    background: var(--md-error-container);
+    color: var(--md-on-error-container);
+    border-radius: var(--md-shape-field);
+    padding: 1px 6px;
+    margin: 1px -6px;
   }
   .src {
     display: inline-flex;
