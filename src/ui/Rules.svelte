@@ -3,7 +3,7 @@
   import Mn from './Mn.svelte';
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
-  import RuleList from './RuleList.svelte';
+  import RuleTable from './RuleTable.svelte';
   import SortToggle from './SortToggle.svelte';
   import { ruleMatches } from '../lib/rules/search';
   import { whenLabel } from '../lib/rules/chips';
@@ -34,7 +34,11 @@
 
 <section class="box">
   <div class="row top">
-    <button class="btn" disabled={app.busy || !!sel} aria-keyshortcuts={KEY.rule} onclick={() => (app.editingRule = '')}><Icon name="add" /><Mn text="Neue Regel" k={KEY.rule} /></button>
+    <span class="btns">
+      <button class="btn" disabled={app.busy || !!sel} aria-keyshortcuts={KEY.rule} onclick={() => (app.editingRule = '')}><Icon name="add" /><Mn text="Neue Regel" k={KEY.rule} /></button>
+      <!-- Rules that do nothing, are superfluous or could become one (Vincent, 2026-12-09), on their own screen. -->
+      <button class="btn" disabled={app.busy || !!sel || !app.rules.length} aria-keyshortcuts={KEY.cleanup} onclick={() => (app.cleaning = true)}><Icon name="cleanup" /><Mn text="Bereinigen" k={KEY.cleanup} /></button>
+    </span>
     <label class="field search">
       <span>Suche</span>
       <input type="search" data-search bind:value={app.ruleQuery} autocomplete="off" placeholder="Nummer oder Text" />
@@ -46,12 +50,12 @@
   {#if app.rules.length === 0}
     <p class="muted">Noch keine Regeln.</p>
   {:else}
-    <RuleList {app} rules={shown} total={app.rules.length} sortable={app.sorting === 'rules'} {sel} setSel={(n) => (app.selection = n)} ondelete={(id) => app.deleteRules(new Set([id]))}>
+    <RuleTable {app} rules={shown} total={app.rules.length} sortable={app.sorting === 'rules'} {sel} setSel={(n) => (app.selection = n)} ondelete={(id) => app.deleteRules(new Set([id]))}>
       {#snippet tools()}
         <button class="chip" class:selected={app.ruleNoName} aria-pressed={app.ruleNoName} onclick={() => (app.ruleNoName = !app.ruleNoName)}>Ohne Name</button>
         <SortToggle {app} list="rules" />
       {/snippet}
-    </RuleList>
+    </RuleTable>
     {#if !shown.length}<p class="muted">Keine Regel passt.</p>{/if}
   {/if}
 </section>
@@ -78,8 +82,11 @@
     align-items: flex-end;
     gap: 12px 16px;
   }
-  /* "Neue Regel" centred on the search field's line when both fit in one row. */
-  .top .btn {
+  /* "Neue Regel" and "Bereinigen" centred on the search field's line when they fit in one row. */
+  .top .btns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
     align-self: flex-end;
     margin-bottom: calc((var(--md-field-height) - 40px) / 2);
   }
