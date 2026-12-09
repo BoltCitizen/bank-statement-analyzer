@@ -258,7 +258,7 @@ export function shownColumns(view: TableView, compact = false): ColumnDef[] {
  * A fixed width is exact: when every column has one, the rest of a wide window stays empty
  * (Vincent, 2026-12-07: widening one column never shrinks the others).
  */
-export function gridTemplate(cols: ColumnDef[], widths: TableView['widths'] = {}): { template: string; minRem: number } {
+export function gridTemplate(cols: { key: string; min: number; grow: number }[], widths: Partial<Record<string, number>> = {}): { template: string; minRem: number } {
   const template = cols.map((c) => (widths[c.key] !== undefined ? `${widths[c.key]}rem` : c.grow ? `minmax(${c.min}rem, ${c.grow}fr)` : `${c.min}rem`)).join(' ');
   const gap = 1; // rem, matches the CSS gap
   return { template, minRem: cols.reduce((s, c) => s + (widths[c.key] ?? c.min), 0) + gap * Math.max(0, cols.length - 1) + 2 };
@@ -574,6 +574,31 @@ export const NOTE_SOURCE: Record<NoteSource, { label: string; icon: 'note' | 'la
   followUp: { label: 'Nachverfolgen', icon: 'flag' },
 };
 export const NOTE_SOURCES = Object.keys(NOTE_SOURCE) as NoteSource[];
+
+/** One line of a list's own column: a symbol (where it comes from, NOTE_SOURCE's icons) and its text. */
+export interface OwnLine {
+  /** None: a plain line (the rule's Name, as the column "Regel" shows it). */
+  icon?: 'note' | 'label' | 'rule' | 'flag';
+  /** Read out for the symbol. */
+  label: string;
+  text: string;
+  /** Differs from the other side: reddish (Bereinigen, Vincent 2026-12-09). */
+  diff?: boolean;
+}
+
+/**
+ * A column only one list has (Vincent, 2026-12-09, his choice: Bereinigen's "Manuell" and "Regel"): it stands after
+ * "Kategorie" (on the phone first, both in view without swiping) and takes the place of the shared columns
+ * it would repeat. Its head is a plain label (no sort, filter or
+ * width), as the stored layout knows only the shared columns.
+ */
+export interface OwnColumn {
+  key: string;
+  label: string;
+  min: number;
+  grow: number;
+  lines(t: Transaction): OwnLine[];
+}
 
 export interface NotePart {
   source: NoteSource;

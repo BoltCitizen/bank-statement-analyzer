@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { App } from '../lib/app.svelte';
   import { vorgangSplit } from '../lib/vorgang';
+  import { categoryKey } from '../lib/names';
   import Icon from './Icon.svelte';
   /**
    * A category as text, the same everywhere. A Vorgang reads differently, but not grey, which means "from a rule"
@@ -12,8 +13,9 @@
    * With name, only that is shown (a row of the tree), marked like the Vorgang path lies in, or as mark says (a row
    * that holds the Vorgänge "Vorgänge" does not show; "both" without a symbol).
    */
-  let { app, path, name, mark, fit = false }: { app: App; path: string; name?: string; mark?: 'open' | 'closed' | 'both'; fit?: boolean } = $props();
-  const split = $derived(vorgangSplit(path, app.vorgaenge));
+  let { app, path, name, mark, fit = false, newVorgang = false }: { app: App; path: string; name?: string; mark?: 'open' | 'closed' | 'both'; fit?: boolean; newVorgang?: boolean } = $props();
+  // newVorgang: a category chosen with "Neuer Vorgang", not saved yet, reads as the open Vorgang it will be.
+  const split = $derived(vorgangSplit(path, newVorgang ? new Map([...app.vorgaenge, [categoryKey(path), { category: path, closed: false }]]) : app.vorgaenge));
   const kind = $derived(mark ?? (split ? (split.closed ? 'closed' : 'open') : null));
   const icon = $derived(kind === 'closed' ? 'vorgangClosed' : kind === 'open' ? 'vorgangOpen' : null);
   const label = $derived(kind === 'closed' ? 'Abgeschlossener Vorgang' : kind === 'open' ? 'Offener Vorgang' : 'Vorgänge');

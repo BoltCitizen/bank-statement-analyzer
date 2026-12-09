@@ -29,6 +29,11 @@ describe('consistency', () => {
     expect(bar).not.toMatch(/text: '[^']*(Löschen|entfernen)/);
   });
 
+  it('columns of its own only in Bereinigen\'s "Manuell wie Regel" (Vincent, 2026-12-09, his choice): every other list is the same', () => {
+    const own = (src: string) => (src.match(/<TxTable[\s\S]*?\/>/g) ?? []).some((tag) => /\{own\}|\sown=/.test(tag));
+    expect(files.filter((f) => own(f.src)).map((f) => f.name)).toEqual(['Cleanup.svelte']);
+  });
+
   it('every transaction list uses the app\'s one row context (same Kategorie, Regel, Kommentar everywhere)', () => {
     for (const f of files.filter((x) => x.src.includes('<TxTable'))) expect(f.src, f.name).toContain('ctx={app.rowContext}');
   });

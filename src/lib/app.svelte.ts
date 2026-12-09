@@ -18,6 +18,7 @@ import { CSV_FOLDER_ERROR, findCsv } from './store/csvguard';
 import type { RuleEntry } from './log/types';
 import { compileRules, effectiveCategories, type CompiledRule, type Effective } from './rules/apply';
 import { findCleanups, type CleanupInput, type Finding } from './rules/cleanup';
+import { manualCovered, type Covered } from './rules/covered';
 import { ruleNameSuggestion, whenLabel } from './rules/chips';
 import { moveTo, type Where } from './order';
 import { evaluate } from './rules/evaluate';
@@ -87,8 +88,11 @@ export class App {
   picking = $state<string | null>(null);
   /** Several transactions whose category is being chosen at once. */
   pickingMany = $state.raw<string[] | null>(null);
-  /** The category search as its own screen for a form (rule editor): what is set now and who takes the pick. */
-  pickCategory = $state.raw<{ current: string | null | undefined; allowNone?: boolean; noneLabel?: string; title?: string; archived?: boolean; allowNew?: boolean; levels?: boolean; onpick: (category: string | null) => void } | null>(null);
+  /**
+   * The category search as its own screen for a form (rule editor): what is set now and who takes the pick. With vorgang
+   * it offers "Neuer Vorgang", and onpick learns that the new category is to be an open Vorgang.
+   */
+  pickCategory = $state.raw<{ current: string | null | undefined; allowNone?: boolean; noneLabel?: string; title?: string; archived?: boolean; allowNew?: boolean; levels?: boolean; vorgang?: boolean; onpick: (category: string | null, vorgang?: boolean) => void } | null>(null);
   /** Set by the open category search: goes up one level, false at the top (the back gesture then closes it). */
   categoryUp: (() => boolean) | null = null;
   /** The rule editor's "Bedingung ändern" is open as its own screen (for the back gesture). */
@@ -142,7 +146,11 @@ export class App {
    * A list for the selected transactions, from the selection bar (Vincent, 2026-12-08): the rules that decide them,
    * the ones categorized by hand, or the ones entered by hand. Each is changed or deleted there.
    */
-  listing = $state.raw<{ kind: 'rules' | 'virtual'; ids: string[] } | null>(null);
+  /**
+   * The selection's list "Regel" or "Virtuell" for these transactions. "Regel" lists the rules deciding them, or the
+   * rules given (Bereinigen: the rules covering marked manual categorizations, Vincent 2026-12-09).
+   */
+  listing = $state.raw<{ kind: 'rules' | 'virtual'; ids: string[]; rules?: string[] } | null>(null);
   /** Transactions each rule decides (manual choices and earlier rules win). */
   ruleCounts = $state.raw<Map<string, number>>(new Map());
   /** All notes per transaction, each with its source (column "Kommentar"). */
@@ -543,9 +551,10 @@ export class App {
   /**
    * One category (null = none) for several transactions, with an optional Kommentar on the categorization and an optional
    * Nachverfolgen note (Vincent, 2026-12-07: both must be possible before the transactions leave Kategorisieren).
-   * One undoable step; closes the picker and ends the selection.
+   * One undoable step; closes the picker and ends the selection. With vorgang the category, new from "Neuer Vorgang" in
+   * "Kategorie wählen", becomes an open Vorgang in the same step (Vincent, 2026-12-09).
    */
-  async categorizeMany(ids: string[], category: string | null, extra: { comment?: string; followUp?: string } = {}): Promise<void> {
+  async categorizeMany(ids: string[], category: string | null, extra: { comment?: string; followUp?: string; vorgang?: boolean } = {}): Promise<void> {
     await this.guard(async () => {
       const name = category === null ? null : canonicalCategory(category, this.knownCategories);
       if (name === '') return;
@@ -565,6 +574,7 @@ export class App {
           if (f.state.followUps.get(tx) !== followUp) entries.push({ type: 'followup', tx, note: followUp, due: f.state.followUpDue.get(tx) ?? null });
         }
       }
+      if (extra.vorgang && name) entries.push(...this.newVorgang(name));
       if (!entries.length) return;
       await f.record(entries);
       await this.saved();
@@ -683,7 +693,7 @@ export class App {
    * move down in the same step. Its Nachverfolgen goes to every transaction it starts to categorize, now and later
    * (DataFolder.write, rules/followup.ts).
    */
-  async saveRule(r: { rule: string; when: string; category: string; comment: string; note: string; followUp: string; before?: string | null; merged?: string[] }): Promise<void> {
+  async saveRule(r: { rule: string; when: string; category: string; comment: string; note: string; followUp: string; before?: string | null; merged?: string[]; vorgang?: boolean }): Promise<void> {
     // No rule leads into a closed Vorgang (Vincent, 2026-12-08); the editor says so before.
     if (this.archivedLevel(r.category)) return;
     await this.guard(async () => {
@@ -713,7 +723,9 @@ export class App {
         }
       }
       const line: NewEntry[] = same ? [] : [{ type: 'rule', rule, when: r.when, category, comment: r.comment, ...(r.note ? { note: r.note } : {}), ...(followUp ? { followUp } : {}), pos }];
-      await f.record([...line, ...moved, ...merged]);
+      // "Neuer Vorgang" (a category the rule makes new): it becomes an open Vorgang in the same step.
+      const vorgang = r.vorgang && !same ? this.newVorgang(category) : [];
+      await f.record([...line, ...moved, ...merged, ...vorgang]);
       await this.saved();
     });
   }
@@ -890,8 +902,40 @@ export class App {
   async deleteRules(ids: Set<string>, endSelection = true): Promise<void> {
     await this.guard(async () => {
       const f = this.folder!;
-      const entries = f.state.rules.filter((r) => ids.has(r.rule)).map(({ rule, when, category, comment, note, followUp, pos }) => ({ type: 'rule' as const, rule, when, category, comment, ...(note ? { note } : {}), ...(followUp ? { followUp } : {}), pos, deleted: true }));
+      const entries = this.ruleDeleteEntries(ids);
       if (endSelection) this.selection = null;
+      if (!entries.length) return;
+      await f.record(entries);
+      await this.saved();
+    });
+  }
+
+  /** The lines that delete these rules. */
+  private ruleDeleteEntries(ids: Set<string>): NewEntry[] {
+    return (this.folder?.state.rules ?? [])
+      .filter((r) => ids.has(r.rule))
+      .map(({ rule, when, category, comment, note, followUp, pos }) => ({ type: 'rule' as const, rule, when, category, comment, ...(note ? { note } : {}), ...(followUp ? { followUp } : {}), pos, deleted: true }));
+  }
+
+  /** "Bereinigen", "Manuell wie Regel" (Vincent, 2026-12-09): manual categorizations a rule already gives the same category. */
+  coveredManual(): Covered[] {
+    const st = this.folder?.state;
+    if (!st) return [];
+    return manualCovered(this.transactions, st.tx, this.rules, { comments: st.comments, followUps: st.followUps });
+  }
+
+  /**
+   * "Löschen" in Bereinigen: the marked rules and the manual categories of the marked transactions, as one step for
+   * "Rückgängig". Follow-ups stay as they are (Vincent, 2026-12-09); a rule that takes over adds its own as always.
+   */
+  async cleanUp(rules: Set<string>, txs: Set<string>): Promise<void> {
+    await this.guard(async () => {
+      const f = this.folder!;
+      const entries = this.ruleDeleteEntries(rules);
+      for (const tx of txs) {
+        const cur = f.state.tx.get(tx);
+        if (cur?.category) entries.push({ type: 'categorize', tx, category: null, prev: cur.by ?? null });
+      }
       if (!entries.length) return;
       await f.record(entries);
       await this.saved();
@@ -1021,6 +1065,15 @@ export class App {
   closeStat(): void {
     this.statOpen = this.statBack.at(-1) ?? null;
     this.statBack = this.statBack.slice(0, -1);
+  }
+
+  /**
+   * The line that makes a category chosen with "Neuer Vorgang" an open Vorgang, saved with it in one step (Vincent,
+   * 2026-12-09: a Vorgang below "Falsches Konto · Nats" straight from "Manuell"); none when it is one already or can't be.
+   */
+  newVorgang(category: string): NewEntry[] {
+    if (this.vorgangState(category) || this.vorgangProblem(category)) return [];
+    return [{ type: 'categoryVorgang', category, state: 'open' }];
   }
 
   /**

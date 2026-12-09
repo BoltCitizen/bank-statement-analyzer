@@ -8,6 +8,9 @@
   import Icon from './Icon.svelte';
   import Mn from './Mn.svelte';
   import RuleTable from './RuleTable.svelte';
+  import TxTable from './TxTable.svelte';
+  import { coveredDeleteEffect, coveredDeleteText, coveringRules, type Covered } from '../lib/rules/covered';
+  import type { OwnColumn, OwnLine } from '../lib/table';
   import { untrack } from 'svelte';
   /**
    * "Bereinigen" (Vincent, 2026-12-09), from Regeln: one list, the rule table in a section per check (rules/cleanup.ts),
@@ -34,6 +37,58 @@
     })).filter((s) => s.groups.length),
   );
 
+  // "Manuell wie Regel" (Vincent, 2026-12-09), the last section: manual categorizations a rule already gives the same
+  // category, in the shared table with two columns of their own, "Manuell" and "Regel" (his choice), what differs between
+  // them reddish: Kommentar, and whether there is a Nachverfolgen and its note.
+  const covered = $derived.by(() => {
+    void app.rules;
+    void app.effective;
+    void app.transactions;
+    void app.followUps;
+    return app.coveredManual();
+  });
+  const coveredBy = $derived(new Map(covered.map((c) => [c.tx, c])));
+  const txRows = $derived(app.transactions.filter((t) => coveredBy.has(t.id)));
+  // Each side's Kommentar and Nachverfolgen; a value only the other side has shows as "kein …" here, both reddish.
+  function side(c: Covered | undefined, which: 'manual' | 'rule'): OwnLine[] {
+    if (!c) return [];
+    const mine = which === 'manual' ? c.manual : c.byRule;
+    const out: OwnLine[] = [];
+    if (which === 'rule') out.push({ label: 'Regel', text: `${app.ruleNumbers.get(c.rule) ?? ''} · ${app.ruleNames.get(c.rule) ?? ''}` });
+    if (c.manual.comment || c.byRule.comment) out.push({ icon: which === 'manual' ? 'label' : 'rule', label: 'Kommentar', text: mine.comment || 'kein Kommentar', diff: c.differs.comment });
+    if (c.manual.followUp || c.byRule.followUp) out.push({ icon: 'flag', label: 'Nachverfolgen', text: mine.followUp || 'kein Nachverfolgen', diff: c.differs.followUp });
+    return out;
+  }
+  const own: { replaces: ('rule' | 'comment')[]; columns: OwnColumn[] } = {
+    // They show what "Regel" ("Manuell" on every row here) and "Kommentar" (the manual side) would repeat.
+    replaces: ['rule', 'comment'],
+    columns: [
+      { key: 'manualSide', label: 'Manuell', min: 10, grow: 2, lines: (t) => side(coveredBy.get(t.id), 'manual') },
+      { key: 'ruleSide', label: 'Regel', min: 10, grow: 2, lines: (t) => side(coveredBy.get(t.id), 'rule') },
+    ],
+  };
+  let txChosen = $state<Set<string> | null>(null);
+  function toggleTx(id: string) {
+    const next = new Set(txChosen ?? []);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    txChosen = next.size ? next : null;
+  }
+  $effect(() => {
+    const keys = coveredBy;
+    const cur = untrack(() => txChosen);
+    if (!cur || [...cur].every((id) => keys.has(id))) return;
+    const rest = [...cur].filter((id) => keys.has(id));
+    txChosen = rest.length ? new Set(rest) : null;
+  });
+  const txPicked = $derived(txChosen ? covered.filter((c) => txChosen!.has(c.tx)) : []);
+  // "Regel": the rule covering the marked ones in its editor, which returns here; several: their list first.
+  function openRule() {
+    const rules = coveringRules(txPicked, app.rules);
+    if (rules.length === 1) app.editingRule = rules[0]!.entry.rule;
+    else if (rules.length) app.listing = { kind: 'rules', ids: txPicked.map((c) => c.tx), rules: rules.map((r) => r.entry.rule) };
+  }
+
   // The list's own selection (like every list's); what left the list leaves it too.
   let chosen = $state<Set<string> | null>(null);
   $effect(() => {
@@ -48,16 +103,25 @@
   const mergeable = $derived(picked.length >= 2 && picked.every((r) => categoryKey(r.entry.category) === categoryKey(picked[0]!.entry.category)) && mergeWays(picked).length > 0);
 
   // What "Löschen" does, before it is pressed (Vincent, 2026-12-08: no question, the footer says it).
+  // Löschen acts on everything marked in all sections, as one step; the manual ones are told with the rules as they are after it.
   const status = $derived.by(() => {
-    if (!chosen) return 'Regeln auswählen.';
-    return ruleDeleteText(chosen.size, deleteEffect(app.cleanupInput(), chosen));
+    if (!chosen && !txChosen) return sections.length && covered.length ? 'Regeln oder Umsätze auswählen.' : covered.length ? 'Umsätze auswählen.' : 'Regeln auswählen.';
+    const parts: string[] = [];
+    if (chosen) parts.push(ruleDeleteText(chosen.size, deleteEffect(app.cleanupInput(), chosen)));
+    if (txChosen) {
+      const st = app.folder?.state;
+      const rulesAfter = chosen ? app.rules.filter((r) => !chosen!.has(r.entry.rule)) : app.rules;
+      parts.push(coveredDeleteText(coveredDeleteEffect(txPicked, txRows, rulesAfter, { comments: st?.comments, followUps: st?.followUps }, st?.ruleNotes ?? new Set()), !!chosen));
+    }
+    return parts.join(' ');
   });
 
   async function remove() {
-    const sel = chosen;
-    if (!sel) return;
-    chosen = null;
-    await app.deleteRules(sel, false);
+    const rules = chosen ?? new Set<string>();
+    const txs = txChosen ?? new Set<string>();
+    if (!rules.size && !txs.size) return;
+    chosen = txChosen = null;
+    await app.cleanUp(rules, txs);
   }
 </script>
 
@@ -70,14 +134,25 @@
     <section class="box list" aria-label="Gefundene Regeln">
       {#if sections.length}
         <RuleTable {app} {sections} sel={chosen} setSel={(next) => (chosen = next)} ondelete={(id) => app.deleteRules(new Set([id]), false)} testid="cleanup-rule" />
-      {:else}
+      {/if}
+      {#if covered.length}
+        <div class="txsection" data-testid="cleanup-section" data-check="manual">
+          <h3>Manuell wie Regel · <span class="num">{covered.length}</span></h3>
+        </div>
+        <TxTable {app} rows={txRows} ctx={app.rowContext} sel={txChosen} toggle={toggleTx} setSel={(next) => (txChosen = next)} testid="cleanup-tx" {own} />
+      {/if}
+      {#if !sections.length && !covered.length}
         <p class="muted" data-testid="cleanup-empty">Nichts zu bereinigen.</p>
       {/if}
     </section>
   </div>
   <DialogFooter full {status} testid="cleanup-status">
+    <!-- A tap only marks a transaction (Vincent, 2026-12-08), so its details open from here. -->
+    <button class="btn" aria-keyshortcuts={KEY.details} disabled={txChosen?.size !== 1 || !!chosen} onclick={() => txChosen && (app.picking = [...txChosen][0]!)}><Mn text="Details" k={KEY.details} /></button>
+    <!-- Only for marked transactions: a rule of the table opens its editor with a tap. -->
+    <button class="btn" aria-keyshortcuts={KEY.rule} disabled={app.busy || !txChosen} onclick={openRule}><Mn text="Regel" k={KEY.rule} /></button>
     <button class="btn" aria-keyshortcuts={KEY.merge} disabled={app.busy || !mergeable} onclick={() => chosen && app.mergeRules(chosen)}><Mn text="Zusammenführen" k={KEY.merge} /></button>
-    <button class="btn" aria-keyshortcuts={KEY.delete} disabled={app.busy || !chosen} onclick={remove}><Mn text="Löschen" k={KEY.delete} /></button>
+    <button class="btn" aria-keyshortcuts={KEY.delete} disabled={app.busy || (!chosen && !txChosen)} onclick={remove}><Mn text="Löschen" k={KEY.delete} /></button>
   </DialogFooter>
 </div>
 
@@ -116,6 +191,14 @@
   }
   .list > p {
     padding: 8px 16px;
+  }
+  /* The head of "Manuell wie Regel", like the rule table's sections. */
+  .txsection {
+    padding: 24px 16px 8px;
+  }
+  .txsection h3 {
+    margin: 0;
+    font: var(--md-title-medium);
   }
   p {
     margin: 0;

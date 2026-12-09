@@ -8,10 +8,10 @@
    */
   let { app }: { app: App } = $props();
   const req = $derived(app.pickCategory!);
-  function pick(c: string | null) {
+  function pick(c: string | null, vorgang = false) {
     const r = app.pickCategory;
     app.pickCategory = null;
-    if (r && (c || r.allowNone)) r.onpick(c);
+    if (r && (c || r.allowNone)) r.onpick(c, vorgang);
   }
   const back = () => app.categoryUp?.() || (app.pickCategory = null);
 </script>
@@ -22,7 +22,7 @@
     <h1 id="catpick-title">{req.title ?? 'Kategorie wählen'}</h1>
   </header>
   <div class="content">
-    <CategorySearch {app} current={req.current} allowNone={!!req.allowNone} noneLabel={req.noneLabel} archived={!!req.archived} allowNew={req.allowNew ?? true} levels={!!req.levels} onpick={pick} />
+    <CategorySearch {app} current={req.current} allowNone={!!req.allowNone} noneLabel={req.noneLabel} archived={!!req.archived} allowNew={req.allowNew ?? true} levels={!!req.levels} vorgang={!!req.vorgang} onpick={pick} />
   </div>
 </div>
 
