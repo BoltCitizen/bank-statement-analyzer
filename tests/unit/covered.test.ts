@@ -3,7 +3,7 @@ import { DataFolder } from '../../src/lib/folder';
 import { previewImport } from '../../src/lib/importer';
 import { ruleNoteKey } from '../../src/lib/log/merge';
 import { compileRules } from '../../src/lib/rules/apply';
-import { coveredDeleteEffect, coveringRules, manualCovered } from '../../src/lib/rules/covered';
+import { coveredDeleteEffect, coveredDeleteText, coveringRules, manualCovered } from '../../src/lib/rules/covered';
 import { normalizeCondition } from '../../src/lib/rules/parse';
 import { MemoryStore } from '../../src/lib/store/memory';
 
@@ -96,9 +96,19 @@ describe('Bereinigen: manual categorizations a rule covers (Vincent, 2026-12-09)
     await f.categorize(id('Seife'), 'Drogerie');
     await followR2();
     const items = covered();
-    expect(coveredDeleteEffect(items, f.state.ruleNotes)).toEqual({ count: 3, comment: 1, followUp: 1 });
+    const rules = compileRules(f.state.rules);
+    const notes = { comments: f.state.comments, followUps: f.state.followUps };
+    const all = [...f.state.transactions.values()];
+    const effect = coveredDeleteEffect(items, all, rules, notes, f.state.ruleNotes);
+    expect(effect).toEqual({ count: 3, same: 3, other: 0, none: 0, comment: 1, followUp: 1 });
+    expect(coveredDeleteText(effect)).toBe('Löschen: 3 manuell, danach 3 mit Regel, gleiche Kategorie; 1 mit anderem Kommentar, 1 bekommt das Nachverfolgen der Regel.');
     // The rule gave Wocheneinkauf its note before: it never comes again.
-    expect(coveredDeleteEffect(items, new Set([ruleNoteKey(id('Wocheneinkauf'), 'r_2')]))).toEqual({ count: 3, comment: 1, followUp: 0 });
+    expect(coveredDeleteEffect(items, all, rules, notes, new Set([ruleNoteKey(id('Wocheneinkauf'), 'r_2')])).followUp).toBe(0);
+    // Deleted in the same step as r_3, Seife ends without category; the rule's Kommentar of r_2 is what Einkauf had.
+    const without3 = rules.filter((r) => r.entry.rule !== 'r_3');
+    const both = coveredDeleteEffect(items, all, without3, notes, f.state.ruleNotes);
+    expect(both).toEqual({ count: 3, same: 2, other: 0, none: 1, comment: 1, followUp: 1 });
+    expect(coveredDeleteText(both, true)).toBe('Dazu 3 manuell, danach 2 mit Regel, gleiche Kategorie, 1 ohne Kategorie; 1 mit anderem Kommentar, 1 bekommt das Nachverfolgen der Regel.');
     expect(coveringRules(items, compileRules(f.state.rules)).map((r) => r.entry.rule)).toEqual(['r_2', 'r_3']);
     // Deleting them does what was said: same categories, the transaction's own Nachverfolgen stays, the rule's comes once.
     await f.record(items.map((c) => ({ type: 'categorize' as const, tx: c.tx, category: null, prev: f.state.tx.get(c.tx)!.by })));

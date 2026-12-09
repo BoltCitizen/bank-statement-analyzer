@@ -17,6 +17,7 @@ import { CSV_FOLDER_ERROR, findCsv } from './store/csvguard';
 import type { RuleEntry } from './log/types';
 import { compileRules, effectiveCategories, type CompiledRule, type Effective } from './rules/apply';
 import { findCleanups, type CleanupInput, type Finding } from './rules/cleanup';
+import { manualCovered, type Covered } from './rules/covered';
 import { ruleNameSuggestion, whenLabel } from './rules/chips';
 import { moveTo, type Where } from './order';
 import { evaluate } from './rules/evaluate';
@@ -134,7 +135,11 @@ export class App {
    * A list for the selected transactions, from the selection bar (Vincent, 2026-12-08): the rules that decide them,
    * the ones categorized by hand, or the ones entered by hand. Each is changed or deleted there.
    */
-  listing = $state.raw<{ kind: 'rules' | 'virtual'; ids: string[] } | null>(null);
+  /**
+   * The selection's list "Regel" or "Virtuell" for these transactions. "Regel" lists the rules deciding them, or the
+   * rules given (Bereinigen: the rules covering marked manual categorizations, Vincent 2026-12-09).
+   */
+  listing = $state.raw<{ kind: 'rules' | 'virtual'; ids: string[]; rules?: string[] } | null>(null);
   /** Transactions each rule decides (manual choices and earlier rules win). */
   ruleCounts = $state.raw<Map<string, number>>(new Map());
   /** All notes per transaction, each with its source (column "Kommentar"). */
@@ -822,8 +827,40 @@ export class App {
   async deleteRules(ids: Set<string>, endSelection = true): Promise<void> {
     await this.guard(async () => {
       const f = this.folder!;
-      const entries = f.state.rules.filter((r) => ids.has(r.rule)).map(({ rule, when, category, comment, note, followUp, pos }) => ({ type: 'rule' as const, rule, when, category, comment, ...(note ? { note } : {}), ...(followUp ? { followUp } : {}), pos, deleted: true }));
+      const entries = this.ruleDeleteEntries(ids);
       if (endSelection) this.selection = null;
+      if (!entries.length) return;
+      await f.record(entries);
+      await this.saved();
+    });
+  }
+
+  /** The lines that delete these rules. */
+  private ruleDeleteEntries(ids: Set<string>): NewEntry[] {
+    return (this.folder?.state.rules ?? [])
+      .filter((r) => ids.has(r.rule))
+      .map(({ rule, when, category, comment, note, followUp, pos }) => ({ type: 'rule' as const, rule, when, category, comment, ...(note ? { note } : {}), ...(followUp ? { followUp } : {}), pos, deleted: true }));
+  }
+
+  /** "Bereinigen", "Manuell wie Regel" (Vincent, 2026-12-09): manual categorizations a rule already gives the same category. */
+  coveredManual(): Covered[] {
+    const st = this.folder?.state;
+    if (!st) return [];
+    return manualCovered(this.transactions, st.tx, this.rules, { comments: st.comments, followUps: st.followUps });
+  }
+
+  /**
+   * "Löschen" in Bereinigen: the marked rules and the manual categories of the marked transactions, as one step for
+   * "Rückgängig". Follow-ups stay as they are (Vincent, 2026-12-09); a rule that takes over adds its own as always.
+   */
+  async cleanUp(rules: Set<string>, txs: Set<string>): Promise<void> {
+    await this.guard(async () => {
+      const f = this.folder!;
+      const entries = this.ruleDeleteEntries(rules);
+      for (const tx of txs) {
+        const cur = f.state.tx.get(tx);
+        if (cur?.category) entries.push({ type: 'categorize', tx, category: null, prev: cur.by ?? null });
+      }
       if (!entries.length) return;
       await f.record(entries);
       await this.saved();

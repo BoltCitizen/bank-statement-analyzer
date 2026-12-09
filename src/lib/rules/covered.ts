@@ -67,21 +67,58 @@ export function manualCovered(transactions: Iterable<Transaction>, manual: Map<s
   return out;
 }
 
+/** What deleting the manual category of some of these does, said in the footer before (no question, "Rückgängig" undoes it). */
+export interface CoveredEffect {
+  count: number;
+  /** Afterwards decided by a rule with the same category, with another one, or by none (only when rules go in the same step). */
+  same: number;
+  other: number;
+  none: number;
+  /** How many show another Kommentar afterwards (the rule's instead of the manual one, or none). */
+  comment: number;
+  /** How many get the deciding rule's Nachverfolgen added (Variante 2: once per transaction and rule). */
+  followUp: number;
+}
+
 /**
- * Deleting the manual category of these: what the footer says before (no question, "Rückgängig" undoes it). The rule
- * decides all of them, with the same category. comment: how many show another Kommentar afterwards (the rule's, or
- * none). followUp: how many get the rule's Nachverfolgen added (Variante 2: a rule's note goes to each transaction it
- * starts to categorize, once); the transaction's own Nachverfolgen stays as it is (Vincent, 2026-12-09).
+ * Deleting the manual category of these, with the rules as they are after the same step (Bereinigen deletes marked
+ * rules and manual entries together). The transaction's own Nachverfolgen stays as it is (Vincent, 2026-12-09: "Regel
+ * oder Manuell löschen lässt Nachverfolgen wie es war"); a rule that takes over adds its own as always.
  */
-export function coveredDeleteEffect(items: Covered[], ruleNotes: Set<string>): { count: number; comment: number; followUp: number } {
-  let comment = 0;
-  let followUp = 0;
+export function coveredDeleteEffect(items: Covered[], transactions: Iterable<Transaction>, rulesAfter: CompiledRule[], notes: Notes, ruleNotes: Set<string>): CoveredEffect {
+  const ids = new Set(items.map((c) => c.tx));
+  const after = effectiveCategories([...transactions].filter((t) => ids.has(t.id)), new Map(), rulesAfter, notes);
+  const byId = new Map(rulesAfter.map((r) => [r.entry.rule, r.entry]));
+  const e: CoveredEffect = { count: items.length, same: 0, other: 0, none: 0, comment: 0, followUp: 0 };
   for (const c of items) {
-    if (c.differs.comment) comment++;
-    const note = c.byRule.followUp;
-    if (note && !ruleNotes.has(ruleNoteKey(c.tx, c.rule)) && !c.manual.followUp.includes(note)) followUp++;
+    const a = after.get(c.tx);
+    const r = a?.rule ? byId.get(a.rule) : undefined;
+    if (!a || !r) e.none++;
+    else if (categoryKey(a.category) === categoryKey(c.category)) e.same++;
+    else e.other++;
+    if (clean(r?.note) !== c.manual.comment) e.comment++;
+    const note = clean(r?.followUp);
+    if (r && note && !ruleNotes.has(ruleNoteKey(c.tx, r.rule)) && !c.manual.followUp.includes(note)) e.followUp++;
   }
-  return { count: items.length, comment, followUp };
+  return e;
+}
+
+/**
+ * The footer's words for it, like "Manuell" says it ("Löschen: 1 manuell, danach 1 mit Regel."): "Löschen: 3 manuell,
+ * danach 3 mit Regel, gleiche Kategorie; 1 mit anderem Kommentar, 1 bekommt das Nachverfolgen der Regel." With rules
+ * deleted in the same step it follows their sentence and starts with "Dazu".
+ */
+export function coveredDeleteText(e: CoveredEffect, withRules = false): string {
+  const rules = e.same + e.other;
+  const after = [
+    rules ? `${rules} mit Regel${!e.other ? ', gleiche Kategorie' : e.other === rules ? ' und anderer Kategorie' : `, davon ${e.other} mit anderer Kategorie`}` : '',
+    e.none ? `${e.none} ohne Kategorie` : '',
+  ].filter(Boolean);
+  const notes = [
+    e.comment ? `${e.comment} mit anderem Kommentar` : '',
+    e.followUp ? `${e.followUp} ${e.followUp === 1 ? 'bekommt' : 'bekommen'} das Nachverfolgen der Regel` : '',
+  ].filter(Boolean);
+  return `${withRules ? 'Dazu' : 'Löschen:'} ${e.count} manuell, danach ${after.join(', ')}${notes.length ? `; ${notes.join(', ')}` : ''}.`;
 }
 
 /** The rules that cover these, in their order: the footer's "Regel" opens the one, or the list of several. */

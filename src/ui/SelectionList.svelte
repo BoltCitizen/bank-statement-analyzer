@@ -21,8 +21,10 @@
 
   const kind = untrack(() => app.listing!.kind);
   const ids = untrack(() => new Set(app.listing!.ids));
+  // From Bereinigen: the rules covering marked manual categorizations (those decide them once the manual ones go).
+  const given = untrack(() => (app.listing!.rules ? new Set(app.listing!.rules) : null));
 
-  const rules = $derived(kind === 'rules' ? rulesDeciding(ids, app.effective, app.rules) : []);
+  const rules = $derived(kind !== 'rules' ? [] : given ? app.rules.filter((r) => given.has(r.entry.rule)) : rulesDeciding(ids, app.effective, app.rules));
   const rows = $derived(kind === 'virtual' ? app.transactions.filter((t) => ids.has(t.id) && t.virtual) : []);
   // "Regel" counts the selected ones, as "Manuell" does (a new rule is made from all of them); "Virtuell" the ones it holds.
   const count = $derived(kind === 'rules' ? ids.size : rows.length);
