@@ -42,9 +42,12 @@ export function ruleDeleteEffect(
   return { other, none: hit.length - other };
 }
 
-/** Deleting the manual category of these transactions: how many a rule decides then, and how many end up without a category. */
+/**
+ * Deleting the manual category of these transactions: how many a rule decides then, and how many end up without a
+ * category. Their Kommentar goes with the category (merge.ts), so rules see none; their Nachverfolgen stays.
+ */
 export function manualDeleteEffect(txs: Transaction[], rules: CompiledRule[], notes: Notes = {}): { rule: number; none: number } {
-  const after = effectiveCategories(txs, new Map(), rules, notes);
+  const after = effectiveCategories(txs, new Map(), rules, { followUps: notes.followUps });
   const rule = txs.filter((t) => after.has(t.id)).length;
   return { rule, none: txs.length - rule };
 }

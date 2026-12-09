@@ -16,6 +16,7 @@
     category = $bindable(),
     newVorgang = $bindable(false),
     comment = $bindable(''),
+    commentMixed = $bindable(false),
     followUp = $bindable(''),
     allowNone = false,
     archived = false,
@@ -28,6 +29,11 @@
     /** The category is new from "Neuer Vorgang": saved, it becomes an open Vorgang (Vincent, 2026-12-09). */
     newVorgang?: boolean;
     comment?: string;
+    /**
+     * The transactions have different Kommentare: the empty field reads "Verschiedene" and each keeps its own until the
+     * field is edited (then its text, or none, goes to all).
+     */
+    commentMixed?: boolean;
     followUp?: string;
     /** Offer "Ohne" (clears the category). */
     allowNone?: boolean;
@@ -63,7 +69,7 @@
   </button>
   <label class="field">
     <span>Kommentar</span>
-    <input bind:value={comment} autocomplete="off" placeholder="optional" />
+    <input bind:value={comment} autocomplete="off" placeholder={commentMixed ? 'Verschiedene' : 'optional'} oninput={() => (commentMixed = false)} />
   </label>
   <label class="field">
     <span>Nachverfolgen</span>

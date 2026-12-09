@@ -38,14 +38,14 @@ const clean = (s: string | undefined | null): string => (s ?? '').replace(/\s+/g
  * The transactions whose manual category the rule that would decide them without it gives too. Only the first
  * matching rule counts: a later one with the same category would not decide, so deleting would change the category.
  * Transactions with a Konflikt between two devices are left out: that is to be settled first. The rules see the
- * notes as they are after deleting (the stored Kommentar stays in the log).
+ * notes as they are after deleting: the manual Kommentar goes with the category (merge.ts), the Nachverfolgen stays.
  */
 export function manualCovered(transactions: Iterable<Transaction>, manual: Map<string, TxState>, rules: CompiledRule[], notes: Notes = {}): Covered[] {
   const candidates = [...transactions].filter((t) => {
     const m = manual.get(t.id);
     return !!m?.category && !m.conflict;
   });
-  const after = effectiveCategories(candidates, new Map(), rules, notes);
+  const after = effectiveCategories(candidates, new Map(), rules, { followUps: notes.followUps });
   const byId = new Map(rules.map((r) => [r.entry.rule, r.entry]));
   const out: Covered[] = [];
   for (const t of candidates) {
@@ -83,11 +83,12 @@ export interface CoveredEffect {
 /**
  * Deleting the manual category of these, with the rules as they are after the same step (Bereinigen deletes marked
  * rules and manual entries together). The transaction's own Nachverfolgen stays as it is (Vincent, 2026-12-09: "Regel
- * oder Manuell löschen lässt Nachverfolgen wie es war"); a rule that takes over adds its own as always.
+ * oder Manuell löschen lässt Nachverfolgen wie es war"); a rule that takes over adds its own as always. The manual
+ * Kommentar goes with the category (merge.ts), so rules see none.
  */
 export function coveredDeleteEffect(items: Covered[], transactions: Iterable<Transaction>, rulesAfter: CompiledRule[], notes: Notes, ruleNotes: Set<string>): CoveredEffect {
   const ids = new Set(items.map((c) => c.tx));
-  const after = effectiveCategories([...transactions].filter((t) => ids.has(t.id)), new Map(), rulesAfter, notes);
+  const after = effectiveCategories([...transactions].filter((t) => ids.has(t.id)), new Map(), rulesAfter, { followUps: notes.followUps });
   const byId = new Map(rulesAfter.map((r) => [r.entry.rule, r.entry]));
   const e: CoveredEffect = { count: items.length, same: 0, other: 0, none: 0, comment: 0, followUp: 0 };
   for (const c of items) {

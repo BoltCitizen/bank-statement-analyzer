@@ -551,6 +551,8 @@ export class App {
   /**
    * One category (null = none) for several transactions, with an optional Kommentar on the categorization and an optional
    * Nachverfolgen note (Vincent, 2026-12-07: both must be possible before the transactions leave Kategorisieren).
+   * The Kommentar goes to all of them, an empty one takes theirs away (Vincent, 2026-12-09); undefined leaves each its
+   * own (the "Manuell" dialog when theirs differ and the field wasn't edited). "Ohne" takes it away with the category.
    * One undoable step; closes the picker and ends the selection. With vorgang the category, new from "Neuer Vorgang" in
    * "Kategorie wählen", becomes an open Vorgang in the same step (Vincent, 2026-12-09).
    */
@@ -559,15 +561,16 @@ export class App {
       const name = category === null ? null : canonicalCategory(category, this.knownCategories);
       if (name === '') return;
       const f = this.folder!;
-      const comment = extra.comment?.trim() ?? '';
+      const comment = name === null ? undefined : extra.comment?.trim();
       const followUp = extra.followUp?.trim() ?? '';
       this.pickingMany = null;
       this.selection = null;
       const entries: NewEntry[] = [];
       for (const tx of ids) {
         const cur = f.state.tx.get(tx);
-        if ((cur?.category ?? null) === name && !cur?.conflict && (f.state.comments.get(tx) ?? '') === comment) continue;
-        entries.push({ type: 'categorize', tx, category: name, prev: cur?.by ?? null, ...(comment ? { comment } : {}) });
+        if ((cur?.category ?? null) === name && !cur?.conflict && (comment === undefined || (f.state.comments.get(tx) ?? '') === comment)) continue;
+        // Always written when it applies, also empty: the line says the Kommentar the user saw (merge.ts).
+        entries.push({ type: 'categorize', tx, category: name, prev: cur?.by ?? null, ...(comment === undefined ? {} : { comment }) });
       }
       if (followUp) {
         for (const tx of ids) {

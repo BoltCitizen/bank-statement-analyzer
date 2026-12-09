@@ -39,14 +39,17 @@ export interface DeviceEntry extends Base {
   name: string;
 }
 
-/** Manual categorization of one transaction; category null clears it. */
+/** Manual categorization of one transaction; category null clears it, with its Kommentar. */
 export interface CategorizeEntry extends Base {
   type: 'categorize';
   tx: string;
   category: string | null;
   /** Id of the categorization of this tx the writer saw as current, or null. Used to see conflicts. */
   prev: string | null;
-  /** Note with the categorization (the Python app's mc_comment). */
+  /**
+   * Kommentar with the categorization (the Python app's mc_comment). "" takes it away; missing keeps the one before
+   * (merge.ts), unless category is null.
+   */
   comment?: string;
   migrated?: boolean;
 }
