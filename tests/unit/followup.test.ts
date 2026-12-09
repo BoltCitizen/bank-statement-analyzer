@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DataFolder } from '../../src/lib/folder';
 import { MemoryStore } from '../../src/lib/store/memory';
 import { virtualTransactions } from '../../src/lib/transactions';
+import { followUpEdits, sharedValue } from '../../src/lib/followups';
 
 async function folder() {
   const f = new DataFolder(new MemoryStore(), 'handy', undefined, async () => {});
@@ -22,6 +23,50 @@ describe('follow-up', () => {
     expect(f.state.followUpDue.has('t1')).toBe(false);
     await f.undo();
     expect(f.state.followUps.has('t1')).toBe(true);
+  });
+});
+
+describe('the Nachverfolgen field for several (Vincent, 2026-12-09: "dann kann das Follow-up weg")', () => {
+  it('shows what they share, "" when none has one, undefined when they differ', () => {
+    expect(sharedValue(['Beleg', 'Beleg'])).toBe('Beleg');
+    expect(sharedValue([undefined, undefined])).toBe('');
+    expect(sharedValue(['Beleg', undefined])).toBeUndefined();
+    expect(sharedValue(['Beleg', 'Quittung'])).toBeUndefined();
+  });
+
+  it('text goes to all, empty closes the open ones like "Erledigt", undefined leaves each its own; one step for Rückgängig', async () => {
+    const f = await folder();
+    await f.record([
+      { type: 'followup', tx: 't1', note: 'Beleg', due: '2026-12-01' },
+      { type: 'followup', tx: 't2', note: 'Quittung', due: null },
+    ]);
+    expect(followUpEdits(f.state, ['t1', 't2', 't3'], undefined)).toEqual([]);
+    // A text: only where it differs; a date already set stays.
+    expect(followUpEdits(f.state, ['t1', 't2', 't3'], ' Beleg ')).toEqual([
+      { type: 'followup', tx: 't2', note: 'Beleg', due: null },
+      { type: 'followup', tx: 't3', note: 'Beleg', due: null },
+    ]);
+    // Empty: "Erledigt" for every open one, nothing for those without.
+    const done = followUpEdits(f.state, ['t1', 't2', 't3'], '');
+    expect(done).toEqual([
+      { type: 'followup', tx: 't1', note: 'Beleg', due: '2026-12-01', done: true },
+      { type: 'followup', tx: 't2', note: 'Quittung', due: null, done: true },
+    ]);
+    await f.record(done);
+    expect(f.state.followUps.size).toBe(0);
+    await f.undo();
+    expect(f.state.followUps.get('t1')).toBe('Beleg');
+    expect(f.state.followUps.get('t2')).toBe('Quittung');
+  });
+
+  it('closing it like "Erledigt" leaves "Geprüft" as Erledigt does: a check is not brought back', async () => {
+    const f = await folder();
+    await f.record([{ type: 'check', tx: 't1', checked: true, category: null }]);
+    await f.record([{ type: 'followup', tx: 't1', note: 'Beleg', due: null }]);
+    expect(f.state.checks.has('t1')).toBe(false);
+    await f.record(followUpEdits(f.state, ['t1'], ''));
+    expect(f.state.followUps.has('t1')).toBe(false);
+    expect(f.state.checks.has('t1')).toBe(false);
   });
 });
 

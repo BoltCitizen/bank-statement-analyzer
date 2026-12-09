@@ -4,12 +4,15 @@
   import Icon from './Icon.svelte';
   import CategoryName from './CategoryName.svelte';
   import Mn from './Mn.svelte';
-  import { onMount } from 'svelte';
+  import NoteField from './NoteField.svelte';
+  import { onMount, type Snippet } from 'svelte';
   /**
    * Kategorie, Kommentar and Nachverfolgen, in this order, the same in the "Manuell" dialog and the rule
    * editor (Vincent, 2026-12-07: "Bei Regel sind Kommentare unten, bei manuellem Kategorisieren oben. Das
    * verwirrt."). The category is chosen on its own screen ("Kategorie wählen"); choosing only fills the
-   * field, "Speichern" of the dialog saves everything as one step.
+   * field, "Speichern" of the dialog saves everything as one step. Kommentar and Nachverfolgen are the same field
+   * (NoteField): it shows what the transactions share, emptied it takes theirs away, "Verschiedene" when theirs differ
+   * (Vincent, 2026-12-09).
    */
   let {
     app,
@@ -18,10 +21,12 @@
     comment = $bindable(''),
     commentMixed = $bindable(false),
     followUp = $bindable(''),
+    followUpMixed = $bindable(false),
     allowNone = false,
     archived = false,
     autoOpen = false,
     followUpHint = '',
+    children,
   }: {
     app: App;
     /** undefined: not chosen yet; null: "Ohne". */
@@ -35,6 +40,8 @@
      */
     commentMixed?: boolean;
     followUp?: string;
+    /** The transactions have different Nachverfolgen (or some none): like commentMixed. */
+    followUpMixed?: boolean;
     /** Offer "Ohne" (clears the category). */
     allowNone?: boolean;
     /** Offer closed Vorgänge after the chip "Abgeschlossene" (only "Manuell": no rule may lead to them). */
@@ -43,8 +50,9 @@
     autoOpen?: boolean;
     /** Supporting text under Nachverfolgen: which transactions get it (the rule editor). */
     followUpHint?: string;
+    /** More fields at the end of the box (the rule editor's "Nachverfolgen der Ausgewählten"). */
+    children?: Snippet;
   } = $props();
-  const hintId = $props.id();
   // "Neuer Vorgang" is offered in both forms (Manuell and the rule editor).
   const choose = () =>
     (app.pickCategory = {
@@ -67,15 +75,9 @@
     <span class="label"><Mn text="Kategorie" k={KEY.category} /></span>
     <span class="value" class:none={category === undefined} data-testid="category-value"><span>{#if category === undefined}Kategorie wählen{:else if category === null}Ohne{:else}<CategoryName {app} path={category} newVorgang={newVorgang} />{/if}</span><Icon name="right" /></span>
   </button>
-  <label class="field">
-    <span>Kommentar</span>
-    <input bind:value={comment} autocomplete="off" placeholder={commentMixed ? 'Verschiedene' : 'optional'} oninput={() => (commentMixed = false)} />
-  </label>
-  <label class="field">
-    <span>Nachverfolgen</span>
-    <input bind:value={followUp} autocomplete="off" placeholder="optional" aria-describedby={followUpHint ? hintId : undefined} />
-    {#if followUpHint}<small id={hintId} data-testid="followup-hint">{followUpHint}</small>{/if}
-  </label>
+  <NoteField label="Kommentar" bind:value={comment} bind:mixed={commentMixed} />
+  <NoteField label="Nachverfolgen" bind:value={followUp} bind:mixed={followUpMixed} hint={followUpHint} hintTestid="followup-hint" />
+  {@render children?.()}
 </section>
 
 <style>

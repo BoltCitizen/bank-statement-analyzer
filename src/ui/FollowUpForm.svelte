@@ -5,15 +5,14 @@
   import Icon from './Icon.svelte';
   import { onMount } from 'svelte';
   import type { App } from '../lib/app.svelte';
+  import { sharedValue } from '../lib/followups';
   /** "Nachverfolgen" for the selected transactions: one note for all of them. */
   let { app }: { app: App } = $props();
 
   const ids = $derived(app.followingUp ?? []);
-  // The note they all share, if any, to change it.
-  const shared = $derived.by(() => {
-    const notes = new Set(ids.map((id) => app.followUps.get(id)));
-    return notes.size === 1 ? [...notes][0] : undefined;
-  });
+  // The note they all share ("" none), to change it; undefined when theirs differ: then the field reads "Verschiedene",
+  // like Kommentar and Nachverfolgen in "Manuell" (Vincent, 2026-12-09).
+  const shared = $derived(sharedValue(ids.map((id) => app.followUps.get(id))));
   const open = $derived(ids.filter((id) => app.followUps.has(id)).length);
   let note = $state('');
   $effect(() => {
@@ -34,7 +33,7 @@
   <div class="content">
     <section class="box">
       {#if open}<p class="muted">{open} davon {open === 1 ? 'hat' : 'haben'} schon eine offene Nachverfolgung.</p>{/if}
-      <label class="field"><span>Notiz</span><input bind:this={input} bind:value={note} autocomplete="off" onkeydown={(e) => e.key === 'Enter' && save()} /></label>
+      <label class="field"><span>Notiz</span><input bind:this={input} bind:value={note} autocomplete="off" placeholder={shared === undefined ? 'Verschiedene' : undefined} onkeydown={(e) => e.key === 'Enter' && save()} /></label>
     </section>
   </div>
   <DialogFooter status={note.trim() ? '' : 'Notiz fehlt.'}>

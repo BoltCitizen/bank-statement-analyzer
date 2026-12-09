@@ -4,6 +4,8 @@
   import { KEY, primary } from '../lib/shortcuts';
   import SplitHandle from './SplitHandle.svelte';
   import CategoryFields from './CategoryFields.svelte';
+  import NoteField from './NoteField.svelte';
+  import { sharedValue } from '../lib/followups';
   import Mn from './Mn.svelte';
   import { tick, untrack } from 'svelte';
   import Icon from './Icon.svelte';
@@ -97,6 +99,16 @@
   // The rule's Nachverfolgen: every transaction it starts to categorize gets it, now and with later imports; it then
   // belongs to the transaction and stays when the rule changes (Vincent, 2026-12-07, "Variante 2").
   let followUp = $state(existing?.followUp ?? '');
+  // "Nachverfolgen der Ausgewählten" (Vincent, 2026-12-09: "dann kann das Follow-up weg"; card: a field of its own): a
+  // new rule made from transactions of which any has an open follow-up shows theirs below, like the field in "Manuell":
+  // emptied, it closes them like "Erledigt"; changed, its text goes to all of them; "Verschiedene" keep their own.
+  // Only those transactions and only now; the rule's own Nachverfolgen above is for every one it newly categorizes.
+  const selectedIds = draft?.ids ?? [];
+  const selectedOpen = untrack(() => !existing && !merging && selectedIds.some((tx) => app.followUps.has(tx)));
+  const selectedShared = untrack(() => sharedValue(selectedIds.map((tx) => app.followUps.get(tx))));
+  let selectedFollowUp = $state(selectedShared ?? '');
+  let selectedMixed = $state(selectedShared === undefined);
+  const selectedHint = selectedIds.length === 1 ? 'Nur für den ausgewählten Umsatz' : `Nur für die ${selectedIds.length} ausgewählten Umsätze`;
   let input = $state<HTMLInputElement>();
 
   function safeTokens(when: string): Token[] {
@@ -323,7 +335,7 @@
 
   async function save() {
     if (!checked.when || !catExact) return;
-    await app.saveRule({ rule: id, when: checked.when, category: catExact, comment: comment.trim(), note: note.trim(), followUp, before: place, vorgang: newVorgang, ...(merging ? { merged: merging.slice(1) } : {}) });
+    await app.saveRule({ rule: id, when: checked.when, category: catExact, comment: comment.trim(), note: note.trim(), followUp, before: place, vorgang: newVorgang, ...(merging ? { merged: merging.slice(1) } : {}), ...(selectedOpen ? { selected: { ids: selectedIds, followUp: selectedMixed ? undefined : selectedFollowUp } } : {}) });
   }
 </script>
 
@@ -487,7 +499,11 @@
       </label>
     </section>
 
-    <div class="catbox"><CategoryFields {app} bind:category={catExact} bind:newVorgang bind:comment={note} bind:followUp followUpHint="Für jeden Umsatz, den die Regel neu kategorisiert, auch künftige" /></div>
+    <div class="catbox">
+      <CategoryFields {app} bind:category={catExact} bind:newVorgang bind:comment={note} bind:followUp followUpHint="Für jeden Umsatz, den die Regel neu kategorisiert, auch künftige">
+        {#if selectedOpen}<NoteField label="Nachverfolgen der Ausgewählten" bind:value={selectedFollowUp} bind:mixed={selectedMixed} hint={selectedHint} hintTestid="selected-followup-hint" />{/if}
+      </CategoryFields>
+    </div>
 
     <!-- Last in the column: when it comes or goes with the condition, nothing above it moves. -->
     {#if places.length}
