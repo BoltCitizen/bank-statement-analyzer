@@ -35,6 +35,8 @@
   // Choosing only marks the category; "Speichern" saves it with Kommentar and Nachverfolgen (Vincent, 2026-12-07: "nur Speichern speichert").
   // undefined: nothing chosen yet; null: "Ohne". The same fields in the same order as the rule editor (CategoryFields).
   let chosen = $state<string | null | undefined>(undefined);
+  // Chosen with "Neuer Vorgang": "Speichern" makes it an open Vorgang in the same step (Vincent, 2026-12-09).
+  let newVorgang = $state(false);
   $effect(() => {
     if (typeof current === 'string') chosen = current;
   });
@@ -49,7 +51,7 @@
   // Choosing is the usual aim: "Kategorie wählen" opens at once unless they share one category set by hand (then
   // "Löschen" may be the aim; its back arrow leads to "Löschen" in any case).
   const autoOpen = untrack(() => typeof current !== 'string');
-  const save = () => chosen !== undefined && app.categorizeMany(ids, chosen, { comment, followUp });
+  const save = () => chosen !== undefined && app.categorizeMany(ids, chosen, { comment, followUp, vorgang: newVorgang });
 </script>
 
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="bulk-title">
@@ -64,7 +66,7 @@
         <span class="num" class:income={sum > 0}>{formatCents(sum)}</span>
       </div>
     </section>
-    <CategoryFields {app} bind:category={chosen} bind:comment bind:followUp allowNone archived {autoOpen} />
+    <CategoryFields {app} bind:category={chosen} bind:newVorgang bind:comment bind:followUp allowNone archived {autoOpen} />
   </div>
   <DialogFooter {status} testid="bulk-chosen">
     <button class="btn" aria-keyshortcuts={KEY.delete} disabled={!manual.length || app.busy} onclick={() => app.deleteManual(manual.map((t) => t.id))}><Mn text="Löschen" k={KEY.delete} /></button>

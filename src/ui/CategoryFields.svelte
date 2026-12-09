@@ -14,6 +14,7 @@
   let {
     app,
     category = $bindable(),
+    newVorgang = $bindable(false),
     comment = $bindable(''),
     followUp = $bindable(''),
     allowNone = false,
@@ -24,6 +25,8 @@
     app: App;
     /** undefined: not chosen yet; null: "Ohne". */
     category?: string | null;
+    /** The category is new from "Neuer Vorgang": saved, it becomes an open Vorgang (Vincent, 2026-12-09). */
+    newVorgang?: boolean;
     comment?: string;
     followUp?: string;
     /** Offer "Ohne" (clears the category). */
@@ -36,7 +39,18 @@
     followUpHint?: string;
   } = $props();
   const hintId = $props.id();
-  const choose = () => (app.pickCategory = { current: category, allowNone, archived, onpick: (c) => (category = c) });
+  // "Neuer Vorgang" is offered in both forms (Manuell and the rule editor).
+  const choose = () =>
+    (app.pickCategory = {
+      current: category,
+      allowNone,
+      archived,
+      vorgang: true,
+      onpick: (c, v) => {
+        category = c;
+        newVorgang = !!v;
+      },
+    });
   onMount(() => {
     if (autoOpen) choose();
   });
@@ -45,7 +59,7 @@
 <section class="box" aria-label="Kategorie">
   <button class="pick" aria-keyshortcuts={KEY.category} data-testid="category-field" onclick={choose}>
     <span class="label"><Mn text="Kategorie" k={KEY.category} /></span>
-    <span class="value" class:none={category === undefined} data-testid="category-value"><span>{#if category === undefined}Kategorie wählen{:else if category === null}Ohne{:else}<CategoryName {app} path={category} />{/if}</span><Icon name="right" /></span>
+    <span class="value" class:none={category === undefined} data-testid="category-value"><span>{#if category === undefined}Kategorie wählen{:else if category === null}Ohne{:else}<CategoryName {app} path={category} newVorgang={newVorgang} />{/if}</span><Icon name="right" /></span>
   </button>
   <label class="field">
     <span>Kommentar</span>

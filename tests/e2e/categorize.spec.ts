@@ -213,7 +213,7 @@ test('names keep case and spaces; a number chooses a category; new ones get the 
   await longPress(page, rows.nth(3).getByRole('button'));
   await bar(page).getByRole('button', { name: 'Manuell' }).click();
   const list = pick.getByRole('list', { name: 'Kategorien' });
-  await expect(list.getByRole('button')).toHaveText(['1.1 Freizeit · Sport & Gesundheit', '2.1 Ausgaben · BVE']);
+  await expect(list.getByTestId('category-option')).toHaveText(['1.1 Freizeit · Sport & Gesundheit', '2.1 Ausgaben · BVE']);
   // The old hyphenated spelling is the same category, not a new one.
   await search.fill('freizeit > sport-&-gesundheit');
   await expect(pick.getByRole('button', { name: 'Neue Kategorie' })).toBeDisabled();
@@ -224,9 +224,66 @@ test('names keep case and spaces; a number chooses a category; new ones get the 
   await search.fill('2 Kultur');
   await expect(pick.getByTestId('new-category')).toHaveText('Ausgaben · Kultur');
   await search.fill('1.1');
-  await expect(list.getByRole('button')).toHaveText(['1.1 Freizeit · Sport & Gesundheit']);
+  await expect(list.getByTestId('category-option')).toHaveText(['1.1 Freizeit · Sport & Gesundheit']);
   await search.press('Enter');
   await expect(dialog.getByTestId('category-value')).toHaveText('Freizeit · Sport & Gesundheit');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(rows.nth(3)).toContainText('Freizeit · Sport & Gesundheit');
+});
+
+test('"›" opens a found category as the level, so a new one or a Vorgang goes below it (Vincent, 2026-12-09)', async ({ page }) => {
+  const rows = page.getByTestId('tx');
+  const dialog = categoryDialog(page);
+  const pick = picker(page);
+  const search = pick.getByLabel('Suche');
+  for (const [row, who] of [
+    [1, 'Vincent'],
+    [2, 'Nats'],
+  ] as const) {
+    await longPress(page, rows.nth(row).getByRole('button'));
+    await bar(page).getByRole('button', { name: 'Manuell' }).click();
+    await search.fill(`Ausgaben > Falsches Konto > ${who}`);
+    await pick.getByRole('button', { name: 'Neue Kategorie' }).click();
+    await dialog.getByRole('button', { name: 'Speichern' }).click();
+    await expect(rows.nth(row)).toContainText(`Falsches Konto · ${who}`);
+  }
+  await longPress(page, rows.nth(3).getByRole('button'));
+  await bar(page).getByRole('button', { name: 'Manuell' }).click();
+  await search.fill('falsch');
+  const found = pick.locator('#cs-options li').filter({ hasText: 'Nats' });
+  await expect(found).toHaveCount(1);
+  // Typed on the top level, "Neue Kategorie" makes "Falsch" there; a Vorgang can't be on the top level, and the line under the buttons says how to get below one.
+  await expect(pick.getByTestId('new-category')).toHaveText('Falsch');
+  await expect(pick.getByTestId('new-vorgang')).toBeDisabled();
+  await expect(pick.getByTestId('new-vorgang-why')).toHaveText('Vorgang nur unter einer Oberkategorie: › öffnet sie.');
+  // "›" opens the found one as the level, a leaf too; it heads its list and can still be chosen.
+  await found.getByRole('button', { name: 'Ebene öffnen: Nats' }).click();
+  await expect(pick.getByTestId('category-path')).toHaveText(/Alle\s*›\s*Ausgaben\s*›\s*Falsches Konto\s*›\s*Nats/);
+  await expect(search).toHaveValue('');
+  await expect(pick.locator('#cs-options li').first()).toContainText('Ausgaben · Falsches Konto · Nats');
+  await search.fill('Ikea Dezember');
+  await expect(pick.getByTestId('new-category')).toHaveText('Ausgaben · Falsches Konto · Nats · Ikea Dezember');
+  await expect(pick.getByTestId('new-vorgang-why')).toHaveCount(0);
+  await pick.getByTestId('new-vorgang').click();
+  // The field shows it as the open Vorgang it will be; "Speichern" saves both as one step.
+  await expect(dialog.getByTestId('category-value').locator('[data-vorgang="open"]')).toHaveText('Ikea Dezember');
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(rows.nth(3).locator('[data-vorgang="open"]')).toHaveText('Ikea Dezember');
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(page.getByText('Ikea Dezember')).toHaveCount(0);
+  // Chosen again with "Neue Kategorie" it is a plain sub-category; the PC's → opens the row marked with ↓.
+  await longPress(page, rows.nth(3).getByRole('button'));
+  await bar(page).getByRole('button', { name: 'Manuell' }).click();
+  await search.fill('nats');
+  await search.press('ArrowDown');
+  await search.press('ArrowRight');
+  await expect(pick.getByTestId('category-path')).toHaveText(/Nats$/);
+  await search.fill('Ikea Dezember');
+  await pick.getByRole('button', { name: 'Neue Kategorie' }).click();
+  await expect(dialog.getByTestId('category-value')).toHaveText('Ausgaben · Falsches Konto · Nats · Ikea Dezember');
+  await expect(dialog.getByTestId('category-value').locator('[data-vorgang]')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expect(rows.nth(3)).toContainText('Nats · Ikea Dezember');
+  await expect(rows.nth(3).locator('[data-vorgang]')).toHaveCount(0);
 });

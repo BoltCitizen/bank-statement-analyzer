@@ -177,11 +177,11 @@ test('lists mark a Vorgang, open or closed; "Manuell" offers a closed one only a
   await (await barAction(page, 'Manuell')).click();
   const pick = picker(page);
   await pick.getByLabel('Suche').fill('Teneriffa 2026');
-  await expect(pick.getByRole('list', { name: 'Kategorien' }).getByRole('button')).toHaveCount(0);
+  await expect(pick.getByRole('list', { name: 'Kategorien' }).getByTestId('category-option')).toHaveCount(0);
   await expect(pick.getByTestId('archived-hint')).toHaveText('„Teneriffa 2026“ ist abgeschlossen. „Abgeschlossene“ zeigt es.');
   await expect(pick.getByRole('button', { name: 'Neue Kategorie' })).toBeDisabled();
   await pick.getByTestId('show-archived').click();
-  await pick.getByRole('list', { name: 'Kategorien' }).getByRole('button', { name: /Teneriffa 2026/ }).click();
+  await pick.getByRole('list', { name: 'Kategorien' }).getByTestId('category-option').filter({ hasText: 'Teneriffa 2026' }).click();
   const dialog = categoryDialog(page);
   await expect(dialog.getByTestId('category-value').locator('[data-vorgang="closed"]')).toHaveText('Teneriffa 2026');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
@@ -255,4 +255,26 @@ test('closing a Vorgang that a rule leads to asks; "Löschen und abschließen" d
   await expect(wohnenRows.locator('[data-vorgang="open"]')).toHaveCount(4);
   await nav.getByRole('button', { name: 'Regeln' }).click();
   await expect(page.getByTestId('rule-nr')).toHaveCount(1);
+});
+
+test('the rule editor makes a new Vorgang too: "Neuer Vorgang" in "Kategorie wählen", saved with the rule', async ({ page }) => {
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Regeln' }).click();
+  await page.getByRole('button', { name: 'Neue Regel' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Neue Regel' });
+  const line = dialog.getByTestId('cond-input');
+  await line.fill('Contract');
+  await line.press('Enter');
+  await dialog.getByTestId('category-field').click();
+  await picker(page).getByLabel('Suche').fill('Ausgaben > Urlaub > Mallorca 2027');
+  await picker(page).getByTestId('new-vorgang').click();
+  await expect(dialog.getByTestId('category-value').locator('[data-vorgang="open"]')).toHaveText('Mallorca 2027');
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId('rule').filter({ hasText: 'Mallorca 2027' }).locator('[data-vorgang="open"]')).toHaveText('Mallorca 2027');
+  const log = (await storeFiles(page))['log/handy.jsonl']!;
+  const lines = log.trim().split('\n').map((l) => JSON.parse(l) as { type: string; category?: string; state?: string; action: string });
+  const mark = lines.find((l) => l.type === 'categoryVorgang' && l.category === 'Ausgaben · Urlaub · Mallorca 2027');
+  expect(mark?.state).toBe('open');
+  // One step with the rule.
+  expect(lines.find((l) => l.type === 'rule' && l.category === 'Ausgaben · Urlaub · Mallorca 2027')?.action).toBe(mark?.action);
 });
