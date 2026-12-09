@@ -176,15 +176,18 @@
               }}
             />
           </label>
-          <button
-            class="chip"
-            class:selected={f.kind === 'choice' && f.none}
-            aria-pressed={f.kind === 'choice' && f.none}
-            onclick={() => {
-              if (f.kind === 'choice') f.none = !f.none;
-              apply();
-            }}>Ohne</button
-          >
+          <!-- A column that is never empty ("Geprüft", "Herkunft") has no "Ohne". -->
+          {#if !def.always}
+            <button
+              class="chip"
+              class:selected={f.kind === 'choice' && f.none}
+              aria-pressed={f.kind === 'choice' && f.none}
+              onclick={() => {
+                if (f.kind === 'choice') f.none = !f.none;
+                apply();
+              }}>Ohne</button
+            >
+          {/if}
         </div>
         <ul class="list" aria-label="Werte">
           {#each offered as v (v)}

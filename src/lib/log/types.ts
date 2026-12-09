@@ -17,7 +17,7 @@ export const LOG_FORMAT = 3;
 /** The first format that stores category numbers: categories of older lines keep their automatic numbers. */
 export const NUMBERS_FORMAT = 3;
 
-export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CategoryNoteEntry | CategoryNumberEntry | CategoryVorgangEntry | ViewEntry | GroupIgnoreEntry | GroupColumnsEntry | RuleSettingsEntry | CpiEntry;
+export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CategoryNoteEntry | CategoryNumberEntry | CategoryVorgangEntry | ViewEntry | GroupIgnoreEntry | GroupColumnsEntry | RuleSettingsEntry | CpiEntry | CheckEntry;
 
 interface Base {
   /** Unique: "<device>:<seq>". */
@@ -67,6 +67,21 @@ export interface FollowUpEntry extends Base {
    */
   rule?: string;
   migrated?: boolean;
+}
+
+/**
+ * "Geprüft" (Vincent, 2026-12-08): the user checked this transaction's category by hand, always as its own step, never by
+ * a rule or together with "Manuell". It holds for the category it was given with: when the category changes, the check
+ * rests (shown pale) and holds again if the category comes back. A follow-up line with a note written after it takes it
+ * back (merge.ts); "Erledigt" doesn't bring it back. Renaming, moving and merging a category carry it along.
+ */
+export interface CheckEntry extends Base {
+  type: 'check';
+  tx: string;
+  /** false takes the check back. */
+  checked: boolean;
+  /** The category it was checked with (null: none); only with checked. */
+  category?: string | null;
 }
 
 /** A transaction that is not on a statement (stage 4). Cells use the current DKB columns. */
@@ -260,4 +275,5 @@ export type NewEntry =
   | Omit<ImportEntry, keyof Base>
   | Omit<DeviceEntry, keyof Base>
   | Omit<CategorizeEntry, keyof Base>
-  | Omit<UndoEntry, keyof Base>;
+  | Omit<UndoEntry, keyof Base>
+  | Omit<CheckEntry, keyof Base>;

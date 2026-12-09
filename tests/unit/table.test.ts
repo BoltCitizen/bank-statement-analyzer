@@ -34,7 +34,7 @@ function tx(id: string, date: string, cents: number, payee: string, category = '
   const row = { Buchungsdatum: '', Wertstellung: '', Status: 'Gebucht', 'Zahlungspflichtige*r': '', 'Zahlungsempfänger*in': payee, Verwendungszweck: `Zweck ${id}`, Umsatztyp: '', IBAN: '', 'Betrag (€)': '', 'Gläubiger-ID': '', Mandatsreferenz: '', Kundenreferenz: '' };
   return { id, keys: [], uids: [], files: [], row, date, amountCents: cents, payer: cents > 0 ? payee : '', payee: cents < 0 ? payee : '', purpose: `Zweck ${id}`, pending: false, cat: category } as Transaction & { cat: string };
 }
-const ctx: RowContext = { category: (t) => (t as Transaction & { cat: string }).cat, rule: () => '', comment: () => '', notes: () => [] };
+const ctx: RowContext = { category: (t) => (t as Transaction & { cat: string }).cat, rule: () => '', comment: () => '', notes: () => [], checked: (t) => (t.id === 'a' ? 'Ja' : 'Nein') };
 const ids = (list: Transaction[]) => list.map((t) => t.id);
 
 const rows = [
@@ -137,12 +137,12 @@ describe('filters', () => {
 describe('columns', () => {
   it('drag and drop moves a column to the place of another', () => {
     const v = moveColumn(DEFAULT_VIEW, 'amount', 'date');
-    expect(v.columns.slice(0, 3).map((c) => c.key)).toEqual(['amount', 'date', 'party']);
+    expect(v.columns.slice(0, 4).map((c) => c.key)).toEqual(['checked', 'amount', 'date', 'party']);
   });
 
   it('the grip in "Tabelle" puts a column before or after another; the last shown column stays', () => {
-    expect(placeColumns(DEFAULT_VIEW, new Set(['amount']), 'date', 'before').columns.slice(0, 3).map((c) => c.key)).toEqual(['amount', 'date', 'party']);
-    expect(placeColumns(DEFAULT_VIEW, new Set(['date']), 'party', 'after').columns.slice(0, 3).map((c) => c.key)).toEqual(['party', 'date', DEFAULT_VIEW.columns[2]!.key]);
+    expect(placeColumns(DEFAULT_VIEW, new Set(['amount']), 'date', 'before').columns.slice(0, 4).map((c) => c.key)).toEqual(['checked', 'amount', 'date', 'party']);
+    expect(placeColumns(DEFAULT_VIEW, new Set(['date']), 'party', 'after').columns.slice(0, 4).map((c) => c.key)).toEqual(['checked', 'party', 'date', DEFAULT_VIEW.columns[3]!.key]);
     expect(placeColumns(DEFAULT_VIEW, new Set(['date']), 'date', 'after')).toBe(DEFAULT_VIEW);
     expect(placeColumns(DEFAULT_VIEW, new Set(['date']), 'party', 'before')).toBe(DEFAULT_VIEW);
     let only = DEFAULT_VIEW;
@@ -150,10 +150,10 @@ describe('columns', () => {
     expect(toggleColumn(only, 'date')).toBe(only);
   });
 
-  it('a stored view keeps its order; unknown parts fall back, new columns join hidden', () => {
+  it('a stored view keeps its order; unknown parts fall back, new columns join hidden ("Geprüft" first and shown)', () => {
     const v = normalizeView({ columns: [{ key: 'amount', shown: true }, { key: 'nope', shown: true }], sort: [{ key: 'amount', desc: false }, { key: 'x' }], filters: { amount: { kind: 'text', text: 'x' } } });
-    expect(v.columns[0]).toEqual({ key: 'amount', shown: true });
-    expect(v.columns.filter((c) => c.shown)).toHaveLength(1);
+    expect(v.columns.slice(0, 2)).toEqual([{ key: 'checked', shown: true }, { key: 'amount', shown: true }]);
+    expect(v.columns.filter((c) => c.shown)).toHaveLength(2);
     expect(v.columns).toHaveLength(DEFAULT_VIEW.columns.length);
     expect(v.sort).toEqual([{ key: 'amount', desc: false }]);
     expect(v.filters).toEqual({});
@@ -243,8 +243,9 @@ it('"Regel" joins a stored view right after Kategorie, shown where Kategorie is 
     { key: 'comment' as const, shown: true },
   ];
   const v = normalizeView({ columns: cols, compactColumns: cols });
-  expect(v.columns.slice(0, 4)).toEqual([cols[0], cols[1], { key: 'rule', shown: true }, cols[2]]);
-  expect(v.compactColumns!.slice(0, 4)).toEqual([cols[0], cols[1], { key: 'rule', shown: false }, cols[2]]);
+  const checked = { key: 'checked', shown: true };
+  expect(v.columns.slice(0, 5)).toEqual([checked, cols[0], cols[1], { key: 'rule', shown: true }, cols[2]]);
+  expect(v.compactColumns!.slice(0, 5)).toEqual([checked, cols[0], cols[1], { key: 'rule', shown: false }, cols[2]]);
 });
 
 describe('An Bildschirm anpassen', () => {
@@ -276,3 +277,19 @@ describe('An Bildschirm anpassen', () => {
   });
 });
 
+
+describe('"Geprüft" (Vincent, 2026-12-08)', () => {
+  it('filters by Ja / Nein; a row kept by the list passes that filter until it changes', () => {
+    const v = setFilter(DEFAULT_VIEW, 'checked', { kind: 'choice', values: ['Nein'], none: false });
+    expect(ids(applyView(rows, v, ctx))).toEqual(['c', 'b', 'd']);
+    expect(ids(applyView(rows, v, ctx, v.filters, { key: 'checked', ids: new Set(['a']) }))).toEqual(['c', 'b', 'a', 'd']);
+    // Only that column's filter: the others still apply.
+    const both = setFilter(v, 'amount', { kind: 'amount', sign: 'pos', min: null, max: null });
+    expect(ids(applyView(rows, both, ctx, both.filters, { key: 'checked', ids: new Set(['a']) }))).toEqual(['b']);
+  });
+
+  it('is the first column, shown on the laptop and the phone', () => {
+    expect(DEFAULT_VIEW.columns[0]).toEqual({ key: 'checked', shown: true });
+    expect(normalizeView({ ...DEFAULT_VIEW, columns: DEFAULT_VIEW.columns.filter((c) => c.key !== 'checked') }).columns[0]).toEqual({ key: 'checked', shown: true });
+  });
+});

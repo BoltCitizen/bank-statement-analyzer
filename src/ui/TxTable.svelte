@@ -14,6 +14,8 @@
   import CategoryName from './CategoryName.svelte';
   import SelectAll from './SelectAll.svelte';
   import { ROW, rememberRow } from '../lib/keys';
+  import { KEY } from '../lib/shortcuts';
+  import type { CheckState } from '../lib/checked';
   import { MANUAL, NOTE_SOURCE, WIDE_QUERY, activeFilters, addSort, applyView, clickSort, filterLabel, fitWidths, freezeWidths, gridTemplate, withSomeWidths, isActive, moveColumn, setWidth, shownColumns, widthsOf, type ColumnDef, type ColumnKey, type RowContext, type TableView } from '../lib/table';
   import type { Transaction } from '../lib/transactions';
   let {
@@ -52,7 +54,22 @@
   $effect(() => {
     if (!followUps.length) onlyFollowUp = false;
   });
-  const rows = $derived(applyView(onlyFollowUp ? followUps : all, view, ctx, filters));
+  // A row checked or taken back while "Geprüft" filters stays until that filter changes or the list closes (leaving the
+  // view): nothing jumps, and the rows around it stay in view (Vincent, 2026-12-08: where a holiday starts and ends).
+  // Every row that passed the filter since it was set is kept; a plain set, not state, as it only grows with the rows.
+  let kept = new Set<string>();
+  let keptFor = '';
+  const rows = $derived.by(() => {
+    const f = filters.checked;
+    const key = f ? JSON.stringify(f) : '';
+    if (key !== keptFor) {
+      kept = new Set();
+      keptFor = key;
+    }
+    const out = applyView(onlyFollowUp ? followUps : all, view, ctx, filters, key ? { key: 'checked', ids: kept } : undefined);
+    if (key) for (const t of out) kept.add(t.id);
+    return out;
+  });
   // Long lists build their rows in steps (Vincent, 2026-12-08: 5300 transactions took 10 to 15 s to show): STEP at
   // once, the next STEP when a marker LOOKAHEAD rows before the end comes near the screen, and as many as a key needs.
   const STEP = 200;
@@ -113,6 +130,10 @@
     if (e.key === ' ') {
       e.preventDefault();
       if (!e.repeat) toggle(rows[i]!.id);
+    } else if (e.key.toLowerCase() === KEY.checked.toLowerCase() && !e.ctrlKey && !e.metaKey && !e.altKey && !sel?.size) {
+      // P checks the focused row like a tap on its symbol; with a selection the bar's "Geprüft" takes the key.
+      e.preventDefault();
+      if (!e.repeat) app.toggleCheck(rows[i]!.id);
     } else if (e.key === 'ArrowDown' && !e.altKey) {
       e.preventDefault();
       go(Math.min(i + 1, rows.length - 1));
@@ -216,6 +237,7 @@
     handle.addEventListener('pointerup', up);
     handle.addEventListener('pointercancel', up);
   }
+  const FBTN_GAP = 4; // px between a header's label and its funnel (.th gap)
   function autoWidth(key: ColumnKey) {
     if (!tableEl) return;
     let px = 0;
@@ -231,7 +253,7 @@
     for (const el of tableEl.querySelectorAll<HTMLElement>(`[data-col="${key}"]`)) {
       const sort = el.querySelector('.sort');
       const filter = el.querySelector<HTMLElement>('.fbtn');
-      const need = sort ? contentWidth(sort) + (filter?.offsetWidth ?? 0) : contentWidth(el);
+      const need = sort ? contentWidth(sort) + FBTN_GAP + (filter?.offsetWidth ?? 0) : contentWidth(el);
       px = Math.max(px, need);
     }
     if (px) app.setTableView(setWidth(frozen(view), key, px / remPx() + 0.5, !wide));
@@ -245,6 +267,7 @@
     const g = document.createElement('canvas').getContext('2d')!;
     const range = document.createRange();
     const SYMBOL = 20; // a note's, "Manuell"'s or a Vorgang's symbol with its gap, in px
+    const CHECK = 32; // the "Geprüft" symbol's button
     const need: Partial<Record<ColumnKey, number>> = {};
     for (const c of cols) {
       let px = 0;
@@ -252,14 +275,15 @@
       const sort = th?.querySelector('.sort');
       if (sort) {
         range.selectNodeContents(sort);
-        px = range.getBoundingClientRect().width + (th!.querySelector<HTMLElement>('.fbtn')?.offsetWidth ?? 0);
+        px = range.getBoundingClientRect().width + FBTN_GAP + (th!.querySelector<HTMLElement>('.fbtn')?.offsetWidth ?? 0);
       }
       const sample = (c.key === 'comment' ? tableEl.querySelector('.tx .ntext') : null) ?? tableEl.querySelector(`.tx [data-col="${c.key}"]`);
       if (sample) {
         g.font = getComputedStyle(sample).font;
         const w = (s: string) => (s ? g.measureText(s).width : 0);
         for (const t of rows) {
-          if (c.key === 'comment') for (const n of ctx.notes(t)) px = Math.max(px, SYMBOL + w(`${n.due ? `${formatDate(n.due)} · ` : ''}${n.text}`));
+          if (c.key === 'checked') px = Math.max(px, CHECK);
+          else if (c.key === 'comment') for (const n of ctx.notes(t)) px = Math.max(px, SYMBOL + w(`${n.due ? `${formatDate(n.due)} · ` : ''}${n.text}`));
           else if (c.key === 'rule' && app.effective.get(t.id) && !app.effective.get(t.id)!.rule) px = Math.max(px, SYMBOL + w(MANUAL));
           else if (c.key === 'category' && app.inVorgang(text(c, t))) px = Math.max(px, SYMBOL + w(text(c, t)));
           else px = Math.max(px, w(text(c, t)));
@@ -280,6 +304,17 @@
     };
   });
 
+  // "Geprüft" (Vincent, 2026-12-08): one symbol per row, its own button beside the row's (a tap there checks that row
+  // only and never marks it). It stands in the row's grid at the column's place; the cell below it stays empty.
+  const checkAt = $derived(cols.findIndex((c) => c.key === 'checked'));
+  const CHECK_ICON: Record<CheckState, 'checkOn' | 'checkOff' | 'checkRests' | 'flag'> = { yes: 'checkOn', no: 'checkOff', rests: 'checkRests', locked: 'flag' };
+  const CHECK_LABEL: Record<CheckState, string> = {
+    yes: 'Geprüft',
+    no: 'Geprüft',
+    rests: 'Geprüft, ruht: Kategorie geändert',
+    locked: 'Geprüft, gesperrt: Nachverfolgen offen',
+  };
+
   function text(c: ColumnDef, t: Transaction): string {
     const v = c.get(t, ctx);
     if (c.kind === 'date') return v ? formatDate(String(v)) : '';
@@ -290,7 +325,7 @@
 
 <!-- No box of its own (display: contents): the head row and the table sit in the page's layout. -->
 <div class="txtable" data-testid="{testid}-list">
-<!-- One head row, the same in every list (Vincent, 2026-12-07: nothing stacks). -->
+<!-- One head row, the same in every list (Vincent, 2026-12-07: nothing stacks); the phone puts the chips on a line below. -->
 <div class="tools">
   {#if setSel && rows.length}
     <SelectAll ids={rows.map((t) => t.id)} {sel} {setSel} />
@@ -368,7 +403,8 @@
         {#each visible as t, i (t.id)}
           {@const cat = app.categories.get(t.id)}
           {@const eff = app.effective.get(t.id)}
-          <li data-testid={testid}>
+          {@const check = checkAt >= 0 ? app.checkState(t.id) : null}
+          <li data-testid={testid} class="row" style:grid-template-columns={grid.template}>
             <button
               class="tx grid"
               style:grid-template-columns={grid.template}
@@ -384,7 +420,9 @@
               aria-label={counterparty(t)}
             >
               {#each cols as c (c.key)}
-                {#if c.key === 'category'}
+                {#if c.key === 'checked'}
+                  <span class="td" data-col={c.key}></span>
+                {:else if c.key === 'category'}
                   <span class="td" data-col={c.key} class:conflict={cat?.conflict} class:muted={eff?.rule}>{#if eff}<CategoryName {app} path={eff.category} fit />{/if}{cat?.conflict ? ' ⚠' : ''}</span>
                 {:else if c.key === 'comment'}
                   <!-- One line per note, its source as a symbol in front (Vincent, 2026-12-08: not "Regel:"). -->
@@ -403,6 +441,21 @@
                 {/if}
               {/each}
             </button>
+            {#if check}
+              <!-- A toggle of its own (role checkbox, so the row stays the one button of its line). -->
+              <button
+                class="check {check}"
+                style:grid-column={checkAt + 1}
+                role="checkbox"
+                aria-checked={check === 'yes'}
+                aria-label={CHECK_LABEL[check]}
+                title={check === 'rests' || check === 'locked' ? CHECK_LABEL[check] : undefined}
+                aria-disabled={check === 'locked' || undefined}
+                data-testid="check"
+                tabindex="-1"
+                onclick={() => app.toggleCheck(t.id)}
+              ><Icon name={CHECK_ICON[check]} /></button>
+            {/if}
           </li>
           {#if i === marker}<li class="more" aria-hidden="true" use:more></li>{/if}
         {:else}
@@ -440,7 +493,7 @@
     outline: 2px solid var(--md-primary);
     outline-offset: -2px;
   }
-  /* One head row: "Alle", the list's chips, "Tabelle" (Vincent, 2026-12-07: nothing stacks). */
+  /* One head row: "Alle", the list's chips, "Tabelle" (Vincent, 2026-12-07: nothing stacks); see the phone's below. */
   .tools {
     display: flex;
     align-items: center;
@@ -482,18 +535,98 @@
     height: 18px;
     fill: currentColor;
   }
+  /* The chips stay in the one head row: what doesn't fit scrolls sideways (Material's chip row), so the row never
+     grows a line and nothing below moves when "Alle" turns into "3 ausgewählt" (2026-12-09). */
   .chips {
     display: flex;
-    flex-wrap: wrap;
+    flex: 0 1 auto;
     align-items: center;
-    gap: 4px 8px;
+    gap: 8px;
     min-width: 0;
+    min-height: var(--md-touch); /* the chips' 48 px touch targets fit, so nothing scrolls up and down */
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .chips > :global(.chip) {
+    flex: none;
+    white-space: nowrap;
+  }
+  /* The phone (compact window, as WIDE_QUERY): the chips get their own line under "Alle", the count and "Tabelle", so an
+     active filter stays in sight; the line is there whether or not rows are marked, so nothing moves (2026-12-09). */
+  @media not all and (min-width: 600px) and (min-height: 480px) {
+    .tools {
+      flex-wrap: wrap;
+      row-gap: 0;
+    }
+    .chips {
+      order: 1;
+      flex: 1 0 100%;
+    }
   }
   /* Rows off the screen skip layout and paint until they come near it (estimated at one row's height). */
   li {
     display: block;
     content-visibility: auto;
     contain-intrinsic-size: auto 49px;
+  }
+  /* A row: the row's button over the whole line and the "Geprüft" symbol in the same grid, at its column. */
+  li.row {
+    display: grid;
+    gap: 0 1rem;
+    padding: 0 16px;
+  }
+  li.row > .tx {
+    grid-row: 1;
+    grid-column: 1 / -1;
+    margin: 0 -16px;
+    width: auto;
+  }
+  .check {
+    grid-row: 1;
+    z-index: 1;
+    position: relative;
+    align-self: start;
+    justify-self: start;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    margin-top: 2px;
+    margin-left: -4px;
+    padding: 0;
+    border: none;
+    border-radius: var(--md-shape-full);
+    background: transparent;
+    color: var(--md-outline);
+    cursor: pointer;
+  }
+  /* The touch target is 48 px (Material), around the 32 px symbol. */
+  .check::after {
+    content: '';
+    position: absolute;
+    inset: -8px;
+  }
+  .check :global(svg) {
+    width: 24px;
+    height: 24px;
+    fill: currentColor;
+  }
+  .check.yes {
+    color: var(--md-primary);
+  }
+  /* Resting (the category changed since): pale, the check still there (App-Präferenzen: "ruht"). */
+  .check.rests {
+    color: var(--md-on-surface-variant);
+    opacity: 0.6;
+  }
+  /* Locked by an open follow-up: its flag says why, greyed out. */
+  .check.locked {
+    color: var(--md-on-surface-variant);
+    opacity: 0.38;
+    cursor: default;
+  }
+  .check:focus-visible {
+    outline: 2px solid var(--md-primary);
   }
   li.more {
     content-visibility: visible;
@@ -548,6 +681,7 @@
     position: relative;
     display: flex;
     align-items: center;
+    gap: 4px; /* FBTN_GAP: an active funnel's filled circle doesn't touch the label */
     min-width: 0;
     min-height: var(--md-touch);
     border-radius: var(--md-shape-field);

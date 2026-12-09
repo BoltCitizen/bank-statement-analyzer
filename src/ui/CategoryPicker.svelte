@@ -48,6 +48,11 @@
     const fu = app.followUps.get(tx.id);
     const due = app.followUpDue.get(tx.id);
     if (fu !== undefined) out.push({ label: 'Nachverfolgen', value: `${due ? `${formatDate(due)} · ` : ''}${fu}`, testid: 'followup' });
+    // "Geprüft" (Vincent, 2026-12-08): left out when not checked; a resting check names the category it was checked with.
+    const check = app.checkState(tx.id);
+    const with_ = st?.checks.get(tx.id);
+    if (check === 'yes') out.push({ label: 'Geprüft', value: 'ja', testid: 'checked' });
+    else if (check === 'rests') out.push({ label: 'Geprüft', value: `ruht, geprüft war ${with_ ? `„${with_}“` : 'ohne Kategorie'}`, testid: 'checked' });
     if (cur?.conflict)
       out.push({
         label: 'Konflikt',

@@ -80,6 +80,11 @@ export interface State {
   ruleNotes: Set<string>;
   /** Comment per transaction id (from the categorization). */
   comments: Map<string, string>;
+  /**
+   * "Geprüft": the category each checked transaction was checked with (null: none). A follow-up set after the check
+   * takes it back, so it is left out then (Vincent, 2026-12-08: "ein Follow-up nimmt auch die Validierung zurück").
+   */
+  checks: Map<string, string | null>;
   virtual: Map<string, VirtualEntry>;
   migrated: boolean;
   /** Note per category. */
@@ -128,6 +133,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
   const followUpDue = new Map<string, string>();
   const ruleNotes = new Set<string>();
   const comments = new Map<string, string>();
+  const checks = new Map<string, string | null>();
   const virtual = new Map<string, VirtualEntry>();
   let migrated = false;
   const exclusions = new Set<string>();
@@ -160,8 +166,13 @@ export function mergeLogs(logs: LogEntry[][]): State {
       if (e.state) vorgaenge.set(categoryKey(e.category), { category: e.category, closed: e.state === 'closed' });
       else vorgaenge.delete(categoryKey(e.category));
     }
-    else if (e.type === 'followup') {
+    else if (e.type === 'check') {
+      if (e.checked) checks.set(e.tx, e.category ?? null);
+      else checks.delete(e.tx);
+    } else if (e.type === 'followup') {
       if (e.rule) ruleNotes.add(ruleNoteKey(e.tx, e.rule));
+      // A new follow-up takes "Geprüft" back; "Erledigt" (done) and taking the note away don't bring it back.
+      if (e.note !== null && !e.done) checks.delete(e.tx);
       followUpDue.delete(e.tx);
       if (e.note === null || e.done) followUps.delete(e.tx);
       else {
@@ -199,7 +210,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
   const ordered = [...rules.values()]
     .filter((r) => !r.deleted)
     .sort((a, b) => a.pos - b.pos || (a.rule < b.rule ? -1 : 1));
-  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), imported: imports.map((i) => ({ day: localDay(i.ts), to: i.to })), rules: ordered, followUps, followUpDue, ruleNotes, comments, virtual, migrated, exclusions, groupIgnored, groupSettings, categoryNotes, numbers, vorgaenge, legacyCategories: [...legacy], view, cpi };
+  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), imported: imports.map((i) => ({ day: localDay(i.ts), to: i.to })), rules: ordered, followUps, followUpDue, ruleNotes, comments, checks, virtual, migrated, exclusions, groupIgnored, groupSettings, categoryNotes, numbers, vorgaenge, legacyCategories: [...legacy], view, cpi };
 }
 
 /** Key of one rule's note on one transaction. */
