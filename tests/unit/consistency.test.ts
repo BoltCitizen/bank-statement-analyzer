@@ -20,8 +20,8 @@ describe('consistency', () => {
     expect(files.filter((f) => f.src.includes('<CategoryFields')).map((f) => f.name).sort()).toEqual(['BulkCategory.svelte', 'RuleEditor.svelte']);
   });
 
-  it('one list of rules: in Regeln and in the selection\'s list "Regel"', () => {
-    expect(files.filter((f) => f.src.includes('<RuleList')).map((f) => f.name).sort()).toEqual(['Rules.svelte', 'SelectionList.svelte']);
+  it('one rule table: in Regeln, the selection\'s list "Regel" and Bereinigen (Vincent, 2026-12-09)', () => {
+    expect(files.filter((f) => f.src.includes('<RuleTable')).map((f) => f.name).sort()).toEqual(['Cleanup.svelte', 'Rules.svelte', 'SelectionList.svelte']);
   });
 
   it('the transactions\' selection bar has no "Löschen" and no "entfernen": deleting is in what it opens (Vincent, 2026-12-08)', () => {
@@ -43,14 +43,14 @@ describe('consistency', () => {
     expect(users('filter')).toEqual(['TableSettings.svelte', 'TxTable.svelte']);
     expect(users('rule')).toEqual(['Nav.svelte', 'SelectionBar.svelte']);
     expect(users('label')).toEqual(['SelectionBar.svelte', 'TxTable.svelte']); // "Manuell" in the column Regel (2026-12-08)
-    expect(users('list')).toEqual(['Nav.svelte']);
+    expect(users('list')).toEqual(['Nav.svelte', 'RuleTable.svelte']); // a rule's Umsätze (2026-12-09)
     // A Vorgang, open or closed (2026-12-08): only CategoryName draws them.
     for (const icon of ['vorgangOpen', 'vorgangClosed']) expect(files.filter((f) => f.src.includes(`'${icon}'`)).map((f) => f.name), icon).toEqual(['CategoryName.svelte']);
   });
 
   it('a category reads the same everywhere: shown through CategoryName, so a Vorgang is marked in every place', () => {
     // Vincent, 2026-12-08: a Vorgang, open or closed, looks different in the transaction lists; one component does it.
-    const shows = ['CategoryFields.svelte', 'CategoryPicker.svelte', 'CategorySearch.svelte', 'ColumnFilter.svelte', 'RuleList.svelte', 'StatCategory.svelte', 'Stats.svelte', 'TxTable.svelte'];
+    const shows = ['CategoryFields.svelte', 'CategoryPicker.svelte', 'CategorySearch.svelte', 'ColumnFilter.svelte', 'RuleTable.svelte', 'StatCategory.svelte', 'Stats.svelte', 'TxTable.svelte'];
     for (const name of shows) expect(files.find((f) => f.name === name)!.src, name).toContain('<CategoryName');
     expect(files.find((f) => f.name === 'TxTable.svelte')!.src).not.toMatch(/\{eff\?\.category/);
   });
