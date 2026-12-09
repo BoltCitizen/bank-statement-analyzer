@@ -69,6 +69,12 @@ for (const width of [1920, 900]) {
 
     await nav('Regeln');
     await check(page, 'Regeln');
+    await page.getByRole('button', { name: 'Bereinigen' }).click();
+    await check(page, 'Bereinigen');
+    await closeTop(page, 'Bereinigen');
+    await page.getByTestId('rule-count').click();
+    await check(page, 'Umsätze einer Regel');
+    await closeTop(page, /^Regel 1 · /);
     await page.getByRole('button', { name: 'Einstellungen' }).click();
     await check(page, 'Einstellungen');
   });

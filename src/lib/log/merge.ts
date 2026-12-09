@@ -72,6 +72,8 @@ export interface State {
   imported: { day: string; to: string | null }[];
   /** Current rules in order (deleted ones left out). */
   rules: RuleEntry[];
+  /** When each rule was first written ("Angelegt" in the rule table). */
+  ruleCreated: Map<string, string>;
   /** Open follow-up note per transaction id (done ones are left out). */
   followUps: Map<string, string>;
   /** Due date of an open follow-up. */
@@ -129,6 +131,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
   const tx = new Map<string, TxState>();
   const imports: ImportEntry[] = [];
   const rules = new Map<string, RuleEntry>();
+  const ruleCreated = new Map<string, string>();
   const followUps = new Map<string, string>();
   const followUpDue = new Map<string, string>();
   const ruleNotes = new Set<string>();
@@ -160,6 +163,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
       if (older.has(e)) olderTx.set(e.tx, e.category);
     } else if (e.type === 'rule') {
       rules.set(e.rule, e);
+      if (!ruleCreated.has(e.rule)) ruleCreated.set(e.rule, e.ts);
       if (older.has(e)) olderRules.set(e.rule, e);
     } else if (e.type === 'categoryNumber') numbers.set(categoryKey(e.category), e.n);
     else if (e.type === 'categoryVorgang') {
@@ -210,7 +214,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
   const ordered = [...rules.values()]
     .filter((r) => !r.deleted)
     .sort((a, b) => a.pos - b.pos || (a.rule < b.rule ? -1 : 1));
-  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), imported: imports.map((i) => ({ day: localDay(i.ts), to: i.to })), rules: ordered, followUps, followUpDue, ruleNotes, comments, checks, virtual, migrated, exclusions, groupIgnored, groupSettings, categoryNotes, numbers, vorgaenge, legacyCategories: [...legacy], view, cpi };
+  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), imported: imports.map((i) => ({ day: localDay(i.ts), to: i.to })), rules: ordered, ruleCreated, followUps, followUpDue, ruleNotes, comments, checks, virtual, migrated, exclusions, groupIgnored, groupSettings, categoryNotes, numbers, vorgaenge, legacyCategories: [...legacy], view, cpi };
 }
 
 /** Key of one rule's note on one transaction. */

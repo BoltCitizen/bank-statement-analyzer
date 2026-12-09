@@ -29,7 +29,7 @@ export const KEY = {
   edit: 'Ä',
   /** Verschieben: a category, below another parent (its screen in Auswertung). */
   move: 'C',
-  /** Zusammenführen: a category into another one (its screen in Auswertung). */
+  /** Zusammenführen: a category into another one (its screen in Auswertung); rules of one category ("Bereinigen"). */
   merge: 'U',
   /**
    * Löschen: the selected rules (their bar), and inside the dialogs for transactions (Manuell, a rule, the
@@ -48,6 +48,8 @@ export const KEY = {
    * focused row (TxTable), like a tap on its symbol.
    */
   checked: 'F',
+  /** Bereinigen: in Regeln, the rules that do nothing, are superfluous or could become one (Vincent, 2026-12-09). */
+  cleanup: 'I',
   /** Namen vorschlagen: in Regeln for the selected rules, in the rule editor for its Name (Vincent, 2026-12-08). */
   suggestName: 'O',
   save: 'S',
