@@ -86,7 +86,7 @@ test('header click sorts, drag and drop moves a column, columns can be hidden', 
   test.skip(info.project.name !== 'laptop', 'headers show on wide windows only');
   await start(page);
   const headers = page.getByRole('columnheader');
-  await expect(headers).toHaveText(['Buchungsdatum', 'Name', 'Verwendungszweck', 'Betrag', 'Kategorie', 'Regel', 'Kommentar'].map((h) => new RegExp(`^${h}`)));
+  await expect(headers).toHaveText(['Geprüft', 'Buchungsdatum', 'Name', 'Verwendungszweck', 'Betrag', 'Kategorie', 'Regel', 'Kommentar'].map((h) => new RegExp(`^${h}`)));
   await expect(page.getByTestId('th-date')).toHaveAttribute('aria-sort', 'descending');
 
   // A click sorts by that column only; Shift-click adds a level.
@@ -111,7 +111,7 @@ test('header click sorts, drag and drop moves a column, columns can be hidden', 
   await expect.poll(async () => (await th.boundingBox())!.width).toBeLessThan(before + 100);
 
   await page.getByTestId('th-amount').dragTo(page.getByTestId('th-date'));
-  await expect(headers.first()).toHaveText(/^Betrag/);
+  await expect(headers.nth(1)).toHaveText(/^Betrag/);
 
   await page.getByRole('button', { name: 'Tabelle' }).click();
   const table = page.getByRole('dialog', { name: 'Tabelle' });
@@ -128,10 +128,10 @@ test('header click sorts, drag and drop moves a column, columns can be hidden', 
   await page.mouse.down();
   await page.mouse.move(grip.x + grip.width / 2, cat.y + cat.height * 0.2, { steps: 8 });
   await page.mouse.up();
-  await expect(table.getByTestId(/^col-/).nth(4)).toHaveAttribute('data-testid', 'col-iban');
+  await expect(table.getByTestId(/^col-/).nth(5)).toHaveAttribute('data-testid', 'col-iban');
   await table.getByRole('button', { name: 'Schließen' }).click();
   await expect(headers.last()).toHaveText(/^Kategorie/);
-  await expect(headers.nth(4)).toHaveText(/^IBAN/);
+  await expect(headers.nth(5)).toHaveText(/^IBAN/);
   await expect(page.getByTestId('tx').first()).toContainText('DE987');
 
   await page.getByRole('button', { name: 'Tabelle' }).click();

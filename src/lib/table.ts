@@ -11,6 +11,7 @@ import { readRuleColumns, type RuleColumns } from './ruletable';
  * "view"); not a step for "Rückgängig".
  */
 export type ColumnKey =
+  | 'checked'
   | 'date'
   | 'valuta'
   | 'party'
@@ -80,6 +81,8 @@ export interface RowContext {
   comment(t: Transaction): string;
   /** The notes one by one, each with where it comes from (column "Kommentar"). */
   notes(t: Transaction): NotePart[];
+  /** "Geprüft": "Ja" when checked with the category it has now, else "Nein" (checked.ts). */
+  checked(t: Transaction): string;
 }
 
 export interface ColumnDef {
@@ -91,6 +94,8 @@ export interface ColumnDef {
   grow: number;
   /** Value for sorting, filtering and (text) display. */
   get(t: Transaction, ctx: RowContext): string | number;
+  /** Never empty, so its filter has no "Ohne". */
+  always?: boolean;
 }
 
 const cell = (name: string) => (t: Transaction) => (t.row[name as keyof typeof t.row] ?? '').trim();
@@ -103,10 +108,13 @@ function valuta(t: Transaction): string {
   }
 }
 
+// The smallest widths keep the default columns inside a 1280 px window, "Geprüft" included (2026-12-09).
 export const COLUMNS: ColumnDef[] = [
+  // "Geprüft" (Vincent, 2026-12-08): a symbol in the row checks just that row (TxTable); the column sorts and filters.
+  { key: 'checked', label: 'Geprüft', kind: 'choice', min: 6, grow: 0, always: true, get: (t, c) => c.checked(t) },
   { key: 'date', label: 'Buchungsdatum', kind: 'date', min: 12, grow: 0, get: (t) => t.date },
   { key: 'valuta', label: 'Wertstellung', kind: 'date', min: 10, grow: 0, get: valuta },
-  { key: 'party', label: 'Name', kind: 'text', min: 9, grow: 2, get: (t) => counterparty(t) },
+  { key: 'party', label: 'Name', kind: 'text', min: 7, grow: 2, get: (t) => counterparty(t) },
   { key: 'payer', label: 'Zahlungspflichtige*r', kind: 'text', min: 9, grow: 2, get: cell('Zahlungspflichtige*r') },
   { key: 'payee', label: 'Zahlungsempfänger*in', kind: 'text', min: 9, grow: 2, get: cell('Zahlungsempfänger*in') },
   { key: 'purpose', label: 'Verwendungszweck', kind: 'text', min: 10, grow: 3, get: (t) => t.purpose },
@@ -117,20 +125,20 @@ export const COLUMNS: ColumnDef[] = [
   { key: 'gid', label: 'Gläubiger-ID', kind: 'text', min: 9, grow: 1, get: cell('Gläubiger-ID') },
   { key: 'mref', label: 'Mandatsreferenz', kind: 'text', min: 9, grow: 1, get: cell('Mandatsreferenz') },
   { key: 'kref', label: 'Kundenreferenz', kind: 'text', min: 9, grow: 1, get: cell('Kundenreferenz') },
-  { key: 'category', label: 'Kategorie', kind: 'choice', min: 9, grow: 2, get: (t, c) => c.category(t) },
+  { key: 'category', label: 'Kategorie', kind: 'choice', min: 8, grow: 2, get: (t, c) => c.category(t) },
   // Which rule gave the category, or "Manuell" (Vincent, 2026-12-07: filter for every manual categorization).
   // The table shows "Manuell" with its symbol and colour, set apart from rule names (Vincent, 2026-12-08).
-  { key: 'rule', label: 'Regel', kind: 'choice', min: 8, grow: 1, get: (t, c) => c.rule(t) },
-  { key: 'comment', label: 'Kommentar', kind: 'text', min: 10, grow: 3, get: (t, c) => c.comment(t) },
+  { key: 'rule', label: 'Regel', kind: 'choice', min: 7, grow: 1, get: (t, c) => c.rule(t) },
+  { key: 'comment', label: 'Kommentar', kind: 'text', min: 8.5, grow: 3, get: (t, c) => c.comment(t) },
   // From a statement or entered in the app.
-  { key: 'source', label: 'Herkunft', kind: 'choice', min: 8, grow: 0, get: (t) => (t.virtual ? 'Virtuell' : 'Auszug') },
+  { key: 'source', label: 'Herkunft', kind: 'choice', min: 8, grow: 0, always: true, get: (t) => (t.virtual ? 'Virtuell' : 'Auszug') },
 ];
 
 export const COLUMN = new Map(COLUMNS.map((c) => [c.key, c]));
 
-const DEFAULT_SHOWN: ColumnKey[] = ['date', 'party', 'purpose', 'amount', 'category', 'rule', 'comment'];
+const DEFAULT_SHOWN: ColumnKey[] = ['checked', 'date', 'party', 'purpose', 'amount', 'category', 'rule', 'comment'];
 
-const DEFAULT_COMPACT_SHOWN: ColumnKey[] = ['date', 'party', 'purpose', 'amount', 'category', 'comment'];
+const DEFAULT_COMPACT_SHOWN: ColumnKey[] = ['checked', 'date', 'party', 'purpose', 'amount', 'category', 'comment'];
 export const DEFAULT_COMPACT_COLUMNS: TableView['columns'] = [...DEFAULT_COMPACT_SHOWN.map((key) => ({ key, shown: true })), ...COLUMNS.filter((c) => !DEFAULT_COMPACT_SHOWN.includes(c.key)).map((c) => ({ key: c.key, shown: false }))];
 
 /** The list "Umsätze": its filters are kept in the stored view; every other list filters for the session. */
@@ -165,6 +173,8 @@ export const MAX_SORT = 3;
 
 /** Columns added later that join a stored view next to a sibling (shown on wide windows when the sibling is), not at the end. */
 const JOINS: Partial<Record<ColumnKey, ColumnKey>> = { rule: 'category' };
+/** Columns added later that join a stored view first and shown, on the phone too ("Geprüft", Vincent 2026-12-08: the phone shows it leftmost). */
+const FRONT: ColumnKey[] = ['checked'];
 
 /** Reads a stored view; anything unknown or broken falls back to the default. New columns join at the end, hidden. */
 export function normalizeView(raw: unknown): TableView {
@@ -180,6 +190,10 @@ export function normalizeView(raw: unknown): TableView {
     if (!columns.length) return columns;
     for (const c of COLUMNS) {
       if (seen.has(c.key)) continue;
+      if (FRONT.includes(c.key)) {
+        columns.unshift({ key: c.key, shown: true });
+        continue;
+      }
       const at = columns.findIndex((x) => x.key === JOINS[c.key]);
       if (at < 0) columns.push({ key: c.key, shown: false });
       else columns.splice(at + 1, 0, { key: c.key, shown: wide && columns[at]!.shown });
@@ -469,10 +483,14 @@ export function rowComparator(view: TableView, ctx: RowContext): (a: Transaction
   };
 }
 
-/** Rows that pass every active filter, sorted by the view. */
-export function applyView(rows: Transaction[], view: TableView, ctx: RowContext, filters: TableView['filters'] = view.filters): Transaction[] {
+/**
+ * Rows that pass every active filter, sorted by the view. keep: rows that pass that column's filter anyway (TxTable: a
+ * row checked while "Geprüft: Nein" filters stays until the filter changes or the list closes, so nothing jumps).
+ */
+export function applyView(rows: Transaction[], view: TableView, ctx: RowContext, filters: TableView['filters'] = view.filters, keep?: { key: ColumnKey; ids: ReadonlySet<string> }): Transaction[] {
   const active = activeFilters(view, filters);
-  return rows.filter((t) => active.every(({ def, filter }) => passes(def, filter, t, ctx))).sort(rowComparator(view, ctx));
+  const ok = (def: ColumnDef, filter: Filter, t: Transaction) => passes(def, filter, t, ctx) || (keep?.key === def.key && keep.ids.has(t.id));
+  return rows.filter((t) => active.every(({ def, filter }) => ok(def, filter, t))).sort(rowComparator(view, ctx));
 }
 
 /**

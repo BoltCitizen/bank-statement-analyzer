@@ -45,7 +45,9 @@ export async function barAction(page: Page, name: string): Promise<Locator> {
   const direct = bar.getByRole('button', { name, exact: true });
   if (await direct.count()) return direct;
   if (!(await page.getByRole('menu', { name: 'Weitere Aktionen' }).count())) await bar.getByRole('button', { name: 'Mehr' }).click();
-  return page.getByRole('menuitem', { name, exact: true });
+  const menu = page.getByRole('menu', { name: 'Weitere Aktionen' });
+  // "Geprüft" is a toggle: a menu item with its state.
+  return menu.getByRole('menuitem', { name, exact: true }).or(menu.getByRole('menuitemcheckbox', { name, exact: true }));
 }
 
 /** "Kategorie wählen", the category's own screen above the Kategorie dialog or the rule editor. */

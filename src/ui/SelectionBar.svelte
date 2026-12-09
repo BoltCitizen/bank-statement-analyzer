@@ -46,7 +46,12 @@
     k: string;
     disabled: boolean;
     run: () => void;
+    /** A toggle ("Geprüft"): whether it is on for the selection. */
+    pressed?: boolean;
   }
+  // "Geprüft" (Vincent, 2026-12-08): checks the marked ones, or takes the checks back when all are checked; its symbol
+  // shows which, like a row's. Greyed out when an open follow-up locks every one of them.
+  const turnsOn = $derived(app.checkTurnsOn(ids));
   // Every action of this list, most used first; "Details" among the phone's first three, as a tap only marks (Vincent,
   // 2026-12-08). The set depends on the list only, never on what is selected (an
   // action that doesn't apply is disabled), so nothing moves while selecting (Vincent, 2026-12-07).
@@ -61,6 +66,7 @@
       { icon: 'rule', text: 'Regel', k: KEY.rule, disabled: none, run: () => (someRule ? (app.listing = { kind: 'rules', ids }) : onrule(ids)) },
       { icon: 'receipt', text: 'Details', k: KEY.details, disabled: app.busy || !one, run: () => (app.picking = ids[0] ?? null) },
       { icon: 'flag', text: 'Nachverfolgen', k: KEY.followUp, disabled: none, run: () => (app.followingUp = ids) },
+      { icon: turnsOn === false ? 'checkOn' : 'checkOff', text: 'Geprüft', k: KEY.checked, disabled: none || turnsOn === null, pressed: turnsOn === false, run: () => app.checkSelected(ids) },
     ];
     if (skip) out.push({ icon: 'skip', text: 'Überspringen', k: KEY.skip, disabled: !ids.length, run: () => app.skip(ids) });
     // The ones entered by hand, to change or delete them (Vincent, 2026-12-08).
@@ -94,7 +100,7 @@
 {#if sel}
   <div class="actions" role="toolbar" aria-label="Aktionen für die Auswahl" use:reserve>
     {#each direct as a (a.text)}
-      <button aria-keyshortcuts={a.k} disabled={a.disabled} onclick={a.run}><Icon name={a.icon} /><span><Mn text={a.text} k={a.k} /></span></button>
+      <button aria-keyshortcuts={a.k} aria-pressed={a.pressed} disabled={a.disabled} onclick={a.run}><Icon name={a.icon} /><span><Mn text={a.text} k={a.k} /></span></button>
     {/each}
     {#if rest.length}
       <div class="more">
@@ -103,7 +109,7 @@
           <button class="scrim" aria-label="Menü schließen" onclick={() => (menu = false)}></button>
           <ul class="menu" role="menu" aria-label="Weitere Aktionen">
             {#each rest as a (a.text)}
-              <li><button role="menuitem" aria-keyshortcuts={a.k} disabled={a.disabled} onclick={() => ((menu = false), a.run())}><Icon name={a.icon} /><span><Mn text={a.text} k={a.k} /></span></button></li>
+              <li><button role={a.pressed === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={a.pressed} aria-keyshortcuts={a.k} disabled={a.disabled} onclick={() => ((menu = false), a.run())}><Icon name={a.icon} /><span><Mn text={a.text} k={a.k} /></span></button></li>
             {/each}
           </ul>
         {/if}

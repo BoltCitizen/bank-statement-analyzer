@@ -214,6 +214,8 @@ export class DataFolder {
 
   /** "Rückgängig": takes back the newest action of this session. */
   async undo(): Promise<string | null> {
+    // Steps still being written ("Geprüft" taps are written one after another, without waiting) come first.
+    await this.queue;
     const action = this.undoStack.pop();
     if (!action) return null;
     await this.record([{ type: 'undo', undoes: action }], { undoable: false });

@@ -22,6 +22,8 @@ const noted = (e: { followUp?: string }) => !!e.followUp?.trim();
  * transaction is kept, the rule's note is added after it.
  */
 export function ruleFollowUps(before: State, after: () => State, entries: NewEntry[]): NewFollowUp[] {
+  // "Geprüft" changes no category, so no rule starts to categorize anything.
+  if (entries.every((e) => e.type === 'check')) return [];
   if (!before.rules.some(noted) && !entries.some((e) => e.type === 'rule' && noted(e))) return [];
   const next = after();
   const notes = new Map(next.rules.filter(noted).map((r) => [r.rule, r.followUp!.trim()]));

@@ -43,6 +43,11 @@ export const KEY = {
    * selected ones to change or delete them, and "+ Virtuell" gives up the key (like "Überspringen").
    */
   virtual: 'V',
+  /**
+   * Geprüft (Vincent, 2026-12-08): the selection bar's action for the marked transactions; with no selection it checks the
+   * focused row (TxTable), like a tap on its symbol.
+   */
+  checked: 'F',
   /** Bereinigen: in Regeln, the rules that do nothing, are superfluous or could become one (Vincent, 2026-12-09). */
   cleanup: 'I',
   /** Namen vorschlagen: in Regeln for the selected rules, in the rule editor for its Name (Vincent, 2026-12-08). */

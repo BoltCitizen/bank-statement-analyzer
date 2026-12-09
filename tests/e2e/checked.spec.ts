@@ -1,0 +1,150 @@
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { barAction, deviceLine, openWith, storeFiles } from './helpers';
+
+/**
+ * "Geprüft" (Vincent, 2026-12-08): every transaction can be checked by hand, its own step, never by a rule or with
+ * "Manuell". One tap on the row's symbol checks that row only; several at once through the bar; the column filters.
+ */
+const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
+
+async function start(page: Page) {
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
+  await expect(page.getByTestId('tx')).toHaveCount(5);
+}
+const rows = (page: Page) => page.getByTestId('tx');
+const check = (page: Page, i: number) => rows(page).nth(i).getByTestId('check');
+const checkLines = async (page: Page) =>
+  Object.values(await storeFiles(page))
+    .join('')
+    .split('\n')
+    .filter((l) => l.includes('"type":"check"'))
+    .map((l) => JSON.parse(l) as Record<string, unknown>);
+
+test('a tap on the symbol checks just that row and never marks it; again takes it back; one step each', async ({ page }) => {
+  await start(page);
+  await expect(page.getByTestId('th-checked')).toContainText('Geprüft');
+  const before = await rows(page).nth(1).boundingBox();
+  await check(page, 1).click();
+  await expect(check(page, 1)).toHaveAttribute('aria-checked', 'true');
+  await expect(rows(page).nth(1).getByRole('button')).toHaveAttribute('aria-pressed', 'false'); // not marked
+  await expect(page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' })).toHaveCount(0);
+  expect(await rows(page).nth(1).boundingBox()).toEqual(before); // nothing moves
+  // The line names the category it was checked with (none yet).
+  expect((await checkLines(page)).map(({ tx, checked, category }) => ({ tx: typeof tx, checked, category }))).toEqual([{ tx: 'string', checked: true, category: null }]);
+
+  await check(page, 1).click();
+  await expect(check(page, 1)).toHaveAttribute('aria-checked', 'false');
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(check(page, 1)).toHaveAttribute('aria-checked', 'true');
+
+  // Quick taps one after another all count (they don't wait for each other).
+  for (const i of [0, 2, 3]) await check(page, i).click();
+  await expect(rows(page).getByRole('checkbox', { checked: true })).toHaveCount(4);
+  await expect.poll(async () => (await checkLines(page)).length).toBe(5); // on, off (taken back by Rückgängig), 3 × on
+});
+
+test('the filter "Nein" keeps a row checked in it until the filter changes or the view is left', async ({ page }) => {
+  await start(page);
+  await check(page, 0).click();
+  await page.getByRole('button', { name: 'Filter Geprüft' }).click();
+  const filter = page.getByRole('dialog', { name: 'Filter · Geprüft' });
+  await expect(filter.getByRole('button', { name: 'Ohne' })).toHaveCount(0); // never empty
+  await filter.getByRole('button', { name: 'Nein', exact: true }).click();
+  await filter.getByRole('button', { name: 'Schließen' }).click();
+  await expect(rows(page)).toHaveCount(4);
+  await expect(page.getByTestId('filter-chip')).toHaveText(['Geprüft: Nein']);
+  const second = await rows(page).nth(1).boundingBox();
+  await check(page, 0).click();
+  await expect(check(page, 0)).toHaveAttribute('aria-checked', 'true');
+  await expect(rows(page)).toHaveCount(4); // stays where it is
+  expect(await rows(page).nth(1).boundingBox()).toEqual(second);
+  const nav = page.getByRole('navigation', { name: 'Ansichten' });
+  await nav.getByRole('button', { name: 'Regeln' }).click();
+  await nav.getByRole('button', { name: 'Umsätze' }).click();
+  await expect(rows(page)).toHaveCount(3); // gone once the view was left
+});
+
+test('the bar checks the marked ones, and takes the checks back when all are checked', async ({ page }) => {
+  await start(page);
+  await rows(page).nth(0).getByRole('button').click();
+  await rows(page).nth(1).getByRole('button').click();
+  let bar = await barAction(page, 'Geprüft');
+  await expect(bar).toBeEnabled();
+  await bar.click();
+  await expect(page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' })).toHaveCount(0); // the selection ends
+  await expect(check(page, 0)).toHaveAttribute('aria-checked', 'true');
+  await expect(check(page, 1)).toHaveAttribute('aria-checked', 'true');
+  expect(await checkLines(page)).toHaveLength(2);
+  await rows(page).nth(0).getByRole('button').click();
+  await rows(page).nth(1).getByRole('button').click();
+  bar = await barAction(page, 'Geprüft');
+  await expect(bar).toHaveAttribute(test.info().project.name === 'phone' ? 'aria-checked' : 'aria-pressed', 'true');
+  await bar.click();
+  await expect(check(page, 0)).toHaveAttribute('aria-checked', 'false');
+  await expect(check(page, 1)).toHaveAttribute('aria-checked', 'false');
+});
+
+test('an open follow-up locks it and takes it back; "Erledigt" leaves it open', async ({ page }) => {
+  await start(page);
+  await check(page, 0).click();
+  await rows(page).nth(0).getByRole('button').click();
+  await (await barAction(page, 'Nachverfolgen')).click();
+  const form = page.getByRole('dialog', { name: /Nachverfolgen · 1/ });
+  await form.getByLabel('Notiz').fill('Beleg suchen');
+  await form.getByRole('button', { name: 'Speichern' }).click();
+  await expect(check(page, 0)).toHaveAttribute('aria-label', 'Geprüft, gesperrt: Nachverfolgen offen');
+  await expect(check(page, 0)).toHaveAttribute('aria-checked', 'false');
+  await check(page, 0).click({ force: true }); // locked: nothing happens
+  expect(await checkLines(page)).toHaveLength(1);
+  // The bar is greyed out when every marked one is locked.
+  await rows(page).nth(0).getByRole('button').click();
+  await expect(await barAction(page, 'Geprüft')).toBeDisabled();
+  if (await page.getByRole('menu').count()) await page.keyboard.press('Escape'); // the phone's "Mehr"
+
+  await (await barAction(page, 'Nachverfolgen')).click();
+  await form.getByRole('button', { name: 'Erledigt' }).click();
+  await expect(check(page, 0)).toHaveAttribute('aria-label', 'Geprüft');
+  await expect(check(page, 0)).toHaveAttribute('aria-checked', 'false'); // to be checked again
+});
+
+test('it holds for the category it was checked with: another one rests, the details say so', async ({ page }) => {
+  await start(page);
+  await check(page, 4).click();
+  await rows(page).nth(4).getByRole('button').click();
+  await (await barAction(page, 'Manuell')).click();
+  const picker = page.getByRole('dialog', { name: 'Kategorie wählen' });
+  await picker.getByLabel('Suche').fill('Wohnen');
+  await picker.getByRole('button', { name: 'Neue Kategorie' }).click();
+  await page.getByRole('dialog', { name: /^Manuell · / }).getByRole('button', { name: 'Speichern' }).click();
+  await expect(check(page, 4)).toHaveAttribute('aria-label', 'Geprüft, ruht: Kategorie geändert');
+  await expect(check(page, 4)).toHaveAttribute('aria-checked', 'false');
+
+  await rows(page).nth(4).getByRole('button').click();
+  await (await barAction(page, 'Details')).click();
+  const details = page.getByRole('dialog', { name: 'Umsatz' });
+  await expect(details.getByTestId('checked')).toHaveText('ruht, geprüft war ohne Kategorie');
+  await details.getByRole('button', { name: 'Schließen' }).click();
+  await page.keyboard.press('Escape'); // ends the selection
+
+  await check(page, 4).click(); // checked again, with the category it has now
+  await expect(check(page, 4)).toHaveAttribute('aria-checked', 'true');
+  expect((await checkLines(page)).at(-1)).toMatchObject({ checked: true, category: 'Wohnen' });
+});
+
+test('F checks the focused row on the PC', async ({ page }) => {
+  test.skip(test.info().project.name === 'phone', 'keys are for the PC');
+  await start(page);
+  await rows(page).nth(2).getByRole('button').focus();
+  await page.keyboard.press('f');
+  await expect(check(page, 2)).toHaveAttribute('aria-checked', 'true');
+  await expect(rows(page).nth(2).getByRole('button')).toHaveAttribute('aria-pressed', 'false');
+  // With a selection, F is the bar's "Geprüft".
+  await page.keyboard.press('Space');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Space');
+  await page.keyboard.press('f');
+  await expect(check(page, 2)).toHaveAttribute('aria-checked', 'true');
+  await expect(check(page, 3)).toHaveAttribute('aria-checked', 'true');
+});

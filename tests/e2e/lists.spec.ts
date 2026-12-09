@@ -9,8 +9,10 @@ const nav = (page: Page, name: string) => page.getByRole('navigation', { name: '
 async function sameTable(list: Locator) {
   // "Regel" (the rule's Name or "Manuell", Vincent 2026-12-07) is shown by default on wide windows; the phone can add it in "Tabelle".
   const wide = list.page().viewportSize()!.width >= 600;
-  const keys = wide ? ['date', 'party', 'purpose', 'amount', 'category', 'rule', 'comment'] : ['date', 'party', 'purpose', 'amount', 'category', 'comment'];
-  const heads = wide ? ['Buchungsdatum', 'Name', 'Verwendungszweck', 'Betrag', 'Kategorie', 'Regel', 'Kommentar'] : ['Buchungsdatum', 'Name', 'Verwendungszweck', 'Betrag', 'Kategorie', 'Kommentar'];
+  // "Geprüft" (Vincent, 2026-12-08) comes first everywhere, the phone too.
+  const keys = wide ? ['checked', 'date', 'party', 'purpose', 'amount', 'category', 'rule', 'comment'] : ['checked', 'date', 'party', 'purpose', 'amount', 'category', 'comment'];
+  const heads = wide ? ['Geprüft', 'Buchungsdatum', 'Name', 'Verwendungszweck', 'Betrag', 'Kategorie', 'Regel', 'Kommentar'] : ['Geprüft', 'Buchungsdatum', 'Name', 'Verwendungszweck', 'Betrag', 'Kategorie', 'Kommentar'];
+  await expect(list.getByTestId('check').first()).toBeVisible();
   await expect(list.getByRole('button', { name: 'Tabelle' })).toHaveCount(1);
   await expect(list.getByRole('columnheader')).toHaveText(heads.map((h) => new RegExp(`^${h}`)));
   for (const key of keys) await expect(list.getByTestId(`resize-${key}`)).toHaveCount(1);
@@ -230,7 +232,7 @@ test('"An Bildschirm anpassen" in Tabelle fits the shown columns into the window
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
   await expect(page.getByTestId('tx')).toHaveCount(5);
   const phone = info.project.name === 'phone';
-  if (!phone) await page.setViewportSize({ width: 1024, height: 600 }); // too narrow for the default widths, wide enough to fit
+  if (!phone) await page.setViewportSize({ width: 1100, height: 600 }); // too narrow for the default widths, wide enough to fit (with "Geprüft")
   const scroller = page.getByTestId('tx-list').locator('.scroll');
   const over = () => scroller.evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(await over()).toBeGreaterThan(0);

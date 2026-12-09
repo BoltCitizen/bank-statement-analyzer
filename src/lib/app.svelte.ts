@@ -12,6 +12,7 @@ import { looksLikeNumber } from './catsearch';
 import { dropNumbers, knownCategoriesOf, levelOf, newCategoryNumbers, numbersOf, type Place } from './categorynumbers';
 import { vorgangLevel, type Vorgang } from './vorgang';
 import { mergePlan, within } from './catmerge';
+import { CHECKED_NO, CHECKED_YES, barTurnsOn, checkLines, checkStateOf, movedChecks, type CheckState } from './checked';
 import { planMigration, type MigrationPlan } from './migration';
 import { CSV_FOLDER_ERROR, findCsv } from './store/csvguard';
 import type { RuleEntry } from './log/types';
@@ -131,6 +132,13 @@ export class App {
   /** Open follow-ups and their due dates (snapshots). */
   followUps = $state.raw<Map<string, string>>(new Map());
   followUpDue = $state.raw<Map<string, string>>(new Map());
+  /** "Geprüft" per checked transaction: yes, or rests when its category changed since (checked.ts); the rest are not. */
+  checkStates = $state.raw<Map<string, 'yes' | 'rests'>>(new Map());
+  /**
+   * "Geprüft" taps not written yet, shown at once: a tap has to be quick (Vincent, 2026-12-08: "dass man einfach einmal
+   * anklickt"), so taps don't wait for each other; their steps are written one after another (DataFolder.record).
+   */
+  pendingChecks = $state.raw<Map<string, boolean>>(new Map());
   /** Rules the app proposes from manual categorizations; none counts before "Übernehmen". */
   /** Selected rules in selection mode (long press), or null outside it. */
   selection = $state.raw<Set<string> | null>(null);
@@ -168,7 +176,16 @@ export class App {
     rule: (t) => this.ruleLabel(t.id),
     comment: (t) => noteText(this.notes.get(t.id) ?? []),
     notes: (t) => this.notes.get(t.id) ?? [],
+    checked: (t) => (this.checkState(t.id) === 'yes' ? CHECKED_YES : CHECKED_NO),
   };
+
+  /** "Geprüft" of a transaction as shown: a tap not written yet counts already; an open follow-up locks it. */
+  checkState(tx: string): CheckState {
+    if (this.followUps.has(tx)) return 'locked';
+    const pending = this.pendingChecks.get(tx);
+    if (pending !== undefined) return pending ? 'yes' : 'no';
+    return this.checkStates.get(tx) ?? 'no';
+  }
 
   /** The column "Regel" (Vincent, 2026-12-07): the rule that gave the category, "Manuell" (which wins over any rule), or "". */
   ruleLabel(tx: string): string {
@@ -398,6 +415,57 @@ export class App {
     this.knownCategories = st ? knownCategoriesOf(st) : [];
     this.categoryNumbers = st ? numbersOf(st, this.knownCategories) : new Map();
     this.vorgaenge = st ? new Map(st.vorgaenge) : new Map();
+    const checks = new Map<string, 'yes' | 'rests'>();
+    for (const [tx, with_] of st?.checks ?? []) {
+      const s = checkStateOf(with_, this.effective.get(tx)?.category ?? null, false);
+      if (s === 'yes' || s === 'rests') checks.set(tx, s);
+    }
+    this.checkStates = checks;
+  }
+
+  /**
+   * A tap on a row's "Geprüft" symbol (or P on the focused row): checks it, or takes the check back (Vincent,
+   * 2026-12-08). Locked while a follow-up is open. One step; the selection stays as it is.
+   */
+  toggleCheck(tx: string): void {
+    const s = this.checkState(tx);
+    if (s === 'locked') return;
+    void this.writeChecks([tx], s !== 'yes');
+  }
+
+  /** What the bar's "Geprüft" does for the marked ones: true checks, false takes back, null: nothing (all locked). */
+  checkTurnsOn(ids: Iterable<string>): boolean | null {
+    return barTurnsOn(ids, (tx) => this.checkState(tx));
+  }
+
+  /** The bar's "Geprüft": checks the marked ones (or takes their checks back, see checkTurnsOn) in one step, and ends the selection. */
+  checkSelected(ids: string[]): void {
+    const on = this.checkTurnsOn(ids);
+    this.selection = null;
+    if (on !== null) void this.writeChecks(ids, on);
+  }
+
+  /** Writes one "Geprüft" step; shown at once, written after the steps before it. */
+  private async writeChecks(ids: Iterable<string>, on: boolean): Promise<void> {
+    const f = this.folder;
+    if (!f) return;
+    const entries = checkLines(ids, on, (tx) => this.checkState(tx), (tx) => this.effective.get(tx)?.category ?? null);
+    if (!entries.length) return;
+    const txs = entries.map((e) => (e as { tx: string }).tx);
+    const pending = new Map(this.pendingChecks);
+    for (const tx of txs) pending.set(tx, on);
+    this.pendingChecks = pending;
+    try {
+      await f.record(entries);
+      await this.saved();
+    } catch (e) {
+      this.fail(e);
+    } finally {
+      // A later tap on the same row keeps its own pending state until its step is written.
+      const next = new Map(this.pendingChecks);
+      for (const tx of txs) if (next.get(tx) === on) next.delete(tx);
+      this.pendingChecks = next;
+    }
   }
 
   /** The closed Vorgang a category lies in (itself or an Oberkategorie), or null: see vorgang.ts. */
@@ -1122,6 +1190,8 @@ export class App {
       for (const [category, note] of f.state.categoryNotes) {
         if (inside(category)) entries.push({ type: 'categoryNote', category, note: '' }, { type: 'categoryNote', category: moved(category), note });
       }
+      // "Geprüft" holds for the category as it was checked: it moves along, so a rename doesn't count as a change.
+      entries.push(...movedChecks(f.state.checks, inside, moved));
       // A Vorgang stays one under its new path, open or closed; the old line is taken back first, as with the numbers.
       for (const { category, closed } of this.vorgaengeInside(path)) {
         entries.push({ type: 'categoryVorgang', category, state: null });
@@ -1228,6 +1298,7 @@ export class App {
       notes.set(next, had && had !== note ? `${had}\n${note}` : note);
     }
     for (const [category, note] of notes) entries.push({ type: 'categoryNote', category, note });
+    entries.push(...movedChecks(f.state.checks, (c) => within(c, path), to));
     for (const { category, closed } of this.vorgaengeInside(path)) {
       entries.push({ type: 'categoryVorgang', category, state: null });
       if (!into(category) && to(category).includes(CATEGORY_SEP)) entries.push({ type: 'categoryVorgang', category: to(category), state: closed ? 'closed' : 'open' });
