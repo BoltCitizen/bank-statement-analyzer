@@ -1,0 +1,113 @@
+import { moveTo, type Where } from './order';
+import type { CompiledRule } from './rules/apply';
+import type { Aspect } from './rules/cleanup';
+
+/**
+ * The table of rules, the same in Regeln, in the selection's list "Regel" and in "Bereinigen" (Vincent, 2026-12-09:
+ * "Überall dieselbe Regeltabelle"): a column for every part of a rule, among them its number. No columns for the
+ * transactions (Vincent, 2026-12-09: "Umsätze, Letzter Umsatz nicht"): a button with their count at the end of each row
+ * opens them. Which columns show, and in which order, is set under "Tabelle", kept apart for phone and laptop like the
+ * transactions' columns; the rows keep the rules' order (the first matching rule decides), so there is no sorting.
+ */
+export type RuleColumnKey = 'nr' | 'name' | 'when' | 'category' | 'note' | 'followUp' | 'created';
+
+export interface RuleColumnDef {
+  key: RuleColumnKey;
+  label: string;
+  /** Smallest width in rem and share of the rest (0 = fixed). */
+  min: number;
+  grow: number;
+  /** What a finding of "Bereinigen" marks in this column. */
+  aspect?: Aspect;
+}
+
+export const RULE_COLUMNS: RuleColumnDef[] = [
+  { key: 'nr', label: 'Nr.', min: 2.5, grow: 0 },
+  { key: 'name', label: 'Name', min: 8, grow: 2, aspect: 'name' },
+  { key: 'when', label: 'Bedingung', min: 12, grow: 4, aspect: 'when' },
+  { key: 'category', label: 'Kategorie', min: 9, grow: 2, aspect: 'category' },
+  { key: 'note', label: 'Kommentar', min: 8, grow: 2, aspect: 'note' },
+  { key: 'followUp', label: 'Nachverfolgen', min: 8, grow: 1, aspect: 'followUp' },
+  { key: 'created', label: 'Angelegt', min: 7, grow: 0 },
+];
+
+export const RULE_COLUMN = new Map(RULE_COLUMNS.map((c) => [c.key, c]));
+
+export type RuleColumns = { key: RuleColumnKey; shown: boolean }[];
+
+export const DEFAULT_RULE_COLUMNS: RuleColumns = RULE_COLUMNS.map((c) => ({ key: c.key, shown: true }));
+
+/** The phone: the same columns, "Angelegt" hidden; the table scrolls sideways when they don't fit. */
+export const DEFAULT_COMPACT_RULE_COLUMNS: RuleColumns = RULE_COLUMNS.map((c) => ({ key: c.key, shown: c.key !== 'created' }));
+
+/** Reads stored columns: unknown ones dropped, missing ones added hidden at the end; none at all is unset. */
+export function readRuleColumns(raw: unknown): RuleColumns | undefined {
+  const seen = new Set<RuleColumnKey>();
+  const out: RuleColumns = [];
+  for (const c of Array.isArray(raw) ? raw : []) {
+    if (!c || !RULE_COLUMN.has(c.key) || seen.has(c.key)) continue;
+    seen.add(c.key);
+    out.push({ key: c.key, shown: !!c.shown });
+  }
+  if (!out.length) return undefined;
+  for (const c of RULE_COLUMNS) if (!seen.has(c.key)) out.push({ key: c.key, shown: false });
+  return out;
+}
+
+export interface RuleColumnsView {
+  ruleColumns?: RuleColumns;
+  compactRuleColumns?: RuleColumns;
+}
+
+export function ruleColumnsOf(view: RuleColumnsView, compact: boolean): RuleColumns {
+  return (compact ? view.compactRuleColumns : view.ruleColumns) ?? (compact ? DEFAULT_COMPACT_RULE_COLUMNS : DEFAULT_RULE_COLUMNS);
+}
+
+export function shownRuleColumns(view: RuleColumnsView, compact: boolean): RuleColumnDef[] {
+  return ruleColumnsOf(view, compact)
+    .filter((c) => c.shown)
+    .map((c) => RULE_COLUMN.get(c.key)!);
+}
+
+function withRuleColumns<V extends RuleColumnsView>(view: V, compact: boolean, cols: RuleColumns): V {
+  return compact ? { ...view, compactRuleColumns: cols } : { ...view, ruleColumns: cols };
+}
+
+export function toggleRuleColumn<V extends RuleColumnsView>(view: V, key: RuleColumnKey, compact: boolean): V {
+  const cols = ruleColumnsOf(view, compact).map((c) => (c.key === key ? { ...c, shown: !c.shown } : c));
+  if (!cols.some((c) => c.shown)) return view; // at least one column stays
+  return withRuleColumns(view, compact, cols);
+}
+
+export function placeRuleColumns<V extends RuleColumnsView>(view: V, keys: ReadonlySet<string>, target: string, where: Where, compact: boolean): V {
+  const cols = ruleColumnsOf(view, compact);
+  const next = moveTo(cols, (c) => c.key, keys, target, where);
+  return next.every((c, i) => c === cols[i]) ? view : withRuleColumns(view, compact, next);
+}
+
+export function resetRuleColumns<V extends RuleColumnsView>(view: V, compact: boolean): V {
+  const { [compact ? 'compactRuleColumns' : 'ruleColumns']: _, ...rest } = view;
+  return rest as V;
+}
+
+/** CSS grid columns for the shown rule columns, and the width below which the table scrolls sideways (rem). */
+export function ruleGrid(cols: RuleColumnDef[]): { template: string; minRem: number } {
+  const template = cols.map((c) => (c.grow ? `minmax(${c.min}rem, ${c.grow}fr)` : `${c.min}rem`)).join(' ');
+  return { template, minRem: cols.reduce((s, c) => s + c.min, 0) + Math.max(0, cols.length - 1) };
+}
+
+/** "Bereinigen": the rules of one finding, shown under each other (Vincent, 2026-12-09). */
+export interface RuleGroup {
+  rules: CompiledRule[];
+  /** Per rule: the columns to mark reddish (rules/cleanup.ts). */
+  marks?: Map<string, Set<Aspect>>;
+  /** Per rule: the parts of its condition to mark. */
+  parts?: Map<string, Set<number>>;
+}
+
+/** "Bereinigen": one check's findings, under its name. */
+export interface RuleSection {
+  key: string;
+  title: string;
+  groups: RuleGroup[];
+}

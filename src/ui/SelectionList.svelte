@@ -5,7 +5,7 @@
   import DialogFooter from './DialogFooter.svelte';
   import Icon from './Icon.svelte';
   import Mn from './Mn.svelte';
-  import RuleList from './RuleList.svelte';
+  import RuleTable from './RuleTable.svelte';
   import TxTable from './TxTable.svelte';
   import { untrack } from 'svelte';
   /**
@@ -82,7 +82,7 @@
       </section>
       <section class="box list" aria-label="Regeln dieser Umsätze">
         {#if rules.length}
-          <RuleList {app} {rules} sel={chosen} setSel={(next) => (chosen = next)} ondelete={(id) => app.deleteRules(new Set([id]), false)} />
+          <RuleTable {app} {rules} sel={chosen} setSel={(next) => (chosen = next)} ondelete={(id) => app.deleteRules(new Set([id]), false)} />
         {:else}
           <p class="muted">{empty}</p>
         {/if}

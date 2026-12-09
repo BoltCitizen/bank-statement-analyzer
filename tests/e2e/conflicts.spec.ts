@@ -57,9 +57,9 @@ test('a new rule from transactions an older rule decides goes before it, so it d
   // In Regeln the new one stands first and decides the four; the old one decides none now.
   await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Regeln' }).click();
   const rules = page.getByTestId('rule');
-  await expect(rules.nth(0).getByLabel('Umsätze', { exact: true })).toHaveText('4');
+  await expect(rules.nth(0).getByTestId('rule-count')).toHaveText('4');
   await expect(rules.nth(0)).toContainText('Sonstige');
-  await expect(rules.nth(1).getByLabel('Umsätze', { exact: true })).toHaveText('0');
+  await expect(rules.nth(1).getByTestId('rule-count')).toHaveText('0');
   await expect(rules.nth(1)).toContainText('Muster-AG');
   // One step for "Rückgängig".
   await page.getByRole('button', { name: 'Rückgängig' }).click();
@@ -88,7 +88,7 @@ test('"Regel" lists the rules that decide the selection: a tap opens one, the se
   const list = page.getByRole('dialog', { name: /^Regel · / });
   await expect(list.getByRole('heading', { level: 1 })).toHaveText('Regel · 4 Umsätze');
   const rules = list.getByTestId('rule');
-  await expect(rules).toHaveText([/Contract.*Muster AG.*4.*Muster-AG/]);
+  await expect(rules).toHaveText([/Muster AG.*Contract.*Muster-AG.*4/]);
   // A tap opens the rule; closing the editor comes back to the list (Vincent, 2026-12-08).
   await rules.getByRole('button').first().click();
   const editor = page.getByRole('dialog', { name: /^Regel \d+$/ });

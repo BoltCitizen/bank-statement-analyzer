@@ -1,0 +1,384 @@
+<script lang="ts">
+  import Icon from './Icon.svelte';
+  import type { App } from '../lib/app.svelte';
+  import type { CompiledRule } from '../lib/rules/apply';
+  import type { Aspect } from '../lib/rules/cleanup';
+  import { whenLabel } from '../lib/rules/chips';
+  import { formatDate } from '../lib/format';
+  import { WIDE_QUERY } from '../lib/table';
+  import { ruleGrid, shownRuleColumns, type RuleGroup, type RuleSection } from '../lib/ruletable';
+  import CondText from './CondText.svelte';
+  import CategoryName from './CategoryName.svelte';
+  import SelectAll from './SelectAll.svelte';
+  import { longpress } from '../lib/longpress';
+  import type { Snippet } from 'svelte';
+  import { Reorder } from './reorder.svelte';
+  /**
+   * The one table of rules (Vincent, 2026-12-09: "Überall dieselbe Regeltabelle"): in Regeln, in the selection's list
+   * "Regel" and in "Bereinigen". A column for every part of a rule (Nr., Name, Bedingung, Kategorie, Kommentar,
+   * Nachverfolgen, Angelegt), chosen and ordered under "Tabelle"; at the end of each row a button with the number of
+   * transactions the rule decides opens them on their own screen (Vincent, 2026-12-09), and the trash icon. A tap opens
+   * the rule in the editor; a long press or "Alle" selects (Material), then a tap toggles. In Regeln, in the mode
+   * "Reihenfolge", a grip on the left sorts (reorder.svelte.ts). "Bereinigen" shows sections of groups: the rules of a
+   * group stand under each other, what differs reddish.
+   */
+  let {
+    app,
+    rules = [],
+    sections,
+    sel,
+    setSel,
+    ondelete,
+    sortable = false,
+    total,
+    tools,
+    testid = 'rule',
+  }: {
+    app: App;
+    /** A plain list of rules (Regeln, the list "Regel"). */
+    rules?: CompiledRule[];
+    /** Or sections of groups ("Bereinigen"). */
+    sections?: RuleSection[];
+    sel: Set<string> | null;
+    setSel: (next: Set<string> | null) => void;
+    /** The trash icon of one rule. */
+    ondelete: (rule: string) => void;
+    /** The mode "Reihenfolge": the grip to drag a rule to another place (Regeln only: the whole order is there). */
+    sortable?: boolean;
+    /** Rules before the list's search and filter: "x von y" when fewer are shown. */
+    total?: number;
+    /** The list's chips in the head row, after "Alle". */
+    tools?: Snippet;
+    testid?: string;
+  } = $props();
+
+  const shown = $derived<RuleSection[]>(sections ?? [{ key: '', title: '', groups: rules.map((r) => ({ rules: [r] })) }]);
+  const ids = $derived([...new Set(shown.flatMap((s) => s.groups.flatMap((g) => g.rules.map((r) => r.entry.rule))))]);
+  const count = $derived(ids.length);
+
+  // Columns are kept per window size, like the transactions' (Vincent, 2026-12-07).
+  const wideQuery = window.matchMedia(WIDE_QUERY);
+  let wide = $state(wideQuery.matches);
+  $effect(() => {
+    const on = () => (wide = wideQuery.matches);
+    wideQuery.addEventListener('change', on);
+    return () => wideQuery.removeEventListener('change', on);
+  });
+  const cols = $derived(shownRuleColumns(app.tableView, !wide));
+  const grid = $derived(ruleGrid(cols));
+
+  let listEl = $state<HTMLElement>();
+  const reorder = new Reorder(
+    () => listEl,
+    (ids, target, where) => app.moveRulesTo(ids, target, where),
+  );
+  // The dropped row stays where it was let go until the rules come in their new order; then the offsets go.
+  $effect.pre(() => {
+    void shown;
+    reorder.settle();
+  });
+  /** The rows that go along when one is moved: the selection, if the row is in it. */
+  const moving = (id: string) => (sel?.has(id) ? new Set(sel) : new Set([id]));
+
+  function toggle(id: string) {
+    const next = new Set(sel ?? []);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setSel(next.size ? next : null);
+  }
+  function tap(id: string) {
+    if (sel) toggle(id);
+    else app.editingRule = id;
+  }
+  const marked = (g: RuleGroup, id: string, a: Aspect | undefined) => !!a && !!g.marks?.get(id)?.has(a) && a !== 'when';
+</script>
+
+<div class="listhead">
+  <SelectAll {ids} {sel} {setSel} />
+  <!-- On the right, so nothing moves when "Alle" turns into "3 ausgewählt" (Vincent, 2026-12-07). -->
+  <span class="right">
+    {#if total !== undefined && count !== total}<span class="muted num" data-testid="rules-shown">{count} von {total}</span>{/if}
+    {@render tools?.()}
+    <button class="icon-btn" aria-label="Tabelle" title="Spalten" onclick={() => (app.tableOpen = { rules: true, list: 'rules', rows: [] })}><Icon name="columns" /></button>
+  </span>
+</div>
+<div class="scroll">
+  <div class="table" style:min-width="calc({grid.minRem}rem + {sortable ? 48 : 0}px + 152px)" style:--cols={grid.template}>
+    <div class="row head" role="row">
+      {#if sortable}<span class="gripcell"></span>{/if}
+      <div class="cells">
+        {#each cols as c (c.key)}<span class="th" role="columnheader" data-testid="rth-{c.key}">{c.label}</span>{/each}
+      </div>
+      <span class="ends"></span>
+    </div>
+    <ul bind:this={listEl} class:dragging={!!reorder.dragging} class:dropping={reorder.dropping}>
+      {#each shown as s (s.key)}
+        {#if s.title}
+          <li class="section" data-testid="cleanup-section" data-check={s.key}>
+            <h3>{s.title} · <span class="num">{s.groups.length}</span></h3>
+          </li>
+        {/if}
+        {#each s.groups as g, gi (gi)}
+          {#each g.rules as r, ri (r.entry.rule)}
+            {@const id = r.entry.rule}
+            <li
+              data-testid={testid}
+              data-key={id}
+              class:group-start={!!s.title && ri === 0}
+              class:in-group={!!s.title && g.rules.length > 1}
+              class:lifted={reorder.dragging === id}
+              style:transform={reorder.shift(id) ? `translateY(${reorder.shift(id)}px)` : null}
+            >
+              <div class="row">
+                {#if sortable}
+                  <button
+                    class="icon-btn grip"
+                    data-grip
+                    aria-label="Verschieben: {app.ruleNames.get(id) ?? whenLabel(r.entry.when)}"
+                    title="Ziehen, oder ↑/↓"
+                    disabled={app.busy}
+                    onpointerdown={(e) => reorder.start(e, id, moving(id))}
+                    onkeydown={(e) => reorder.key(e, id, moving(id))}
+                    oncontextmenu={(e) => e.preventDefault()}><Icon name="drag" /></button
+                  >
+                {/if}
+                <button
+                  class="cells rule"
+                  class:selected={sel?.has(id)}
+                  use:longpress={() => toggle(id)}
+                  onclick={() => tap(id)}
+                  aria-pressed={sel ? sel.has(id) : undefined}
+                  aria-label="Regel {app.ruleNumbers.get(id) ?? ''}: {app.ruleNames.get(id) ?? whenLabel(r.entry.when)}"
+                >
+                  {#each cols as c (c.key)}
+                    <span class="td" class:diff={marked(g, id, c.aspect)} data-col={c.key}>
+                      {#if c.key === 'nr'}
+                        <span class="num nr" data-testid="rule-nr">{app.ruleNumbers.get(id) ?? ''}</span>
+                      {:else if c.key === 'name'}
+                        {r.entry.comment}
+                      {:else if c.key === 'when'}
+                        {#if r.error}<span class="error">⚠ {whenLabel(r.entry.when)}</span><span class="small error">{r.error}</span>{:else}<CondText when={r.entry.when} marks={g.parts?.get(id)} />{/if}
+                      {:else if c.key === 'category'}
+                        <CategoryName {app} path={r.entry.category} />
+                      {:else if c.key === 'note'}
+                        {r.entry.note ?? ''}
+                      {:else if c.key === 'followUp'}
+                        {r.entry.followUp ?? ''}
+                      {:else if c.key === 'created'}
+                        <span class="num">{app.ruleCreated.get(id) ? formatDate(app.ruleCreated.get(id)!.slice(0, 10)) : ''}</span>
+                      {/if}
+                    </span>
+                  {/each}
+                </button>
+                <span class="ends">
+                  <!-- Its transactions on their own screen (Vincent, 2026-12-09: "Knopf mit Anzahl in jeder Zeile"); the back arrow returns here. -->
+                  <button class="btn count" data-testid="rule-count" aria-label="Umsätze von Regel {app.ruleNumbers.get(id) ?? ''}: {app.ruleCounts.get(id) ?? 0}" title="Umsätze ansehen" disabled={!!sel} onclick={() => (app.ruleTxOpen = id)}
+                    ><Icon name="list" /><span class="num">{app.ruleCounts.get(id) ?? 0}</span></button
+                  >
+                  <!-- While sorting the grip takes the trash icon's room, so the rows keep their width and their text its lines. -->
+                  {#if !sortable}
+                    <button class="icon-btn" aria-label="Regel löschen: {whenLabel(r.entry.when)}" title="Regel löschen" disabled={app.busy || !!sel} onclick={() => ondelete(id)}><Icon name="delete" /></button>
+                  {:else}
+                    <span class="spacer"></span>
+                  {/if}
+                </span>
+              </div>
+            </li>
+          {/each}
+        {/each}
+      {/each}
+    </ul>
+  </div>
+</div>
+
+<style>
+  .small {
+    font-size: var(--text-secondary);
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  li + li {
+    border-top: 1px solid var(--md-outline-variant);
+  }
+  /* "Bereinigen": a section's head, and a gap of colour between groups; the rules of a group stand close together. */
+  li.section {
+    border-top: none;
+    padding: 24px 16px 8px;
+  }
+  li.section h3 {
+    margin: 0;
+    font: var(--md-title-medium);
+  }
+  li.group-start {
+    border-top: 2px solid var(--md-outline);
+  }
+  li.section + li.group-start {
+    border-top: 1px solid var(--md-outline);
+  }
+  li.in-group:not(.group-start) {
+    border-top-style: dashed;
+  }
+  .scroll {
+    overflow-x: auto;
+  }
+  .row {
+    display: flex;
+    align-items: stretch;
+  }
+  .row.head {
+    border-bottom: 1px solid var(--md-outline-variant);
+    color: var(--md-on-surface-variant);
+    font: var(--md-label-large);
+  }
+  .cells {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: var(--cols);
+    gap: 0 1rem;
+    align-items: start;
+    padding: 0 8px 0 16px;
+  }
+  .head .cells {
+    align-items: center;
+    min-height: var(--md-touch);
+  }
+  .th {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .rule {
+    min-height: 56px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    border: none;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .rule:focus-visible {
+    outline: 2px solid var(--md-primary);
+    outline-offset: -2px;
+  }
+  /* Selected: colour only, like every list (Vincent, 2026-12-07). */
+  .rule.selected {
+    background: var(--md-secondary-container);
+    color: var(--md-on-secondary-container);
+    box-shadow: inset 4px 0 0 var(--md-primary);
+  }
+  .td {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+    justify-content: center;
+  }
+  /* What differs within a group of "Bereinigen" (Vincent, 2026-12-09: "mit den Unterschieden kenntlich"). */
+  .td.diff {
+    background: var(--md-error-container);
+    color: var(--md-on-error-container);
+    border-radius: var(--md-shape-field);
+    padding: 2px 6px;
+    margin: -2px -6px;
+  }
+  .nr {
+    color: var(--md-on-surface-variant);
+  }
+  .error {
+    color: var(--md-error);
+  }
+  /* The count button and the trash stay at the right edge while the table scrolls sideways on the phone. */
+  .ends {
+    flex: none;
+    width: 136px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    padding-right: 8px;
+    position: sticky;
+    right: 0;
+    background: var(--md-surface-container-low);
+  }
+  .head .ends {
+    background: transparent;
+  }
+  .spacer {
+    width: 40px;
+    flex: none;
+  }
+  .count {
+    min-width: 72px;
+    padding: 0 12px;
+    gap: 6px;
+  }
+  .count :global(svg) {
+    width: 18px;
+    height: 18px;
+    fill: currentColor;
+    flex: none;
+  }
+  .ends > .icon-btn {
+    flex: none;
+  }
+  /* While dragging the others move aside (App-Präferenzen); not while the list takes its new order. */
+  .dragging li:not(.lifted) {
+    transition: transform 150ms ease;
+  }
+  .dropping li {
+    transition: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .dragging li:not(.lifted) {
+      transition: none;
+    }
+  }
+  li.lifted {
+    position: relative;
+    z-index: 2;
+    background: var(--md-surface-container-high);
+    box-shadow: 0 2px 6px rgb(0 0 0 / 0.3);
+  }
+  /* The grip takes the finger at once (no scrolling), and no menu on a long press; left of the number. */
+  .grip,
+  .gripcell {
+    flex: none;
+    width: 40px;
+    margin-left: 8px;
+  }
+  .grip {
+    align-self: center;
+    touch-action: none;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .dragging .grip {
+    cursor: grabbing;
+  }
+  .right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+    white-space: nowrap;
+  }
+  /* "Alle" and the count at the head of the list (Vincent, 2026-12-07: no bar on top, nothing moves). */
+  .listhead {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    min-height: 48px;
+    padding: 0 8px 0 16px;
+  }
+</style>

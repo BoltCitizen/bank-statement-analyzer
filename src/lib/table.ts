@@ -3,6 +3,7 @@ import { moveTo, type Where } from './order';
 import { counterparty } from './transactions';
 import { parseDate } from './dkb/statement';
 import { formatCents, formatDate } from './format';
+import { readRuleColumns, type RuleColumns } from './ruletable';
 
 /**
  * The "Umsätze" table: which columns show in which order, how rows are sorted
@@ -55,6 +56,9 @@ export interface TableView {
   infoClosed?: boolean;
   /** Kategorisieren: the Gruppe box is folded to its head line (criterion only). */
   groupClosed?: boolean;
+  /** The rule table's columns (lib/ruletable.ts), wide windows and phones apart; unset = default. */
+  ruleColumns?: RuleColumns;
+  compactRuleColumns?: RuleColumns;
 }
 
 export interface SortLevel {
@@ -134,6 +138,8 @@ export const MAIN_LIST = 'tx';
 
 /** A transaction list that opened "Tabelle" or a column filter: its name and its rows (for the filter's choices). */
 export interface TableList {
+  /** "Tabelle" of the rule table: only its columns (lib/ruletable.ts). */
+  rules?: boolean;
   list: string;
   rows: Transaction[];
 }
@@ -209,6 +215,10 @@ export function normalizeView(raw: unknown): TableView {
   if (typeof v.split === 'number' && Number.isFinite(v.split)) out.split = Math.max(MIN_SPLIT, Math.round(v.split * 10) / 10);
   if (v.infoClosed === true) out.infoClosed = true;
   if (v.groupClosed === true) out.groupClosed = true;
+  const ruleColumns = readRuleColumns(v.ruleColumns);
+  if (ruleColumns) out.ruleColumns = ruleColumns;
+  const compactRuleColumns = readRuleColumns(v.compactRuleColumns);
+  if (compactRuleColumns) out.compactRuleColumns = compactRuleColumns;
   return out;
 }
 

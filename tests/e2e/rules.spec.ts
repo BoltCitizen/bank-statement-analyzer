@@ -84,7 +84,7 @@ test('mixing UND and ODER is marked red and blocks saving', async ({ page }) => 
 test('long press selects rules to delete; Rückgängig brings them back', async ({ page }) => {
   await start(page, rule(2, 'r_a', 'verwendungszweck contains "Contract"', 'Wohnen', 0) + rule(3, 'r_b', 'betrag < 0', 'Sonstiges', 1));
   const rows = page.getByTestId('rule');
-  await expect(rows).toHaveText([/Contract.*4.*Wohnen/, /Betrag < 0.*1.*Sonstiges/]);
+  await expect(rows).toHaveText([/Contract.*Wohnen.*4/, /Betrag < 0.*Sonstiges.*1/]);
   const second = rows.nth(1).getByRole('button').first();
   await second.hover();
   await page.mouse.down();
@@ -130,11 +130,11 @@ test('every rule has its number; in "Reihenfolge" the grip drags it to another p
   await expect(page.getByRole('button', { name: /^Regel löschen/ })).toHaveCount(0);
   // The first match decides: moved before "Contract", "Betrag < 0" decides all five.
   await drag(page, 1, 0);
-  await expect(rows).toHaveText([/Betrag < 0.*5.*Sonstiges/, /Contract.*0.*Wohnen/, /VISA.*0.*Karte/]);
+  await expect(rows).toHaveText([/Betrag < 0.*Sonstiges.*5/, /Contract.*Wohnen.*0/, /VISA.*Karte.*0/]);
   await expect(page.getByTestId('rule-nr')).toHaveText(['1', '2', '3']);
   // Down past the last one: to the end.
   await drag(page, 0, 2, true);
-  await expect(rows).toHaveText([/Contract.*4.*Wohnen/, /VISA.*1.*Karte/, /Betrag < 0.*0.*Sonstiges/]);
+  await expect(rows).toHaveText([/Contract.*Wohnen.*4/, /VISA.*Karte.*1/, /Betrag < 0.*Sonstiges.*0/]);
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(rows).toHaveText([/Betrag < 0/, /Contract/, /VISA/]);
   // A drag that ends where it started changes nothing.

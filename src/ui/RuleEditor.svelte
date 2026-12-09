@@ -30,6 +30,7 @@
   import { parseCondition } from '../lib/rules/parse';
   import { evaluate } from '../lib/rules/evaluate';
   import { placesFor, ruleDeleteEffect } from '../lib/rules/conflicts';
+  import { mergeEffect, mergeWays } from '../lib/rules/cleanup';
   import TxTable from './TxTable.svelte';
   import { typedPath } from '../lib/catsearch';
   let { app }: { app: App } = $props();
@@ -38,10 +39,17 @@
   const id = untrack(() => app.editingRule ?? '');
   const existing = untrack(() => app.rules.find((r) => r.entry.rule === id)?.entry);
   const draft = untrack(() => app.ruleDraft);
-  const initial = existing ? safeTokens(existing.when) : draft ? safeTokens(draft.when) : [];
+  // "Zusammenführen" (Vincent, 2026-12-09): the editor opens on the first of the rules, with a box offering each way
+  // to merge them and what it does; the chosen way sets the condition, so "Betroffene Umsätze" shows its transactions.
+  const merging = untrack(() => (app.mergeDraft && app.mergeDraft[0] === id ? app.mergeDraft : null));
+  const ways = untrack(() => (merging ? mergeWays(app.rules.filter((r) => merging.includes(r.entry.rule))) : []));
+  const wayTokens = ways.map((w) => safeTokens(w.when));
+  const wayKeys = wayTokens.map((t) => JSON.stringify(t));
+  const initial = ways.length ? structuredClone(wayTokens[0]!) : existing ? safeTokens(existing.when) : draft ? safeTokens(draft.when) : [];
   // The condition the editor opened with (the suggestion, or the saved rule): "Zurücksetzen" brings it back (Vincent, 2026-12-08).
-  const start = structuredClone(initial);
-  const startKey = JSON.stringify(start);
+  // Merging, it is the chosen way's.
+  let start = $state.raw(structuredClone(initial));
+  const startKey = $derived(JSON.stringify(start));
   let tokens = $state<Token[]>(initial);
   let cursor = $state(initial.length);
   let typed = $state('');
@@ -251,7 +259,29 @@
     void focusLine();
   }
   // Typing in the line leaves the chip editor; the cursor stays where it was placed.
-  const changed = $derived(JSON.stringify($state.snapshot(tokens)) !== startKey || typed !== '');
+  const tokensKey = $derived(JSON.stringify($state.snapshot(tokens)));
+  const changed = $derived(tokensKey !== startKey || typed !== '');
+  // The way whose condition the line holds (none once it is edited by hand).
+  const wayAt = $derived(typed ? -1 : wayKeys.indexOf(tokensKey));
+  function chooseWay(i: number) {
+    start = structuredClone(wayTokens[i]!);
+    resetCondition();
+  }
+  // What each way does, and what the condition as it stands does: the rules are replaced by one in the first one's
+  // place (rules/cleanup.ts mergeEffect).
+  const wayEffects = $derived(merging ? ways.map((w) => mergeEffect(app.cleanupInput(), merging, w.when)) : []);
+  const nrs = merging ? untrack(() => merging.map((r) => app.ruleNumbers.get(r) ?? '?')) : [];
+  const mergeText = $derived.by(() => {
+    if (!merging) return '';
+    const e = wayAt >= 0 ? wayEffects[wayAt]! : checked.when ? mergeEffect(app.cleanupInput(), merging, checked.when) : null;
+    if (!e) return '';
+    return `Speichern ersetzt ${merging.length} Regeln durch eine; sie entscheidet ${effectText(e)}.`;
+  });
+  function effectText(e: { decides: string[]; changed: string[] }): string {
+    const n = e.decides.length;
+    const c = e.changed.length;
+    return `${n} ${n === 1 ? 'Umsatz' : 'Umsätze'}${c ? `, ${c} ${c === 1 ? 'ändert' : 'ändern'} die Kategorie` : ', keine Kategorie ändert sich'}`;
+  }
   function resetCondition() {
     tokens = structuredClone(start);
     cursor = start.length;
@@ -291,19 +321,34 @@
 
   async function save() {
     if (!checked.when || !catExact) return;
-    await app.saveRule({ rule: id, when: checked.when, category: catExact, comment: comment.trim(), note: note.trim(), followUp, before: place });
+    await app.saveRule({ rule: id, when: checked.when, category: catExact, comment: comment.trim(), note: note.trim(), followUp, before: place, ...(merging ? { merged: merging.slice(1) } : {}) });
   }
 </script>
 
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="rule-title">
   <header>
     <button class="icon-btn" aria-label="Schließen" onclick={() => app.closeRuleEditor()}><Icon name="close" /></button>
-    <h1 id="rule-title">{existing ? `Regel ${nr ?? ''}`.trim() : 'Neue Regel'}</h1>
+    <h1 id="rule-title">{merging ? `Regeln ${nrs.join(', ')} zusammenführen` : existing ? `Regel ${nr ?? ''}`.trim() : 'Neue Regel'}</h1>
   </header>
   <div class="content">
     <!-- Wide windows: the fields left, "Betroffene Umsätze" right and always open, like Kategorisieren (Vincent, 2026-12-07). -->
-    <div class="layout" bind:this={layoutEl} style:--cols={app.tableView.split ? `${app.tableView.split}rem minmax(0, 1fr)` : undefined}>
+    <div class="layout" class:merging={ways.length > 0} bind:this={layoutEl} style:--cols={app.tableView.split ? `${app.tableView.split}rem minmax(0, 1fr)` : undefined}>
     <SplitHandle {app} container={layoutEl} />
+    {#if ways.length}
+      <!-- Like "Reihenfolge": one choice per way, each with what it does (Vincent, 2026-12-09). -->
+      <section class="box mergebox" aria-labelledby="merge-label">
+        <h2 id="merge-label">Zusammenführen</h2>
+        <div class="places" role="radiogroup" aria-labelledby="merge-label">
+          {#each ways as w, i (w.key)}
+            <label class="place" data-testid="merge-way">
+              <input type="radio" name="merge-way" checked={wayAt === i} onchange={() => chooseWay(i)} />
+              <span class="what">{w.label}</span>
+              <span class="effect" data-testid="merge-effect">{effectText(wayEffects[i]!)}</span>
+            </label>
+          {/each}
+        </div>
+      </section>
+    {/if}
     <section class="box cond">
       <!-- "Zurücksetzen" in the head: the suggestions under the line never cover it. -->
       <div class="row">
@@ -462,9 +507,9 @@
     {/if}
     </div>
   </div>
-  <DialogFooter full status={problem ?? deleteText} bad={!!problem && problemBad} testid="rule-problem">
+  <DialogFooter full status={problem ?? (merging ? mergeText : deleteText)} bad={!!problem && problemBad} testid="rule-problem">
     <button class="btn" aria-keyshortcuts={KEY.details} disabled={marked?.size !== 1} onclick={() => marked && (app.picking = [...marked][0]!)}><Mn text="Details" k={KEY.details} /></button>
-    {#if existing}
+    {#if existing && !merging}
       <button class="btn" aria-keyshortcuts={KEY.delete} disabled={app.busy} onclick={remove}><Mn text="Löschen" k={KEY.delete} /></button>
     {/if}
     <button class="btn filled" aria-keyshortcuts={primary(KEY.save)} title="Strg+Enter" disabled={!!problem || app.busy} onclick={save}><Mn text="Speichern" k={KEY.save} /></button>
@@ -722,6 +767,14 @@
       grid-template-rows: auto auto auto auto 1fr;
       align-items: start;
       position: relative;
+    }
+    /* Merging: the ways first (an empty track would still add a gap, so only then). */
+    .layout.merging {
+      grid-template-areas: 'merge list' 'cond list' 'rule list' 'cat list' 'place list' '. list';
+      grid-template-rows: auto auto auto auto auto 1fr;
+    }
+    .mergebox {
+      grid-area: merge;
     }
     .cond {
       grid-area: cond;
