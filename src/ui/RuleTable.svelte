@@ -12,6 +12,8 @@
   import SelectAll from './SelectAll.svelte';
   import { longpress } from '../lib/longpress';
   import { markRange } from '../lib/range';
+  import { lockedNodes } from '../lib/catsearch';
+  import { categoryKey } from '../lib/names';
   import type { Snippet } from 'svelte';
   import { Reorder } from './reorder.svelte';
   /**
@@ -105,6 +107,9 @@
   // Wider than the window (the phone): the table scrolls sideways under the count and trash, which a line sets apart.
   let scrollW = $state(0);
   let tableW = $state(0);
+  // A rule leading to a category with sub-categories (other than Vorgänge) is marked, as no rule may choose one now; it
+  // stays as it is (Vincent, 2026-12-10: "Regel mit Knoten wird in der Regelliste hervorgehoben, auch beim Bereinigen").
+  const locked = $derived(lockedNodes(app.categoryNumbers.keys(), (p) => !!app.vorgangState(p)));
   const marked = (g: RuleGroup, id: string, a: Aspect | undefined) => !!a && !!g.marks?.get(id)?.has(a) && a !== 'when';
 </script>
 
@@ -170,12 +175,14 @@
                     <span class="td" class:diff={marked(g, id, c.aspect)} data-col={c.key}>
                       {#if c.key === 'nr'}
                         <span class="num nr" data-testid="rule-nr">{app.ruleNumbers.get(id) ?? ''}</span>
+                        <!-- Seen without scrolling sideways to the Kategorie (the phone). -->
+                        {#if locked.has(categoryKey(r.entry.category))}<span class="error" role="img" aria-label="Kategorie hat Unterkategorien" title="Kategorie hat Unterkategorien" data-testid="rule-node-mark">⚠</span>{/if}
                       {:else if c.key === 'name'}
                         {r.entry.comment}
                       {:else if c.key === 'when'}
                         {#if r.error}<span class="error">⚠ {whenLabel(r.entry.when)}</span><span class="small error">{r.error}</span>{:else}<CondText when={r.entry.when} marks={g.parts?.get(id)} />{/if}
                       {:else if c.key === 'category'}
-                        <CategoryName {app} path={r.entry.category} />
+                        {#if locked.has(categoryKey(r.entry.category))}<span class="error" data-testid="rule-node">⚠ <CategoryName {app} path={r.entry.category} /></span><span class="small error">hat Unterkategorien</span>{:else}<CategoryName {app} path={r.entry.category} />{/if}
                       {:else if c.key === 'note'}
                         {r.entry.note ?? ''}
                       {:else if c.key === 'followUp'}

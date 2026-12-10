@@ -196,6 +196,20 @@ export function deeperOptions(query: string, known: readonly string[], numbers?:
     });
 }
 
+/**
+ * The categories (by key) that have a sub-category other than a Vorgang (Vincent, 2026-12-10: "Ein Knoten soll nicht als
+ * Kategorie gewählt werden dürfen für Regeln und Manuell. Außer es sind nur Vorgänge unter dem Knoten"): "Manuell" and the
+ * rule editor can't choose them, and the rule table marks a rule leading to one. paths: every category and level.
+ */
+export function lockedNodes(paths: Iterable<string>, isVorgang: (path: string) => boolean): Set<string> {
+  const out = new Set<string>();
+  for (const p of paths) {
+    const i = p.lastIndexOf(CATEGORY_SEP);
+    if (i >= 0 && !isVorgang(p)) out.add(categoryKey(p.slice(0, i)));
+  }
+  return out;
+}
+
 /** Parent path → child key → child path, for every level of the known categories. */
 function childrenOf(known: readonly string[]): Map<string, Map<string, string>> {
   const children = new Map<string, Map<string, string>>();
