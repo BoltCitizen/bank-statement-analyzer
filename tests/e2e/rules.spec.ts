@@ -326,3 +326,27 @@ test('a new rule suggests its Name from the party it looks for, until the Name i
   await expect(dialog.getByTestId('cond-chip')).toHaveCount(2);
   await expect(name).toHaveValue('Deko'); // edited by hand: kept
 });
+
+test('rules: after a long press selects, a long press on another rule marks the range between (Vincent, 2026-12-10)', async ({ page }, info) => {
+  await start(
+    page,
+    rule(2, 'r_a', 'verwendungszweck contains "Contract"', 'Wohnen', 0) +
+      rule(3, 'r_b', 'betrag < 0', 'Sonstiges', 1) +
+      rule(4, 'r_c', 'verwendungszweck contains "VISA"', 'Karte', 2) +
+      rule(5, 'r_d', 'betrag > 0', 'Einkommen', 3),
+  );
+  const rows = page.getByTestId('rule');
+  await expect(rows).toHaveCount(4);
+  const cell = (i: number) => rows.nth(i).locator('button.rule');
+  const marked = () => rows.evaluateAll((els) => els.flatMap((e, i) => (e.querySelector('button.rule')?.getAttribute('aria-pressed') === 'true' ? [i] : [])));
+  await longPress(page, cell(0));
+  await expect.poll(marked).toEqual([0]);
+  await longPress(page, cell(2));
+  await expect.poll(marked).toEqual([0, 1, 2]);
+  await expect(page.getByRole('dialog', { name: /^Regel/ })).toHaveCount(0);
+  if (info.project.name === 'phone') return;
+  // PC: Shift and click from the rule tapped last.
+  await cell(2).click(); // out again, the anchor
+  await cell(3).click({ modifiers: ['Shift'] });
+  await expect.poll(marked).toEqual([0, 1, 2, 3]);
+});

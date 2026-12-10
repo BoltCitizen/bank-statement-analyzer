@@ -11,6 +11,7 @@
   import CategoryName from './CategoryName.svelte';
   import SelectAll from './SelectAll.svelte';
   import { longpress } from '../lib/longpress';
+  import { markRange } from '../lib/range';
   import type { Snippet } from 'svelte';
   import { Reorder } from './reorder.svelte';
   /**
@@ -18,7 +19,8 @@
    * "Regel" and in "Bereinigen". A column for every part of a rule (Nr., Name, Bedingung, Kategorie, Kommentar,
    * Nachverfolgen, Angelegt), chosen and ordered under "Tabelle"; at the end of each row a button with the number of
    * transactions the rule decides opens them on their own screen (Vincent, 2026-12-09), and the trash icon. A tap opens
-   * the rule in the editor; a long press or "Alle" selects (Material), then a tap toggles. In Regeln, in the mode
+   * the rule in the editor; a long press or "Alle" selects (Material), then a tap toggles and a long press (on the PC
+   * also Shift and click) marks every rule from the one tapped last to the pressed one (lib/range.ts). In Regeln, in the mode
    * "Reihenfolge", a grip on the left sorts (reorder.svelte.ts). "Bereinigen" shows sections of groups: the rules of a
    * group stand under each other, what differs reddish.
    */
@@ -80,11 +82,21 @@
   /** The rows that go along when one is moved: the selection, if the row is in it. */
   const moving = (id: string) => (sel?.has(id) ? new Set(sel) : new Set([id]));
 
+  // The anchor of a range, as in every list: the rule tapped last; it goes with the selection.
+  let anchor: string | null = null;
+  $effect(() => {
+    if (!sel?.size) anchor = null;
+  });
   function toggle(id: string) {
+    anchor = id;
     const next = new Set(sel ?? []);
     if (next.has(id)) next.delete(id);
     else next.add(id);
     setSel(next.size ? next : null);
+  }
+  function range(id: string) {
+    setSel(markRange(ids, sel, anchor, id));
+    anchor = id;
   }
   function tap(id: string) {
     if (sel) toggle(id);
@@ -149,8 +161,8 @@
                 <button
                   class="cells rule"
                   class:selected={sel?.has(id)}
-                  use:longpress={() => toggle(id)}
-                  onclick={() => (proposal && !sel ? app.openSuggestion(proposal) : tap(id))}
+                  use:longpress={() => range(id)}
+                  onclick={(e) => (sel && e.shiftKey ? range(id) : proposal && !sel ? app.openSuggestion(proposal) : tap(id))}
                   aria-pressed={sel ? sel.has(id) : undefined}
                   aria-label={proposal ? `Neue Regel: ${r.entry.comment || whenLabel(r.entry.when)}` : `Regel ${app.ruleNumbers.get(id) ?? ''}: ${app.ruleNames.get(id) ?? whenLabel(r.entry.when)}`}
                 >

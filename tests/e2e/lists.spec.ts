@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { barAction, choosePeriod, deviceLine, openWith, syntheticCsv } from './helpers';
+import { barAction, choosePeriod, deviceLine, longPress, openWith, syntheticCsv, touchHold } from './helpers';
 
 // "Alle Listen gleich" (Vincent, 2026-12-07): every transaction list is the same table with the same head row and functions.
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
@@ -145,6 +145,60 @@ test('a tap marks and unmarks; "Details" shows the one marked and keeps it; on t
   await expect(row).toHaveAttribute('aria-pressed', 'false');
   await expect(rows.nth(3).getByRole('button')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('selected-count')).toHaveText('1');
+});
+
+test('tap the first row, long-press the last: everything between is marked (Vincent, 2026-12-10)', async ({ page }, info) => {
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: syntheticCsv(40) });
+  const rows = page.getByTestId('tx');
+  await expect(rows).toHaveCount(40);
+  const phone = info.project.name === 'phone';
+  const row = (i: number) => rows.nth(i).getByRole('button');
+  const tap = (i: number) => (phone ? row(i).tap() : row(i).click());
+  // The phone holds a finger (touch events), the PC holds the mouse button.
+  const hold = (i: number) => (phone ? touchHold(page, row(i)) : longPress(page, row(i)));
+  const marked = () => rows.evaluateAll((els) => els.flatMap((e, i) => (e.querySelector('button.tx')?.getAttribute('aria-pressed') === 'true' ? [i] : [])));
+  const span = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, k) => a + k);
+  const end = () => page.keyboard.press('Escape'); // ends the selection, like the back gesture
+
+  // Without a selection a long press marks only the pressed row.
+  await hold(5);
+  await expect.poll(marked).toEqual([5]);
+  await end();
+  await expect.poll(marked).toEqual([]);
+
+  // Tap the first, long-press the last: both and everything between; nothing opens.
+  await tap(2);
+  await hold(7);
+  await expect.poll(marked).toEqual(span(2, 7));
+  await expect(page.getByTestId('selected-count')).toHaveText('6');
+  await expect(page.getByRole('dialog', { name: 'Umsatz' })).toBeHidden();
+  // A long press only ever marks: on a marked row (the range from the last one, 7, is marked already) nothing changes.
+  await hold(4);
+  await expect.poll(marked).toEqual(span(2, 7));
+  // Upwards, from the row tapped last; what is marked elsewhere stays.
+  await tap(14);
+  await hold(11);
+  await expect.poll(marked).toEqual([...span(2, 7), ...span(11, 14)]);
+  // A row taken out by a tap is the anchor too.
+  await tap(13);
+  await expect.poll(marked).toEqual([...span(2, 7), 11, 12, 14]);
+  await hold(16);
+  await expect.poll(marked).toEqual([...span(2, 7), ...span(11, 16)]);
+
+  // The anchor goes with the selection: after it ends, a long press marks only the pressed row again.
+  await end();
+  await hold(9);
+  await expect.poll(marked).toEqual([9]);
+  if (phone) return;
+
+  // PC: a click with Shift does the same as the long press.
+  await end();
+  await row(1).click();
+  await row(4).click({ modifiers: ['Shift'] });
+  await expect.poll(marked).toEqual(span(1, 4));
+  await row(0).click({ modifiers: ['Shift'] });
+  await expect.poll(marked).toEqual(span(0, 4));
 });
 
 test('Kommentar: a symbol per source; its filter narrows by source and ticked notes; "Regel" shows "Manuell"', async ({ page }, info) => {
