@@ -315,3 +315,102 @@ test('PC: the header and the tabs stay at the top while the page scrolls (Vincen
   await nav.getByRole('button', { name: 'Regeln' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Regeln');
 });
+
+test('"Nach oben": shown after a screen of scrolling, above the bars, never over the last row; jumps to the top', async ({ page }) => {
+  // Vincent, 2026-12-10: "in allen TA-Listen einen kleinen Knopf, zurück nach ganz oben, um das Scrollen zu ersparen".
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: syntheticCsv(300) });
+  const rows = page.getByTestId('tx');
+  await expect(rows.first()).toBeVisible();
+  const top = page.getByTestId('tx-top');
+  const height = page.viewportSize()!.height;
+  const scrollY = () => page.evaluate(() => window.scrollY);
+  const box = async (l: Locator) => (await l.boundingBox())!;
+  await expect(top).toBeHidden();
+  await page.evaluate((h) => window.scrollTo(0, h / 2), height);
+  await expect.poll(scrollY).toBeGreaterThan(0);
+  await page.waitForTimeout(100);
+  await expect(top).toBeHidden(); // half a screen: not yet
+  await page.evaluate((h) => window.scrollTo(0, h * 3), height);
+  await expect(top).toBeVisible();
+  // It lies over the list: nothing moves when it comes or goes.
+  const layout = () => page.evaluate(() => [document.documentElement.scrollHeight, ...[...document.querySelectorAll('[data-testid="tx"]')].slice(0, 120).map((el) => el.getBoundingClientRect().y)]);
+  let shown: number[] = [];
+  await expect(async () => {
+    // Rows near the screen take their own heights only after a frame or two (content-visibility): wait until settled.
+    const a = await layout();
+    await page.waitForTimeout(150);
+    shown = await layout();
+    expect(shown).toEqual(a);
+  }).toPass();
+  await top.evaluate((el) => el.classList.remove('on'));
+  await expect(top).toBeHidden();
+  expect(await layout()).toEqual(shown);
+  await top.evaluate((el) => el.classList.add('on'));
+  await expect(top).toBeVisible();
+
+  // At the bottom right, 16 px above the navigation (phone) or the window's edge, the selection's bar and the PC's
+  // sideways scroll bar.
+  const nav = page.getByRole('navigation', { name: 'Ansichten' });
+  const hbar = page.getByTestId('tx-hbar');
+  const floor = async (bar: number) => ((await hbar.isVisible()) ? (await box(hbar)).y : bar);
+  const bottomOf = async (l: Locator) => Math.round((await box(l)).y + (await box(l)).height); // polled: it scales in
+  await expect.poll(() => bottomOf(top)).toBe(Math.round((await floor(page.viewportSize()!.width < 600 ? (await box(nav)).y : height)) - 16));
+  expect((await box(top)).x + (await box(top)).width).toBeGreaterThan(page.viewportSize()!.width - 64);
+  const row = rows.nth(Math.floor((await rows.count()) / 4));
+  await row.scrollIntoViewIfNeeded();
+  await row.getByRole('button').first().click();
+  const actions = page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' });
+  await expect(actions).toBeVisible();
+  await expect(top).toBeVisible();
+  await expect.poll(() => bottomOf(top)).toBe(Math.round((await floor((await box(actions)).y)) - 16));
+  await page.keyboard.press('Escape');
+  await expect(actions).toHaveCount(0);
+
+  // At the end of the list it rests below the last row.
+  await expect(async () => {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    expect(await rows.count()).toBe(300);
+  }).toPass();
+  await expect(async () => {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForTimeout(100);
+    expect(await page.evaluate(() => Math.ceil(window.scrollY + innerHeight) >= document.documentElement.scrollHeight)).toBe(true);
+  }).toPass();
+  await expect.poll(async () => (await box(top)).y).toBeGreaterThanOrEqual(Math.round((await box(rows.last())).y + (await box(rows.last())).height));
+
+  // A tap goes to the top; the keys go on from the first row, and the button hides.
+  await top.click();
+  await expect.poll(scrollY).toBe(0);
+  await expect(top).toBeHidden();
+  await expect(rows.first().getByRole('button').first()).toBeFocused();
+
+  // The same in a list on its own screen (Auswertung → a category): it scrolls that screen.
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+  await choosePeriod(page, 'Alles');
+  await page.getByTestId('stat-row').first().getByRole('button').first().click(); // Ohne Kategorie
+  await page.getByTestId('stat-row').nth(1).getByRole('button').first().click(); // · Ausgaben
+  const screen = page.getByRole('dialog', { name: 'Ausgaben' });
+  const content = screen.locator('.content');
+  const statTop = screen.getByTestId('stat-tx-top');
+  await expect(screen.getByTestId('stat-tx').first()).toBeVisible();
+  await expect(statTop).toBeHidden();
+  await content.evaluate((el) => el.scrollTo(0, el.clientHeight * 3));
+  await expect(statTop).toBeVisible();
+  const c = await box(content);
+  const statBar = screen.getByTestId('stat-tx-hbar');
+  const statFloor = (await statBar.isVisible()) ? (await box(statBar)).y : c.y + c.height;
+  await expect.poll(() => bottomOf(statTop)).toBe(Math.round(statFloor - 16));
+  // Selecting there, it stays above the selection's bar, which covers the screen's footer.
+  const statRows = screen.getByTestId('stat-tx');
+  const vis = await statRows.evaluateAll((els) => els.findIndex((e) => e.getBoundingClientRect().top > 200));
+  await statRows.nth(vis).getByRole('button').first().click();
+  await expect(actions).toBeVisible();
+  await expect(statTop).toBeVisible();
+  await expect.poll(async () => bottomOf(statTop)).toBeLessThanOrEqual(Math.round((await box(actions)).y - 16));
+  await page.keyboard.press('Escape');
+  await expect(actions).toHaveCount(0);
+  await statTop.click();
+  await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBe(0);
+  await expect(statTop).toBeHidden();
+});
