@@ -57,7 +57,9 @@
       else if (app.sorting === 'columns') app.sorting = null; // the mode "Reihenfolge" inside "Tabelle" first
       else if (app.tableOpen) app.tableOpen = null;
       else if (app.ruleTxOpen) app.ruleTxOpen = null; // a rule's transactions, back to its table
-      else if (app.pickingMany) app.pickingMany = null;
+      else if (app.pickingMany) {
+        if (!app.manualBack?.()) app.pickingMany = null; // after choosing, back to "Kategorie wählen" first
+      }
       else if (app.followingUp) app.followingUp = null;
       else if (app.editingRule !== null) app.closeRuleEditor();
       else if (app.listing) app.listing = null;

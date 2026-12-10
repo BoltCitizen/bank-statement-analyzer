@@ -1,11 +1,15 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import { onMount } from 'svelte';
   /**
    * A text field for several transactions at once: Kommentar and Nachverfolgen in "Manuell" and the rule editor, the
    * same everywhere (Vincent, 2026-12-09: Kommentar and Nachverfolgen behave alike). It shows what they share; emptied,
    * it takes theirs away. When theirs differ ("mixed"), it stays empty with "Verschiedene" in grey and each keeps its
    * own until the field is edited: typed text goes to all, and the trash icon in the field (or Backspace in it) takes
    * theirs away from all, as there is nothing in the field to delete.
+   * The trash icon is always there and empties the whole field (Vincent, 2026-12-10: "ein Knopf löschen, der das ganze
+   * Feld löscht"); greyed out while there is nothing to delete. Every Kommentar and Nachverfolgen field is this one: the
+   * "Nachverfolgen" dialog's Notiz and the Kommentar of "Virtuell" too.
    */
   let {
     label,
@@ -13,6 +17,9 @@
     mixed = $bindable(false),
     hint = '',
     hintTestid,
+    required = false,
+    focus = false,
+    onenter,
   }: {
     label: string;
     value?: string;
@@ -21,9 +28,18 @@
     /** Supporting text under the field (Material). */
     hint?: string;
     hintTestid?: string;
+    /** The field must not be empty: no "optional" in it. */
+    required?: boolean;
+    /** Takes the keyboard when it opens. */
+    focus?: boolean;
+    /** Enter in the field (the "Nachverfolgen" dialog saves). */
+    onenter?: () => void;
   } = $props();
   const id = $props.id();
   let input = $state<HTMLInputElement>();
+  onMount(() => {
+    if (focus) input?.focus();
+  });
   function clearAll() {
     mixed = false;
     value = '';
@@ -39,16 +55,15 @@
       id="{id}-in"
       bind:value
       autocomplete="off"
-      placeholder={mixed ? 'Verschiedene' : 'optional'}
+      placeholder={mixed ? 'Verschiedene' : required ? undefined : 'optional'}
       aria-describedby={hint ? `${id}-hint` : undefined}
       oninput={() => (mixed = false)}
       onkeydown={(e) => {
         if (mixed && value === '' && (e.key === 'Backspace' || e.key === 'Delete')) clearAll();
+        if (e.key === 'Enter' && onenter) onenter();
       }}
     />
-    {#if mixed}
-      <button type="button" class="icon-btn trail" aria-label="{label} bei allen löschen" title="Bei allen löschen" onclick={clearAll}><Icon name="delete" /></button>
-    {/if}
+    <button type="button" class="icon-btn trail" aria-label="{label} löschen" title="Löschen" disabled={!mixed && value === ''} onclick={clearAll}><Icon name="delete" /></button>
   </div>
   {#if hint}<small id="{id}-hint" data-testid={hintTestid}>{hint}</small>{/if}
 </div>
@@ -70,5 +85,9 @@
     top: 50%;
     transform: translateY(-50%);
     color: var(--md-on-surface-variant);
+  }
+  .trail:disabled {
+    opacity: 0.38;
+    cursor: default;
   }
 </style>
