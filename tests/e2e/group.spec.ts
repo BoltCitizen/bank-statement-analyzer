@@ -221,7 +221,7 @@ test('Umsätze: long press selects any transactions for one category', async ({ 
   const dialog = page.getByRole('dialog', { name: /Manuell · 2 Umsätze/ });
   await picker(page).getByLabel('Suche').fill('#Wohnen');
   await picker(page).getByLabel('Suche').press('Enter');
-  await expect(dialog.getByRole('button', { name: 'Löschen' })).toBeDisabled(); // nothing set by hand yet
+  await expect(dialog.getByRole('button', { name: 'Löschen', exact: true })).toBeDisabled(); // nothing set by hand yet
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByText('Wohnen')).toHaveCount(2);
   // "Löschen" in "Manuell" takes the manual category away again (Vincent, 2026-12-08); a rule or none applies.
@@ -230,7 +230,7 @@ test('Umsätze: long press selects any transactions for one category', async ({ 
   await expect(picker(page)).toHaveCount(0); // it has one already, so the search doesn't open by itself
   const one = page.getByRole('dialog', { name: /Manuell · 1 Umsatz/ });
   await expect(one.getByTestId('bulk-chosen')).toHaveText('Löschen: 1 manuell, danach 1 ohne Kategorie.');
-  await one.getByRole('button', { name: 'Löschen' }).click();
+  await one.getByRole('button', { name: 'Löschen', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByText('Wohnen')).toHaveCount(1);
   await expect(page.getByTestId('selected-count')).toHaveCount(0); // like "Speichern", it ends the selection

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import NoteField from './NoteField.svelte';
   import DateField from './DateField.svelte';
   import DialogFooter from './DialogFooter.svelte';
   import { KEY, primary } from '../lib/shortcuts';
@@ -47,7 +48,7 @@
       <DateField label="Datum" bind:value={date} />
       <label class="field"><span>{income ? 'Von' : 'An'}</span><input bind:value={party} autocomplete="off" /></label>
       <label class="field"><span>Verwendungszweck</span><input bind:value={purpose} autocomplete="off" /></label>
-      <label class="field"><span>Kommentar</span><input bind:value={comment} autocomplete="off" placeholder="optional" /></label>
+      <NoteField label="Kommentar" bind:value={comment} />
     </section>
   </div>
   <DialogFooter status={problem ?? ''}>

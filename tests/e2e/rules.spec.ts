@@ -92,7 +92,7 @@ test('long press selects rules to delete; Rückgängig brings them back', async 
   await page.mouse.up();
   await expect(page.getByTestId('selected-count')).toHaveText('1');
   await expect(page.getByRole('dialog')).toHaveCount(0); // a long press does not open the rule
-  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Löschen' }).click();
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Löschen', exact: true }).click();
   await expect(rows).toHaveCount(1);
   await expect(page.getByTestId('selected-count')).toHaveCount(0);
   await page.getByRole('button', { name: 'Rückgängig' }).click();

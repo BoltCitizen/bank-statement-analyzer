@@ -39,6 +39,9 @@
   const only = $derived(!!row?.rest);
   const target = $derived(only ? path.slice(0, path.lastIndexOf(' · ')) : path);
   const kept = $derived(!!row?.hidden);
+  // The title names the category; the box names only the Oberkategorie, so nothing shows twice (Vincent, 2026-12-10:
+  // "eine geöffnete Kategorie ganz oben gezeigt und nochmal da drunter"). None on the top level.
+  const above = $derived(path.includes(' · ') ? path.slice(0, path.lastIndexOf(' · ')) : null);
   const use = $derived(kept ? { manual: [], rules: [] } : app.categoryUse(target, only));
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   // A Vorgang itself (open or closed), or closed only with an Oberkategorie (then that one opens it again).
@@ -79,7 +82,7 @@
   </header>
   <div class="content" class:selecting={!!app.selection}>
     <section class="box">
-      <div class="row pair"><span>Kategorie</span><span>{#if kept}{target} · <CategoryName {app} path={path} name={row?.name ?? ''} mark={row?.hidden} />{:else}<CategoryName {app} {path} />{/if}</span></div>
+      {#if above}<div class="row pair"><span>Oberkategorie</span><span data-testid="stat-above">{#if app.categoryNumbers.get(above)}<span class="nr">{app.categoryNumbers.get(above)}</span>{' '}{/if}<CategoryName {app} path={above} /></span></div>{/if}
       <div class="row pair"><span>Zeitraum</span><span>{period}</span></div>
       <div class="row pair"><span>Umsätze</span><span class="num">{row?.count ?? 0}</span></div>
       <div class="row pair"><span>Summe</span><span class="num" class:income={(row?.cents ?? 0) > 0}>{formatCents(row?.cents ?? 0)}</span></div>

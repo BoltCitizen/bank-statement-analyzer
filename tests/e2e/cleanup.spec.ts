@@ -120,8 +120,8 @@ test('"Manuell wie Regel" lists manual categories a rule gives too, with differe
     if (await create.isEnabled()) await create.click();
     else await picker(page).getByLabel('Suche').press('Enter');
     const dialog = categoryDialog(page);
-    if (comment) await dialog.getByLabel('Kommentar').fill(comment);
-    if (followUp) await dialog.getByLabel('Nachverfolgen').fill(followUp);
+    if (comment) await dialog.getByLabel('Kommentar', { exact: true }).fill(comment);
+    if (followUp) await dialog.getByLabel('Nachverfolgen', { exact: true }).fill(followUp);
     await dialog.getByRole('button', { name: 'Speichern' }).click();
     await expect(dialog).toBeHidden();
   };

@@ -84,7 +84,9 @@ test('arrows, Space and A select; K, a typed category, ↓ and Ctrl+Enter catego
   await page.keyboard.press('m');
   await page.keyboard.type('woh');
   await page.keyboard.press('ArrowDown');
-  await expect(picker(page).getByRole('list', { name: 'Kategorien' }).getByRole('button', { name: '1 Wohnen', exact: true })).toHaveClass(/active/);
+  // ↓ goes through the boxes first: "Wohnen" is one, so the list below doesn't repeat it (Vincent, 2026-12-10).
+  await expect(picker(page).getByRole('group', { name: 'Ebene' }).getByRole('button', { name: '1 Wohnen', exact: true }).locator('..')).toHaveClass(/active/);
+  await expect(picker(page).getByRole('list', { name: 'Kategorien' }).getByTestId('category-option')).toHaveCount(0);
   await page.keyboard.press('Enter');
   await page.keyboard.press('Control+Enter');
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -116,7 +118,7 @@ test('Enter that saves or closes from a field opens nothing behind it; fields ha
   await page.keyboard.press('Space');
   await page.keyboard.press('n');
   const form = page.getByRole('dialog', { name: /Nachverfolgen · 2/ });
-  await expect(form.getByLabel('Notiz')).toBeFocused();
+  await expect(form.getByLabel('Notiz', { exact: true })).toBeFocused();
   await page.keyboard.type('Beleg suchen');
   await page.keyboard.press('Enter');
   await expect(form).toBeHidden();
@@ -154,7 +156,7 @@ test('H opens "Mehr", Escape closes the menu first, then ends the selection; N w
   await page.keyboard.press('h');
   await page.keyboard.press('n');
   const form = page.getByRole('dialog', { name: /Nachverfolgen · 1/ });
-  await form.getByLabel('Notiz').fill('Beleg suchen');
+  await form.getByLabel('Notiz', { exact: true }).fill('Beleg suchen');
   await page.keyboard.press('Control+Enter');
   await expect(form).toBeHidden();
   await expect(page.getByTestId('tx').filter({ has: page.getByRole('img', { name: 'Nachverfolgen' }) })).toHaveCount(1);
