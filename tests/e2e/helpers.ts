@@ -27,12 +27,28 @@ export async function storeFiles(page: Page): Promise<Record<string, string>> {
   );
 }
 
-/** Long press (500 ms): in lists of transactions it marks like a tap (Vincent, 2026-12-08); elsewhere it starts selection mode. */
+/**
+ * Long press (500 ms) with the mouse: it marks the range from the row tapped last to this one, or only this one without a
+ * selection (Vincent, 2026-12-10); in the list of rules it also starts selection mode.
+ */
 export async function longPress(page: Page, target: Locator): Promise<void> {
   await target.hover();
   await page.mouse.down();
   await page.waitForTimeout(700);
   await page.mouse.up();
+}
+
+/** A long press of a finger, as on the phone: touch events through the browser's own input, held 700 ms. */
+export async function touchHold(page: Page, target: Locator): Promise<void> {
+  await target.scrollIntoViewIfNeeded();
+  const box = (await target.boundingBox())!;
+  // The phone's table is wider than the screen: hold in the visible part of the row.
+  const point = { x: Math.min(box.x + box.width / 2, page.viewportSize()!.width / 2), y: box.y + box.height / 2 };
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+  await page.waitForTimeout(700);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
 }
 
 /**

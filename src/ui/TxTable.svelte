@@ -9,6 +9,7 @@
   import { counterparty } from '../lib/transactions';
   import { formatCents, formatDate } from '../lib/format';
   import { longpress } from '../lib/longpress';
+  import { markRange } from '../lib/range';
   import { tick } from 'svelte';
   import Icon from './Icon.svelte';
   import CategoryName from './CategoryName.svelte';
@@ -107,12 +108,27 @@
   const openFilter = (key: ColumnKey) => (app.filtering = { list, rows: all, key });
 
   // A tap marks or unmarks the row (Vincent, 2026-12-08, chosen over Material's "tap opens": in this app one marks
-  // almost always). A long press does the same, as Android makes no tap of it. The details open from the bar's
-  // "Details"; on the PC also with a double click (its two clicks mark and unmark, so the selection stays) or Enter.
-  // No double tap on the phone: every tap would have to wait for a second one. A list that can't select (the rule
-  // editor's "Betroffene Umsätze") has nothing to mark, so a tap there opens the details.
+  // almost always). A long press marks a range (Vincent, 2026-12-10): every row from the one tapped last to the pressed
+  // one (lib/range.ts); without a selection it marks just the pressed row. On the PC a click with Shift does the same.
+  // The details open from the bar's "Details"; on the PC also with a double click (its two clicks mark and unmark, so
+  // the selection stays) or Enter. No double tap on the phone: every tap would have to wait for a second one. A list
+  // that can't select (the rule editor's "Betroffene Umsätze") has nothing to mark, so a tap there opens the details.
   const selectable = $derived(!!setSel);
-  const tap = (id: string) => (selectable ? toggle(id) : onopen(id));
+  // The range's anchor: the row tapped last (a tap, Space, Shift+↑/↓ or a long press); it goes with the selection.
+  let anchor: string | null = null;
+  $effect(() => {
+    if (!sel?.size) anchor = null;
+  });
+  const tap = (id: string) => {
+    if (!selectable) return onopen(id);
+    anchor = id;
+    toggle(id);
+  };
+  const range = (id: string) => {
+    if (!setSel) return;
+    setSel(markRange(rows.map((t) => t.id), sel, anchor, id));
+    anchor = id;
+  };
   let pointer = '';
   const dblclick = (id: string) => selectable && pointer === 'mouse' && onopen(id);
 
@@ -128,6 +144,7 @@
       if (j < 0 || j >= rows.length) return;
       if (e.shiftKey) {
         for (const id of [rows[i]!.id, rows[j]!.id]) if (!sel?.has(id)) toggle(id);
+        anchor = rows[j]!.id;
       }
       const focus = () => tableEl?.querySelectorAll<HTMLElement>(ROW)[j]?.focus();
       if (j < shown) return focus();
@@ -136,7 +153,7 @@
     };
     if (e.key === ' ') {
       e.preventDefault();
-      if (!e.repeat) toggle(rows[i]!.id);
+      if (!e.repeat) tap(rows[i]!.id);
     } else if (e.key.toLowerCase() === KEY.checked.toLowerCase() && !e.ctrlKey && !e.metaKey && !e.altKey && !sel?.size) {
       // P checks the focused row like a tap on its symbol; with a selection the bar's "Geprüft" takes the key.
       e.preventDefault();
@@ -484,9 +501,9 @@
               class="tx grid"
               style:grid-template-columns={grid.template}
               class:selected={sel?.has(t.id)}
-              use:longpress={() => selectable && toggle(t.id)}
+              use:longpress={() => range(t.id)}
               onpointerdown={(e) => (pointer = e.pointerType)}
-              onclick={() => tap(t.id)}
+              onclick={(e) => (e.shiftKey && selectable ? range(t.id) : tap(t.id))}
               ondblclick={() => dblclick(t.id)}
               onkeydown={(e) => rowKey(e, i)}
               onkeyup={(e) => e.key === ' ' && e.preventDefault()}
