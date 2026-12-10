@@ -1,6 +1,9 @@
 import { moveTo, type Where } from './order';
+import type { RuleEntry } from './log/types';
+import { parseCondition } from './rules/parse';
 import type { CompiledRule } from './rules/apply';
 import type { Aspect } from './rules/cleanup';
+import type { RuleSuggestion } from './suggest';
 
 /**
  * The table of rules, the same in Regeln, in the selection's list "Regel" and in "Bereinigen" (Vincent, 2026-12-09:
@@ -110,4 +113,18 @@ export interface RuleSection {
   key: string;
   title: string;
   groups: RuleGroup[];
+  /**
+   * "Regel möglich" (Vincent, 2026-12-10): rows that are proposals, not rules yet, by their row's id (the proposal's
+   * key): no number and no trash icon; a tap opens the editor filled in, the count their transactions.
+   */
+  suggestions?: Map<string, RuleSuggestion>;
+}
+
+/**
+ * A proposal of "Regel möglich" as a row of the rule table: what the rule would be, under the proposal's key. It is no
+ * log line, so the fields only a stored rule has stay empty.
+ */
+export function suggestionRow(s: RuleSuggestion, name: string): CompiledRule {
+  const entry = { type: 'rule', rule: s.key, when: s.when, category: s.category, comment: name, pos: -1 } as RuleEntry;
+  return { entry, node: parseCondition(s.when), error: null };
 }

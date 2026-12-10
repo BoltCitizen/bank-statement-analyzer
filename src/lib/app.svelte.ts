@@ -20,6 +20,7 @@ import type { RuleEntry } from './log/types';
 import { compileRules, effectiveCategories, type CompiledRule, type Effective } from './rules/apply';
 import { findCleanups, type CleanupInput, type Finding } from './rules/cleanup';
 import { manualCovered, type Covered } from './rules/covered';
+import { exclusionKey, suggestRules, type RuleSuggestion } from './suggest';
 import { ruleNameSuggestion, whenLabel } from './rules/chips';
 import { moveTo, type Where } from './order';
 import { evaluate } from './rules/evaluate';
@@ -110,6 +111,8 @@ export class App {
   private storedMode: GroupMode = 'volume';
   /** Words and values never used for grouping, by ignoreKey. */
   groupIgnored = $state.raw<Map<string, { column: string; value: string }>>(new Map());
+  /** "Nie vorschlagen": fragments never proposed for rules, as exclusionKey(field, value) (listed in Einstellungen). */
+  exclusions = $state.raw<Set<string>>(new Set());
   /** All categories in use, sorted. */
   knownCategories = $state.raw<string[]>([]);
   /** Number of every category and level ("1.2"), fixed once a category is saved (categorynumbers.ts). */
@@ -163,7 +166,8 @@ export class App {
   /** When each rule was first written (the rule table's column "Angelegt"). */
   ruleCreated = $state.raw<Map<string, string>>(new Map());
   /** The rule whose transactions are open on their own screen (the count button at the end of its row, Vincent 2026-12-09). */
-  ruleTxOpen = $state<string | null>(null);
+  /** A rule's transactions on their own screen: its id, or a proposal of Bereinigen's "Regel möglich". */
+  ruleTxOpen = $state<string | RuleSuggestion | null>(null);
   /** "Bereinigen" is open (from Regeln, Vincent 2026-12-09). */
   cleaning = $state(false);
   /** "Zusammenführen": the rules the open editor merges into the first of them (Vincent, 2026-12-09). */
@@ -387,6 +391,7 @@ export class App {
     this.migrated = st?.migrated ?? false;
     this.categoryNotes = st ? new Map(st.categoryNotes) : new Map();
     this.groupIgnored = st ? new Map(st.groupIgnored) : new Map();
+    this.exclusions = st ? new Set(st.exclusions) : new Set();
     this.groupSettings = st?.groupSettings ?? DEFAULT_GROUP_SETTINGS;
     if (this.groupSettings.mode !== this.storedMode) this.groupMode = this.storedMode = this.groupSettings.mode;
     this.cpi = mergeCpi(st?.cpi ?? []);
@@ -920,6 +925,81 @@ export class App {
     const st = this.folder?.state;
     if (!st) return [];
     return manualCovered(this.transactions, st.tx, this.rules, { comments: st.comments, followUps: st.followUps });
+  }
+
+  /**
+   * "Regel möglich" in Bereinigen (Vincent, 2026-12-10): rules proposed from manual categorizations no rule decides
+   * (suggest.ts); none into a closed Vorgang.
+   */
+  ruleSuggestions(): RuleSuggestion[] {
+    const st = this.folder?.state;
+    if (!st) return [];
+    return suggestRules({
+      transactions: this.transactions,
+      manual: st.tx,
+      rules: this.rules,
+      effective: this.effective,
+      exclusions: st.exclusions,
+      followUps: st.followUps,
+      closed: (c) => !!this.archivedLevel(c),
+    });
+  }
+
+  /** The Name a proposal's rule gets: the one a new rule from its transactions would get. */
+  suggestionName(s: RuleSuggestion): string {
+    const ids = new Set(s.matches);
+    return ruleNameSuggestion(s.when, this.transactions.filter((t) => ids.has(t.id))) ?? '';
+  }
+
+  /** The editor for a proposal, filled in; it counts only once saved, and goes back to Bereinigen. */
+  openSuggestion(s: RuleSuggestion): void {
+    this.ruleDraft = { when: s.when, category: s.category, comment: this.suggestionName(s) };
+    this.editingRule = '';
+  }
+
+  /**
+   * "Übernehmen" in Bereinigen: the proposals become rules at the end, in this order, each with its suggested Name, as
+   * one step for "Rückgängig". The manual categorizations stay; they show under "Manuell wie Regel" next.
+   */
+  async adoptSuggestions(list: RuleSuggestion[]): Promise<void> {
+    if (!list.length) return;
+    await this.guard(async () => {
+      const f = this.folder!;
+      let pos = f.state.rules.reduce((m, x) => Math.max(m, x.pos + 1), 0);
+      const entries: NewEntry[] = list
+        .filter((s) => !this.archivedLevel(s.category))
+        .map((s, i) => ({ type: 'rule' as const, rule: `r_${f.device}_${f.ownSeq + 1 + i}`, when: s.when, category: canonicalCategory(s.category, this.knownCategories), comment: this.suggestionName(s), pos: pos++ }));
+      if (!entries.length) return;
+      await f.record(entries);
+      await this.saved();
+    });
+  }
+
+  /** "Nie vorschlagen": these proposals' fragments are never proposed again (also not in a new rule's condition), one step. */
+  async neverSuggest(list: RuleSuggestion[]): Promise<void> {
+    await this.guard(async () => {
+      const f = this.folder!;
+      const seen = new Set<string>();
+      const entries: NewEntry[] = [];
+      for (const s of list) {
+        const key = exclusionKey(s.field, s.value);
+        if (seen.has(key) || f.state.exclusions.has(key)) continue;
+        seen.add(key);
+        entries.push({ type: 'exclusion', field: s.field, value: s.value.trim() });
+      }
+      if (!entries.length) return;
+      await f.record(entries);
+      await this.saved();
+    });
+  }
+
+  /** Takes a "Nie vorschlagen" fragment back (Einstellungen), one step. */
+  async deleteExclusion(key: string): Promise<void> {
+    await this.guard(async () => {
+      const i = key.indexOf('\u001f');
+      await this.folder!.record([{ type: 'exclusion', field: key.slice(0, i), value: key.slice(i + 1), deleted: true }]);
+      await this.saved();
+    });
   }
 
   /**

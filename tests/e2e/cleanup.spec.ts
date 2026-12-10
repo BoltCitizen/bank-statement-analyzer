@@ -180,3 +180,75 @@ test('"Manuell wie Regel" lists manual categories a rule gives too, with differe
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(rows.filter({ hasText: 'Feb 26' })).toContainText('Nebenkosten');
 });
+
+// "Regel möglich" (Vincent, 2026-12-10, his choice: in Bereinigen): rules proposed from manual categorizations that no
+// rule decides, before "Manuell wie Regel"; a tap opens the editor filled in, Übernehmen and Nie vorschlagen each one step.
+test('"Regel möglich" proposes rules from manual categories: Umsätze, editor, Übernehmen, Nie vorschlagen', async ({ page }) => {
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
+  const rows = page.getByTestId('tx');
+  await expect(rows).toHaveCount(5);
+  for (const month of ['Jan', 'Feb']) {
+    await rows.filter({ hasText: `${month} 26` }).getByRole('button').click();
+    await (await barAction(page, 'Manuell')).click();
+    await picker(page).getByLabel('Suche').fill('Wohnen');
+    const create = picker(page).getByRole('button', { name: 'Neue Kategorie' });
+    if (await create.isEnabled()) await create.click();
+    else await picker(page).getByLabel('Suche').press('Enter');
+    await categoryDialog(page).getByRole('button', { name: 'Speichern' }).click();
+    await expect(categoryDialog(page)).toBeHidden();
+  }
+  // No rule yet: Bereinigen opens for the manual categorizations.
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Regeln' }).click();
+  await page.getByRole('button', { name: 'Bereinigen' }).click();
+  const screen = page.getByRole('dialog', { name: 'Bereinigen' });
+  await expect(screen.getByTestId('cleanup-section')).toHaveText(['Regel möglich · 1']);
+  const proposal = screen.getByTestId('cleanup-rule');
+  // The most stable field the two share; no number and no trash icon, as it is no rule yet.
+  await expect(proposal.locator('[data-col="when"]')).toHaveText('Mandatsreferenz ist "MREF-1010101"');
+  await expect(proposal.locator('[data-col="category"]')).toHaveText('Wohnen');
+  await expect(proposal.getByTestId('rule-nr')).toHaveText('');
+  await expect(proposal.getByRole('button', { name: /Regel löschen/ })).toHaveCount(0);
+  // Its count: what the condition matches, on their own screen.
+  await expect(proposal.getByTestId('rule-count')).toHaveText('4');
+  await proposal.getByTestId('rule-count').click();
+  const txs = page.getByRole('dialog', { name: /^Neue Regel · / });
+  await expect(txs.getByRole('heading', { level: 1 })).toHaveText('Neue Regel · 4 Umsätze');
+  await expect(txs.getByTestId('ruletx-status')).toHaveText('2 davon ohne Kategorie.');
+  await txs.getByRole('button', { name: 'Zurück' }).click();
+  await expect(txs).toBeHidden();
+  // A tap: the editor, filled in; it returns here.
+  await proposal.getByRole('button').first().click();
+  const editor = page.getByRole('dialog', { name: 'Neue Regel', exact: true });
+  await expect(editor.getByTestId('cond-chip')).toHaveText(['Mandatsreferenz ist "MREF-1010101"']);
+  await expect(editor.getByTestId('matches')).toHaveText('4');
+  await editor.getByRole('button', { name: 'Schließen' }).click();
+  await expect(editor).toBeHidden();
+
+  // Marked, the footer says what Übernehmen does; it makes the rule, and its manual ones move to "Manuell wie Regel".
+  const status = screen.getByTestId('cleanup-status');
+  await expect(screen.getByRole('button', { name: 'Übernehmen' })).toBeDisabled();
+  await longPress(page, proposal.getByRole('button').first());
+  await expect(status).toHaveText('Übernehmen: 1 neue Regel am Ende. 2 manuell kategorisierte stehen danach unter „Manuell wie Regel“, 2 ohne Kategorie bekommen eine.');
+  await expect(screen.getByRole('button', { name: 'Löschen', exact: true })).toBeDisabled();
+  await expect(screen.getByRole('button', { name: 'Übernehmen' })).toHaveAttribute('aria-keyshortcuts', 'B');
+  await screen.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(screen.getByTestId('cleanup-section')).toHaveText(['Manuell wie Regel · 2']);
+  await screen.getByRole('button', { name: 'Zurück' }).click();
+  await expect(page.getByTestId('rule')).toHaveCount(1);
+  await expect(page.getByTestId('rule').locator('[data-col="when"]')).toHaveText('Mandatsreferenz ist "MREF-1010101"');
+  // One step for "Rückgängig".
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(page.getByTestId('rule')).toHaveCount(0);
+
+  // "Nie vorschlagen": the next field comes instead; Einstellungen lists the fragment and deletes it.
+  await page.getByRole('button', { name: 'Bereinigen' }).click();
+  await longPress(page, proposal.getByRole('button').first());
+  await screen.getByRole('button', { name: 'Nie vorschlagen' }).click();
+  await expect(proposal.locator('[data-col="when"]')).toHaveText('Gläubiger-ID ist "DE876"');
+  await screen.getByRole('button', { name: 'Zurück' }).click();
+  await page.getByRole('button', { name: 'Einstellungen' }).click();
+  await expect(page.getByTestId('excluded')).toHaveText(['Mandatsreferenz ist "mref-1010101"']);
+  await page.getByRole('button', { name: /Löschen:.*mref-1010101/ }).click();
+  await expect(page.getByTestId('excluded')).toHaveCount(0);
+});

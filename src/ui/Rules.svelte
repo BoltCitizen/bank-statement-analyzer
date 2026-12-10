@@ -30,14 +30,17 @@
   });
   // "Namen vorschlagen" applies to the selected ones without a Name.
   const unnamed = $derived(!!sel && app.rules.some((r) => sel.has(r.entry.rule) && !r.entry.comment.trim()));
+  // Bereinigen looks at rules and at manual categorizations ("Regel möglich", Vincent 2026-12-10): greyed out without both.
+  const nothingToClean = $derived(!app.rules.length && ![...app.categories.values()].some((t) => !!t.category));
 </script>
 
 <section class="box">
   <div class="row top">
     <span class="btns">
       <button class="btn" disabled={app.busy || !!sel} aria-keyshortcuts={KEY.rule} onclick={() => (app.editingRule = '')}><Icon name="add" /><Mn text="Neue Regel" k={KEY.rule} /></button>
-      <!-- Rules that do nothing, are superfluous or could become one (Vincent, 2026-12-09), on their own screen. -->
-      <button class="btn" disabled={app.busy || !!sel || !app.rules.length} aria-keyshortcuts={KEY.cleanup} onclick={() => (app.cleaning = true)}><Icon name="cleanup" /><Mn text="Bereinigen" k={KEY.cleanup} /></button>
+      <!-- Rules that do nothing, are superfluous or could become one (Vincent, 2026-12-09), and rules manual
+           categorizations could become (2026-12-10), on their own screen. -->
+      <button class="btn" disabled={app.busy || !!sel || nothingToClean} aria-keyshortcuts={KEY.cleanup} onclick={() => (app.cleaning = true)}><Icon name="cleanup" /><Mn text="Bereinigen" k={KEY.cleanup} /></button>
     </span>
     <label class="field search">
       <span>Suche</span>
