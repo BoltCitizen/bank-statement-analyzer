@@ -182,7 +182,59 @@
   $effect(() => {
     if (barEl) fromTable(); // a bar that just appeared starts where the table is
   });
-  const barBottom = $derived(inDialog ? 'var(--selbar, 0px)' : 'max(var(--selbar, 0px), calc(var(--nav-height, 0px) + env(safe-area-inset-bottom)))');
+  // Measured from the bottom of the list's scroll area: sticky keeps to its content box, so its padding is taken off.
+  let pad = $state(0);
+  const barBottom = $derived(`calc(${inDialog ? 'var(--selbar, 0px)' : 'max(var(--selbar, 0px), calc(var(--nav-height, 0px) + env(safe-area-inset-bottom)))'} - ${pad}px)`);
+
+  // "Nach oben" (Vincent, 2026-12-10: "zurück nach ganz oben, um das Scrollen zu ersparen"): a small round button at the
+  // bottom right of the list's scroll area, above the bars at the bottom, shown once the list's head row lies a screen
+  // height above the visible part. It hangs from a sticky anchor of no height after the table, so it lies over the
+  // content and nothing moves; at the end of the list it rests below the last row instead of covering it.
+  let toolsEl = $state<HTMLElement | null>(null);
+  let hbarH = $state(0);
+  let up = $state(false);
+  let scroller: HTMLElement | null = null; // the box that scrolls the list; null: the page
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  function scrollerOf(node: HTMLElement): HTMLElement | null {
+    // The nearest box that clips its height, as for position: sticky.
+    for (let el = node.parentElement; el && el !== document.body; el = el.parentElement) {
+      const o = getComputedStyle(el).overflowY;
+      if (o !== 'visible' && o !== 'clip') return el;
+    }
+    return null;
+  }
+  function totop(node: HTMLElement) {
+    scroller = scrollerOf(node);
+    let frame = 0;
+    const check = () => {
+      frame = 0;
+      pad = scroller ? parseFloat(getComputedStyle(scroller).paddingBottom) || 0 : 0;
+      const head = toolsEl?.getClientRects()[0]; // none while the list is hidden
+      if (!head) return void (up = false);
+      const top = scroller ? scroller.getBoundingClientRect().top : 0;
+      const height = scroller ? scroller.clientHeight : window.innerHeight;
+      up = top - head.top > height;
+    };
+    const on = () => (frame ||= requestAnimationFrame(check));
+    document.addEventListener('scroll', on, { capture: true, passive: true });
+    window.addEventListener('resize', on);
+    const ro = new ResizeObserver(on); // also a padding that changes (a screen's room for the selection's bar)
+    if (scroller) ro.observe(scroller);
+    on();
+    return {
+      destroy() {
+        document.removeEventListener('scroll', on, true);
+        window.removeEventListener('resize', on);
+        ro.disconnect();
+        cancelAnimationFrame(frame);
+      },
+    };
+  }
+  function toTop() {
+    // The keys go on from the first row, and the focus doesn't stay on the button, which hides now.
+    tableEl?.querySelector<HTMLElement>(ROW)?.focus({ preventScroll: true });
+    (scroller ?? window).scrollTo({ top: 0, behavior: reduceMotion.matches ? 'auto' : 'smooth' });
+  }
 
   // The phone (App-Präferenzen: below 600 × 480 px) has its own column choice.
   const wideQuery = window.matchMedia(WIDE_QUERY);
@@ -342,7 +394,7 @@
 <!-- No box of its own (display: contents): the head row and the table sit in the page's layout. -->
 <div class="txtable" data-testid="{testid}-list">
 <!-- One head row, the same in every list (Vincent, 2026-12-07: nothing stacks); the phone puts the chips on a line below. -->
-<div class="tools">
+<div class="tools" bind:this={toolsEl}>
   {#if setSel && rows.length}
     <SelectAll ids={rows.map((t) => t.id)} {sel} {setSel} />
   {/if}
@@ -367,6 +419,8 @@
   </span>
 </div>
 
+<!-- The table, its sideways bar and "Nach oben" in one box, so the bar and the button stick to the list's scroll area. -->
+<div class="body">
 <div class="scroll" bind:this={scrollEl} use:hscroll onscroll={fromTable}>
     <div class="table" style:min-width="{grid.minRem}rem" bind:this={tableEl}>
       <div class="thead" role="row" style:grid-template-columns={grid.template}>
@@ -496,10 +550,17 @@
     </div>
   </div>
 {#if overflowW}
-  <div class="hbar" bind:this={barEl} onscroll={fromBar} style:bottom={barBottom} aria-hidden="true" data-testid="{testid}-hbar">
+  <div class="hbar" bind:this={barEl} bind:offsetHeight={hbarH} onscroll={fromBar} style:bottom={barBottom} aria-hidden="true" data-testid="{testid}-hbar">
     <div style:width="{overflowW}px"></div>
   </div>
 {/if}
+{#if rows.length}
+  <!-- 64 px: the button (40), its gap below the last row (8) and its margin above the bars (16). -->
+  <div class="top-anchor" use:totop style:bottom="calc({barBottom} + {overflowW ? hbarH : 0}px + 64px)">
+    <button class="totop" class:on={up} aria-label="Nach oben" title="Nach oben" data-testid="{testid}-top" onclick={toTop}><Icon name="toTop" /></button>
+  </div>
+{/if}
+</div>
 </div>
 
 <style>
@@ -678,6 +739,60 @@
   }
   .hbar {
     display: none;
+  }
+  .top-anchor {
+    position: sticky;
+    z-index: 1;
+    height: 0;
+  }
+  /* Material's small FAB, round like every button here, neutral (App-Präferenzen: the strong colour only for what is
+     chosen), one container level above the list as it floats over it. */
+  .totop {
+    position: absolute;
+    top: 8px;
+    right: 16px;
+    display: grid;
+    place-items: center;
+    width: var(--md-button-height);
+    height: var(--md-button-height);
+    padding: 0;
+    border: none;
+    border-radius: var(--md-shape-full);
+    background: var(--md-surface-container-high);
+    color: var(--md-on-surface);
+    box-shadow: 0 2px 6px rgb(0 0 0 / 0.3);
+    cursor: pointer;
+    visibility: hidden;
+    opacity: 0;
+    transform: scale(0.6);
+    transition: opacity var(--md-motion), transform var(--md-motion), visibility 0s 250ms;
+  }
+  .totop.on {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+    transition: opacity var(--md-motion), transform var(--md-motion);
+  }
+  /* The touch target is 48 px (Material), around the 40 px button. */
+  .totop::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+  }
+  .totop :global(svg) {
+    width: 24px;
+    height: 24px;
+    fill: currentColor;
+  }
+  .totop:focus-visible {
+    outline: 2px solid var(--md-primary);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .totop,
+    .totop.on {
+      transition: none;
+    }
   }
   @media (hover: hover) and (pointer: fine) {
     .scroll {
