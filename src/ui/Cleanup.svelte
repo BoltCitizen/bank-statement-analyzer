@@ -12,12 +12,16 @@
   import { coveredDeleteEffect, coveredDeleteText, coveringRules, type Covered } from '../lib/rules/covered';
   import type { OwnColumn, OwnLine } from '../lib/table';
   import { untrack } from 'svelte';
+  import { adoptEffect, adoptText, type RuleSuggestion } from '../lib/suggest';
+  import { suggestionRow } from '../lib/ruletable';
   /**
    * "Bereinigen" (Vincent, 2026-12-09), from Regeln: one list, the rule table in a section per check (rules/cleanup.ts),
    * the rules of a finding under each other with what differs reddish ("Sind zwei Regeln z.B. ähnlich stehen sie
    * untereinander, mit den Unterschieden kenntlich"). Nothing goes by itself (App-Präferenzen): the rules are selected
    * like in every rule list (a long press, then taps; a tap without selection opens the editor, which returns here), and
    * "Löschen" or "Zusammenführen" act on them, each one step for "Rückgängig". The footer says before what Löschen does.
+   * "Regel möglich" (Vincent, 2026-12-10) proposes rules from manual categorizations in the same table: a tap opens the
+   * editor filled in, "Übernehmen" makes the marked ones rules at the end, "Nie vorschlagen" drops their fragment.
    */
   let { app }: { app: App } = $props();
 
@@ -29,12 +33,34 @@
     return app.cleanups();
   });
   const byId = $derived(new Map(app.rules.map((r) => [r.entry.rule, r])));
+
+  // "Regel möglich" (Vincent, 2026-12-10: in Bereinigen, before "Manuell wie Regel"): rules the manual categorizations no
+  // rule decides could become, each a row of the rule table with its suggested Name. Once a proposal is a rule, its
+  // manual categorizations show under "Manuell wie Regel" below, to delete them there.
+  const proposals = $derived.by(() => {
+    void app.rules;
+    void app.effective;
+    void app.transactions;
+    void app.followUps;
+    void app.vorgaenge;
+    void app.exclusions;
+    return app.ruleSuggestions();
+  });
+  const proposalBy = $derived(new Map(proposals.map((p) => [p.key, p])));
+  const proposalSection = $derived<RuleSection>({
+    key: 'suggest',
+    title: 'Regel möglich',
+    groups: proposals.map((p) => ({ rules: [suggestionRow(p, app.suggestionName(p))] })),
+    suggestions: proposalBy,
+  });
   const sections = $derived<RuleSection[]>(
-    CHECKS.map((c) => ({
+    CHECKS.map((c): RuleSection => ({
       key: c.key,
       title: c.label,
       groups: findings.filter((f) => f.check === c.key).map((f) => ({ rules: f.rules.map((id) => byId.get(id)!).filter(Boolean), marks: f.marks, parts: f.parts })),
-    })).filter((s) => s.groups.length),
+    }))
+      .concat(proposalSection)
+      .filter((s) => s.groups.length),
   );
 
   // "Manuell wie Regel" (Vincent, 2026-12-09), the last section: manual categorizations a rule already gives the same
@@ -92,13 +118,16 @@
   // The list's own selection (like every list's); what left the list leaves it too.
   let chosen = $state<Set<string> | null>(null);
   $effect(() => {
-    const keys = new Set(findings.flatMap((f) => f.rules));
+    const keys = new Set([...findings.flatMap((f) => f.rules), ...proposalBy.keys()]);
     const cur = untrack(() => chosen);
     if (!cur || [...cur].every((id) => keys.has(id))) return;
     const rest = [...cur].filter((id) => keys.has(id));
     chosen = rest.length ? new Set(rest) : null;
   });
   const picked = $derived(chosen ? app.rules.filter((r) => chosen!.has(r.entry.rule)) : []);
+  // The marked rules and the marked proposals: each button acts on its own kind.
+  const ruleIds = $derived(picked.length ? new Set(picked.map((r) => r.entry.rule)) : null);
+  const pickedProposals = $derived<RuleSuggestion[]>(chosen ? proposals.filter((p) => chosen!.has(p.key)) : []);
   // "Zusammenführen" needs two or more rules of one category, all readable.
   const mergeable = $derived(picked.length >= 2 && picked.every((r) => categoryKey(r.entry.category) === categoryKey(picked[0]!.entry.category)) && mergeWays(picked).length > 0);
 
@@ -107,21 +136,34 @@
   const status = $derived.by(() => {
     if (!chosen && !txChosen) return sections.length && covered.length ? 'Regeln oder Umsätze auswählen.' : covered.length ? 'Umsätze auswählen.' : 'Regeln auswählen.';
     const parts: string[] = [];
-    if (chosen) parts.push(ruleDeleteText(chosen.size, deleteEffect(app.cleanupInput(), chosen)));
+    if (pickedProposals.length) parts.push(adoptText(adoptEffect(pickedProposals)));
+    if (ruleIds) parts.push(ruleDeleteText(ruleIds.size, deleteEffect(app.cleanupInput(), ruleIds)));
     if (txChosen) {
       const st = app.folder?.state;
-      const rulesAfter = chosen ? app.rules.filter((r) => !chosen!.has(r.entry.rule)) : app.rules;
-      parts.push(coveredDeleteText(coveredDeleteEffect(txPicked, txRows, rulesAfter, { comments: st?.comments, followUps: st?.followUps }, st?.ruleNotes ?? new Set()), !!chosen));
+      const rulesAfter = ruleIds ? app.rules.filter((r) => !ruleIds!.has(r.entry.rule)) : app.rules;
+      parts.push(coveredDeleteText(coveredDeleteEffect(txPicked, txRows, rulesAfter, { comments: st?.comments, followUps: st?.followUps }, st?.ruleNotes ?? new Set()), !!ruleIds));
     }
     return parts.join(' ');
   });
 
   async function remove() {
-    const rules = chosen ?? new Set<string>();
+    const rules = ruleIds ?? new Set<string>();
     const txs = txChosen ?? new Set<string>();
     if (!rules.size && !txs.size) return;
     chosen = txChosen = null;
     await app.cleanUp(rules, txs);
+  }
+  async function adopt() {
+    const list = pickedProposals;
+    if (!list.length) return;
+    chosen = txChosen = null;
+    await app.adoptSuggestions(list);
+  }
+  async function never() {
+    const list = pickedProposals;
+    if (!list.length) return;
+    chosen = txChosen = null;
+    await app.neverSuggest(list);
   }
 </script>
 
@@ -151,8 +193,11 @@
     <button class="btn" aria-keyshortcuts={KEY.details} disabled={txChosen?.size !== 1 || !!chosen} onclick={() => txChosen && (app.picking = [...txChosen][0]!)}><Mn text="Details" k={KEY.details} /></button>
     <!-- Only for marked transactions: a rule of the table opens its editor with a tap. -->
     <button class="btn" aria-keyshortcuts={KEY.rule} disabled={app.busy || !txChosen} onclick={openRule}><Mn text="Regel" k={KEY.rule} /></button>
-    <button class="btn" aria-keyshortcuts={KEY.merge} disabled={app.busy || !mergeable} onclick={() => chosen && app.mergeRules(chosen)}><Mn text="Zusammenführen" k={KEY.merge} /></button>
-    <button class="btn" aria-keyshortcuts={KEY.delete} disabled={app.busy || (!chosen && !txChosen)} onclick={remove}><Mn text="Löschen" k={KEY.delete} /></button>
+    <!-- Only for marked proposals of "Regel möglich". "Nie vorschlagen" has no key: every letter of it is taken. -->
+    <button class="btn" aria-keyshortcuts={KEY.adopt} disabled={app.busy || !pickedProposals.length} onclick={adopt}><Mn text="Übernehmen" k={KEY.adopt} /></button>
+    <button class="btn" disabled={app.busy || !pickedProposals.length} onclick={never}>Nie vorschlagen</button>
+    <button class="btn" aria-keyshortcuts={KEY.merge} disabled={app.busy || !mergeable} onclick={() => ruleIds && app.mergeRules(ruleIds)}><Mn text="Zusammenführen" k={KEY.merge} /></button>
+    <button class="btn" aria-keyshortcuts={KEY.delete} disabled={app.busy || (!ruleIds && !txChosen)} onclick={remove}><Mn text="Löschen" k={KEY.delete} /></button>
   </DialogFooter>
 </div>
 

@@ -171,7 +171,7 @@ test('"Überspringen" hides a group for the session, "Nie gruppieren" for good (
   await expect(page.getByTestId('open-count')).toHaveText('5');
   await page.getByRole('button', { name: 'Einstellungen' }).click();
   await expect(page.getByTestId('ignored')).toHaveText([/usher/]);
-  await page.getByRole('button', { name: /Entfernen:.*usher/ }).click();
+  await page.getByRole('button', { name: /Löschen:.*usher/ }).click();
   await expect(page.getByTestId('ignored')).toHaveCount(0);
 });
 

@@ -50,6 +50,16 @@ describe('Bereinigen: rules (Vincent, 2026-12-09)', () => {
     expect(of('shadowed')).toEqual([['r_2', 'r_1'], ['r_3']]);
   });
 
+  it('keeps a rule whose matches are manual ones of its own category out of "Entscheidet nichts": they wait for it', async () => {
+    const { of } = await setup(
+      [line('Stadtwerke Beispiel', 'Abschlag Strom Jan', '-64'), line('Stadtwerke Beispiel', 'Abschlag Strom Feb', '-60'), line('Beispiel Laden', 'Einkauf Laden', '-5')],
+      [['r_1', 'ze "Stadtwerke Beispiel"', 'Wohnen · Strom'], ['r_2', 'ze "Beispiel Laden"', 'Haushalt']],
+      [['Abschlag Strom Jan', 'Wohnen · Strom'], ['Abschlag Strom Feb', 'Wohnen · Strom'], ['Einkauf Laden', 'Sonstiges']],
+    );
+    // r_1 (as "Regel möglich" makes it): both its matches are its own once their manual choice goes; r_2's is another category.
+    expect(of('shadowed')).toEqual([['r_2']]);
+  });
+
   it('separates superfluous rules (same category later) from exceptions (other category later)', async () => {
     const { of, found } = await setup(
       [line('Muster Markt', 'Wocheneinkauf', '-35'), line('Muster Markt', 'Pfand', '3'), line('Muster Markt', 'Einkauf', '-20')],

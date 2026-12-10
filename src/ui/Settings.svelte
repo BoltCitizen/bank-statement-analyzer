@@ -4,6 +4,15 @@
   import { GROUP_COLUMNS, groupColumnsOf, groupCondition, type GroupColumn } from '../lib/group';
   import { whenLabel } from '../lib/rules/chips';
   import CondText from './CondText.svelte';
+  import { renderNode } from '../lib/rules/parse';
+  import { SUGGESTION_OP } from '../lib/suggest';
+  import type { TextField } from '../lib/rules/ast';
+  // A "Nie vorschlagen" fragment as the condition it kept out of proposals (stored casefolded, as the Python app did).
+  function excluded(key: string): string {
+    const i = key.indexOf('\u001f');
+    const field = key.slice(0, i);
+    return renderNode({ kind: 'text', field: field as TextField, op: SUGGESTION_OP.get(field) ?? 'contains', value: key.slice(i + 1) });
+  }
   let { app, testBuild }: { app: App; testBuild: boolean } = $props();
   let input = $state<HTMLInputElement>();
   async function read() {
@@ -71,7 +80,22 @@
         {@const label = whenLabel(groupCondition(g.column as GroupColumn, g.value))}
         <span class="chip" data-testid="ignored">
           <CondText when={groupCondition(g.column as GroupColumn, g.value)} />
-          <button class="icon-btn" aria-label="Entfernen: {label}" disabled={app.busy} onclick={() => app.unignoreGroup(g.column, g.value)}><Icon name="delete" /></button>
+          <button class="icon-btn" aria-label="Löschen: {label}" disabled={app.busy} onclick={() => app.unignoreGroup(g.column, g.value)}><Icon name="delete" /></button>
+        </span>
+      {/each}
+    </div>
+  </section>
+{/if}
+{#if app.exclusions.size}
+  <!-- "Nie vorschlagen" (Bereinigen, "Regel möglich"): never proposed again, also not in a new rule's condition. -->
+  <section class="box" aria-label="Nie vorschlagen">
+    <h2>Nie vorschlagen</h2>
+    <div class="chips">
+      {#each [...app.exclusions] as key (key)}
+        {@const when = excluded(key)}
+        <span class="chip" data-testid="excluded">
+          <CondText {when} />
+          <button class="icon-btn" aria-label="Löschen: {whenLabel(when)}" disabled={app.busy} onclick={() => app.deleteExclusion(key)}><Icon name="delete" /></button>
         </span>
       {/each}
     </div>

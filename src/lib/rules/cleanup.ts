@@ -14,7 +14,8 @@ import { parseCondition, renderNode } from './parse';
  *
  * The checks, in the order the list shows them:
  * - none: the condition matches no transaction ("Trifft nichts").
- * - shadowed: it matches, but earlier rules or manual categories take every match ("Entscheidet nichts").
+ * - shadowed: it matches, but earlier rules or manual categories take every match ("Entscheidet nichts"); not when
+ *   manual ones of its own category would be its own without their manual choice ("Manuell wie Regel" lists them).
  * - redundant: without it, every transaction it decides gets the same category from later rules ("Überflüssig").
  * - exception: as redundant, but a later rule would give some of them another category ("Ausnahme").
  * - nearly: same category, the conditions differ in one part only, e.g. the IBAN ("Fast gleich").
@@ -104,6 +105,15 @@ export function findCleanups(input: CleanupInput): Finding[] {
       continue;
     }
     if (!mine.length) {
+      // Manual ones of its own category that it would decide without them (no earlier rule matches) wait for it: they
+      // stand under "Manuell wie Regel", with this rule, so it is no rule to delete (Vincent, 2026-12-10: a rule just
+      // made from them with "Regel möglich" decides nothing until they go).
+      const earlier = rules.slice(0, order.get(id)!);
+      const waiting = hit.some((i) => {
+        const m = manual.get(txs[i]!.id);
+        return !!m?.category && !m.conflict && sameCategory(m.category, r.entry.category) && !earlier.some((x) => matchedHas(matched, x.entry.rule, i));
+      });
+      if (waiting) continue;
       // Who takes its matches: earlier rules (manual ones have no row of their own).
       const takers = new Set<string>();
       for (const i of hit) {

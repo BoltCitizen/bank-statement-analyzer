@@ -124,6 +124,7 @@
         {#each s.groups as g, gi (gi)}
           {#each g.rules as r, ri (r.entry.rule)}
             {@const id = r.entry.rule}
+            {@const proposal = s.suggestions?.get(id)}
             <li
               data-testid={testid}
               data-key={id}
@@ -149,9 +150,9 @@
                   class="cells rule"
                   class:selected={sel?.has(id)}
                   use:longpress={() => toggle(id)}
-                  onclick={() => tap(id)}
+                  onclick={() => (proposal && !sel ? app.openSuggestion(proposal) : tap(id))}
                   aria-pressed={sel ? sel.has(id) : undefined}
-                  aria-label="Regel {app.ruleNumbers.get(id) ?? ''}: {app.ruleNames.get(id) ?? whenLabel(r.entry.when)}"
+                  aria-label={proposal ? `Neue Regel: ${r.entry.comment || whenLabel(r.entry.when)}` : `Regel ${app.ruleNumbers.get(id) ?? ''}: ${app.ruleNames.get(id) ?? whenLabel(r.entry.when)}`}
                 >
                   {#each cols as c (c.key)}
                     <span class="td" class:diff={marked(g, id, c.aspect)} data-col={c.key}>
@@ -175,11 +176,19 @@
                 </button>
                 <span class="ends">
                   <!-- Its transactions on their own screen (Vincent, 2026-12-09: "Knopf mit Anzahl in jeder Zeile"); the back arrow returns here. -->
-                  <button class="btn count" data-testid="rule-count" aria-label="Umsätze von Regel {app.ruleNumbers.get(id) ?? ''}: {app.ruleCounts.get(id) ?? 0}" title="Umsätze ansehen" disabled={!!sel} onclick={() => (app.ruleTxOpen = id)}
-                    ><Icon name="list" /><span class="num">{app.ruleCounts.get(id) ?? 0}</span></button
-                  >
-                  <!-- While sorting the grip takes the trash icon's room, so the rows keep their width and their text its lines. -->
-                  {#if !sortable}
+                  {#if proposal}
+                    <!-- A proposal decides nothing yet: the count is what its condition matches (Vincent, 2026-12-10). -->
+                    <button class="btn count" data-testid="rule-count" aria-label="Umsätze der neuen Regel: {proposal.matches.length}" title="Umsätze ansehen" disabled={!!sel} onclick={() => (app.ruleTxOpen = proposal)}
+                      ><Icon name="list" /><span class="num">{proposal.matches.length}</span></button
+                    >
+                  {:else}
+                    <button class="btn count" data-testid="rule-count" aria-label="Umsätze von Regel {app.ruleNumbers.get(id) ?? ''}: {app.ruleCounts.get(id) ?? 0}" title="Umsätze ansehen" disabled={!!sel} onclick={() => (app.ruleTxOpen = id)}
+                      ><Icon name="list" /><span class="num">{app.ruleCounts.get(id) ?? 0}</span></button
+                    >
+                  {/if}
+                  <!-- While sorting the grip takes the trash icon's room, so the rows keep their width and their text its lines.
+                       A proposal has nothing to delete. -->
+                  {#if !sortable && !proposal}
                     <button class="icon-btn" aria-label="Regel löschen: {whenLabel(r.entry.when)}" title="Regel löschen" disabled={app.busy || !!sel} onclick={() => ondelete(id)}><Icon name="delete" /></button>
                   {:else}
                     <span class="spacer"></span>
