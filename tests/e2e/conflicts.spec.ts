@@ -100,7 +100,7 @@ test('"Regel" lists the rules that decide the selection: a tap opens one, the se
   await expect(list.getByTestId('listing-status')).toHaveText('Regeln auswählen.');
   await list.getByLabel('Alle markieren').check();
   await expect(list.getByTestId('listing-status')).toHaveText('Löschen entfernt 1 Regel; danach 4 ohne Kategorie.');
-  await list.getByRole('contentinfo').getByRole('button', { name: 'Löschen' }).click();
+  await list.getByRole('contentinfo').getByRole('button', { name: 'Löschen', exact: true }).click();
   await expect(list.getByText('Keine Regel entscheidet diese Umsätze.')).toBeVisible();
   await list.getByRole('button', { name: 'Zurück' }).click();
   await expect(page.getByTestId('selected-count')).toHaveText('4'); // the selection stays
@@ -110,7 +110,7 @@ test('"Regel" lists the rules that decide the selection: a tap opens one, the se
   // The editor deletes its rule too and comes back to the list.
   await (await barAction(page, 'Regel')).click();
   await rules.getByRole('button').first().click();
-  await editor.getByRole('button', { name: 'Löschen' }).click();
+  await editor.getByRole('button', { name: 'Löschen', exact: true }).click();
   await expect(editor).toBeHidden();
   await expect(list.getByText('Keine Regel entscheidet diese Umsätze.')).toBeVisible();
 });
@@ -131,7 +131,7 @@ test('"Manuell" sets the category by hand and deletes it, with what follows in t
   // Nothing set by hand yet: the search opens at once and "Löschen" is greyed out.
   await picker(page).getByLabel('Suche').fill('Haushalt');
   await picker(page).getByRole('button', { name: 'Neue Kategorie' }).click();
-  await expect(categoryDialog(page).getByRole('button', { name: 'Löschen' })).toBeDisabled();
+  await expect(categoryDialog(page).getByRole('button', { name: 'Löschen', exact: true })).toBeDisabled();
   await categoryDialog(page).getByRole('button', { name: 'Speichern' }).click();
   await expect(rows.filter({ hasText: 'Haushalt' })).toHaveCount(1);
 
@@ -141,7 +141,7 @@ test('"Manuell" sets the category by hand and deletes it, with what follows in t
   await expect(dialog.getByRole('heading', { level: 1 })).toHaveText('Manuell · 4 Umsätze');
   await picker(page).getByRole('button', { name: 'Zurück' }).click(); // they don't share one, so the search opened
   await expect(dialog.getByTestId('bulk-chosen')).toHaveText('Löschen: 1 manuell, danach 1 mit Regel.');
-  await dialog.getByRole('contentinfo').getByRole('button', { name: 'Löschen' }).click();
+  await dialog.getByRole('contentinfo').getByRole('button', { name: 'Löschen', exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId('selected-count')).toHaveCount(0);
   await expect(rows.filter({ hasText: 'Muster-AG' })).toHaveCount(4); // the rule decides again
@@ -160,8 +160,8 @@ test('"Virtuell" lists the selected ones entered by hand: Ändern for one, Lösc
   const rows = page.getByTestId('tx');
   await longPress(page, rows.filter({ hasText: 'Bargeld Kiosk' }).getByRole('button'));
   await rows.filter({ hasText: 'VISA' }).getByRole('button').click();
-  await expect(page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Löschen' })).toHaveCount(0);
-  await expect(page.getByRole('menuitem', { name: 'Löschen' })).toHaveCount(0);
+  await expect(page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Löschen', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'Löschen', exact: true })).toHaveCount(0);
   await (await barAction(page, 'Virtuell')).click();
   const list = page.getByRole('dialog', { name: /^Virtuell · / });
   await expect(list.getByRole('heading', { level: 1 })).toHaveText('Virtuell · 1 Umsatz'); // of the two selected
@@ -173,7 +173,7 @@ test('"Virtuell" lists the selected ones entered by hand: Ändern for one, Lösc
   await expect(edit.getByLabel('Verwendungszweck')).toHaveValue('Bargeld Kiosk');
   await edit.getByRole('button', { name: 'Schließen' }).click();
   await expect(list.getByTestId('listing-status')).toHaveText('Löschen entfernt 1 virtuellen Umsatz.');
-  await list.getByRole('contentinfo').getByRole('button', { name: 'Löschen' }).click();
+  await list.getByRole('contentinfo').getByRole('button', { name: 'Löschen', exact: true }).click();
   await expect(list.getByText('Keiner dieser Umsätze ist virtuell.')).toBeVisible();
   await list.getByRole('button', { name: 'Zurück' }).click();
   await expect(page.getByTestId('tx')).toHaveCount(5);

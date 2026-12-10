@@ -60,16 +60,19 @@ test('totals per category and period, derived from the bookings', async ({ page 
   // A category's bookings open on their own screen (Vincent, 2026-12-08); a manual category moves a booking at once.
   await rows.nth(1).getByRole('button').first().click();
   const screen = page.getByRole('dialog', { name: 'Wohnen' });
-  await expect(screen).toContainText('Ausgaben · Wohnen');
+  // The title names it, the box only its Oberkategorie (Vincent, 2026-12-10: not shown twice).
+  await expect(screen.getByTestId('stat-above')).toHaveText('1 Ausgaben');
+  await expect(screen.locator('.box').first()).not.toContainText('Wohnen');
   await longPress(page, screen.getByTestId('stat-tx').first().getByRole('button'));
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Manuell' }).click();
-  await picker(page).getByRole('button', { name: 'Ausgaben · Wohnen' }).click();
+  await picker(page).getByLabel('Suche').fill('Ausgaben > Wohnen');
+  await picker(page).getByLabel('Suche').press('Enter');
   await categoryDialog(page).getByRole('button', { name: 'Speichern' }).click();
   await expect(rows.nth(1)).toContainText('−8.400,40 €');
 
   // "Löschen" (Vincent's choice "Zuordnungen entfernen"): manual categories go, rules giving it are deleted; one step.
   await expect(screen.getByTestId('statcat-status')).toHaveText('Löschen entfernt 1 manuelle Zuordnung und 1 Regel.');
-  await screen.getByRole('button', { name: 'Löschen' }).click();
+  await screen.getByRole('button', { name: 'Löschen', exact: true }).click();
   await expect(screen).toBeHidden();
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('Ohne Kategorie');
@@ -494,7 +497,7 @@ test('a category that is gone leaves no gap: the ones after it move up, in the s
   const before = (await storeFiles(page))['log/handy.jsonl']!.trim().split('\n').length;
   await openCategory(page, '1.2.2');
   const screen = page.getByRole('dialog', { name: '1.2.2 Kino' });
-  await screen.getByRole('button', { name: 'Löschen' }).click();
+  await screen.getByRole('button', { name: 'Löschen', exact: true }).click();
   await expect(screen).toBeHidden();
   await page.getByRole('button', { name: 'Reihenfolge', exact: true }).click();
   // Its booking has no category now.
@@ -533,7 +536,7 @@ test('every category shows, also one without bookings in the period: the numbers
   await openCategory(page, '4');
   const screen = page.getByRole('dialog', { name: '4 Reisen' });
   await expect(screen.getByTestId('stat-tx')).toHaveCount(0);
-  await screen.getByRole('button', { name: 'Löschen' }).click();
+  await screen.getByRole('button', { name: 'Löschen', exact: true }).click();
   expect(await tree(page)).toEqual(['1 Wohnen', '2 Freizeit', '3 Mobilität', '4 Spenden', '5 Gehalt']);
 });
 
@@ -581,11 +584,14 @@ test('"Zusammenführen" of a node: a sub-category of the same Name meets its nam
   await page.getByRole('dialog', { name: '1.1 Wohnen' }).getByRole('button', { name: 'Zusammenführen' }).click();
   const picker = page.getByRole('dialog', { name: 'Zielkategorie wählen' });
   const merge = page.getByRole('dialog', { name: 'Zusammenführen' });
-  // A level without bookings of its own can be chosen: typed, or as the first row of its open level; the search finds it.
+  // A level without bookings of its own can be chosen: typed, or by its name in the boxes; the search finds it.
   await picker.getByRole('combobox').fill('Freizeit');
   await expect(picker.getByRole('list', { name: 'Kategorien' }).getByTestId('category-option').first()).toHaveText('1.2 Ausgaben · Freizeit');
   await picker.getByRole('combobox').fill('Ausgaben');
-  await expect(picker.getByRole('list', { name: 'Kategorien' }).getByTestId('category-option').first()).toHaveText('1 Ausgaben');
+  // A box above: the list doesn't repeat it, its name chooses it and its "›" opens it (Vincent, 2026-12-10).
+  await expect(picker.getByRole('group', { name: 'Ebene' }).getByRole('button', { name: '1 Ausgaben', exact: true })).toBeVisible();
+  await expect(picker.getByRole('group', { name: 'Ebene' }).getByRole('button', { name: 'Ebene öffnen: Ausgaben' })).toBeVisible();
+  await expect(picker.getByRole('list', { name: 'Kategorien' }).getByTestId('category-option').filter({ hasText: /^1 Ausgaben$/ })).toHaveCount(0);
   await picker.getByRole('combobox').press('Enter');
   await expect(merge.getByTestId('merge-target')).toContainText('1 Ausgaben');
   await expect(merge.getByTestId('merge-sub')).toHaveText(['Miete 1.1 Ausgaben · Miete neu', 'Strom 1.4 Ausgaben · Strom neu', 'Internet 1.3 Ausgaben · Internet']);
@@ -608,7 +614,7 @@ test('"Zusammenführen" of a node: a sub-category of the same Name meets its nam
   expect(await tree(page)).toEqual(ALL);
 });
 
-test('"Verschieben" offers an Oberkategorie that has sub-categories: typed, by its number, or as the first row of its open level', async ({ page }) => {
+test('"Verschieben" offers an Oberkategorie that has sub-categories: typed, by its number, or by its name in the boxes', async ({ page }) => {
   // Vincent, 2026-12-08: "Medien", made new for "Abos", was then not offered for "Internet", only "Ausgaben · Medien · Abos".
   await openTree(page, false);
   await page.getByRole('button', { name: 'Aufklappen: Ausgaben' }).click();
@@ -637,18 +643,22 @@ test('"Verschieben" offers an Oberkategorie that has sub-categories: typed, by i
   await move.getByTestId('move-parent').click();
   await field.fill('Ausgaben > Medien');
   await expect(picker.getByRole('button', { name: 'Neue Kategorie' })).toBeDisabled();
-  await expect(offers.first()).toHaveText('1.3 Ausgaben · Medien');
+  const levels = picker.getByRole('group', { name: 'Ebene' });
+  await expect(levels.getByRole('button', { name: '1.3 Medien', exact: true })).toBeVisible();
+  await expect(offers).toHaveText(['1.3.1 Ausgaben · Medien · Internet']);
   await field.fill('1.3');
   await expect(offers.first()).toHaveText('1.3 Ausgaben · Medien');
   await picker.getByRole('button', { name: 'Oberste Ebene' }).click();
   await expect(move.getByTestId('move-parent')).toContainText('Oberste Ebene');
-  // Opened through its chip, the level is the first row of its list.
+  // Through the boxes: its name chooses a level that has sub-categories (Vincent, 2026-12-10); "›" opens it, and the
+  // path above names the open level, nothing below repeats it.
   await move.getByTestId('move-parent').click();
-  const levels = picker.getByRole('group', { name: 'Ebene' });
-  await levels.getByRole('button', { name: /Ausgaben/ }).click();
-  await levels.getByRole('button', { name: /Medien/ }).click();
-  await expect(offers.first()).toHaveText('1.3 Ausgaben · Medien');
-  await offers.first().click();
+  await levels.getByRole('button', { name: 'Ebene öffnen: Ausgaben' }).click();
+  await levels.getByRole('button', { name: 'Ebene öffnen: Medien' }).click();
+  await expect(picker.getByTestId('category-path')).toHaveText(/Medien$/);
+  await expect(levels.getByRole('button', { name: /Medien/ })).toHaveCount(0);
+  await picker.getByTestId('category-path').getByRole('button', { name: 'Ausgaben' }).click();
+  await levels.getByRole('button', { name: '1.3 Medien', exact: true }).click();
   await expect(move.getByTestId('move-next')).toHaveText('1.3.2 Ausgaben · Medien · Kino');
   await move.getByRole('button', { name: 'Speichern' }).click();
   await expect(move).toBeHidden();

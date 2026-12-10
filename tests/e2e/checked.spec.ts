@@ -92,7 +92,7 @@ test('an open follow-up locks it and takes it back; "Erledigt" leaves it open', 
   await rows(page).nth(0).getByRole('button').click();
   await (await barAction(page, 'Nachverfolgen')).click();
   const form = page.getByRole('dialog', { name: /Nachverfolgen · 1/ });
-  await form.getByLabel('Notiz').fill('Beleg suchen');
+  await form.getByLabel('Notiz', { exact: true }).fill('Beleg suchen');
   await form.getByRole('button', { name: 'Speichern' }).click();
   await expect(check(page, 0)).toHaveAttribute('aria-label', 'Geprüft, gesperrt: Nachverfolgen offen');
   await expect(check(page, 0)).toHaveAttribute('aria-checked', 'false');

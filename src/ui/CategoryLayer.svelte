@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { App } from '../lib/app.svelte';
+  import type { App, SearchState } from '../lib/app.svelte';
   import CategorySearch from './CategorySearch.svelte';
   import Icon from './Icon.svelte';
   /**
@@ -8,10 +8,10 @@
    */
   let { app }: { app: App } = $props();
   const req = $derived(app.pickCategory!);
-  function pick(c: string | null, vorgang = false) {
+  function pick(c: string | null, vorgang = false, state?: SearchState) {
     const r = app.pickCategory;
     app.pickCategory = null;
-    if (r && (c || r.allowNone)) r.onpick(c, vorgang);
+    if (r && (c || r.allowNone)) r.onpick(c, vorgang, state);
   }
   const back = () => app.categoryUp?.() || (app.pickCategory = null);
 </script>
@@ -22,7 +22,7 @@
     <h1 id="catpick-title">{req.title ?? 'Kategorie wählen'}</h1>
   </header>
   <div class="content">
-    <CategorySearch {app} current={req.current} allowNone={!!req.allowNone} noneLabel={req.noneLabel} archived={!!req.archived} allowNew={req.allowNew ?? true} levels={!!req.levels} vorgang={!!req.vorgang} onpick={pick} />
+    <CategorySearch {app} current={req.current} allowNone={!!req.allowNone} noneLabel={req.noneLabel} archived={!!req.archived} allowNew={req.allowNew ?? true} levels={!!req.levels} vorgang={!!req.vorgang} resume={req.resume} onpick={pick} />
   </div>
 </div>
 
