@@ -157,7 +157,7 @@ test('Kommentar: a symbol per source; its filter narrows by source and ticked no
     await rows.nth(i).getByRole('button').click();
     await (await barAction(page, 'Nachverfolgen')).click();
     const form = page.getByRole('dialog', { name: /Nachverfolgen · 1/ });
-    await form.getByLabel('Notiz').fill(text);
+    await form.getByLabel('Notiz', { exact: true }).fill(text);
     await form.getByRole('button', { name: 'Speichern' }).click();
     await expect(form).toBeHidden();
   };
@@ -170,7 +170,7 @@ test('Kommentar: a symbol per source; its filter narrows by source and ticked no
   await page.getByRole('dialog', { name: 'Kategorie wählen' }).getByLabel('Suche').fill('#Wohnen');
   await page.getByRole('dialog', { name: 'Kategorie wählen' }).getByLabel('Suche').press('Enter');
   const manual = page.getByRole('dialog', { name: /^Manuell · / });
-  await manual.getByLabel('Kommentar').fill('Vertrag');
+  await manual.getByLabel('Kommentar', { exact: true }).fill('Vertrag');
   await manual.getByRole('button', { name: 'Speichern' }).click();
   await expect(manual).toBeHidden();
   const note = rows.nth(4).locator('[data-col="comment"]');

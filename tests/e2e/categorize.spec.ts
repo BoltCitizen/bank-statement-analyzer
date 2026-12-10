@@ -116,8 +116,8 @@ test('Kommentar and Nachverfolgen go with the category, as one step', async ({ p
   await picker(page).getByLabel('Suche').press('Enter');
   // Kategorie, Kommentar, Nachverfolgen: the same order as in the rule editor (Vincent, 2026-12-07).
   await expect(dialog.getByRole('region', { name: 'Kategorie' }).locator('[data-testid="category-field"], input')).toHaveCount(3);
-  await dialog.getByLabel('Kommentar').fill('Kaution');
-  await dialog.getByLabel('Nachverfolgen').fill('Beleg suchen');
+  await dialog.getByLabel('Kommentar', { exact: true }).fill('Kaution');
+  await dialog.getByLabel('Nachverfolgen', { exact: true }).fill('Beleg suchen');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(dialog).toBeHidden();
   await expect(rows.nth(1)).toContainText('Wohnen');
@@ -180,7 +180,7 @@ test('a manual Kommentar can be emptied, "Verschiedene" keep their own, and Lös
   await expect(rows.nth(1)).not.toContainText('Kaution');
   // Löschen takes the Kommentar with the category: set again by hand, the old one doesn't come back.
   await manuell(2);
-  await dialog.getByRole('button', { name: 'Löschen' }).click();
+  await dialog.getByRole('button', { name: 'Löschen', exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(rows.nth(2)).not.toContainText('Nebenkosten');
   await manuell(2);
@@ -203,7 +203,7 @@ async function followUpOn(page: Page, note: string, ...n: number[]) {
   for (const i of n.slice(1)) await rows.nth(i).getByRole('button').click();
   await (await barAction(page, 'Nachverfolgen')).click();
   const form = page.getByRole('dialog', { name: /^Nachverfolgen · / });
-  await form.getByLabel('Notiz').fill(note);
+  await form.getByLabel('Notiz', { exact: true }).fill(note);
   await form.getByRole('button', { name: 'Speichern' }).click();
   await expect(form).toBeHidden();
 }
@@ -214,7 +214,7 @@ test('Nachverfolgen in Manuell shows theirs; emptied it goes like "Erledigt"; "V
   const dialog = categoryDialog(page);
   const pick = picker(page);
   const field = dialog.getByRole('textbox', { name: 'Nachverfolgen' });
-  const trash = dialog.getByRole('button', { name: 'Nachverfolgen bei allen löschen' });
+  const trash = dialog.getByRole('button', { name: 'Nachverfolgen löschen' });
   const manuell = async (...n: number[]) => {
     await longPress(page, rows.nth(n[0]!).getByRole('button'));
     for (const i of n.slice(1)) await rows.nth(i).getByRole('button').click();
@@ -237,8 +237,10 @@ test('Nachverfolgen in Manuell shows theirs; emptied it goes like "Erledigt"; "V
   await manuell(1, 2);
   await wohnen();
   await expect(field).toHaveValue('Beleg suchen');
-  await expect(trash).toHaveCount(0);
-  await field.fill('');
+  // The trash icon empties the whole field (Vincent, 2026-12-10), as deleting its text does.
+  await trash.click();
+  await expect(field).toHaveValue('');
+  await expect(trash).toBeDisabled();
   await save();
   await expect(rows.nth(1)).toContainText('Wohnen');
   await expect(flagged).toHaveCount(1);
@@ -252,7 +254,9 @@ test('Nachverfolgen in Manuell shows theirs; emptied it goes like "Erledigt"; "V
   await wohnen();
   await expect(field).toHaveValue('');
   await expect(field).toHaveAttribute('placeholder', 'Verschiedene');
-  await expect(dialog.getByRole('button', { name: 'Kommentar bei allen löschen' })).toHaveCount(0); // theirs are the same: none
+  // The trash icon is always there (Vincent, 2026-12-10), greyed out while there is nothing to delete.
+  await expect(dialog.getByRole('button', { name: 'Kommentar löschen' })).toBeDisabled(); // theirs are the same: none
+  await expect(trash).toBeEnabled();
   await save();
   await expect(rows.nth(2)).toContainText('Wohnen');
   await expect(rows.nth(2)).toContainText('Beleg suchen');
@@ -266,7 +270,7 @@ test('Nachverfolgen in Manuell shows theirs; emptied it goes like "Erledigt"; "V
   await trash.click();
   await expect(field).toBeFocused();
   await expect(field).toHaveAttribute('placeholder', 'optional');
-  await expect(trash).toHaveCount(0);
+  await expect(trash).toBeDisabled(); // nothing left to delete
   await save();
   await expect(flagged).toHaveCount(1);
   await expect(rows.nth(2)).toContainText('Wohnen');
@@ -286,7 +290,7 @@ test('Nachverfolgen in Manuell shows theirs; emptied it goes like "Erledigt"; "V
   await rows.nth(2).getByRole('button').click();
   await (await barAction(page, 'Nachverfolgen')).click();
   const form = page.getByRole('dialog', { name: /^Nachverfolgen · / });
-  await expect(form.getByLabel('Notiz')).toHaveAttribute('placeholder', 'Verschiedene');
+  await expect(form.getByLabel('Notiz', { exact: true })).toHaveAttribute('placeholder', 'Verschiedene');
 });
 
 test('a new rule from transactions with Nachverfolgen: "Nachverfolgen der Ausgewählten", emptied it goes with the rule', async ({ page }) => {
@@ -330,7 +334,7 @@ test('a new rule from transactions with Nachverfolgen: "Nachverfolgen der Ausgew
   await ruleFrom(1, 2);
   await expect(selected).toHaveValue('');
   await expect(selected).toHaveAttribute('placeholder', 'Verschiedene');
-  await expect(editor.getByRole('button', { name: 'Nachverfolgen der Ausgewählten bei allen löschen' })).toBeVisible();
+  await expect(editor.getByRole('button', { name: 'Nachverfolgen der Ausgewählten löschen' })).toBeEnabled();
   await editor.getByTestId('category-field').click();
   await picker(page).getByLabel('Suche').fill('#Wohnen');
   await picker(page).getByLabel('Suche').press('Enter');
@@ -358,8 +362,11 @@ test('a typo never creates a category: "Meintest du …?" comes first; "Ohne" cl
   await expect(dialog.getByTestId('category-value')).toHaveText('Karte');
   await dialog.getByTestId('category-field').click();
   await pick.getByLabel('Suche').fill('Kaarte');
-  await expect(pick.getByTestId('meintest-du')).toContainText('Karte');
-  await pick.getByTestId('meintest-du').getByRole('button', { name: 'Karte' }).click();
+  // On the top level the near miss is a box above: "Meintest du" below never repeats it (Vincent, 2026-12-10).
+  const karte = pick.getByRole('group', { name: 'Ebene' }).getByRole('button', { name: /^\d+ Karte$/ });
+  await expect(karte).toHaveCount(1);
+  await expect(pick.getByTestId('meintest-du')).toHaveCount(0);
+  await karte.click();
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(dialog).toBeHidden();
   await expect(row).toContainText('Karte');
@@ -379,6 +386,84 @@ test('a typo never creates a category: "Meintest du …?" comes first; "Ohne" cl
   await expect(dialog.getByTestId('category-value')).toHaveText('Ohne');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(row).not.toContainText('Karte');
+});
+
+test('a leaf box chooses by its name and opens by its "›"; after choosing, back returns to "Kategorie wählen" as it was left, once (Vincent, 2026-12-10)', async ({ page }) => {
+  const rows = page.getByTestId('tx');
+  const dialog = categoryDialog(page);
+  const pick = picker(page);
+  const search = pick.getByLabel('Suche');
+  const level = pick.getByRole('group', { name: 'Ebene' });
+  await longPress(page, rows.nth(1).getByRole('button'));
+  await bar(page).getByRole('button', { name: 'Manuell' }).click();
+  await search.fill('Ausgaben > Wohnen > Miete');
+  await pick.getByRole('button', { name: 'Neue Kategorie' }).click();
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+
+  await longPress(page, rows.nth(2).getByRole('button'));
+  await bar(page).getByRole('button', { name: 'Manuell' }).click();
+  await level.getByRole('button', { name: 'Ausgaben ›' }).click(); // only a level: a tap opens it
+  await level.getByRole('button', { name: 'Wohnen ›' }).click();
+  await level.getByRole('button', { name: '1.1.1 Miete', exact: true }).click(); // a leaf: its name chooses it
+  await expect(pick).toBeHidden();
+  await expect(dialog.getByTestId('category-value')).toHaveText('Ausgaben · Wohnen · Miete');
+  await dialog.getByLabel('Kommentar', { exact: true }).fill('Juli');
+  // Back: "Kategorie wählen" where it was left; its "›" opens the leaf, so a new one goes below it.
+  await page.goBack();
+  await expect(pick.getByTestId('category-path')).toHaveText(/Alle\s*›\s*Ausgaben\s*›\s*Wohnen$/);
+  await expect(level.getByRole('button', { name: '1.1.1 Miete', exact: true }).locator('..')).toHaveClass(/selected/);
+  await level.getByRole('button', { name: 'Ebene öffnen: Miete' }).click();
+  await search.fill('Nebenkosten');
+  await expect(pick.getByTestId('new-category')).toHaveText('Ausgaben · Wohnen · Miete · Nebenkosten');
+  await pick.getByRole('button', { name: 'Neue Kategorie' }).click();
+  await expect(dialog.getByTestId('category-value')).toHaveText('Ausgaben · Wohnen · Miete · Nebenkosten');
+  await expect(dialog.getByLabel('Kommentar', { exact: true })).toHaveValue('Juli'); // the form keeps what was typed
+  // Back again: the picker with its text; left without choosing, the next back closes the dialog.
+  await page.goBack();
+  await expect(search).toHaveValue('Nebenkosten');
+  await pick.getByTestId('category-path').getByRole('button', { name: 'Alle' }).click();
+  await pick.getByRole('button', { name: 'Zurück' }).click();
+  await expect(pick).toBeHidden();
+  await expect(dialog.getByTestId('category-value')).toHaveText('Ausgaben · Wohnen · Miete · Nebenkosten');
+  await page.goBack();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(rows.nth(2)).not.toContainText('Nebenkosten');
+});
+
+test('"Manuell" and the rule editor never choose a level with sub-categories, unless only Vorgänge lie below it (Vincent, 2026-12-10)', async ({ page }) => {
+  const rows = page.getByTestId('tx');
+  const dialog = categoryDialog(page);
+  const pick = picker(page);
+  const search = pick.getByLabel('Suche');
+  const level = pick.getByRole('group', { name: 'Ebene' });
+  const choose = async (row: number, path: string, button = 'Neue Kategorie') => {
+    await longPress(page, rows.nth(row).getByRole('button'));
+    await bar(page).getByRole('button', { name: 'Manuell' }).click();
+    await search.fill(path);
+    await pick.getByRole('button', { name: button }).click();
+    await dialog.getByRole('button', { name: 'Speichern' }).click();
+    await expect(dialog).toBeHidden();
+  };
+  await choose(1, 'Ausgaben > Wohnen');
+  await choose(2, 'Ausgaben > Wohnen > Strom');
+  await choose(3, 'Ausgaben > Urlaub');
+  await choose(4, 'Ausgaben > Urlaub > Teneriffa', 'Neuer Vorgang');
+
+  await longPress(page, rows.nth(0).getByRole('button'));
+  await bar(page).getByRole('button', { name: 'Manuell' }).click();
+  await level.getByRole('button', { name: 'Ausgaben ›' }).click();
+  // "Wohnen" has a sub-category: its box only opens it. "Urlaub" has only a Vorgang below: its name chooses it.
+  await expect(level.getByRole('button', { name: '1.1 Wohnen ›' })).toBeVisible();
+  await expect(level.getByRole('button', { name: 'Ebene öffnen: Wohnen' })).toHaveCount(0);
+  await expect(level.getByRole('button', { name: 'Ebene öffnen: Urlaub' })).toBeVisible();
+  // Typed, it is no "Neue Kategorie" and not in the list; the line under the buttons says why.
+  await search.fill('Wohnen');
+  await expect(pick.getByRole('button', { name: 'Neue Kategorie' })).toBeDisabled();
+  await expect(pick.getByTestId('node-why')).toHaveText('„Wohnen“ hat Unterkategorien: › öffnet sie.');
+  await expect(pick.getByTestId('category-option').filter({ hasText: /Wohnen$/ })).toHaveCount(0);
+  await search.fill('');
+  await level.getByRole('button', { name: '1.2 Urlaub', exact: true }).click();
+  await expect(dialog.getByTestId('category-value')).toHaveText('Ausgaben · Urlaub');
 });
 
 test('the back gesture closes the picker, then the dialog, without a change', async ({ page }) => {
@@ -415,14 +500,22 @@ test('names keep case and spaces; a number chooses a category; new ones get the 
   await expect(rows.nth(2)).toContainText('Ausgaben · BVE');
 
   // Every category shows its number, fixed when it was first saved: the next free one on its level; "1.1" and Enter
-  // choose it. Nothing typed: the list in the order of the numbers.
+  // choose it. Nothing typed: no list, only the boxes in the order of the numbers (Vincent, 2026-12-10).
   await longPress(page, rows.nth(3).getByRole('button'));
   await bar(page).getByRole('button', { name: 'Manuell' }).click();
   const list = pick.getByRole('list', { name: 'Kategorien' });
-  await expect(list.getByTestId('category-option')).toHaveText(['1.1 Freizeit · Sport & Gesundheit', '2.1 Ausgaben · BVE']);
+  await expect(list).toHaveCount(0);
+  await expect(pick.getByRole('group', { name: 'Ebene' }).getByRole('button')).toHaveText(['1 Freizeit ›', '2 Ausgaben ›']);
+  // With the first character the list comes, without what the boxes show.
+  await search.fill('Aus');
+  await expect(list.getByTestId('category-option')).toHaveText(['2.1 Ausgaben · BVE']);
+  await expect(pick.getByRole('group', { name: 'Ebene' }).getByRole('button')).toHaveText(['2 Ausgaben ›']);
   // The old hyphenated spelling is the same category, not a new one.
   await search.fill('freizeit > sport-&-gesundheit');
   await expect(pick.getByRole('button', { name: 'Neue Kategorie' })).toBeDisabled();
+  // A near miss that is no box stays "Meintest du …?" below.
+  await search.fill('Ausgaben > BVR');
+  await expect(pick.getByTestId('meintest-du')).toContainText('Ausgaben · BVE');
   await search.fill('7');
   await expect(list).toHaveText('Keine Kategorie hat die Nummer 7.');
   await expect(pick.getByRole('button', { name: 'Neue Kategorie' })).toBeDisabled();
@@ -462,11 +555,12 @@ test('"›" opens a found category as the level, so a new one or a Vorgang goes 
   await expect(pick.getByTestId('new-category')).toHaveText('Falsch');
   await expect(pick.getByTestId('new-vorgang')).toBeDisabled();
   await expect(pick.getByTestId('new-vorgang-why')).toHaveText('Vorgang nur unter einer Oberkategorie: › öffnet sie.');
-  // "›" opens the found one as the level, a leaf too; it heads its list and can still be chosen.
+  // "›" opens the found one as the level, a leaf too; the path shows it, nothing below repeats it (Vincent, 2026-12-10).
   await found.getByRole('button', { name: 'Ebene öffnen: Nats' }).click();
   await expect(pick.getByTestId('category-path')).toHaveText(/Alle\s*›\s*Ausgaben\s*›\s*Falsches Konto\s*›\s*Nats/);
   await expect(search).toHaveValue('');
-  await expect(pick.locator('#cs-options li').first()).toContainText('Ausgaben · Falsches Konto · Nats');
+  await expect(pick.locator('#cs-options')).toHaveCount(0);
+  await expect(pick.getByRole('group', { name: 'Ebene' })).toHaveCount(0);
   await search.fill('Ikea Dezember');
   await expect(pick.getByTestId('new-category')).toHaveText('Ausgaben · Falsches Konto · Nats · Ikea Dezember');
   await expect(pick.getByTestId('new-vorgang-why')).toHaveCount(0);

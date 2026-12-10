@@ -3,7 +3,7 @@
   import { KEY, primary } from '../lib/shortcuts';
   import Mn from './Mn.svelte';
   import Icon from './Icon.svelte';
-  import { onMount } from 'svelte';
+  import NoteField from './NoteField.svelte';
   import type { App } from '../lib/app.svelte';
   import { sharedValue } from '../lib/followups';
   /** "Nachverfolgen" for the selected transactions: one note for all of them. */
@@ -15,12 +15,11 @@
   const shared = $derived(sharedValue(ids.map((id) => app.followUps.get(id))));
   const open = $derived(ids.filter((id) => app.followUps.has(id)).length);
   let note = $state('');
+  let mixed = $state(false);
   $effect(() => {
     note = shared ?? '';
+    mixed = shared === undefined;
   });
-  // The note field has the keyboard at once (Vincent, 2026-12-08: "soll das Feld mit Notiz gleich aktiv sein").
-  let input = $state<HTMLInputElement>();
-  onMount(() => input?.focus());
   // Only the note, like the Python app (Vincent, 2026-12-07); a date already set on a transaction is kept.
   const save = () => note.trim() && app.setFollowUpMany(ids, note);
 </script>
@@ -33,7 +32,8 @@
   <div class="content">
     <section class="box">
       {#if open}<p class="muted">{open} davon {open === 1 ? 'hat' : 'haben'} schon eine offene Nachverfolgung.</p>{/if}
-      <label class="field"><span>Notiz</span><input bind:this={input} bind:value={note} autocomplete="off" placeholder={shared === undefined ? 'Verschiedene' : undefined} onkeydown={(e) => e.key === 'Enter' && save()} /></label>
+      <!-- The note field has the keyboard at once (Vincent, 2026-12-08: "soll das Feld mit Notiz gleich aktiv sein"). -->
+      <NoteField label="Notiz" bind:value={note} bind:mixed required focus onenter={save} />
     </section>
   </div>
   <DialogFooter status={note.trim() ? '' : 'Notiz fehlt.'}>

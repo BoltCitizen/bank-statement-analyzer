@@ -16,8 +16,8 @@ test('follow-up from the selection; the details only show it; the filter shows o
   await longPress(page, row.getByRole('button'));
   await (await barAction(page, 'Nachverfolgen')).click();
   const form = page.getByRole('dialog', { name: /Nachverfolgen · 1/ });
-  await expect(form.getByLabel('Notiz')).toBeFocused(); // ready to type (Vincent, 2026-12-08)
-  await form.getByLabel('Notiz').fill('Beleg suchen');
+  await expect(form.getByLabel('Notiz', { exact: true })).toBeFocused(); // ready to type (Vincent, 2026-12-08)
+  await form.getByLabel('Notiz', { exact: true }).fill('Beleg suchen');
   await form.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByTestId('tx').filter({ has: page.getByRole('img', { name: 'Nachverfolgen' }) })).toContainText('Beleg suchen');
 
@@ -107,7 +107,7 @@ test('a tap selects hand-entered transactions to delete them in the list "Virtue
   await expect(page.getByRole('dialog', { name: 'Umsatz', exact: true })).toContainText('Bargeld Kiosk');
   await page.getByRole('dialog', { name: 'Umsatz', exact: true }).getByRole('button', { name: 'Schließen' }).click();
   await expect(list.getByTestId('listing-tx').getByRole('button')).toHaveAttribute('aria-pressed', 'true'); // still marked
-  await list.getByRole('contentinfo').getByRole('button', { name: 'Löschen' }).click();
+  await list.getByRole('contentinfo').getByRole('button', { name: 'Löschen', exact: true }).click();
   await list.getByRole('button', { name: 'Zurück' }).click();
   await expect(page.getByTestId('tx')).toHaveCount(5);
   await page.getByRole('button', { name: 'Rückgängig' }).click();
@@ -121,7 +121,7 @@ test('"Nachverfolgen" in the selection bar sets one note for all selected; Erled
   await rows.nth(2).getByRole('button').click();
   await (await barAction(page, 'Nachverfolgen')).click();
   const layer = page.getByRole('dialog', { name: /Nachverfolgen · 2/ });
-  await layer.getByLabel('Notiz').fill('Beleg prüfen');
+  await layer.getByLabel('Notiz', { exact: true }).fill('Beleg prüfen');
   await layer.getByRole('button', { name: 'Speichern' }).click();
   await expect(layer).toBeHidden();
   await expect(rows.filter({ has: page.getByRole('img', { name: 'Nachverfolgen' }) })).toHaveCount(2);

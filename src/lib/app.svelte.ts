@@ -39,6 +39,12 @@ export interface ImportResult {
   duplicateFile: boolean;
 }
 
+/** Where "Kategorie wählen" was left: the open level and the text typed below it. */
+export interface SearchState {
+  node: string[];
+  text: string;
+}
+
 export type Phase = 'loading' | 'unsupported' | 'pick' | 'permission' | 'device' | 'ready';
 export type View = 'start' | 'categorize' | 'rules' | 'stats' | 'settings';
 const VIEWS: readonly string[] = ['start', 'categorize', 'rules', 'stats', 'settings'] satisfies View[];
@@ -92,11 +98,17 @@ export class App {
   pickingMany = $state.raw<string[] | null>(null);
   /**
    * The category search as its own screen for a form (rule editor): what is set now and who takes the pick. With vorgang
-   * it offers "Neuer Vorgang", and onpick learns that the new category is to be an open Vorgang.
+   * it offers "Neuer Vorgang", and onpick learns that the new category is to be an open Vorgang. resume opens it where it
+   * was left; onpick gets that place too.
    */
-  pickCategory = $state.raw<{ current: string | null | undefined; allowNone?: boolean; noneLabel?: string; title?: string; archived?: boolean; allowNew?: boolean; levels?: boolean; vorgang?: boolean; onpick: (category: string | null, vorgang?: boolean) => void } | null>(null);
+  pickCategory = $state.raw<{ current: string | null | undefined; allowNone?: boolean; noneLabel?: string; title?: string; archived?: boolean; allowNew?: boolean; levels?: boolean; vorgang?: boolean; resume?: SearchState; onpick: (category: string | null, vorgang?: boolean, state?: SearchState) => void } | null>(null);
   /** Set by the open category search: goes up one level, false at the top (the back gesture then closes it). */
   categoryUp: (() => boolean) | null = null;
+  /**
+   * Set by the "Manuell" dialog: after a category was chosen, the back gesture goes back to "Kategorie wählen" once, as
+   * it was left (Vincent, 2026-12-10); false when it has nowhere to go back to (the gesture then closes the dialog).
+   */
+  manualBack: (() => boolean) | null = null;
   /** The rule editor's "Bedingung ändern" is open as its own screen (for the back gesture). */
   editingChip = $state(false);
   /** Transactions a follow-up is being set for (the "Nachverfolgen" layer from the selection). */

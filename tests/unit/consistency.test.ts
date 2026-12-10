@@ -21,10 +21,12 @@ describe('consistency', () => {
   });
 
   it('a text field for several transactions is one component: what they share, emptied takes it away, "Verschiedene" (Vincent, 2026-12-09)', () => {
+    // Every Kommentar and Nachverfolgen field, with its trash icon (Vincent, 2026-12-10): Manuell, the rule editor, the
+    // bar's "Nachverfolgen" dialog and "Virtuell".
     const users = files.filter((f) => f.src.includes('<NoteField')).map((f) => f.name).sort();
-    expect(users).toEqual(['CategoryFields.svelte', 'RuleEditor.svelte']);
-    // Only the bar's own "Nachverfolgen" dialog shows "Verschiedene" without it: it has "Erledigt" for taking them away.
-    expect(files.filter((f) => f.src.includes("'Verschiedene'")).map((f) => f.name).sort()).toEqual(['FollowUpForm.svelte', 'NoteField.svelte']);
+    expect(users).toEqual(['CategoryFields.svelte', 'FollowUpForm.svelte', 'RuleEditor.svelte', 'VirtualForm.svelte']);
+    expect(files.filter((f) => f.src.includes("'Verschiedene'")).map((f) => f.name).sort()).toEqual(['NoteField.svelte']);
+    expect(files.filter((f) => /<span>(Kommentar|Nachverfolgen|Notiz)<\/span>\s*<input/.test(f.src)).map((f) => f.name)).toEqual([]);
   });
 
   it('one rule table: in Regeln, the selection\'s list "Regel" and Bereinigen (Vincent, 2026-12-09)', () => {
