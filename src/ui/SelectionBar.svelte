@@ -50,7 +50,7 @@
     pressed?: boolean;
   }
   // "Geprüft" (Vincent, 2026-12-08): checks the marked ones, or takes the checks back when all are checked; its symbol
-  // shows which, like a row's. Greyed out when an open follow-up locks every one of them.
+  // shows which, like a row's. Greyed out when none of them can be checked (an open follow-up, or no category).
   const turnsOn = $derived(app.checkTurnsOn(ids));
   // Every action of this list, most used first; "Details" among the phone's first three, as a tap only marks (Vincent,
   // 2026-12-08). The set depends on the list only, never on what is selected (an

@@ -279,13 +279,11 @@ describe('An Bildschirm anpassen', () => {
 
 
 describe('"Geprüft" (Vincent, 2026-12-08)', () => {
-  it('filters by Ja / Nein; a row kept by the list passes that filter until it changes', () => {
+  it('filters by Ja / Nein, together with the other filters', () => {
     const v = setFilter(DEFAULT_VIEW, 'checked', { kind: 'choice', values: ['Nein'], none: false });
     expect(ids(applyView(rows, v, ctx))).toEqual(['c', 'b', 'd']);
-    expect(ids(applyView(rows, v, ctx, v.filters, { key: 'checked', ids: new Set(['a']) }))).toEqual(['c', 'b', 'a', 'd']);
-    // Only that column's filter: the others still apply.
     const both = setFilter(v, 'amount', { kind: 'amount', sign: 'pos', min: null, max: null });
-    expect(ids(applyView(rows, both, ctx, both.filters, { key: 'checked', ids: new Set(['a']) }))).toEqual(['b']);
+    expect(ids(applyView(rows, both, ctx))).toEqual(['b']);
   });
 
   it('is the first column, shown on the laptop and the phone', () => {

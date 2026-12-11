@@ -7,9 +7,14 @@ import { barAction, deviceLine, openWith, storeFiles } from './helpers';
  * "Manuell". One tap on the row's symbol checks that row only; several at once through the bar; the column filters.
  */
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
+const rule = (seq: number, id: string, when: string, category: string, pos: number) =>
+  JSON.stringify({ id: `handy:${seq}`, device: 'handy', seq, ts: `2026-01-01T10:00:0${seq}.000Z`, action: `handy:${seq}`, type: 'rule', rule: id, when, category, comment: '', pos }) + '\n';
+const RENT = rule(2, 'r_rent', 'verwendungszweck contains "Contract"', 'Wohnen', 0);
+// Only a transaction with a category can be checked (Vincent, 2026-12-11): these two rules give all five one.
+const RULES = RENT + rule(3, 'r_card', 'verwendungszweck contains "VISA"', 'Ausgaben · Karte', 1);
 
-async function start(page: Page) {
-  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
+async function start(page: Page, log = RULES) {
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + log }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
   await expect(page.getByTestId('tx')).toHaveCount(5);
 }
@@ -31,8 +36,8 @@ test('a tap on the symbol checks just that row and never marks it; again takes i
   await expect(rows(page).nth(1).getByRole('button')).toHaveAttribute('aria-pressed', 'false'); // not marked
   await expect(page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' })).toHaveCount(0);
   expect(await rows(page).nth(1).boundingBox()).toEqual(before); // nothing moves
-  // The line names the category it was checked with (none yet).
-  expect((await checkLines(page)).map(({ tx, checked, category }) => ({ tx: typeof tx, checked, category }))).toEqual([{ tx: 'string', checked: true, category: null }]);
+  // The line names the category it was checked with.
+  expect((await checkLines(page)).map(({ tx, checked, category }) => ({ tx: typeof tx, checked, category }))).toEqual([{ tx: 'string', checked: true, category: 'Wohnen' }]);
 
   await check(page, 1).click();
   await expect(check(page, 1)).toHaveAttribute('aria-checked', 'false');
@@ -45,7 +50,8 @@ test('a tap on the symbol checks just that row and never marks it; again takes i
   await expect.poll(async () => (await checkLines(page)).length).toBe(5); // on, off (taken back by Rückgängig), 3 × on
 });
 
-test('the filter "Nein" keeps a row checked in it until the filter changes or the view is left', async ({ page }) => {
+test('the filter "Nein" takes a row checked in it away at once; Rückgängig brings it back', async ({ page }) => {
+  // Vincent, 2026-12-11: his choice over keeping it until it is scrolled out or the view is left.
   await start(page);
   await check(page, 0).click();
   await page.getByRole('button', { name: 'Filter Geprüft' }).click();
@@ -55,15 +61,25 @@ test('the filter "Nein" keeps a row checked in it until the filter changes or th
   await filter.getByRole('button', { name: 'Schließen' }).click();
   await expect(rows(page)).toHaveCount(4);
   await expect(page.getByTestId('filter-chip')).toHaveText(['Geprüft: Nein']);
-  const second = await rows(page).nth(1).boundingBox();
+  const second = await rows(page).nth(1).textContent();
   await check(page, 0).click();
-  await expect(check(page, 0)).toHaveAttribute('aria-checked', 'true');
-  await expect(rows(page)).toHaveCount(4); // stays where it is
-  expect(await rows(page).nth(1).boundingBox()).toEqual(second);
-  const nav = page.getByRole('navigation', { name: 'Ansichten' });
-  await nav.getByRole('button', { name: 'Regeln' }).click();
-  await nav.getByRole('button', { name: 'Umsätze' }).click();
-  await expect(rows(page)).toHaveCount(3); // gone once the view was left
+  await expect(rows(page)).toHaveCount(3); // gone at once
+  await expect(rows(page).nth(0)).toHaveText(second!);
+  await expect(rows(page).getByRole('checkbox', { checked: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(rows(page)).toHaveCount(4);
+
+  // On the PC F checks the focused row; the focus goes on to the row now in its place.
+  if (test.info().project.name !== 'laptop') return;
+  const third = await rows(page).nth(1).textContent();
+  await rows(page).nth(0).getByRole('button').focus();
+  await page.keyboard.press('f');
+  await expect(rows(page)).toHaveCount(3);
+  await expect(rows(page).nth(0).getByRole('button')).toBeFocused();
+  await expect(rows(page).nth(0)).toHaveText(third!);
+  await page.keyboard.press('f');
+  await expect(rows(page)).toHaveCount(2);
+  await expect(rows(page).nth(0).getByRole('button')).toBeFocused();
 });
 
 test('the bar checks the marked ones, and takes the checks back when all are checked', async ({ page }) => {
@@ -115,7 +131,7 @@ test('it holds for the category it was checked with: another one rests, the deta
   await rows(page).nth(4).getByRole('button').click();
   await (await barAction(page, 'Manuell')).click();
   const picker = page.getByRole('dialog', { name: 'Kategorie wählen' });
-  await picker.getByLabel('Suche').fill('Wohnen');
+  await picker.getByLabel('Suche').fill('Urlaub');
   await picker.getByRole('button', { name: 'Neue Kategorie' }).click();
   await page.getByRole('dialog', { name: /^Manuell · / }).getByRole('button', { name: 'Speichern' }).click();
   await expect(check(page, 4)).toHaveAttribute('aria-label', 'Geprüft, ruht: Kategorie geändert');
@@ -124,13 +140,37 @@ test('it holds for the category it was checked with: another one rests, the deta
   await rows(page).nth(4).getByRole('button').click();
   await (await barAction(page, 'Details')).click();
   const details = page.getByRole('dialog', { name: 'Umsatz' });
-  await expect(details.getByTestId('checked')).toHaveText('ruht, geprüft war ohne Kategorie');
+  await expect(details.getByTestId('checked')).toHaveText('ruht, geprüft war „Wohnen“');
   await details.getByRole('button', { name: 'Schließen' }).click();
   await page.keyboard.press('Escape'); // ends the selection
 
   await check(page, 4).click(); // checked again, with the category it has now
   await expect(check(page, 4)).toHaveAttribute('aria-checked', 'true');
-  expect((await checkLines(page)).at(-1)).toMatchObject({ checked: true, category: 'Wohnen' });
+  expect((await checkLines(page)).at(-1)).toMatchObject({ checked: true, category: 'Urlaub' });
+});
+
+test('a row without a category can\'t be checked: greyed out, the bar and F leave it out', async ({ page }) => {
+  // Vincent, 2026-12-11: "Unkategorisierte dürfen nicht validiert werden können". The card payment (first) has none.
+  await start(page, RENT);
+  await expect(check(page, 0)).toHaveAttribute('aria-label', 'Geprüft, gesperrt: ohne Kategorie');
+  await expect(check(page, 0)).toHaveAttribute('aria-disabled', 'true');
+  await check(page, 0).click({ force: true }); // nothing happens
+  await expect(check(page, 0)).toHaveAttribute('aria-checked', 'false');
+  // The bar is greyed out when none of the marked ones has a category …
+  await rows(page).nth(0).getByRole('button').click();
+  await expect(await barAction(page, 'Geprüft')).toBeDisabled();
+  if (await page.getByRole('menu').count()) await page.keyboard.press('Escape'); // the phone's "Mehr"
+  // … and with one that has, checks only that one.
+  await rows(page).nth(1).getByRole('button').click();
+  await (await barAction(page, 'Geprüft')).click();
+  await expect(check(page, 1)).toHaveAttribute('aria-checked', 'true');
+  await expect(check(page, 0)).toHaveAttribute('aria-checked', 'false');
+  expect(await checkLines(page)).toHaveLength(1);
+  if (test.info().project.name !== 'laptop') return;
+  await rows(page).nth(0).getByRole('button').focus();
+  await page.keyboard.press('f');
+  await expect(check(page, 0)).toHaveAttribute('aria-checked', 'false');
+  expect(await checkLines(page)).toHaveLength(1);
 });
 
 test('F checks the focused row on the PC', async ({ page }) => {
