@@ -310,21 +310,26 @@ export function suggestedName(tokens: Token[], txs: Pick<Transaction, 'amountCen
 const NAMING_FIELDS: ReadonlySet<Field> = new Set(['zahlungspartei', 'zahlungsempfaenger', 'zahlungspflichtiger', 'verwendungszweck', 'text']);
 
 /**
- * "Namen vorschlagen" for a saved rule (Vincent, 2026-12-08: rules without a Name, e.g. from the Python app): the same
- * as for a new rule (suggestedName) from the transactions its condition matches; else, as the group's Kriterium does
- * for a new rule, what its first condition on a party, the Verwendungszweck or the whole text looks for, never the
- * account holder. Null without one; an unreadable condition has none.
+ * The one Name suggestion for every rule (Vincent, 2026-12-11: a new rule from transactions with different parties got
+ * none, while "Vorschlagen" in a saved rule's editor had one): suggestedName from the rule's transactions; else, for a
+ * new rule from a group, the group's Kriterium (kriterium); else what its first condition on a party, the
+ * Verwendungszweck or the whole text looks for, never the account holder. "Namen vorschlagen" and "Vorschlagen" for a
+ * saved rule (Vincent, 2026-12-08: rules without a Name, e.g. from the Python app) use the transactions it matches; a
+ * new rule the ones it was made from, else the ones it matches. Null without one; an unreadable condition has none.
  */
-export function ruleNameSuggestion(when: string, matches: Pick<Transaction, 'amountCents' | 'payer' | 'payee' | 'purpose'>[]): string | null {
+export function ruleNameSuggestion(when: string | Token[], txs: Pick<Transaction, 'amountCents' | 'payer' | 'payee' | 'purpose'>[], kriterium?: string): string | null {
   let tokens: Token[];
-  try {
-    tokens = toTokens(when);
-  } catch {
-    return null;
+  if (typeof when !== 'string') tokens = when;
+  else {
+    try {
+      tokens = toTokens(when);
+    } catch {
+      return null;
+    }
   }
-  const name = suggestedName(tokens, matches);
+  const name = suggestedName(tokens, txs) ?? (kriterium?.trim() || null);
   if (name) return name;
-  const own = new Set(matches.map((t) => (t.amountCents < 0 ? t.payer : t.payee).trim().toLocaleLowerCase('de')).filter(Boolean));
+  const own = new Set(txs.map((t) => (t.amountCents < 0 ? t.payer : t.payee).trim().toLocaleLowerCase('de')).filter(Boolean));
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i]!;
     if (t.t !== 'cond' || tokens[i - 1]?.t === 'not' || !NAMING_FIELDS.has(t.c.field) || !NAME_OPS.includes(t.c.op)) continue;
