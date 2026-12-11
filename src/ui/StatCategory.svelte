@@ -22,8 +22,11 @@
    * an open Vorgang below that keeps it from closing is named under them, leading there; rules leading here are deleted
    * after a question (CloseVorgang). A row of
    * Vorgänge that "Vorgänge" does not show holds their bookings and changes nothing.
+   * With "Real" (real: the index month) a line under Summe says that it is converted while the bookings below are nominal
+   * (Vincent, 2026-12-11, his choice "Nur Hinweis bei Real": a Vorgang that adds up to 0 by hand showed a small minus,
+   * since every booking takes its own month's index).
    */
-  let { app, row, path, period }: { app: App; row: StatRow | null; path: string; period: string } = $props();
+  let { app, row, path, period, real = null }: { app: App; row: StatRow | null; path: string; period: string; real?: string | null } = $props();
 
   // The bookings of the category and of everything under it.
   const txs = $derived.by(() => {
@@ -85,7 +88,10 @@
       {#if above}<div class="row pair"><span>Oberkategorie</span><span data-testid="stat-above">{#if app.categoryNumbers.get(above)}<span class="nr">{app.categoryNumbers.get(above)}</span>{' '}{/if}<CategoryName {app} path={above} /></span></div>{/if}
       <div class="row pair"><span>Zeitraum</span><span>{period}</span></div>
       <div class="row pair"><span>Umsätze</span><span class="num">{row?.count ?? 0}</span></div>
-      <div class="row pair"><span>Summe</span><span class="num" class:income={(row?.cents ?? 0) > 0}>{formatCents(row?.cents ?? 0)}</span></div>
+      <div class="row pair"><span>Summe</span><span class="num" class:income={(row?.cents ?? 0) > 0} aria-describedby={real ? 'statcat-real' : undefined}>{formatCents(row?.cents ?? 0)}</span></div>
+      {#if real}
+        <p class="why" id="statcat-real" data-testid="stat-real">Summe real, in Preisen von {real}; die Umsätze darunter nominal.</p>
+      {/if}
       {#if app.categoryNotes.get(path)}
         <p class="note" data-testid="category-note">{app.categoryNotes.get(path)}</p>
       {/if}
@@ -187,7 +193,7 @@
     text-align: right;
     overflow-wrap: anywhere;
   }
-  /* Right under the switches, as wide as their rows (label and value together). */
+  /* Right under the switches or the sum, as wide as their rows (label and value together). */
   .why {
     margin: 0;
     max-width: var(--pair-w);

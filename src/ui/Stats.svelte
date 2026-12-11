@@ -288,7 +288,7 @@
 
 {#if !app.statOpen}<SelectionBar {app} />{/if}
 {#if app.statOpen}
-  <StatCategory {app} row={opened} path={app.statOpen.replace('\u0000', '')} period={p.label} />
+  <StatCategory {app} row={opened} path={app.statOpen.replace('\u0000', '')} period={p.label} real={real && ref ? monthLabel(ref) : null} />
 {/if}
 {#if app.periodOpen}
   <PeriodLayer {app} {choice} shown={p} {bookings} onapply={apply} />
