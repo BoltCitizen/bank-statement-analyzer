@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { moveTo } from '../../src/lib/order';
 import { ruleMatches } from '../../src/lib/rules/search';
-import { ruleNameSuggestion } from '../../src/lib/rules/chips';
+import { ruleNameSuggestion, toTokens } from '../../src/lib/rules/chips';
 
 const list = ['a', 'b', 'c', 'd', 'e'];
 const id = (s: string) => s;
@@ -53,5 +53,15 @@ describe('suggested Name of a saved rule', () => {
     expect(ruleNameSuggestion('iban is "DE00 0000 0000 0000 0000 00"', [out('Haus GmbH'), out('Wohnen AG')])).toBeNull();
     expect(ruleNameSuggestion('NOT verwendungszweck contains "Miete"', [out('Haus GmbH'), out('Wohnen AG')])).toBeNull();
     expect(ruleNameSuggestion('verwendungszweck contains', [])).toBeNull();
+  });
+  // Vincent, 2026-12-11: a new rule from transactions with different parties (e.g. ones an older rule decides) had no
+  // Name, while "Vorschlagen" of a saved rule with the same condition gave one.
+  it('is the same for a new rule: from the condition as it is typed, after the group\'s Kriterium', () => {
+    const when = toTokens('zahlungspflichtiger is "Max Muster" AND verwendungszweck contains "Miete" AND verwendungszweck contains "Wohnung 1"');
+    expect(ruleNameSuggestion(when, [out('Haus GmbH'), out('Wohnen AG')])).toBe('Miete');
+    expect(ruleNameSuggestion(when, [out('Haus GmbH'), out('Wohnen AG')], 'wohnung')).toBe('wohnung');
+    expect(ruleNameSuggestion(when, [out('Haus GmbH'), out('Haus GmbH')], 'wohnung')).toBe('Haus GmbH');
+    expect(ruleNameSuggestion(toTokens('iban is "DE00 0000 0000 0000 0000 00"'), [out('Haus GmbH'), out('Wohnen AG')], ' ')).toBeNull();
+    expect(ruleNameSuggestion([], [])).toBeNull();
   });
 });

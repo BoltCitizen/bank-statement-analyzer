@@ -115,6 +115,35 @@ test('"Regel" lists the rules that decide the selection: a tap opens one, the se
   await expect(list.getByText('Keine Regel entscheidet diese Umsätze.')).toBeVisible();
 });
 
+// Vincent, 2026-12-11: transactions an older rule decides, with different parties, got a new rule without a Name,
+// while that rule's "Vorschlagen" had one. The new rule gets the same suggestion (from its condition).
+test('a new rule from transactions with different parties gets a Name like "Vorschlagen" gives', async ({ page }) => {
+  const csv = Buffer.from(
+    '"Girokonto";"DE123"\n"Zeitraum:";"01.01.2024 – 31.12.2026";\n"Kontostand vom 29.05.2026:";"9.999,99 €"\n""\n' +
+      '"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"\n' +
+      '"01.01.26";"01.01.26";"Gebucht";"Kim Muster";"Haus GmbH";"Miete Januar Wohnung 1";"Ausgang";"DE00 0001";"-900";"";"";""\n' +
+      '"01.02.26";"01.02.26";"Gebucht";"Kim Muster";"Wohnen AG";"Miete Februar Wohnung 1";"Ausgang";"DE00 0002";"-900";"";"";""\n',
+  );
+  const rule = JSON.stringify({ id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r_rent', when: 'verwendungszweck contains "Miete"', category: 'Wohnen', pos: 0 }) + '\n';
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + rule }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: csv });
+  const rows = page.getByTestId('tx');
+  await expect(rows).toHaveCount(2);
+  await longPress(page, rows.nth(0).getByRole('button'));
+  await rows.nth(1).getByRole('button').click();
+  const list = await newRuleFromList(page);
+  const editor = page.getByRole('dialog', { name: 'Neue Regel' });
+  await expect(editor.getByTestId('cond-chip').filter({ hasText: 'Miete' })).toHaveCount(1);
+  await expect(editor.getByTestId('rule-name')).toHaveValue('Miete');
+  // The old rule's editor proposes the same.
+  await editor.getByRole('button', { name: 'Schließen' }).click();
+  await list.getByTestId('rule').getByRole('button').first().click();
+  const old = page.getByRole('dialog', { name: /^Regel \d+$/ });
+  await expect(old.getByTestId('rule-name')).toHaveValue('');
+  await old.getByRole('button', { name: 'Namen vorschlagen' }).click();
+  await expect(old.getByTestId('rule-name')).toHaveValue('Miete');
+});
+
 test('"Regel" opens the editor at once when no rule decides the selected ones', async ({ page }) => {
   await start(page);
   await longPress(page, page.getByTestId('tx').first().getByRole('button'));
