@@ -5,7 +5,6 @@
 import { CATEGORY_SEP, categoryKey, parentOf } from './names';
 import type { Effective } from './rules/apply';
 import type { Transaction } from './transactions';
-import { vorgangLevel, type VorgangMap } from './vorgang';
 
 /**
  * What Auswertung shows (Vincent, 2026-12-08): "Letzte x" units, exact dates Von–Bis, or everything. The running
@@ -338,39 +337,8 @@ export interface StatRow {
   hidden?: 'open' | 'closed' | 'both';
 }
 
-/** Converts a booking into prices of a reference month (see cpi.ts deflator and realDeflate). */
-export type Deflate = (t: Transaction) => { factor: number; estimated: boolean };
-
-/**
- * "Real" with Vorgänge (Vincent's report, 2026-12-11: a Vorgang whose bookings add up to 0 showed a negative sum). Each
- * booking converts with the index of its own month, so an expense and its refund months later no longer cancel out.
- * A Vorgang is one event: all its bookings take the month of its first one, whatever the Zeitraum, so what nets to 0
- * nominally stays 0. The highest Vorgang counts, so one inside another goes along with it. Open or closed alike.
- */
-export function realDeflate(
-  byMonth: (date: string) => { factor: number; estimated: boolean },
-  transactions: Iterable<Transaction>,
-  effective: ReadonlyMap<string, Effective>,
-  vorgaenge: VorgangMap,
-): Deflate {
-  const first = new Map<string, string>(); // Vorgang (categoryKey) → its first booking's date
-  const of = new Map<string, string>(); // transaction id → its Vorgang
-  if (vorgaenge.size) {
-    for (const t of transactions) {
-      const category = effective.get(t.id)?.category;
-      const level = category ? vorgangLevel(category, vorgaenge, () => true) : null;
-      if (!level) continue;
-      const key = categoryKey(level);
-      of.set(t.id, key);
-      const d = first.get(key);
-      if (!d || t.date < d) first.set(key, t.date);
-    }
-  }
-  return (t) => {
-    const key = of.get(t.id);
-    return byMonth(key ? first.get(key)! : t.date);
-  };
-}
+/** Converts a booking into prices of a reference month (see cpi.ts deflator). */
+export type Deflate = (date: string) => { factor: number; estimated: boolean };
 
 export interface Stats {
   period: Period;
@@ -428,7 +396,7 @@ export function computeStats(
   let expense = 0;
   let estimated = false;
   for (const t of inside) {
-    const d = deflate?.(t);
+    const d = deflate?.(t.date);
     const cents = d ? Math.round(t.amountCents * d.factor) : t.amountCents;
     const est = !!d?.estimated;
     estimated ||= est;

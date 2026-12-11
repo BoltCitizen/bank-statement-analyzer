@@ -8,7 +8,7 @@
   import Icon from './Icon.svelte';
   import { untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
-  import { MEASURES, choicePeriod, computeStats, lastFullDay, realDeflate, measureValue, normalizeChoice, periodDates, periodName, type Bookings, type Measure, type HideVorgaenge, type PeriodChoice, type StatRow } from '../lib/stats';
+  import { MEASURES, choicePeriod, computeStats, lastFullDay, measureValue, normalizeChoice, periodDates, periodName, type Bookings, type Measure, type HideVorgaenge, type PeriodChoice, type StatRow } from '../lib/stats';
   import { VORGANG_SHOWS, hiddenLevel, lastDate, type VorgangShow } from '../lib/vorgang';
   import { CPI_SERIES, deflator, latestMonth, monthLabel } from '../lib/cpi';
   import { EXPORT_FORMATS, exportFile, statsSheet, type ExportFormat } from '../lib/export';
@@ -119,10 +119,7 @@
   const hide = $derived<HideVorgaenge | undefined>(
     vorgangShow === 'all' ? undefined : { level: (c) => hiddenLevel(c, app.vorgaenge, vorgangShow), kind: vorgangShow === 'none' ? 'both' : vorgangShow === 'open' ? 'closed' : 'open' },
   );
-  // Real: every booking in prices of the index's newest month; a Vorgang's bookings all with its first month's index,
-  // so expense and refund still cancel out (realDeflate).
-  const deflate = $derived(real && ref ? realDeflate(deflator(app.cpi, ref), app.transactions, app.effective, app.vorgaenge) : undefined);
-  const stats = $derived(computeStats(app.transactions, app.effective, p, undefined, deflate, app.categoryNumbers, hide));
+  const stats = $derived(computeStats(app.transactions, app.effective, p, undefined, real && ref ? deflator(app.cpi, ref) : undefined, app.categoryNumbers, hide));
   // "Reihenfolge" (Vincent, 2026-12-08): the whole tree is open and every category has its grip on the left, where the
   // arrow to open it stands otherwise; the sums stay, as they matter for the order. Without the mode, no grips.
   const sorting = $derived(app.sorting === 'categories');
@@ -291,7 +288,7 @@
 
 {#if !app.statOpen}<SelectionBar {app} />{/if}
 {#if app.statOpen}
-  <StatCategory {app} row={opened} path={app.statOpen.replace('\u0000', '')} period={p.label} />
+  <StatCategory {app} row={opened} path={app.statOpen.replace('\u0000', '')} period={p.label} real={real && ref ? monthLabel(ref) : null} />
 {/if}
 {#if app.periodOpen}
   <PeriodLayer {app} {choice} shown={p} {bookings} onapply={apply} />
@@ -339,7 +336,7 @@
   </div>
   {#if help}
     <div class="help small" data-testid="cpi-help">
-      <p>Real: Beträge in Preisen von {ref ? monthLabel(ref) : '–'}, umgerechnet mit dem Verbraucherpreisindex (Destatis, 2020 = 100). Der Index reicht bis {ref ? monthLabel(ref) : '–'}; spätere Monate rechnen mit dem letzten Wert. Alle Buchungen eines Vorgangs rechnen mit dem Monat seiner ersten Buchung, damit sich Ausgabe und Erstattung aufheben.</p>
+      <p>Real: Beträge in Preisen von {ref ? monthLabel(ref) : '–'}, umgerechnet mit dem Verbraucherpreisindex (Destatis, 2020 = 100). Der Index reicht bis {ref ? monthLabel(ref) : '–'}; spätere Monate rechnen mit dem letzten Wert.</p>
       <p>Neuere Werte: bei der Bundesbank die Zeitreihe {CPI_SERIES} als CSV laden und hier importieren.</p>
       <button class="btn" disabled={app.busy} onclick={() => cpiInput?.click()}><Icon name="upload" />Index importieren</button>
       <input bind:this={cpiInput} type="file" accept=".csv,text/csv" hidden data-testid="cpi-input" onchange={importCpi} />

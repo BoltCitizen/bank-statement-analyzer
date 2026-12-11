@@ -63,6 +63,7 @@ test('totals per category and period, derived from the bookings', async ({ page 
   // The title names it, the box only its Oberkategorie (Vincent, 2026-12-10: not shown twice).
   await expect(screen.getByTestId('stat-above')).toHaveText('1 Ausgaben');
   await expect(screen.locator('.box').first()).not.toContainText('Wohnen');
+  await expect(screen.getByTestId('stat-real')).toHaveCount(0); // Nominal: sum and bookings alike
   await longPress(page, screen.getByTestId('stat-tx').first().getByRole('button'));
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Manuell' }).click();
   await picker(page).getByLabel('Suche').fill('Ausgaben > Wohnen');
@@ -186,6 +187,13 @@ test('tree, exact dates, export and real values', async ({ page }) => {
   await page.getByTestId('real').click();
   await expect(page.getByTestId('expense')).not.toHaveText(nominal);
   await expect(page.getByRole('region', { name: 'Kategorien' })).not.toContainText('≈'); // no "≈" (Vincent, 2026-12-08)
+  // A category's screen says that its sum is converted and its bookings are not (Vincent, 2026-12-11: a Vorgang adding up
+  // to 0 showed a small minus in Real).
+  await rows.first().locator('button.open').click();
+  const realScreen = page.getByRole('dialog', { name: 'Ausgaben' });
+  await expect(realScreen.getByTestId('stat-real')).toHaveText(/^Summe real, in Preisen von \w+ \d{4}; die Umsätze darunter nominal\.$/);
+  await realScreen.getByRole('button', { name: 'Zurück' }).click();
+  await expect(realScreen).toHaveCount(0);
   await page.getByRole('button', { name: 'Hilfe zu Inflation' }).click();
   const file = ['"";BBDP1.M.DE.N.VPI.C.A00000.I20.A;BBDP1.M.DE.N.VPI.C.A00000.I20.A_FLAGS', 'Einheit;2020=100;', '2040-01;200,0;'].join('\n');
   await page.getByTestId('cpi-input').setInputFiles({ name: 'vpi.csv', mimeType: 'text/csv', buffer: Buffer.from(file) });
