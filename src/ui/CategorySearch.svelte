@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { App, SearchState } from '../lib/app.svelte';
   import { CATEGORY_SEP, categoryKey } from '../lib/names';
-  import { deeperOptions, exactCategory, looksLikeNumber, numberMatches, numberQuery, pathParts, searchCategories, similarCategories, typedPath } from '../lib/catsearch';
+  import { deeperOptions, exactCategory, lockedNodes, looksLikeNumber, numberMatches, numberQuery, pathParts, searchCategories, similarCategories, typedPath } from '../lib/catsearch';
   import Icon from './Icon.svelte';
   import CategoryName from './CategoryName.svelte';
   import { onMount, untrack } from 'svelte';
@@ -111,19 +111,8 @@
   // Without levels ("Manuell", the rule editor) a category with sub-categories can't be chosen, unless only Vorgänge lie
   // below it (Vincent, 2026-12-10: "Ein Knoten soll nicht als Kategorie gewählt werden dürfen … Außer es sind nur
   // Vorgänge unter dem Knoten"); typed, such a level is no "Neue Kategorie" either. Its box opens it.
-  const kids = $derived.by(() => {
-    const out = new Map<string, string[]>();
-    for (const p of numbers.keys()) {
-      const i = p.lastIndexOf(CATEGORY_SEP);
-      if (i < 0) continue;
-      const key = categoryKey(p.slice(0, i));
-      const list = out.get(key);
-      if (list) list.push(p);
-      else out.set(key, [p]);
-    }
-    return out;
-  });
-  const lockedNode = (c: string) => !levels && !!kids.get(categoryKey(c))?.some((k) => !app.vorgangState(k));
+  const locked = $derived(lockedNodes(numbers.keys(), (p) => !!app.vorgangState(p)));
+  const lockedNode = (c: string) => !levels && locked.has(categoryKey(c));
   const pickable = $derived(levels ? [...new Set([...known, ...[...numbers.keys()].filter((c) => showArchived || !app.archivedLevel(c))])] : known.filter((c) => !lockedNode(c)));
   const exact = $derived(byNumber ? (pickable.includes(num!.path!) ? num!.path : null) : badNumber ? null : exactCategory(query, pickable));
   const matches = $derived(
