@@ -20,7 +20,6 @@
     newCond,
     opsFor,
     suggest,
-    suggestedName,
     ruleNameSuggestion,
     toTokens,
     whenLabel,
@@ -71,14 +70,15 @@
   let newVorgang = $state(false);
   // The rule's own Name (stored as "comment", the Python app's rule_comment) and its Kommentar (Vincent, 2026-12-07: two fields).
   let comment = $state(existing?.comment ?? draft?.comment ?? '');
-  // A new rule suggests its Name from the other party (never the account holder), else the group's Kriterium; it
-  // follows the condition until the Name is edited by hand (Vincent, 2026-12-07). It looks at the transactions the
-  // rule was made from, else at the ones it matches.
+  // A new rule suggests its Name from the other party (never the account holder), else the group's Kriterium, else
+  // what its condition looks for: the same suggestion "Vorschlagen" gives a saved rule (Vincent, 2026-12-11: a rule
+  // from transactions with different parties had none). It follows the condition until the Name is edited by hand
+  // (Vincent, 2026-12-07). It looks at the transactions the rule was made from, else at the ones it matches.
   let nameTouched = $state(!!existing);
   const suggestion = $derived.by(() => {
     const ids = draft?.ids ? new Set(draft.ids) : null;
     const txs = ids ? app.transactions.filter((t) => ids.has(t.id)) : (matches ?? []);
-    return suggestedName(tokens, txs) ?? draft?.comment ?? '';
+    return ruleNameSuggestion(tokens, txs, draft?.comment) ?? '';
   });
   $effect(() => {
     const name = suggestion;

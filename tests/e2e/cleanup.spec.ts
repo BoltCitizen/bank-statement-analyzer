@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { barAction, categoryDialog, deviceLine, longPress, openWith, picker, storeFiles } from './helpers';
 
@@ -251,4 +251,22 @@ test('"Regel möglich" proposes rules from manual categories: Umsätze, editor, 
   await expect(page.getByTestId('excluded')).toHaveText(['Mandatsreferenz ist "mref-1010101"']);
   await page.getByRole('button', { name: /Löschen:.*mref-1010101/ }).click();
   await expect(page.getByTestId('excluded')).toHaveCount(0);
+});
+
+test('a rule leading to a category with sub-categories is marked in Regeln and Bereinigen; only Vorgänge below: not (Vincent, 2026-12-10)', async ({ page }) => {
+  // "Karte · Bar" makes "Karte" a level with a sub-category: no rule may choose it now, the ones leading there stay, marked.
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + RULES + rule(6, 'r_bar', 'verwendungszweck contains "Bargeld"', 'Karte · Bar', 'Bar', 4) }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
+  await expect(page.getByTestId('tx')).toHaveCount(5);
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Regeln' }).click();
+  const marked = (where: Locator) => where.getByTestId('rule-node');
+  const regeln = page.locator('main');
+  await expect(marked(regeln)).toHaveCount(2); // "VISA" and "Firma" lead to "Karte"
+  await expect(regeln.getByText('hat Unterkategorien')).toHaveCount(2);
+  await expect(regeln.getByTestId('rule-node-mark')).toHaveCount(2); // also beside the number, seen without scrolling
+  await expect(regeln.getByRole('button', { name: /Miete alt/ }).getByTestId('rule-node')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Bereinigen' }).click();
+  const screen = page.getByRole('dialog', { name: 'Bereinigen' });
+  await expect(marked(screen).first()).toBeVisible();
+  await expect(screen.getByTestId('cleanup-rule').filter({ hasText: 'VISA' }).first().getByTestId('rule-node')).toHaveText(/Karte/);
 });

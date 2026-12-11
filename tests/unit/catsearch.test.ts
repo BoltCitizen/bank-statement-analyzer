@@ -1,5 +1,6 @@
+import { categoryKey } from '../../src/lib/names';
 import { describe, expect, it } from 'vitest';
-import { deeperOptions, editDistance, exactCategory, pathParts, searchCategories, similarCategories, splitQuery, typedPath, categoryNumbers, numberQuery, numberMatches, looksLikeNumber } from '../../src/lib/catsearch';
+import { lockedNodes, deeperOptions, editDistance, exactCategory, pathParts, searchCategories, similarCategories, splitQuery, typedPath, categoryNumbers, numberQuery, numberMatches, looksLikeNumber } from '../../src/lib/catsearch';
 
 const known = ['Ausgaben · Wohnen · Strom', 'Ausgaben · Wohnen · Miete', 'Ausgaben · Lebensmittel', 'Einnahmen · Gehalt', 'Ausgaben · Öpnv-Abo'];
 
@@ -95,5 +96,11 @@ describe('category numbers (like the Python app tree ids, Vincent 2026-12-08)', 
     expect(looksLikeNumber('2026')).toBe(true);
     expect(looksLikeNumber('1.2 Strom')).toBe(true);
     expect(looksLikeNumber('1&1')).toBe(false);
+  });
+
+  it('a category with a sub-category other than a Vorgang is locked; one with only Vorgänge below is not (Vincent, 2026-12-10)', () => {
+    const paths = ['Ausgaben', 'Ausgaben · Wohnen', 'Ausgaben · Wohnen · Strom', 'Ausgaben · Urlaub', 'Ausgaben · Urlaub · Teneriffa', 'Einnahmen'];
+    const locked = lockedNodes(paths, (p) => p.endsWith('Teneriffa'));
+    expect(locked).toEqual(new Set([categoryKey('Ausgaben'), categoryKey('Ausgaben · Wohnen')]));
   });
 });
