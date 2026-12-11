@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { hiddenLevel, vorgangLevel, vorgangSplit, type Vorgang, type VorgangShow } from '../../src/lib/vorgang';
 import { mergeLogs } from '../../src/lib/log/merge';
 import type { LogEntry } from '../../src/lib/log/types';
-import { HIDDEN_ROW, NO_SUBCATEGORY, computeStats, period, type HideVorgaenge } from '../../src/lib/stats';
+import { HIDDEN_ROW, NO_SUBCATEGORY, computeStats, period, rangePeriod, realDeflate, type HideVorgaenge } from '../../src/lib/stats';
 import type { Effective } from '../../src/lib/rules/apply';
 import type { Transaction } from '../../src/lib/transactions';
 
@@ -103,5 +103,44 @@ describe('Auswertung with Vorgänge hidden (Vincent, 2026-12-08: they count into
     expect(none.rows[0]!.children[0]).toMatchObject({ path: 'Ausgaben · Urlaub', cents: -120000, children: [] });
     const both = computeStats(T, eff, all, '2026-12-31');
     expect(both.rows[0]!.children[0]!.children.map((r) => r.name)).toEqual(['Teneriffa 2026', 'Mallorca 2027']);
+  });
+});
+
+describe('Real with Vorgänge (Vincent, 2026-12-11: a Vorgang that adds up to 0 showed a negative sum)', () => {
+  const tx = (id: string, date: string, cents: number): Transaction =>
+    ({ id, date, amountCents: cents, keys: [], payer: '', payee: id, purpose: '', pending: false, row: {}, uids: [], files: [] }) as unknown as Transaction;
+  // A bill paid in March and refunded in October; prices rose, so March counts 2 % more in today's prices.
+  const CASE = 'Ausgaben · Arzt · Fall A';
+  const marks = new Map<string, Vorgang>([['ausgaben · arzt · fall a', { category: CASE, closed: false }]]);
+  const T = [tx('rechnung', '2026-03-05', -48000), tx('erstattung', '2026-10-20', 48000), tx('brille', '2026-03-10', -10000)];
+  const eff = new Map<string, Effective>([
+    ['rechnung', { category: CASE }],
+    ['erstattung', { category: `${CASE} · Erstattung` }],
+    ['brille', { category: 'Ausgaben · Arzt · Brille' }],
+  ]);
+  const byMonth = (date: string) => ({ factor: date < '2026-07' ? 1.02 : 1, estimated: false });
+  const arzt = (s: ReturnType<typeof computeStats>) => s.rows[0]!.children[0]!;
+
+  it('converts every booking of a Vorgang with its first month, so expense and refund still cancel out', () => {
+    const s = computeStats(T, eff, period('all', '2026-01-01'), '2026-12-31', realDeflate(byMonth, T, eff, marks));
+    expect(arzt(s).children.map((r) => [r.name, r.cents])).toEqual([
+      ['Brille', -10200],
+      ['Fall A', 0],
+    ]);
+    expect(arzt(s).cents).toBe(-10200);
+    // Converted by its own month, the refund would leave a loss nobody can see in the bookings.
+    const own = computeStats(T, eff, period('all', '2026-01-01'), '2026-12-31', (t) => byMonth(t.date));
+    expect(arzt(own).children.find((r) => r.name === 'Fall A')!.cents).toBe(-960);
+  });
+
+  it('takes the Vorgang\'s first booking even when the Zeitraum leaves it out', () => {
+    const s = computeStats(T, eff, rangePeriod('2026-07-01', '2026-12-31'), '2026-12-31', realDeflate(byMonth, T, eff, marks));
+    expect(arzt(s).children.find((r) => r.name === 'Fall A')!.cents).toBe(48960);
+  });
+
+  it('leaves bookings outside every Vorgang with their own month', () => {
+    const none = realDeflate(byMonth, T, eff, new Map());
+    expect(none(T[1]!).factor).toBe(1);
+    expect(realDeflate(byMonth, T, eff, marks)(T[1]!).factor).toBe(1.02);
   });
 });

@@ -148,7 +148,7 @@ describe('exact dates', () => {
 
 describe('real values', () => {
   it('converts every booking by its month and marks months without an index', () => {
-    const deflate = (date: string) => (date.startsWith('2026-02') ? { factor: 1, estimated: true } : { factor: 2, estimated: false });
+    const deflate = (t: Transaction) => (t.date.startsWith('2026-02') ? { factor: 1, estimated: true } : { factor: 2, estimated: false });
     const s = computeStats(T, eff, period('year', '2026-01-01'), '2026-12-31', deflate);
     expect(s).toMatchObject({ income: 350000, expense: -602829, estimated: true });
     const wohnen = s.rows[0]!.children.find((r) => r.name === 'Wohnen')!;
