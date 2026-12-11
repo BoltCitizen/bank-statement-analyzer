@@ -16,7 +16,7 @@
   import SelectAll from './SelectAll.svelte';
   import { ROW, rememberRow } from '../lib/keys';
   import { KEY } from '../lib/shortcuts';
-  import type { CheckState } from '../lib/checked';
+  import { canCheck, type CheckState } from '../lib/checked';
   import { MANUAL, NOTE_SOURCE, WIDE_QUERY, activeFilters, addSort, applyView, clickSort, filterLabel, fitWidths, freezeWidths, gridTemplate, withSomeWidths, isActive, moveColumn, setWidth, shownColumns, widthsOf, type ColumnDef, type ColumnKey, type OwnColumn, type RowContext, type TableView } from '../lib/table';
   import type { Transaction } from '../lib/transactions';
   let {
@@ -62,22 +62,9 @@
   $effect(() => {
     if (!followUps.length) onlyFollowUp = false;
   });
-  // A row checked or taken back while "Geprüft" filters stays until that filter changes or the list closes (leaving the
-  // view): nothing jumps, and the rows around it stay in view (Vincent, 2026-12-08: where a holiday starts and ends).
-  // Every row that passed the filter since it was set is kept; a plain set, not state, as it only grows with the rows.
-  let kept = new Set<string>();
-  let keptFor = '';
-  const rows = $derived.by(() => {
-    const f = filters.checked;
-    const key = f ? JSON.stringify(f) : '';
-    if (key !== keptFor) {
-      kept = new Set();
-      keptFor = key;
-    }
-    const out = applyView(onlyFollowUp ? followUps : all, view, ctx, filters, key ? { key: 'checked', ids: kept } : undefined);
-    if (key) for (const t of out) kept.add(t.id);
-    return out;
-  });
+  // A row checked or taken back while "Geprüft" filters goes at once (Vincent, 2026-12-11, his choice over keeping it
+  // until the row is scrolled out or the view is left, knowing the rows below move up).
+  const rows = $derived(applyView(onlyFollowUp ? followUps : all, view, ctx, filters));
   // Long lists build their rows in steps (Vincent, 2026-12-08: 5300 transactions took 10 to 15 s to show): STEP at
   // once, the next STEP when a marker LOOKAHEAD rows before the end comes near the screen, and as many as a key needs.
   const STEP = 200;
@@ -157,7 +144,15 @@
     } else if (e.key.toLowerCase() === KEY.checked.toLowerCase() && !e.ctrlKey && !e.metaKey && !e.altKey && !sel?.size) {
       // P checks the focused row like a tap on its symbol; with a selection the bar's "Geprüft" takes the key.
       e.preventDefault();
-      if (!e.repeat) app.toggleCheck(rows[i]!.id);
+      if (e.repeat) return;
+      const id = rows[i]!.id;
+      app.toggleCheck(id);
+      // When the filter "Geprüft" takes the row away, the focus goes to the row now in its place (or the last one), so
+      // the keys go on from there.
+      void tick().then(() => {
+        if (rows.some((t) => t.id === id) || !rows.length) return;
+        tableEl?.querySelectorAll<HTMLElement>(ROW)[Math.min(i, rows.length - 1)]?.focus();
+      });
     } else if (e.key === 'ArrowDown' && !e.altKey) {
       e.preventDefault();
       go(Math.min(i + 1, rows.length - 1));
@@ -392,12 +387,14 @@
   // "Geprüft" (Vincent, 2026-12-08): one symbol per row, its own button beside the row's (a tap there checks that row
   // only and never marks it). It stands in the row's grid at the column's place; the cell below it stays empty.
   const checkAt = $derived(layout.findIndex((x) => !x.own && x.c.key === 'checked'));
-  const CHECK_ICON: Record<CheckState, 'checkOn' | 'checkOff' | 'checkRests' | 'flag'> = { yes: 'checkOn', no: 'checkOff', rests: 'checkRests', locked: 'flag' };
+  // Without a category (Vincent, 2026-12-11) the empty circle is greyed out: the empty category beside it says why.
+  const CHECK_ICON: Record<CheckState, 'checkOn' | 'checkOff' | 'checkRests' | 'flag'> = { yes: 'checkOn', no: 'checkOff', rests: 'checkRests', locked: 'flag', uncategorized: 'checkOff' };
   const CHECK_LABEL: Record<CheckState, string> = {
     yes: 'Geprüft',
     no: 'Geprüft',
     rests: 'Geprüft, ruht: Kategorie geändert',
     locked: 'Geprüft, gesperrt: Nachverfolgen offen',
+    uncategorized: 'Geprüft, gesperrt: ohne Kategorie',
   };
 
   function text(c: ColumnDef, t: Transaction): string {
@@ -551,8 +548,8 @@
                 role="checkbox"
                 aria-checked={check === 'yes'}
                 aria-label={CHECK_LABEL[check]}
-                title={check === 'rests' || check === 'locked' ? CHECK_LABEL[check] : undefined}
-                aria-disabled={check === 'locked' || undefined}
+                title={check === 'yes' || check === 'no' ? undefined : CHECK_LABEL[check]}
+                aria-disabled={!canCheck(check) || undefined}
                 data-testid="check"
                 tabindex="-1"
                 onclick={() => app.toggleCheck(t.id)}
@@ -728,8 +725,9 @@
     color: var(--md-on-surface-variant);
     opacity: 0.6;
   }
-  /* Locked by an open follow-up: its flag says why, greyed out. */
-  .check.locked {
+  /* Locked by an open follow-up (its flag says why) or without a category: greyed out. */
+  .check.locked,
+  .check.uncategorized {
     color: var(--md-on-surface-variant);
     opacity: 0.38;
     cursor: default;

@@ -12,7 +12,7 @@ import { looksLikeNumber } from './catsearch';
 import { dropNumbers, knownCategoriesOf, levelOf, newCategoryNumbers, numbersOf, type Place } from './categorynumbers';
 import { vorgangLevel, type Vorgang } from './vorgang';
 import { mergePlan, within } from './catmerge';
-import { CHECKED_NO, CHECKED_YES, barTurnsOn, checkLines, checkStateOf, movedChecks, type CheckState } from './checked';
+import { CHECKED_NO, CHECKED_YES, barTurnsOn, canCheck, checkLines, checkStateOf, movedChecks, type CheckState } from './checked';
 import { planMigration, type MigrationPlan } from './migration';
 import { followUpEdits } from './followups';
 import { CSV_FOLDER_ERROR, findCsv } from './store/csvguard';
@@ -196,9 +196,13 @@ export class App {
     checked: (t) => (this.checkState(t.id) === 'yes' ? CHECKED_YES : CHECKED_NO),
   };
 
-  /** "Geprüft" of a transaction as shown: a tap not written yet counts already; an open follow-up locks it. */
+  /**
+   * "Geprüft" of a transaction as shown: a tap not written yet counts already; an open follow-up locks it; without a
+   * category there is nothing to check (Vincent, 2026-12-11).
+   */
   checkState(tx: string): CheckState {
     if (this.followUps.has(tx)) return 'locked';
+    if (!this.effective.get(tx)?.category) return 'uncategorized';
     const pending = this.pendingChecks.get(tx);
     if (pending !== undefined) return pending ? 'yes' : 'no';
     return this.checkStates.get(tx) ?? 'no';
@@ -443,11 +447,11 @@ export class App {
 
   /**
    * A tap on a row's "Geprüft" symbol (or P on the focused row): checks it, or takes the check back (Vincent,
-   * 2026-12-08). Locked while a follow-up is open. One step; the selection stays as it is.
+   * 2026-12-08). Locked while a follow-up is open, and without a category. One step; the selection stays as it is.
    */
   toggleCheck(tx: string): void {
     const s = this.checkState(tx);
-    if (s === 'locked') return;
+    if (!canCheck(s)) return;
     void this.writeChecks([tx], s !== 'yes');
   }
 

@@ -483,14 +483,10 @@ export function rowComparator(view: TableView, ctx: RowContext): (a: Transaction
   };
 }
 
-/**
- * Rows that pass every active filter, sorted by the view. keep: rows that pass that column's filter anyway (TxTable: a
- * row checked while "Geprüft: Nein" filters stays until the filter changes or the list closes, so nothing jumps).
- */
-export function applyView(rows: Transaction[], view: TableView, ctx: RowContext, filters: TableView['filters'] = view.filters, keep?: { key: ColumnKey; ids: ReadonlySet<string> }): Transaction[] {
+/** Rows that pass every active filter, sorted by the view. */
+export function applyView(rows: Transaction[], view: TableView, ctx: RowContext, filters: TableView['filters'] = view.filters): Transaction[] {
   const active = activeFilters(view, filters);
-  const ok = (def: ColumnDef, filter: Filter, t: Transaction) => passes(def, filter, t, ctx) || (keep?.key === def.key && keep.ids.has(t.id));
-  return rows.filter((t) => active.every(({ def, filter }) => ok(def, filter, t))).sort(rowComparator(view, ctx));
+  return rows.filter((t) => active.every(({ def, filter }) => passes(def, filter, t, ctx))).sort(rowComparator(view, ctx));
 }
 
 /**

@@ -18,32 +18,37 @@ describe('"Geprüft" (Vincent, 2026-12-08)', () => {
     expect(checkStateOf('Ausgaben · Essen', 'Ausgaben · Essen', false)).toBe('yes');
     expect(checkStateOf('Ausgaben · Essen', 'ausgaben ·  essen', false)).toBe('yes'); // the same name, spelled otherwise
     expect(checkStateOf('Ausgaben · Essen', 'Ausgaben · Urlaub', false)).toBe('rests');
-    expect(checkStateOf('Ausgaben · Essen', null, false)).toBe('rests');
-    expect(checkStateOf(null, null, false)).toBe('yes'); // checked without a category
-    expect(checkStateOf(null, 'Ausgaben · Essen', false)).toBe('rests');
+    expect(checkStateOf(null, 'Ausgaben · Essen', false)).toBe('rests'); // checked without a category, before that was refused
+    // Without a category there is nothing to check (Vincent, 2026-12-11), whatever was checked before.
+    expect(checkStateOf(undefined, null, false)).toBe('uncategorized');
+    expect(checkStateOf('Ausgaben · Essen', null, false)).toBe('uncategorized');
+    expect(checkStateOf(null, null, false)).toBe('uncategorized');
     expect(checkStateOf('Ausgaben · Essen', 'Ausgaben · Essen', true)).toBe('locked'); // an open follow-up locks it
   });
 
-  it('writes one line per transaction; locked ones are left out, a resting one is checked again with its category now', () => {
-    const states: Record<string, CheckState> = { a: 'no', b: 'yes', c: 'rests', d: 'locked' };
-    const cat = (tx: string) => (tx === 'a' ? null : `Kategorie ${tx}`);
-    expect(checkLines(['a', 'b', 'c', 'd'], true, (tx) => states[tx]!, cat)).toEqual([
-      { type: 'check', tx: 'a', checked: true, category: null },
+  it('writes one line per transaction; locked ones and those without a category are left out, a resting one is checked again with its category now', () => {
+    const states: Record<string, CheckState> = { a: 'no', b: 'yes', c: 'rests', d: 'locked', e: 'uncategorized' };
+    const cat = (tx: string) => (tx === 'e' ? null : `Kategorie ${tx}`);
+    expect(checkLines(['a', 'b', 'c', 'd', 'e'], true, (tx) => states[tx]!, cat)).toEqual([
+      { type: 'check', tx: 'a', checked: true, category: 'Kategorie a' },
       { type: 'check', tx: 'c', checked: true, category: 'Kategorie c' },
     ]);
-    expect(checkLines(['a', 'b', 'c', 'd'], false, (tx) => states[tx]!, cat)).toEqual([
+    expect(checkLines(['a', 'b', 'c', 'd', 'e'], false, (tx) => states[tx]!, cat)).toEqual([
       { type: 'check', tx: 'b', checked: false },
       { type: 'check', tx: 'c', checked: false },
     ]);
   });
 
   it('the bar checks the marked ones, or takes the checks back when all are checked; nothing when all are locked', () => {
-    const states: Record<string, CheckState> = { a: 'no', b: 'yes', c: 'rests', d: 'locked' };
+    const states: Record<string, CheckState> = { a: 'no', b: 'yes', c: 'rests', d: 'locked', e: 'uncategorized' };
     const st = (tx: string) => states[tx]!;
     expect(barTurnsOn(['a', 'b'], st)).toBe(true);
     expect(barTurnsOn(['c', 'b'], st)).toBe(true); // a resting check is not checked
     expect(barTurnsOn(['b', 'd'], st)).toBe(false);
     expect(barTurnsOn(['d'], st)).toBeNull();
+    expect(barTurnsOn(['d', 'e'], st)).toBeNull(); // none has a category or all are locked
+    expect(barTurnsOn(['e', 'a'], st)).toBe(true);
+    expect(barTurnsOn(['e', 'b'], st)).toBe(false);
     expect(barTurnsOn([], st)).toBeNull();
   });
 
