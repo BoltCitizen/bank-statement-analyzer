@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { App } from '../lib/app.svelte';
-  import type { StatRow } from '../lib/stats';
+  import { dmy, type StatRow } from '../lib/stats';
   import type { Transaction } from '../lib/transactions';
   import { formatCents } from '../lib/format';
   import { KEY } from '../lib/shortcuts';
@@ -22,8 +22,10 @@
    * an open Vorgang below that keeps it from closing is named under them, leading there; rules leading here are deleted
    * after a question (CloseVorgang). A row of
    * Vorgänge that "Vorgänge" does not show holds their bookings and changes nothing.
+   * A Vorgang and everything inside it shows whole (whole: row holds all its bookings, Vincent 2026-12-12): "Zeitraum"
+   * reads "Ganzer Vorgang" with the dates of its first and last booking.
    */
-  let { app, row, path, period }: { app: App; row: StatRow | null; path: string; period: string } = $props();
+  let { app, row, path, period, whole = false }: { app: App; row: StatRow | null; path: string; period: string; whole?: boolean } = $props();
 
   // The bookings of the category and of everything under it.
   const txs = $derived.by(() => {
@@ -35,6 +37,12 @@
     if (row) walk(row);
     return out;
   });
+  const span = $derived.by(() => {
+    const dates = txs.map((t) => t.date).sort();
+    const [first, last] = [dates[0], dates.at(-1)];
+    return !first || !last ? '' : first === last ? dmy(first) : `${dmy(first)}–${dmy(last)}`;
+  });
+  const shownPeriod = $derived(whole ? ['Ganzer Vorgang', span].filter(Boolean).join(' · ') : period);
   // "Ohne Unterkategorie" stands for the bookings on its parent itself; "Ohne Kategorie" has nothing to delete.
   const only = $derived(!!row?.rest);
   const target = $derived(only ? path.slice(0, path.lastIndexOf(' · ')) : path);
@@ -83,7 +91,7 @@
   <div class="content" class:selecting={!!app.selection}>
     <section class="box">
       {#if above}<div class="row pair"><span>Oberkategorie</span><span data-testid="stat-above">{#if app.categoryNumbers.get(above)}<span class="nr">{app.categoryNumbers.get(above)}</span>{' '}{/if}<CategoryName {app} path={above} /></span></div>{/if}
-      <div class="row pair"><span>Zeitraum</span><span>{period}</span></div>
+      <div class="row pair"><span>Zeitraum</span><span data-testid="stat-period">{shownPeriod}</span></div>
       <div class="row pair"><span>Umsätze</span><span class="num">{row?.count ?? 0}</span></div>
       <div class="row pair"><span>Summe</span><span class="num" class:income={(row?.cents ?? 0) > 0}>{formatCents(row?.cents ?? 0)}</span></div>
       {#if app.categoryNotes.get(path)}
