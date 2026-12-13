@@ -27,7 +27,7 @@
 
   // Per-device view state; the browser may refuse storage, then it is just not remembered.
   const KEY = 'bsa.stats';
-  function load(): { expanded?: string[]; real?: boolean; measure?: Measure; vorgaenge?: string; onlyVorgaenge?: boolean; years?: number; kind?: string; last?: unknown; from?: string; to?: string } {
+  function load(): { expanded?: string[]; real?: boolean; measure?: Measure; vorgaenge?: string; onlyVorgaenge?: boolean; leaves?: boolean; years?: number; kind?: string; last?: unknown; from?: string; to?: string } {
     try {
       return JSON.parse(localStorage.getItem(KEY) ?? '{}');
     } catch {
@@ -52,12 +52,14 @@
   // with their last booking: what is still open, at a glance.
   let vorgangShow = $state<VorgangShow>(VORGANG_SHOWS.find(([v]) => v === saved.vorgaenge)?.[0] ?? 'open');
   let onlyVorgaenge = $state(!!saved.onlyVorgaenge);
+  // "Nur unterste Ebene" (Vincent, 2026-12-11): the export holds only the leaves, whatever is open; the view stays.
+  let leaves = $state(!!saved.leaves);
   let help = $state(false);
   let exported = $state<ExportFormat | null>(null);
   let cpiInput = $state<HTMLInputElement>();
 
   $effect(() => {
-    const value = JSON.stringify({ expanded: [...expanded], real, measure, vorgaenge: vorgangShow, onlyVorgaenge, ...choice });
+    const value = JSON.stringify({ expanded: [...expanded], real, measure, vorgaenge: vorgangShow, onlyVorgaenge, leaves, ...choice });
     try {
       localStorage.setItem(KEY, value);
     } catch {
@@ -209,13 +211,14 @@
   function download(format: ExportFormat) {
     const mode = real && ref ? `Real, in Preisen von ${monthLabel(ref)}${(flat ? whole : stats).estimated ? ' (teils geschätzt)' : ''}` : 'Nominal';
     // What is shown is exported (Vincent, 2026-12-08): the Vorgänge "Vorgänge" shows, with "Nur Vorgänge" only those;
-    // a closed category with its own total only, without its sub-categories.
-    // "Nur Vorgänge" holds whole Vorgänge, so its file reads "Alles", with the totals of all bookings.
-    const blob = exportFile(statsSheet(flat ? { ...whole, rows: vorgangRows.map((r) => ({ ...r, children: [] })) } : stats, mode, isOpen), format);
+    // a closed category with its own total only, without its sub-categories. "Nur unterste Ebene" (Vincent,
+    // 2026-12-11): only the leaves of that tree, whatever is open (with "Nur Vorgänge" the shown ones without any below).
+    // "Nur Vorgänge" holds whole Vorgänge (Vincent, 2026-12-12), so its file reads "Alles", with the totals of all bookings.
+    const blob = exportFile(statsSheet(flat ? { ...whole, rows: vorgangRows } : stats, mode, { open: isOpen, leaves, flat }), format);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     // Chrome drops a file name with an en dash, so only letters, digits, dots and hyphens stay.
-    a.download = `Auswertung ${p.label.replace(/–/g, '-').replace(/[^\p{L}\p{N}.-]+/gu, ' ').trim()}.${format}`;
+    a.download = `Auswertung ${leaves ? 'unterste Ebene ' : ''}${p.label.replace(/–/g, '-').replace(/[^\p{L}\p{N}.-]+/gu, ' ').trim()}.${format}`;
     document.body.append(a);
     a.click();
     a.remove();
@@ -305,6 +308,8 @@
 
 <div class="layout" bind:this={layoutEl} style:--cols={app.tableView.split ? `${app.tableView.split}rem minmax(0, 1fr)` : undefined}>
 <SplitHandle {app} container={layoutEl} />
+<!-- Wide windows: the left column scrolls on its own when it doesn't fit, the categories beside it stay. -->
+<div class="side">
 <section class="box period" aria-label="Zeitraum">
   <!-- One field that opens "Zeitraum", ‹ › beside it (Material: what belongs together stands together). Its text never
        changes the width of anything (Vincent, 2026-12-08: buttons must not move); the exact dates are always under it. -->
@@ -352,8 +357,9 @@
     </div>
   {/if}
 </section>
+</div>
 
-<section class="box list" aria-label="Kategorien">
+<section class="box list" class:fill={stats.rows.length > 0} aria-label="Kategorien">
   {#if !stats.rows.length}
     <p class="muted">Keine Umsätze in diesem Zeitraum.</p>
   {:else}
@@ -387,6 +393,8 @@
       <button class="btn" disabled={!canExpand} data-testid="expand-all" onclick={expandAll}><Icon name="expandAll" />Alle aufklappen</button>
       <button class="btn" disabled={!canCollapse} data-testid="collapse-all" onclick={collapseAll}><Icon name="collapseAll" />Alle zuklappen</button>
     </div>
+    <!-- On the PC the tree scrolls in its box under its column heads, which stay (Vincent, 2026-12-11). -->
+    <div class="tree">
     <div class="head"><span></span><span>Kategorie</span><span>{measure === 'total' ? 'Summe' : measureLabel}</span></div>
     <ul bind:this={treeEl} class:dragging={!!reorder.dragging} class:dropping={reorder.dropping}>
       {#each visible as { r, parent } (rowKey(r))}
@@ -423,10 +431,17 @@
         <li class="slot" class:bad={!!reorder.target.problem} aria-hidden="true" data-testid="drop-slot" style="--depth: {reorder.target.depth}; top: {reorder.target.top}px; height: {reorder.target.height}px"></li>
       {/if}
     </ul>
+    </div>
   {/if}
   <div class="export">
     <span class="muted">Exportieren</span>
+    <!-- "Nur unterste Ebene" before the buttons: on the PC in their line, so the tree keeps its height (no wasted space,
+         Vincent 2026-12-11); on the phone on its own line above them. -->
     <div class="btns">
+      <div class="row pair leaves">
+        <span id="stats-leaves">Nur unterste Ebene</span>
+        <button class="switch" role="switch" aria-checked={leaves} aria-labelledby="stats-leaves" data-testid="stats-leaves" onclick={() => (leaves = !leaves)}><span class="handle"></span></button>
+      </div>
       {#each EXPORT_FORMATS as f (f.format)}
         <button class="btn" disabled={!stats.rows.length} onclick={() => download(f.format)}>
           {#if exported === f.format}<Icon name="check" /><span class="hidden-label">{f.label}</span>{:else}<Icon name="download" />{f.label}{/if}
@@ -447,24 +462,61 @@
     flex-direction: column;
     gap: 16px;
   }
+  .side {
+    display: contents;
+  }
+  /* The PC: the view takes the window's rest; the categories' box fills it and only the tree scrolls (Vincent,
+     2026-12-11), under its column heads; the fields above it and "Exportieren" below stay. */
+  @media (min-width: 600px) and (min-height: 480px) {
+    .layout {
+      flex: 1 1 0;
+      min-height: 0;
+    }
+    .tree {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow: auto;
+      scrollbar-color: var(--md-outline) transparent;
+    }
+    .tree .head {
+      position: sticky;
+      top: 0;
+      z-index: 3;
+      background: var(--list-bg);
+    }
+    .list > :not(.tree) {
+      flex: none;
+    }
+  }
+  /* A PC window under 1000 px stacks the boxes: scrolled down to it, the categories fill the window. */
+  @media (min-width: 600px) and (max-width: 999px) and (min-height: 480px) {
+    .list.fill {
+      min-height: calc(100dvh - 88px - var(--selbar, 0px));
+    }
+  }
   /* Wide windows (like Kategorisieren): the period and Nominal/Real on the left, the categories beside them. */
   @media (min-width: 1000px) {
     .layout {
       display: grid;
       grid-template-columns: var(--cols, minmax(0, 2fr) minmax(0, 3fr));
-      grid-template-rows: auto auto 1fr;
-      grid-template-areas: 'period list' 'inflation list' '. list';
+      grid-template-rows: minmax(0, 1fr);
+      grid-template-areas: 'side list';
       align-items: start;
       position: relative;
     }
-    .period {
-      grid-area: period;
-    }
-    .inflation {
-      grid-area: inflation;
+    .side {
+      grid-area: side;
+      align-self: stretch;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-height: 0;
+      overflow: auto;
+      scrollbar-color: var(--md-outline) transparent;
     }
     .list {
       grid-area: list;
+      align-self: stretch;
     }
   }
   @media (min-width: 1400px) {
@@ -570,6 +622,15 @@
     flex-direction: column;
     gap: 8px;
     padding: 8px 16px 0;
+  }
+  .export .leaves {
+    flex: 1 0 100%;
+  }
+  @media (min-width: 600px) {
+    .export .leaves {
+      flex: none;
+      margin-right: 16px;
+    }
   }
   .hidden-label {
     visibility: hidden;

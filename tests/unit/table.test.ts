@@ -5,9 +5,9 @@ import type { LogEntry } from '../../src/lib/log/types';
 import {
   DEFAULT_VIEW,
   applyView,
-  addSort,
-  clickSort,
-  nextSort,
+  sortBy,
+  sortChoices,
+  sortsBy,
   gridTemplate,
   setWidth,
   freezeWidths,
@@ -54,32 +54,30 @@ describe('sorting', () => {
     expect(ids(applyView(rows, view, ctx))).toEqual(['d', 'b', 'a', 'c']);
   });
 
-  it('a header click sorts by that column only; Shift-click adds a level', () => {
-    let v = clickSort(DEFAULT_VIEW, 'party');
+  it("a header menu's choice sorts by that column only; with Shift it adds a level or changes its own", () => {
+    const asc = { desc: false, abs: false };
+    const desc = { desc: true, abs: false };
+    let v = sortBy(DEFAULT_VIEW, 'party', asc);
     expect(v.sort).toEqual([{ key: 'party', desc: false }]);
-    v = clickSort(v, 'party');
-    expect(v.sort).toEqual([{ key: 'party', desc: true }]);
-    v = addSort(v, 'date');
-    expect(v.sort).toEqual([{ key: 'party', desc: true }, { key: 'date', desc: true }]);
-    v = addSort(v, 'date');
-    expect(v.sort[1]).toEqual({ key: 'date', desc: false });
-    expect(clickSort(DEFAULT_VIEW, 'date').sort).toEqual([{ key: 'date', desc: true }]); // drops the amount level first
+    v = sortBy(v, 'date', desc, true);
+    expect(v.sort).toEqual([{ key: 'party', desc: false }, { key: 'date', desc: true }]);
+    v = sortBy(v, 'date', asc, true);
+    expect(v.sort).toEqual([{ key: 'party', desc: false }, { key: 'date', desc: false }]); // in its place
+    expect(sortsBy(v, 'date', asc)).toBe(true);
+    expect(sortsBy(v, 'date', desc)).toBe(false);
+    v = sortBy(v, 'amount', desc, true);
+    expect(sortBy(v, 'purpose', asc, true)).toBe(v); // three levels at most
+    expect(sortBy(v, 'date', desc).sort).toEqual([{ key: 'date', desc: true }]);
   });
 
-  it('a header click on the amount goes through its absolute value', () => {
-    let v: TableView = { ...DEFAULT_VIEW, sort: [{ key: 'amount', desc: true }] };
-    const seen = [];
-    for (let i = 0; i < 4; i++) {
-      v = clickSort(v, 'amount');
-      seen.push(v.sort[0]);
-    }
-    expect(seen).toEqual([
-      { key: 'amount', desc: false },
-      { key: 'amount', desc: true, abs: true },
-      { key: 'amount', desc: false, abs: true },
-      { key: 'amount', desc: true },
-    ]);
-    expect(nextSort({ key: 'date', desc: true })).toEqual({ key: 'date', desc: false });
+  it('only the amount has the absolute choices', () => {
+    expect(sortChoices(COLUMN.get('date')!).map((c) => c.label)).toEqual(['Aufsteigend sortieren', 'Absteigend sortieren']);
+    const amount = sortChoices(COLUMN.get('amount')!);
+    expect(amount.map((c) => c.short)).toEqual(['Aufsteigend', 'Absteigend', 'Absolut aufsteigend', 'Absolut absteigend']);
+    const v = sortBy(DEFAULT_VIEW, 'amount', amount[3]!);
+    expect(v.sort).toEqual([{ key: 'amount', desc: true, abs: true }]);
+    expect(sortsBy(v, 'amount', amount[1]!)).toBe(false);
+    expect(sortsBy(v, 'amount', amount[3]!)).toBe(true);
   });
 
   it('sorts the amount by its absolute value', () => {
@@ -165,10 +163,10 @@ describe('widths', () => {
   it('a width set by hand is fixed; null goes back to the default', () => {
     const cols = [COLUMN.get('date')!, COLUMN.get('purpose')!];
     let v = setWidth(DEFAULT_VIEW, 'purpose', 20.04);
-    expect(gridTemplate(cols, v.widths).template).toBe('12rem 20rem');
-    expect(setWidth(v, 'date', 1).widths.date).toBe(4); // never thinner than 4 rem
+    expect(gridTemplate(cols, v.widths).template).toBe('8rem 20rem');
+    expect(setWidth(v, 'date', 1).widths.date).toBe(3); // never thinner than 3 rem
     v = setWidth(v, 'purpose', null);
-    expect(gridTemplate(cols, v.widths).template).toBe('12rem minmax(10rem, 3fr)');
+    expect(gridTemplate(cols, v.widths).template).toBe('8rem minmax(10rem, 3fr)');
   });
 
   it('the first change fixes the other columns at their width; phone and laptop keep their own widths', () => {

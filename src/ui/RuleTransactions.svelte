@@ -7,12 +7,14 @@
   import TxTable from './TxTable.svelte';
   import { untrack } from 'svelte';
   import { parseCondition } from '../lib/rules/parse';
+  import { decidedAt } from '../lib/rules/conflicts';
   /**
    * A rule's transactions on their own screen (Vincent, 2026-12-09: "pro Regel kann man schnell alle Umsätze im
    * bekannten Viewer ganzbildschirm sehen und wieder zurück zur Regelliste gehen"), from the count button at the end of
    * its row in the rule table. The shared table lists every transaction its condition matches; the column "Regel" says
-   * which rule (or "Manuell") decides each. It marks like every list; "Details" shows one. The back arrow, the back
-   * gesture and Escape return to the rule table.
+   * which rule (or "Manuell") decides each. The chip "Nur diese Regel" (Vincent, 2026-12-11), on whenever the screen
+   * opens, keeps to the ones the rule decides, so the list starts with what its count button counts. It marks like
+   * every list; "Details" shows one. The back arrow, the back gesture and Escape return to the rule table.
    */
   let { app }: { app: App } = $props();
 
@@ -36,23 +38,35 @@
   $effect(() => {
     if (!rule && !proposal) app.ruleTxOpen = null;
   });
-  const decides = $derived(app.ruleCounts.get(id) ?? 0);
-  // A proposal: how many have no category yet, like the editor's head.
-  const open_ = $derived(rows.filter((t) => !app.effective.get(t.id)).length);
+  // What the rule decides: a saved one at its place, a proposal at the end, where "Übernehmen" puts it (there: what has
+  // no category yet).
+  const own = $derived(proposal ? decidedAt(rows, app.effective, app.rules, app.rules.length) : decidedAt(rows, app.effective, app.rules, (nr ?? 1) - 1, new Set([id])));
+  let onlyOwn = $state(true);
+  const others = $derived(own.size !== rows.length);
+  const shown = $derived(onlyOwn && others ? own.size : rows.length);
+  const count = (n: number) => `${n} ${n === 1 ? 'Umsatz' : 'Umsätze'}`;
   const status = $derived(
-    proposal ? (open_ ? `${open_} davon ohne Kategorie.` : '') : rows.length === decides ? '' : `Die Regel entscheidet ${decides} davon; die Spalte „Regel“ zeigt, wer die anderen entscheidet.`,
+    !others
+      ? ''
+      : proposal
+        ? onlyOwn
+          ? `Die Regel trifft ${count(rows.length)}; ${own.size} davon ohne Kategorie.`
+          : `${own.size} davon ohne Kategorie.`
+        : onlyOwn
+          ? `Die Regel trifft ${count(rows.length)} und entscheidet ${own.size} davon.`
+          : `Die Regel entscheidet ${own.size} davon; die Spalte „Regel“ zeigt, wer die anderen entscheidet.`,
   );
 </script>
 
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="ruletx-title">
   <header>
     <button class="icon-btn" aria-label="Zurück" onclick={() => (app.ruleTxOpen = null)}><Icon name="back" /></button>
-    <h1 id="ruletx-title">{proposal ? 'Neue Regel' : `Regel ${nr ?? ''}`} · <span class="num">{rows.length}</span> {rows.length === 1 ? 'Umsatz' : 'Umsätze'}</h1>
+    <h1 id="ruletx-title">{proposal ? 'Neue Regel' : `Regel ${nr ?? ''}`} · <span class="num">{shown}</span> {shown === 1 ? 'Umsatz' : 'Umsätze'}</h1>
   </header>
   <div class="content">
     {#if rows.length}
-      <div class="txs">
-        <TxTable {app} {rows} ctx={app.rowContext} sel={chosen} {toggle} setSel={(next) => (chosen = next)} testid="ruletx" />
+      <div class="txs fill">
+        <TxTable {app} {rows} ctx={app.rowContext} sel={chosen} {toggle} setSel={(next) => (chosen = next)} testid="ruletx" scope={{ label: 'Nur diese Regel', ids: own, on: onlyOwn, set: (on) => (onlyOwn = on) }} />
       </div>
     {:else}
       <p class="muted">Die Bedingung passt auf keinen Umsatz.</p>

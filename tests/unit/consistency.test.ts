@@ -33,6 +33,13 @@ describe('consistency', () => {
     expect(files.filter((f) => f.src.includes('<RuleTable')).map((f) => f.name).sort()).toEqual(['Cleanup.svelte', 'Rules.svelte', 'SelectionList.svelte']);
   });
 
+  it('one list for entries in Einstellungen: "Nie gruppieren" and "Nie vorschlagen" are the same page (Vincent, 2026-12-11)', () => {
+    const app = readFileSync(new URL('../../src/App.svelte', import.meta.url), 'utf8');
+    expect(app.match(/<NeverList [^>]*kind="(group|suggest)"/g)?.length).toBe(2);
+    // No chip lists of entries left inside Einstellungen itself.
+    expect(files.find((f) => f.name === 'Settings.svelte')!.src).not.toMatch(/unignoreGroup|deleteExclusion|\{#each [^}]*(groupIgnored|exclusions)/);
+  });
+
   it('the transactions\' selection bar has no "Löschen" and no "entfernen": deleting is in what it opens (Vincent, 2026-12-08)', () => {
     const bar = files.find((f) => f.name === 'SelectionBar.svelte')!.src;
     expect(bar).not.toMatch(/text: '[^']*(Löschen|entfernen)/);

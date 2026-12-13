@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { reserve } from '../lib/selbar';
   import { KEY } from '../lib/shortcuts';
   import Mn from './Mn.svelte';
   import Icon from './Icon.svelte';
@@ -49,7 +50,7 @@
   </div>
 </section>
 
-<section class="box list" aria-label="Regeln">
+<section class="box list" class:fill={app.rules.length > 0} aria-label="Regeln">
   {#if app.rules.length === 0}
     <p class="muted">Noch keine Regeln.</p>
   {:else}
@@ -64,7 +65,7 @@
 </section>
 
 {#if sel}
-  <div class="actions" role="toolbar" aria-label="Aktionen für die Auswahl">
+  <div class="actions" role="toolbar" aria-label="Aktionen für die Auswahl" use:reserve>
     <button aria-keyshortcuts={KEY.suggestName} disabled={app.busy || !unnamed} onclick={() => app.nameRules(sel)}><Icon name="badge" /><span><Mn text="Namen vorschlagen" k={KEY.suggestName} /></span></button>
     <button aria-keyshortcuts={KEY.delete} disabled={app.busy} onclick={() => app.deleteRules(sel)}><Icon name="delete" /><span><Mn text="Löschen" k={KEY.delete} /></span></button>
   </div>

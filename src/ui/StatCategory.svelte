@@ -184,7 +184,7 @@
         {/if}
       {/if}
     </section>
-    <div class="txs">
+    <div class="txs fill">
       <TxTable {app} rows={txs} ctx={app.rowContext} sel={app.selection} toggle={(id) => app.toggleSelected(id)} setSel={(n) => (app.selection = n)} testid="stat-tx" />
     </div>
   </div>
