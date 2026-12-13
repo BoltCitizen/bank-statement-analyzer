@@ -426,11 +426,13 @@
   {/if}
   <div class="export">
     <span class="muted">Exportieren</span>
-    <div class="row pair">
-      <span id="stats-leaves">Nur unterste Ebene</span>
-      <button class="switch" role="switch" aria-checked={leaves} aria-labelledby="stats-leaves" data-testid="stats-leaves" onclick={() => (leaves = !leaves)}><span class="handle"></span></button>
-    </div>
+    <!-- "Nur unterste Ebene" before the buttons: on the PC in their line, so the tree keeps its height (no wasted space,
+         Vincent 2026-12-11); on the phone on its own line above them. -->
     <div class="btns">
+      <div class="row pair leaves">
+        <span id="stats-leaves">Nur unterste Ebene</span>
+        <button class="switch" role="switch" aria-checked={leaves} aria-labelledby="stats-leaves" data-testid="stats-leaves" onclick={() => (leaves = !leaves)}><span class="handle"></span></button>
+      </div>
       {#each EXPORT_FORMATS as f (f.format)}
         <button class="btn" disabled={!stats.rows.length} onclick={() => download(f.format)}>
           {#if exported === f.format}<Icon name="check" /><span class="hidden-label">{f.label}</span>{:else}<Icon name="download" />{f.label}{/if}
@@ -611,6 +613,15 @@
     flex-direction: column;
     gap: 8px;
     padding: 8px 16px 0;
+  }
+  .export .leaves {
+    flex: 1 0 100%;
+  }
+  @media (min-width: 600px) {
+    .export .leaves {
+      flex: none;
+      margin-right: 16px;
+    }
   }
   .hidden-label {
     visibility: hidden;
