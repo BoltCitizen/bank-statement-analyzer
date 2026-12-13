@@ -34,7 +34,7 @@ describe('the Nachverfolgen field for several (Vincent, 2026-12-09: "dann kann d
     expect(sharedValue(['Beleg', 'Quittung'])).toBeUndefined();
   });
 
-  it('text goes to all, empty closes the open ones like "Erledigt", undefined leaves each its own; one step for Rückgängig', async () => {
+  it('text goes to all, empty closes the open ones, undefined leaves each its own; one step for Rückgängig', async () => {
     const f = await folder();
     await f.record([
       { type: 'followup', tx: 't1', note: 'Beleg', due: '2026-12-01' },
@@ -46,7 +46,7 @@ describe('the Nachverfolgen field for several (Vincent, 2026-12-09: "dann kann d
       { type: 'followup', tx: 't2', note: 'Beleg', due: null },
       { type: 'followup', tx: 't3', note: 'Beleg', due: null },
     ]);
-    // Empty: "Erledigt" for every open one, nothing for those without.
+    // Empty: closes every open one (done), nothing for those without.
     const done = followUpEdits(f.state, ['t1', 't2', 't3'], '');
     expect(done).toEqual([
       { type: 'followup', tx: 't1', note: 'Beleg', due: '2026-12-01', done: true },
@@ -59,7 +59,7 @@ describe('the Nachverfolgen field for several (Vincent, 2026-12-09: "dann kann d
     expect(f.state.followUps.get('t2')).toBe('Quittung');
   });
 
-  it('closing it like "Erledigt" leaves "Geprüft" as Erledigt does: a check is not brought back', async () => {
+  it('closing it leaves "Geprüft" as it is: a check is not brought back', async () => {
     const f = await folder();
     await f.record([{ type: 'check', tx: 't1', checked: true, category: null }]);
     await f.record([{ type: 'followup', tx: 't1', note: 'Beleg', due: null }]);
@@ -106,7 +106,7 @@ describe('a rule\'s Nachverfolgen (variant 2)', () => {
     expect(f.state.followUps.has('v2')).toBe(false);
   });
 
-  it('stays when the rule changes or goes; "Erledigt" removes it for good', async () => {
+  it('stays when the rule changes or goes; closing it removes it for good', async () => {
     const f = await folder();
     await f.record([kiosk('v1')]);
     await f.record([rule()]);

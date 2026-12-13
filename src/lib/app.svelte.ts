@@ -581,7 +581,7 @@ export class App {
    * Nachverfolgen note (Vincent, 2026-12-07: both must be possible before the transactions leave Kategorisieren).
    * The Kommentar goes to all of them, an empty one takes theirs away (Vincent, 2026-12-09); undefined leaves each its
    * own (the "Manuell" dialog when theirs differ and the field wasn't edited). "Ohne" takes it away with the category.
-   * The Nachverfolgen likewise: a text goes to all, empty closes theirs like "Erledigt" (Vincent, 2026-12-09: "dann kann
+   * The Nachverfolgen likewise: a text goes to all, empty closes theirs (Vincent, 2026-12-09: "dann kann
    * das Follow-up weg"), undefined leaves each its own (followUpEdits). One undoable step; closes the picker and ends the selection. With vorgang the category, new from "Neuer Vorgang" in
    * "Kategorie wählen", becomes an open Vorgang in the same step (Vincent, 2026-12-09).
    */
@@ -778,41 +778,19 @@ export class App {
     });
   }
 
-  /** One follow-up note for several transactions (a date already set is kept): one undoable step; closes the layer and ends the selection. */
+  /**
+   * The "Nachverfolgen" dialog's Speichern: one note for several transactions (a date already set is kept); an empty
+   * note closes the open ones among them, as an emptied Nachverfolgen field does in "Manuell" (followUpEdits). One
+   * undoable step; closes the layer and ends the selection.
+   */
   async setFollowUpMany(ids: string[], note: string): Promise<void> {
     await this.guard(async () => {
       const st = this.folder!.state;
-      const clean = note.trim();
       this.followingUp = null;
       this.selection = null;
-      if (!clean) return;
-      const entries = followUpEdits(st, ids, clean);
+      const entries = followUpEdits(st, ids, note);
       if (!entries.length) return;
       await this.folder!.record(entries);
-      await this.saved();
-    });
-  }
-
-  /** "Erledigt" for several: every open follow-up among them is closed in one step. */
-  async doneFollowUpMany(ids: string[]): Promise<void> {
-    await this.guard(async () => {
-      const st = this.folder!.state;
-      this.followingUp = null;
-      this.selection = null;
-      const entries = followUpEdits(st, ids, '');
-      if (!entries.length) return;
-      await this.folder!.record(entries);
-      await this.saved();
-    });
-  }
-
-  /** "Erledigt": the follow-up is no longer shown. */
-  async doneFollowUp(tx: string): Promise<void> {
-    await this.guard(async () => {
-      const st = this.folder!.state;
-      const note = st.followUps.get(tx);
-      if (note === undefined) return;
-      await this.folder!.record([{ type: 'followup', tx, note, due: st.followUpDue.get(tx) ?? null, done: true }]);
       await this.saved();
     });
   }

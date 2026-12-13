@@ -20,8 +20,13 @@
     note = shared ?? '';
     mixed = shared === undefined;
   });
+  // Emptied (the trash icon), "Speichern" closes the open ones, as emptying the field does in "Manuell" and the rule
+  // editor; there is no "Erledigt" beside it (Vincent, 2026-12-11: "der Mülleimer tut das gleiche"). With none open, or
+  // "Verschiedene" not edited, an empty note changes nothing: "Notiz fehlt.".
+  const closes = $derived(!note.trim() && !mixed && open > 0);
+  const ready = $derived(!!note.trim() || closes);
   // Only the note, like the Python app (Vincent, 2026-12-07); a date already set on a transaction is kept.
-  const save = () => note.trim() && app.setFollowUpMany(ids, note);
+  const save = () => ready && app.setFollowUpMany(ids, note);
 </script>
 
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="fu-title">
@@ -36,9 +41,8 @@
       <NoteField label="Notiz" bind:value={note} bind:mixed required focus onenter={save} />
     </section>
   </div>
-  <DialogFooter status={note.trim() ? '' : 'Notiz fehlt.'}>
-    {#if open}<button class="btn" aria-keyshortcuts={KEY.done} disabled={app.busy} onclick={() => app.doneFollowUpMany(ids)}><Mn text="Erledigt" k={KEY.done} /></button>{/if}
-    <button class="btn filled" aria-keyshortcuts={primary(KEY.save)} title="Strg+Enter" disabled={!note.trim() || app.busy} onclick={save}><Mn text="Speichern" k={KEY.save} /></button>
+  <DialogFooter status={ready ? '' : 'Notiz fehlt.'}>
+    <button class="btn filled" aria-keyshortcuts={primary(KEY.save)} title="Strg+Enter" disabled={!ready || app.busy} onclick={save}><Mn text="Speichern" k={KEY.save} /></button>
   </DialogFooter>
 </div>
 

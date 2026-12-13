@@ -48,7 +48,7 @@ const noted = (e: { followUp?: string }) => !!e.followUp?.trim();
  * categorize, and that this rule did not categorize before the step, gets the note as its own follow-up in the same
  * step: when the rule is saved, with an import, a hand-entered transaction, a category taken away, a rule moved.
  * Once per transaction and rule: the line carries the rule, and the note then belongs to the transaction. Changing or
- * deleting the rule keeps it; only "Erledigt" removes it, and it never comes back. A note already open on the
+ * deleting the rule keeps it; only closing it (an emptied Nachverfolgen field) removes it, and it never comes back. A note already open on the
  * transaction is kept, the rule's note is added after it.
  */
 export function ruleFollowUps(before: State, after: () => State, entries: NewEntry[]): NewFollowUp[] {
