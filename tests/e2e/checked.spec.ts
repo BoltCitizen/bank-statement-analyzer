@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { barAction, deviceLine, openWith, storeFiles } from './helpers';
+import { barAction, columnFilter, deviceLine, openWith, storeFiles } from './helpers';
 
 /**
  * "Geprüft" (Vincent, 2026-12-08): every transaction can be checked by hand, its own step, never by a rule or with
@@ -29,7 +29,8 @@ const checkLines = async (page: Page) =>
 
 test('a tap on the symbol checks just that row and never marks it; again takes it back; one step each', async ({ page }) => {
   await start(page);
-  await expect(page.getByTestId('th-checked')).toContainText('Geprüft');
+  // The header is the plain check symbol, its name for screen readers (Vincent, 2026-12-11).
+  await expect(page.getByTestId('th-checked').getByRole('button')).toHaveAccessibleName('Geprüft');
   const before = await rows(page).nth(1).boundingBox();
   await check(page, 1).click();
   await expect(check(page, 1)).toHaveAttribute('aria-checked', 'true');
@@ -54,8 +55,7 @@ test('the filter "Nein" takes a row checked in it away at once; Rückgängig bri
   // Vincent, 2026-12-11: his choice over keeping it until it is scrolled out or the view is left.
   await start(page);
   await check(page, 0).click();
-  await page.getByRole('button', { name: 'Filter Geprüft' }).click();
-  const filter = page.getByRole('dialog', { name: 'Filter · Geprüft' });
+  const filter = await columnFilter(page, page, 'checked', 'Geprüft');
   await expect(filter.getByRole('button', { name: 'Ohne' })).toHaveCount(0); // never empty
   await filter.getByRole('button', { name: 'Nein', exact: true }).click();
   await filter.getByRole('button', { name: 'Schließen' }).click();
@@ -102,7 +102,7 @@ test('the bar checks the marked ones, and takes the checks back when all are che
   await expect(check(page, 1)).toHaveAttribute('aria-checked', 'false');
 });
 
-test('an open follow-up locks it and takes it back; "Erledigt" leaves it open', async ({ page }) => {
+test('an open follow-up locks it and takes it back; closing it leaves it open', async ({ page }) => {
   await start(page);
   await check(page, 0).click();
   await rows(page).nth(0).getByRole('button').click();
@@ -120,7 +120,8 @@ test('an open follow-up locks it and takes it back; "Erledigt" leaves it open', 
   if (await page.getByRole('menu').count()) await page.keyboard.press('Escape'); // the phone's "Mehr"
 
   await (await barAction(page, 'Nachverfolgen')).click();
-  await form.getByRole('button', { name: 'Erledigt' }).click();
+  await form.getByRole('button', { name: 'Notiz löschen' }).click();
+  await form.getByRole('button', { name: 'Speichern' }).click();
   await expect(check(page, 0)).toHaveAttribute('aria-label', 'Geprüft');
   await expect(check(page, 0)).toHaveAttribute('aria-checked', 'false'); // to be checked again
 });

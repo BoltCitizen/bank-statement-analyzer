@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { choosePeriod, deviceLine, narrowLaptop, openWith, picker } from './helpers';
+import { choosePeriod, columnFilter, deviceLine, narrowLaptop, openWith, picker } from './helpers';
 
 // Keyboard work on the PC (Vincent, 2026-12-07): arrows, Space, A ("Alle", Vincent 2026-12-08: not Ctrl+A), letters underlined in the label, Ctrl+Enter, Escape.
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
@@ -127,8 +127,7 @@ test('Enter that saves or closes from a field opens nothing behind it; fields ha
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
   // The same for a column filter: Enter closes it, and it doesn't open again on the column's button.
-  await page.getByRole('button', { name: 'Filter Verwendungszweck' }).click();
-  const filter = page.getByRole('dialog', { name: 'Filter · Verwendungszweck' });
+  const filter = await columnFilter(page, page, 'purpose', 'Verwendungszweck');
   await expect(filter.getByLabel('Enthält')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(filter).toBeHidden();
@@ -187,6 +186,31 @@ test('1 to 4 switch the view; in Kategorisieren Ü skips the group and R makes a
   await page.keyboard.press('4');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Regeln');
   unique(await letters(page));
+});
+
+test('"Nie gruppieren" under Einstellungen: its letters, / searches, A marks all, L deletes them, back to Einstellungen', async ({ page }) => {
+  await page.keyboard.press('2');
+  await page.keyboard.press('g'); // "Nie gruppieren": twice, two criteria
+  await expect(page.getByTestId('group-label')).toHaveText(/landlord/);
+  await page.keyboard.press('g');
+  await page.getByRole('button', { name: 'Einstellungen' }).click();
+  await page.getByTestId('neverGroup-link').click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Nie gruppieren');
+  const rows = page.getByTestId('never');
+  await expect(rows).toHaveCount(2);
+  unique(await letters(page));
+  await page.keyboard.press('/');
+  await expect(page.getByRole('searchbox')).toBeFocused();
+  await page.locator('body').click({ position: { x: 1, y: 1 } });
+  await page.keyboard.press('a');
+  await expect(page.getByTestId('selected-count')).toHaveText('2');
+  unique(await letters(page));
+  await page.keyboard.press('l');
+  await expect(rows).toHaveCount(0);
+  await page.keyboard.press('Control+z');
+  await expect(rows).toHaveCount(2);
+  await page.getByRole('button', { name: 'Zurück' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Einstellungen');
 });
 
 test('Auswertung: the category screen has its letters; Escape ends the selection first, then closes the screen', async ({ page }) => {

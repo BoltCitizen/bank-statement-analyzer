@@ -30,7 +30,7 @@
   import { fieldKind, type Field } from '../lib/rules/ast';
   import { parseCondition } from '../lib/rules/parse';
   import { evaluate } from '../lib/rules/evaluate';
-  import { placesFor, ruleDeleteEffect } from '../lib/rules/conflicts';
+  import { decidedAt, placesFor, ruleDeleteEffect } from '../lib/rules/conflicts';
   import { mergeEffect, mergeWays } from '../lib/rules/cleanup';
   import TxTable from './TxTable.svelte';
   import { typedPath } from '../lib/catsearch';
@@ -101,7 +101,7 @@
   let followUp = $state(existing?.followUp ?? '');
   // "Nachverfolgen der Ausgewählten" (Vincent, 2026-12-09: "dann kann das Follow-up weg"; card: a field of its own): a
   // new rule made from transactions of which any has an open follow-up shows theirs below, like the field in "Manuell":
-  // emptied, it closes them like "Erledigt"; changed, its text goes to all of them; "Verschiedene" keep their own.
+  // emptied, it closes them; changed, its text goes to all of them; "Verschiedene" keep their own.
   // Only those transactions and only now; the rule's own Nachverfolgen above is for every one it newly categorizes.
   const selectedIds = draft?.ids ?? [];
   const selectedOpen = untrack(() => !existing && !merging && selectedIds.some((tx) => app.followUps.has(tx)));
@@ -146,6 +146,13 @@
   let placeChoice = $state<string | null | undefined>(undefined);
   const place = $derived(places.some((p) => p.before === placeChoice) ? placeChoice! : (places[0]?.before ?? null));
   const ruleName = (id: string) => app.ruleNames.get(id) ?? id;
+  // "Nur diese Regel" (Vincent, 2026-12-11: in every rule preview), on whenever the editor opens: of the matches, what
+  // the rule would decide at its place (a saved one at its own, with what the rules it merges decide; a new one at the
+  // place chosen under "Reihenfolge", else at the end). The count beside "Betroffene Umsätze" follows the chip.
+  const ownPos = $derived(existing ? (nr ?? 1) - 1 : place ? app.rules.findIndex((r) => r.entry.rule === place) : app.rules.length);
+  const own = $derived(matches ? decidedAt(matches, app.effective, app.rules, ownPos, existing ? new Set([id, ...(merging ?? [])]) : undefined) : new Set<string>());
+  let onlyOwn = $state(true);
+  const shownCount = $derived(matches ? (onlyOwn && own.size !== matches.length ? own.size : matches.length) : null);
   let showMatches = $state(false);
   // "Betroffene Umsätze" selects like every list (Alle Listen gleich; Vincent, 2026-12-08: a tap marks): "Details" in
   // the footer shows the one marked. What the condition no longer matches leaves the marks.
@@ -467,10 +474,10 @@
 
     <section class="box affected" aria-label="Betroffene Umsätze">
       {#if wide}
-        <h2>Betroffene Umsätze <span class="num" data-testid="matches">{matches ? matches.length : '–'}</span></h2>
+        <h2>Betroffene Umsätze <span class="num" data-testid="matches">{shownCount ?? '–'}</span></h2>
       {:else}
         <button class="fold" aria-expanded={showMatches} aria-controls="rule-matches" onclick={() => (showMatches = !showMatches)}>
-          <h2>Betroffene Umsätze <span class="num" data-testid="matches">{matches ? matches.length : '–'}</span></h2>
+          <h2>Betroffene Umsätze <span class="num" data-testid="matches">{shownCount ?? '–'}</span></h2>
           <span class="arrow" class:open={showMatches}><Icon name="expand" /></span>
         </button>
       {/if}
@@ -479,7 +486,7 @@
       </p>
       {#if (wide || showMatches) && matches?.length}
         <div class="matches" id="rule-matches">
-          <TxTable {app} rows={matches ?? []} ctx={app.rowContext} sel={marked} toggle={toggleMarked} setSel={(n) => (marked = n)} testid="rule-tx" />
+          <TxTable {app} rows={matches ?? []} ctx={app.rowContext} sel={marked} toggle={toggleMarked} setSel={(n) => (marked = n)} testid="rule-tx" scope={{ label: 'Nur diese Regel', ids: own, on: onlyOwn, set: (on) => (onlyOwn = on) }} />
         </div>
       {/if}
     </section>
@@ -733,6 +740,14 @@
     margin: 0 -16px;
     max-height: 50vh;
     overflow: auto;
+  }
+  /* The PC: the table shrinks to the box and scrolls its rows under its heads (TxTable), the box itself doesn't. */
+  @media (min-width: 600px) and (min-height: 480px) {
+    .matches {
+      display: flex;
+      flex-direction: column;
+      overflow: visible;
+    }
   }
   .layout {
     display: flex;

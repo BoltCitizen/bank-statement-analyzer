@@ -169,10 +169,18 @@ test('"Überspringen" hides a group for the session, "Nie gruppieren" for good (
   await page.getByRole('button', { name: 'Nie gruppieren', exact: true }).click();
   await expect(page.getByTestId('group-label')).toHaveText(/landlord/);
   await expect(page.getByTestId('open-count')).toHaveText('5');
+  // Listed on its own page under Einstellungen (Vincent, 2026-12-11), opened from the end of "Gruppieren nach".
   await page.getByRole('button', { name: 'Einstellungen' }).click();
-  await expect(page.getByTestId('ignored')).toHaveText([/usher/]);
+  const link = page.getByTestId('neverGroup-link');
+  await expect(link).toHaveText(/Nie gruppieren\s*1/);
+  await link.click();
+  await expect(page.getByRole('heading', { name: 'Nie gruppieren' })).toBeVisible();
+  await expect(page.getByTestId('never')).toHaveText([/usher/]);
   await page.getByRole('button', { name: /Löschen:.*usher/ }).click();
-  await expect(page.getByTestId('ignored')).toHaveCount(0);
+  await expect(page.getByTestId('never')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Zurück' }).click();
+  await expect(link).toHaveText(/Nie gruppieren\s*0/);
+  await expect(link).toBeDisabled();
 });
 
 test('"Modus" picks the group: income, expenses, absolute total or most transactions', async ({ page }) => {
@@ -289,10 +297,10 @@ test('a tap marks, "Details" shows the one marked; the "Alle markieren" box sele
   // One plain list: field name left, value right, nothing else (Vincent, 2026-12-07); empty fields are left out.
   const fields = details.getByTestId('tx-fields');
   await expect(details.locator('.content > section > *')).toHaveCount(1);
-  for (const f of ['Buchungsdatum', 'Wertstellung', 'Betrag', 'Name', 'Zahlungsempfänger*in', 'Verwendungszweck', 'Umsatztyp', 'Status', 'IBAN', 'Mandatsreferenz', 'Herkunft', 'Kategorie'])
+  for (const f of ['Datum', 'Wertstellung', 'Betrag', 'Name', 'Zahlungsempfänger*in', 'Verwendungszweck', 'Umsatztyp', 'Status', 'IBAN', 'Mandatsreferenz', 'Herkunft', 'Kategorie'])
     await expect(fields.locator('dt', { hasText: f }).first()).toBeVisible();
   await expect(fields.locator('dd')).toHaveCount(await fields.locator('dt').count());
-  await expect(fields.locator('dt').first()).toHaveText('Buchungsdatum');
+  await expect(fields.locator('dt').first()).toHaveText('Datum');
   await expect(details.getByTestId('tx-category')).toHaveText('ohne');
   await expect(fields.locator('dt', { hasText: 'Kommentar' })).toHaveCount(0); // empty: left out
   await expect(details.getByLabel('Suche')).toHaveCount(0); // no category from the details (Vincent, 2026-12-07)

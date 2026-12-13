@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { reserve } from '../lib/selbar';
   import Icon from './Icon.svelte';
   import Mn from './Mn.svelte';
   import type { IconName } from './icons';
@@ -80,19 +81,6 @@
   const fit = $derived(Math.max(4, Math.floor((width - 16) / SLOT)));
   const direct = $derived(actions.length <= fit ? actions : actions.slice(0, fit - 1));
   const rest = $derived(actions.slice(direct.length));
-  // Its height, for what has to stay above it (the tables' sideways scroll bar): --selbar on the page or the dialog it
-  // lies over.
-  function reserve(node: HTMLElement) {
-    const host = (node.parentElement?.closest<HTMLElement>('[role="dialog"]') ?? node.closest('main')) ?? document.documentElement;
-    const ro = new ResizeObserver(() => host.style.setProperty('--selbar', `${node.offsetHeight}px`));
-    ro.observe(node);
-    return {
-      destroy() {
-        ro.disconnect();
-        host.style.removeProperty('--selbar');
-      },
-    };
-  }
 </script>
 
 <svelte:window bind:innerWidth={width} />
