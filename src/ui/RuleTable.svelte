@@ -255,9 +255,11 @@
   .scroll {
     overflow-x: auto;
   }
+  /* No gap (the global .row has one): a marked row is coloured without a break up to its trash. */
   .row {
     display: flex;
     align-items: stretch;
+    gap: 0;
   }
   .row.head {
     border-bottom: 1px solid var(--md-outline-variant);

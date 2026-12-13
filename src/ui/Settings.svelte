@@ -1,18 +1,14 @@
+<script module lang="ts">
+  // Back from a sub-page, Einstellungen stands where it was left, with the focus on the row that opened it.
+  let back: { y: number; view: string } | null = null;
+</script>
+
 <script lang="ts">
+  import { onMount } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import Icon from './Icon.svelte';
-  import { GROUP_COLUMNS, groupColumnsOf, groupCondition, type GroupColumn } from '../lib/group';
-  import { whenLabel } from '../lib/rules/chips';
-  import CondText from './CondText.svelte';
-  import { renderNode } from '../lib/rules/parse';
-  import { SUGGESTION_OP } from '../lib/suggest';
-  import type { TextField } from '../lib/rules/ast';
-  // A "Nie vorschlagen" fragment as the condition it kept out of proposals (stored casefolded, as the Python app did).
-  function excluded(key: string): string {
-    const i = key.indexOf('\u001f');
-    const field = key.slice(0, i);
-    return renderNode({ kind: 'text', field: field as TextField, op: SUGGESTION_OP.get(field) ?? 'contains', value: key.slice(i + 1) });
-  }
+  import { GROUP_COLUMNS, groupColumnsOf, type GroupColumn } from '../lib/group';
+  import { neverGroupItems } from '../lib/never';
   let { app, testBuild }: { app: App; testBuild: boolean } = $props();
   let input = $state<HTMLInputElement>();
   async function read() {
@@ -27,7 +23,31 @@
     else on.add(column);
     if (on.size) app.setGroupColumns(groupColumnsOf(on));
   }
+  // "Nie gruppieren" and "Nie vorschlagen" are pages of their own (Vincent, 2026-12-11), each opened from a row at the
+  // end of the box it belongs to; greyed out while it has no entries.
+  const neverGroup = $derived(neverGroupItems(app.groupIgnored).length);
+  function open(view: 'neverGroup' | 'neverSuggest') {
+    back = { y: window.scrollY, view };
+    history.pushState({ view }, '');
+    app.view = view;
+  }
+  onMount(() => {
+    if (!back) return;
+    const { y, view } = back;
+    back = null;
+    window.scrollTo(0, y);
+    document.querySelector<HTMLElement>(`[data-testid="${view}-link"]`)?.focus({ preventScroll: true });
+  });
 </script>
+
+{#snippet link(view: 'neverGroup' | 'neverSuggest', label: string, count: number)}
+  <div class="linkrow">
+    <button class="row pair link" data-testid="{view}-link" disabled={!count} onclick={() => open(view)}>
+      <span>{label}</span>
+      <span class="value"><span class="num">{count}</span><Icon name="right" /></span>
+    </button>
+  </div>
+{/snippet}
 
 <section class="box">
   <h2>Gerät</h2>
@@ -56,10 +76,12 @@
       >
     {/each}
   </div>
+  {@render link('neverGroup', 'Nie gruppieren', neverGroup)}
 </section>
 <section class="box" aria-label="Neue Regel">
   <h2>Neue Regel</h2>
-  <div class="switchrow">
+  <!-- Label and switch together, like the switches "Vorgang" and "Abgeschlossen" (label and value stay together). -->
+  <div class="row pair">
     <span id="rule-umsatztyp">Umsatztyp vorschlagen</span>
     <button
       class="switch"
@@ -71,36 +93,8 @@
     >
   </div>
   <p class="muted">Aus: Der Vorschlag lässt den Umsatztyp weg. In die Regel nehmen kannst du ihn immer selbst.</p>
+  {@render link('neverSuggest', 'Nie vorschlagen', app.exclusions.size)}
 </section>
-{#if app.groupIgnored.size}
-  <section class="box" aria-label="Nie gruppieren">
-    <h2>Nie gruppieren</h2>
-    <div class="chips">
-      {#each [...app.groupIgnored.values()] as g (g.column + g.value)}
-        {@const label = whenLabel(groupCondition(g.column as GroupColumn, g.value))}
-        <span class="chip" data-testid="ignored">
-          <CondText when={groupCondition(g.column as GroupColumn, g.value)} />
-          <button class="icon-btn" aria-label="Löschen: {label}" disabled={app.busy} onclick={() => app.unignoreGroup(g.column, g.value)}><Icon name="delete" /></button>
-        </span>
-      {/each}
-    </div>
-  </section>
-{/if}
-{#if app.exclusions.size}
-  <!-- "Nie vorschlagen" (Bereinigen, "Regel möglich"): never proposed again, also not in a new rule's condition. -->
-  <section class="box" aria-label="Nie vorschlagen">
-    <h2>Nie vorschlagen</h2>
-    <div class="chips">
-      {#each [...app.exclusions] as key (key)}
-        {@const when = excluded(key)}
-        <span class="chip" data-testid="excluded">
-          <CondText {when} />
-          <button class="icon-btn" aria-label="Löschen: {whenLabel(when)}" disabled={app.busy} onclick={() => app.deleteExclusion(key)}><Icon name="delete" /></button>
-        </span>
-      {/each}
-    </div>
-  </section>
-{/if}
 <section class="box">
   <h2>Python-App</h2>
   {#if app.migrated}
@@ -153,6 +147,42 @@
   }
   p {
     margin: 0;
+  }
+  /* A row that opens a page of its own (Material list item with a chevron), at the end of its box. */
+  .linkrow {
+    margin: 0 -16px -16px;
+    padding: 0 16px;
+    border-top: 1px solid var(--md-outline-variant);
+  }
+  .link {
+    width: 100%;
+    min-height: 56px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .link:disabled {
+    cursor: default;
+    opacity: 0.38;
+  }
+  .link:focus-visible {
+    outline: 2px solid var(--md-primary);
+    outline-offset: -2px;
+  }
+  .value {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--md-on-surface-variant);
+  }
+  .value :global(svg) {
+    width: 24px;
+    height: 24px;
+    fill: currentColor;
   }
   .steps {
     margin: 0;

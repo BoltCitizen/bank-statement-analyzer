@@ -205,13 +205,6 @@ button.chip::after {
 }
 
 /* Material 3 switch: 52 × 32 track, handle 16 px off, 24 px on (Settings, the category's "Vorgang"). */
-.switchrow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 48px;
-}
 .switch {
   position: relative;
   flex: none;

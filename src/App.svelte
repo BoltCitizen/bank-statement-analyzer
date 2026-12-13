@@ -24,7 +24,8 @@
   import SelectionList from './ui/SelectionList.svelte';
   import Cleanup from './ui/Cleanup.svelte';
   import RuleTransactions from './ui/RuleTransactions.svelte';
-  import { viewOf, type App } from './lib/app.svelte';
+  import { inSettings, viewOf, type App } from './lib/app.svelte';
+  import NeverList from './ui/NeverList.svelte';
   import { tick } from 'svelte';
   import { KEY } from './lib/shortcuts';
   import { datePick } from './lib/datepick.svelte';
@@ -218,13 +219,17 @@
 
 {#if app.phase === 'ready'}
   <Header {app} />
-  {#if app.view !== 'settings'}
+  {#if !inSettings(app.view)}
     <!-- Stays during a selection (inert there), so nothing moves (Vincent, 2026-12-07). -->
     <Nav {app} />
   {/if}
   <main>
     {#if app.view === 'settings'}
       <Settings {app} {testBuild} />
+    {:else if app.view === 'neverGroup'}
+      <NeverList {app} kind="group" />
+    {:else if app.view === 'neverSuggest'}
+      <NeverList {app} kind="suggest" />
     {:else if app.view === 'categorize'}
       <Categorize {app} />
     {:else if app.view === 'stats'}

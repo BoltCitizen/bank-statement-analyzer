@@ -1,0 +1,107 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { deviceLine, longPress, openWith, touchHold } from './helpers';
+
+/*
+ * "Nie gruppieren" and "Nie vorschlagen" as pages of their own under Einstellungen (Vincent, 2026-12-11): opened from a
+ * row at the end of "Gruppieren nach" and "Neue Regel", built like Regeln (search, a row per Kriterium with its trash,
+ * a tap marks, "Löschen" in the bar), the list narrow on wide windows.
+ */
+let seq = 1;
+const line = (o: Record<string, unknown>) => {
+  seq++;
+  return JSON.stringify({ id: `handy:${seq}`, device: 'handy', seq, ts: `2026-01-01T10:00:${String(seq).padStart(2, '0')}.000Z`, action: `handy:${seq}`, v: 3, ...o }) + '\n';
+};
+const LOG =
+  deviceLine('handy', 'Handy') +
+  [
+    ['Verwendungszweck', 'visa'],
+    ['Zahlungspflichtige*r', 'usher'],
+    ['Verwendungszweck', 'lastschrift'],
+    ['IBAN', 'DE987'],
+  ]
+    .map(([column, value]) => line({ type: 'groupIgnore', column, value }))
+    .join('') +
+  line({ type: 'exclusion', field: 'verwendungszweck', value: 'beitrag' }) +
+  line({ type: 'exclusion', field: 'iban', value: 'de111' });
+
+async function hold(page: Page, row: Locator): Promise<void> {
+  if (test.info().project.name === 'phone') await touchHold(page, row);
+  else await longPress(page, row);
+}
+
+test.beforeEach(async ({ page }) => {
+  await openWith(page, { 'log/handy.jsonl': LOG }, 'handy');
+  await page.getByRole('button', { name: 'Einstellungen' }).click();
+});
+
+test('Einstellungen opens each list from the box it belongs to, with its count; back returns to the same place', async ({ page }) => {
+  const group = page.getByRole('region', { name: 'Gruppieren nach' }).getByTestId('neverGroup-link');
+  const suggest = page.getByRole('region', { name: 'Neue Regel' }).getByTestId('neverSuggest-link');
+  await expect(group).toHaveText(/^Nie gruppieren\s*4$/);
+  await expect(suggest).toHaveText(/^Nie vorschlagen\s*2$/);
+  // The old chip lists are gone from Einstellungen.
+  await expect(page.getByRole('region', { name: 'Nie gruppieren' })).toHaveCount(0);
+
+  await suggest.scrollIntoViewIfNeeded();
+  const y = await page.evaluate(() => scrollY);
+  await suggest.click();
+  await expect(page.getByRole('heading', { name: 'Nie vorschlagen' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Ansichten' })).toHaveCount(0);
+  await expect(page.getByTestId('never')).toHaveText(['IBAN ist "de111"', 'Verwendungszweck enthält "beitrag"']);
+  await page.getByRole('button', { name: 'Zurück' }).click();
+  await expect(page.getByRole('heading', { name: 'Einstellungen' })).toBeVisible();
+  expect(await page.evaluate(() => scrollY)).toBe(y);
+  await expect(suggest).toBeFocused();
+  // The back gesture too, and from Einstellungen on to Umsätze.
+  await group.click();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Einstellungen' })).toBeVisible();
+});
+
+test('"Nie gruppieren": search, a tap marks, a long press marks a range, "Löschen" deletes them in one step; nothing moves', async ({ page }) => {
+  await page.getByTestId('neverGroup-link').click();
+  const rows = page.getByTestId('never');
+  // In the order of "Gruppieren nach", then by text.
+  await expect(rows).toHaveText(['Zahlungspflichtige*r enthält "usher"', 'Verwendungszweck enthält "lastschrift"', 'Verwendungszweck enthält "visa"', 'IBAN ist "DE987"']);
+
+  const search = page.getByRole('searchbox');
+  await search.fill('visa');
+  await expect(rows).toHaveText(['Verwendungszweck enthält "visa"']);
+  await expect(page.getByTestId('never-shown')).toHaveText('1 von 4');
+  await search.fill('');
+
+  const top = async () => (await rows.nth(3).boundingBox())!.y;
+  const before = await top();
+  await rows.nth(1).getByRole('button').first().click();
+  await expect(page.getByTestId('selected-count')).toHaveText('1');
+  await hold(page, rows.nth(2).getByRole('button').first());
+  await expect(page.getByTestId('selected-count')).toHaveText('2');
+  await expect(rows.nth(1).getByRole('button').first()).toHaveAttribute('aria-pressed', 'true');
+  await expect(rows.nth(2).getByRole('button').first()).toHaveAttribute('aria-pressed', 'true');
+  expect(await top()).toBe(before);
+  // While marking, the row's trash is greyed out: the bar acts on the marked ones.
+  await expect(rows.nth(0).getByRole('button', { name: /^Löschen:/ })).toBeDisabled();
+
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Löschen' }).click();
+  await expect(rows).toHaveText(['Zahlungspflichtige*r enthält "usher"', 'IBAN ist "DE987"']);
+  await expect(page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(rows).toHaveCount(4);
+
+  // Escape (the back gesture) ends the selection before it leaves the page.
+  await rows.nth(0).getByRole('button').first().click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('selected-count')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Nie gruppieren' })).toBeVisible();
+});
+
+test('on wide windows the list stays narrow, so the trash stands next to its Kriterium', async ({ page }) => {
+  test.skip(test.info().project.name !== 'laptop', 'the phone is narrower than the list');
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await page.getByTestId('neverGroup-link').click();
+  const row = page.getByTestId('never').first();
+  const box = (await row.boundingBox())!;
+  expect(box.width).toBeLessThanOrEqual(40 * 16);
+  const trash = (await row.getByRole('button', { name: /^Löschen:/ }).boundingBox())!;
+  expect(trash.x + trash.width).toBeLessThanOrEqual(box.x + box.width);
+});
