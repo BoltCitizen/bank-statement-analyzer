@@ -43,6 +43,8 @@
   {#if members.length}
     <SplitHandle {app} container={layoutEl} />
   {/if}
+  <!-- Wide windows: the left column scrolls on its own when it doesn't fit, the list beside it stays (Vincent, 2026-12-11). -->
+  <div class="side">
   <section class="box open" class:closed={infoClosed} aria-label="Info">
     <div class="row head">
       <h2>Info</h2>
@@ -105,8 +107,11 @@
         {/if}
       </div>
     </section>
+  {/if}
+  </div>
 
-    <section class="box list" aria-label="Umsätze der Gruppe">
+  {#if members.length}
+    <section class="box list fill" aria-label="Umsätze der Gruppe">
       <div class="row head">
         <h2>Umsätze der Gruppe</h2>
       </div>
@@ -129,25 +134,40 @@
     flex-direction: column;
     gap: 16px;
   }
+  .side {
+    display: contents;
+  }
+  /* The PC: the view takes the window's rest, so the group's list fills it and scrolls its rows (Vincent, 2026-12-11). */
+  @media (min-width: 600px) and (min-height: 480px) {
+    .layout {
+      flex: 1 1 0;
+      min-height: 0;
+    }
+  }
   /* Wide windows: group and rule on the left, the affected transactions beside them. */
   @media (min-width: 1000px) {
     .layout:not(.empty) {
       display: grid;
       /* The table is where the work happens: it gets the larger part. */
       grid-template-columns: var(--cols, minmax(0, 2fr) minmax(0, 3fr));
-      grid-template-rows: auto 1fr;
-      grid-template-areas: 'open list' 'group list';
+      grid-template-rows: minmax(0, 1fr);
+      grid-template-areas: 'side list';
       align-items: start;
       position: relative;
     }
-    .open {
-      grid-area: open;
-    }
-    .group {
-      grid-area: group;
+    .layout:not(.empty) .side {
+      grid-area: side;
+      align-self: stretch;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-height: 0;
+      overflow: auto;
+      scrollbar-color: var(--md-outline) transparent;
     }
     .list {
       grid-area: list;
+      align-self: stretch;
     }
   }
   .head .muted {
@@ -224,6 +244,12 @@
   }
   .list {
     padding: 16px 0 8px;
+  }
+  /* A PC window under 1000 px stacks the boxes: scrolled down to it, the list fills the window. */
+  @media (min-width: 600px) and (max-width: 999px) and (min-height: 480px) {
+    .list {
+      min-height: calc(100dvh - 88px - var(--selbar, 0px));
+    }
   }
   .list .head {
     padding: 0 8px 0 16px;

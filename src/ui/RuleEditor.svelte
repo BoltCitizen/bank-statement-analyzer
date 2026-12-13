@@ -734,6 +734,14 @@
     max-height: 50vh;
     overflow: auto;
   }
+  /* The PC: the table shrinks to the box and scrolls its rows under its heads (TxTable), the box itself doesn't. */
+  @media (min-width: 600px) and (min-height: 480px) {
+    .matches {
+      display: flex;
+      flex-direction: column;
+      overflow: visible;
+    }
+  }
   .layout {
     display: flex;
     flex-direction: column;

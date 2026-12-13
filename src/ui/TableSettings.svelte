@@ -105,7 +105,7 @@
             <button class="icon-btn" aria-label="Sortierung entfernen: {COLUMN.get(s.key)!.label}" onclick={() => removeSort(i)}><Icon name="delete" /></button>
           </li>
         {:else}
-          <li class="muted">Nach Buchungsdatum, neueste zuerst.</li>
+          <li class="muted">Nach Datum, neueste zuerst.</li>
         {/each}
       </ol>
       {#if view.sort.length < MAX_SORT}
