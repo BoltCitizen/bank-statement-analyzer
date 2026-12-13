@@ -53,8 +53,6 @@ export const KEY = {
   /** Namen vorschlagen: in Regeln for the selected rules, in the rule editor for its Name (Vincent, 2026-12-08). */
   suggestName: 'O',
   save: 'S',
-  /** Erledigt: a follow-up. */
-  done: 'E',
   /** Fertig: closes "Bedingung ändern". */
   finish: 'T',
   /** Übernehmen: the migration from the Python app, the choice on the screen "Zeitraum". */

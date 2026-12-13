@@ -46,9 +46,12 @@ export interface SearchState {
 }
 
 export type Phase = 'loading' | 'unsupported' | 'pick' | 'permission' | 'device' | 'ready';
-export type View = 'start' | 'categorize' | 'rules' | 'stats' | 'settings';
-const VIEWS: readonly string[] = ['start', 'categorize', 'rules', 'stats', 'settings'] satisfies View[];
-/** The main views, switched by the tabs; any other view is a sub-page (Einstellungen) with a back arrow and no tabs. */
+export type View = 'start' | 'categorize' | 'rules' | 'stats' | 'settings' | 'neverGroup' | 'neverSuggest';
+const VIEWS: readonly string[] = ['start', 'categorize', 'rules', 'stats', 'settings', 'neverGroup', 'neverSuggest'] satisfies View[];
+/**
+ * The main views, switched by the tabs; any other view is a sub-page (Einstellungen and its pages "Nie gruppieren",
+ * "Nie vorschlagen", Vincent 2026-12-11) with a back arrow and no tabs.
+ */
 export const MAIN_VIEWS: readonly View[] = ['start', 'categorize', 'stats', 'rules'];
 export const isMainView = (v: View): boolean => MAIN_VIEWS.includes(v);
 /** A view kept in the browser's history, or the start view for one the app no longer has (e.g. "Erstattungen"). */
@@ -581,7 +584,7 @@ export class App {
    * Nachverfolgen note (Vincent, 2026-12-07: both must be possible before the transactions leave Kategorisieren).
    * The Kommentar goes to all of them, an empty one takes theirs away (Vincent, 2026-12-09); undefined leaves each its
    * own (the "Manuell" dialog when theirs differ and the field wasn't edited). "Ohne" takes it away with the category.
-   * The Nachverfolgen likewise: a text goes to all, empty closes theirs like "Erledigt" (Vincent, 2026-12-09: "dann kann
+   * The Nachverfolgen likewise: a text goes to all, empty closes theirs (Vincent, 2026-12-09: "dann kann
    * das Follow-up weg"), undefined leaves each its own (followUpEdits). One undoable step; closes the picker and ends the selection. With vorgang the category, new from "Neuer Vorgang" in
    * "Kategorie wählen", becomes an open Vorgang in the same step (Vincent, 2026-12-09).
    */
@@ -638,10 +641,17 @@ export class App {
     });
   }
 
-  /** Takes a word or value back into grouping (one step). */
-  async unignoreGroup(column: string, value: string): Promise<void> {
+  /** "Nie gruppieren" (its screen under Einstellungen): takes these criteria back into grouping, one step; ends the selection. */
+  async unignoreGroups(keys: Iterable<string>): Promise<void> {
     await this.guard(async () => {
-      await this.folder!.record([{ type: 'groupIgnore', column, value, deleted: true }]);
+      const entries: NewEntry[] = [];
+      for (const k of keys) {
+        const g = this.groupIgnored.get(k);
+        if (g) entries.push({ type: 'groupIgnore', column: g.column, value: g.value, deleted: true });
+      }
+      if (!entries.length) return;
+      await this.folder!.record(entries);
+      this.selection = null;
       await this.saved();
     });
   }
@@ -771,41 +781,19 @@ export class App {
     });
   }
 
-  /** One follow-up note for several transactions (a date already set is kept): one undoable step; closes the layer and ends the selection. */
+  /**
+   * The "Nachverfolgen" dialog's Speichern: one note for several transactions (a date already set is kept); an empty
+   * note closes the open ones among them, as an emptied Nachverfolgen field does in "Manuell" (followUpEdits). One
+   * undoable step; closes the layer and ends the selection.
+   */
   async setFollowUpMany(ids: string[], note: string): Promise<void> {
     await this.guard(async () => {
       const st = this.folder!.state;
-      const clean = note.trim();
       this.followingUp = null;
       this.selection = null;
-      if (!clean) return;
-      const entries = followUpEdits(st, ids, clean);
+      const entries = followUpEdits(st, ids, note);
       if (!entries.length) return;
       await this.folder!.record(entries);
-      await this.saved();
-    });
-  }
-
-  /** "Erledigt" for several: every open follow-up among them is closed in one step. */
-  async doneFollowUpMany(ids: string[]): Promise<void> {
-    await this.guard(async () => {
-      const st = this.folder!.state;
-      this.followingUp = null;
-      this.selection = null;
-      const entries = followUpEdits(st, ids, '');
-      if (!entries.length) return;
-      await this.folder!.record(entries);
-      await this.saved();
-    });
-  }
-
-  /** "Erledigt": the follow-up is no longer shown. */
-  async doneFollowUp(tx: string): Promise<void> {
-    await this.guard(async () => {
-      const st = this.folder!.state;
-      const note = st.followUps.get(tx);
-      if (note === undefined) return;
-      await this.folder!.record([{ type: 'followup', tx, note, due: st.followUpDue.get(tx) ?? null, done: true }]);
       await this.saved();
     });
   }
@@ -1015,11 +1003,18 @@ export class App {
     });
   }
 
-  /** Takes a "Nie vorschlagen" fragment back (Einstellungen), one step. */
-  async deleteExclusion(key: string): Promise<void> {
+  /** "Nie vorschlagen" (its screen under Einstellungen): these fragments may be proposed again, one step; ends the selection. */
+  async deleteExclusions(keys: Iterable<string>): Promise<void> {
     await this.guard(async () => {
-      const i = key.indexOf('\u001f');
-      await this.folder!.record([{ type: 'exclusion', field: key.slice(0, i), value: key.slice(i + 1), deleted: true }]);
+      const entries: NewEntry[] = [];
+      for (const key of keys) {
+        if (!this.exclusions.has(key)) continue;
+        const i = key.indexOf('\u001f');
+        entries.push({ type: 'exclusion', field: key.slice(0, i), value: key.slice(i + 1), deleted: true });
+      }
+      if (!entries.length) return;
+      await this.folder!.record(entries);
+      this.selection = null;
       await this.saved();
     });
   }
