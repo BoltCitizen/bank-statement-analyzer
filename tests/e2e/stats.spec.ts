@@ -477,10 +477,25 @@ const statRow = (page: Page, name: string) => page.getByTestId('stat-row').filte
 /** Drags a category's grip to a share of another row's height (pointer events, like a finger), dx sideways. */
 async function dragCategory(page: Page, name: string, onto: Locator, at: number, dx = 0, keep = false) {
   const grip = page.getByRole('button', { name: `Verschieben: ${name}`, exact: true });
-  // Both rows in the middle of the window, away from the edges where the page scrolls along (and the PC's header).
-  const top = async (l: Locator) => (await l.evaluate((e) => e.getBoundingClientRect().top + scrollY));
-  const mid = ((await top(grip)) + (await top(onto))) / 2;
-  await page.evaluate((y) => scrollTo(0, y - innerHeight * 0.55), mid);
+  // Both rows in the middle of what scrolls them, away from the edges where it scrolls along: the window (phone), the
+  // tree's own box (PC, Vincent 2026-12-11).
+  await grip.evaluate(
+    (g, o) => {
+      let box: HTMLElement | null = null;
+      for (let e = g.parentElement; e && e !== document.body; e = e.parentElement) {
+        const y = getComputedStyle(e).overflowY;
+        if ((y === 'auto' || y === 'scroll') && e.scrollHeight > e.clientHeight) {
+          box = e;
+          break;
+        }
+      }
+      const mid = (g.getBoundingClientRect().top + (o as Element).getBoundingClientRect().top) / 2;
+      if (!box) return scrollBy(0, mid - innerHeight * 0.55);
+      const r = box.getBoundingClientRect();
+      box.scrollTop += mid - (r.top + r.height * 0.5);
+    },
+    await onto.elementHandle(),
+  );
   const g = (await grip.boundingBox())!;
   const t = (await onto.boundingBox())!;
   await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);

@@ -173,15 +173,16 @@
     <h1 id="cleanup-title">Bereinigen</h1>
   </header>
   <div class="content">
-    <section class="box list" aria-label="Gefundene Regeln">
+    <!-- On the PC the one list scrolls its rows under its heads; with rules and transactions both, the screen scrolls. -->
+    <section class="box list" class:fill={!(sections.length && covered.length)} aria-label="Gefundene Regeln">
       {#if sections.length}
-        <RuleTable {app} {sections} sel={chosen} setSel={(next) => (chosen = next)} ondelete={(id) => app.deleteRules(new Set([id]), false)} testid="cleanup-rule" />
+        <RuleTable {app} {sections} sel={chosen} setSel={(next) => (chosen = next)} ondelete={(id) => app.deleteRules(new Set([id]), false)} testid="cleanup-rule" scroll={!covered.length} />
       {/if}
       {#if covered.length}
         <div class="txsection" data-testid="cleanup-section" data-check="manual">
           <h3>Manuell wie Regel · <span class="num">{covered.length}</span></h3>
         </div>
-        <TxTable {app} rows={txRows} ctx={app.rowContext} sel={txChosen} toggle={toggleTx} setSel={(next) => (txChosen = next)} testid="cleanup-tx" {own} />
+        <TxTable {app} rows={txRows} ctx={app.rowContext} sel={txChosen} toggle={toggleTx} setSel={(next) => (txChosen = next)} testid="cleanup-tx" {own} scroll={!sections.length} />
       {/if}
       {#if !sections.length && !covered.length}
         <p class="muted" data-testid="cleanup-empty">Nichts zu bereinigen.</p>
