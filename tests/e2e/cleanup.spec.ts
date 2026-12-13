@@ -209,10 +209,14 @@ test('"Regel möglich" proposes rules from manual categories: Umsätze, editor, 
   await expect(proposal.locator('[data-col="category"]')).toHaveText('Wohnen');
   await expect(proposal.getByTestId('rule-nr')).toHaveText('');
   await expect(proposal.getByRole('button', { name: /Regel löschen/ })).toHaveCount(0);
-  // Its count: what the condition matches, on their own screen.
+  // Its count: what the condition matches, on their own screen. They open on "Nur diese Regel" (Vincent, 2026-12-11):
+  // at the end, where "Übernehmen" puts it, it decides the two without category; off, the manual ones show too.
   await expect(proposal.getByTestId('rule-count')).toHaveText('4');
   await proposal.getByTestId('rule-count').click();
   const txs = page.getByRole('dialog', { name: /^Neue Regel · / });
+  await expect(txs.getByRole('heading', { level: 1 })).toHaveText('Neue Regel · 2 Umsätze');
+  await expect(txs.getByTestId('ruletx-status')).toHaveText('Die Regel trifft 4 Umsätze; 2 davon ohne Kategorie.');
+  await txs.getByTestId('scope-chip').click();
   await expect(txs.getByRole('heading', { level: 1 })).toHaveText('Neue Regel · 4 Umsätze');
   await expect(txs.getByTestId('ruletx-status')).toHaveText('2 davon ohne Kategorie.');
   await txs.getByRole('button', { name: 'Zurück' }).click();
@@ -221,7 +225,7 @@ test('"Regel möglich" proposes rules from manual categories: Umsätze, editor, 
   await proposal.getByRole('button').first().click();
   const editor = page.getByRole('dialog', { name: 'Neue Regel', exact: true });
   await expect(editor.getByTestId('cond-chip')).toHaveText(['Mandatsreferenz ist "MREF-1010101"']);
-  await expect(editor.getByTestId('matches')).toHaveText('4');
+  await expect(editor.getByTestId('matches')).toHaveText('2');
   await editor.getByRole('button', { name: 'Schließen' }).click();
   await expect(editor).toBeHidden();
 
