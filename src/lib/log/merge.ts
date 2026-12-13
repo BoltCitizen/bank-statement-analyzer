@@ -176,7 +176,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
       else checks.delete(e.tx);
     } else if (e.type === 'followup') {
       if (e.rule) ruleNotes.add(ruleNoteKey(e.tx, e.rule));
-      // A new follow-up takes "Geprüft" back; "Erledigt" (done) and taking the note away don't bring it back.
+      // A new follow-up takes "Geprüft" back; closing it (done) and taking the note away don't bring it back.
       if (e.note !== null && !e.done) checks.delete(e.tx);
       followUpDue.delete(e.tx);
       if (e.note === null || e.done) followUps.delete(e.tx);

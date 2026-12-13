@@ -52,7 +52,7 @@ describe('"Geprüft" (Vincent, 2026-12-08)', () => {
     expect(barTurnsOn([], st)).toBeNull();
   });
 
-  it('a new follow-up takes it back; "Erledigt" does not bring it back; "Rückgängig" of the follow-up does', async () => {
+  it('a new follow-up takes it back; closing it does not bring it back; "Rückgängig" of the follow-up does', async () => {
     const { f } = await folder();
     await f.record([{ type: 'check', tx: 't1', checked: true, category: 'Ausgaben · Essen' }]);
     expect(f.state.checks.get('t1')).toBe('Ausgaben · Essen');
