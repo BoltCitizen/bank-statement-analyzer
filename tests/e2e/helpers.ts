@@ -83,6 +83,19 @@ export async function barAction(page: Page, name: string): Promise<Locator> {
   return menu.getByRole('menuitem', { name, exact: true }).or(menu.getByRole('menuitemcheckbox', { name, exact: true }));
 }
 
+/**
+ * A column's filter from its header (Vincent, 2026-12-11): on the PC the header's menu and its "Filter …", on the phone
+ * the column's own screen, its sorting above its filter. Returns that dialog.
+ */
+export async function columnFilter(page: Page, scope: Locator | Page, key: string, label: string): Promise<Locator> {
+  await scope.getByTestId(`th-${key}`).getByRole('button').first().click();
+  if ((page.viewportSize()?.width ?? 0) >= 600) {
+    await page.getByRole('menu', { name: label }).getByRole('menuitem', { name: 'Filter …' }).click();
+    return page.getByRole('dialog', { name: `Filter · ${label}` });
+  }
+  return page.getByRole('dialog', { name: label, exact: true });
+}
+
 /** "Kategorie wählen", the category's own screen above the Kategorie dialog or the rule editor. */
 export const picker = (page: Page): Locator => page.getByRole('dialog', { name: 'Kategorie wählen' });
 /** The "Manuell" dialog for the selection (its category set by hand). */

@@ -41,6 +41,7 @@
     total,
     tools,
     testid = 'rule',
+    scroll = true,
   }: {
     app: App;
     /** A plain list of rules (Regeln, the list "Regel"). */
@@ -58,6 +59,11 @@
     /** The list's chips in the head row, after "Alle". */
     tools?: Snippet;
     testid?: string;
+    /**
+     * On the PC the rows scroll inside the table, under its head row, which stays (Vincent, 2026-12-11; the box has
+     * `fill`). false: as long as its rows, for a box that holds more (Bereinigen).
+     */
+    scroll?: boolean;
   } = $props();
 
   const shown = $derived<RuleSection[]>(sections ?? [{ key: '', title: '', groups: rules.map((r) => ({ rules: [r] })) }]);
@@ -165,7 +171,7 @@
     <button class="icon-btn" aria-label="Tabelle" title="Spalten" onclick={() => (app.tableOpen = { rules: true, list: 'rules', rows: [] })}><Icon name="columns" /></button>
   </span>
 </div>
-<div class="scroll" class:overflow={tableW > scrollW + 1} bind:clientWidth={scrollW}>
+<div class="scroll" class:fixed={wide && scroll} class:overflow={tableW > scrollW + 1} bind:clientWidth={scrollW}>
   <div class="table" bind:clientWidth={tableW} style:min-width="calc({grid.minRem}rem + {sortable ? 48 : 0}px + 152px)" style:--cols={grid.template}>
     <div class="row head" role="row">
       {#if sortable}<span class="gripcell"></span>{/if}
@@ -303,6 +309,22 @@
   }
   .scroll {
     overflow-x: auto;
+  }
+  /* The PC: the rest of the box, the rows scrolling under the head row (as TxTable). */
+  .scroll.fixed {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    scrollbar-color: var(--md-outline) transparent;
+  }
+  .scroll.fixed .row.head {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: var(--list-bg);
+  }
+  .listhead {
+    flex: none;
   }
   .row {
     display: flex;

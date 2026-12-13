@@ -80,7 +80,7 @@
           <button class="btn" disabled={app.busy || !!chosen} aria-keyshortcuts={KEY.rule} onclick={() => app.newRuleFrom([...ids], '', '', false)}><Icon name="add" /><Mn text="Neue Regel" k={KEY.rule} /></button>
         </div>
       </section>
-      <section class="box list" aria-label="Regeln dieser Umsätze">
+      <section class="box list fill" aria-label="Regeln dieser Umsätze">
         {#if rules.length}
           <RuleTable {app} {rules} sel={chosen} setSel={(next) => (chosen = next)} ondelete={(id) => app.deleteRules(new Set([id]), false)} />
         {:else}
@@ -88,7 +88,7 @@
         {/if}
       </section>
     {:else if rows.length}
-      <div class="txs">
+      <div class="txs fill">
         <TxTable {app} {rows} ctx={app.rowContext} sel={chosen} {toggle} setSel={(next) => (chosen = next)} testid="listing-tx" />
       </div>
     {:else}

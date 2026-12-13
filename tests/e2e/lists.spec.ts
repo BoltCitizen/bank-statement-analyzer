@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { barAction, choosePeriod, deviceLine, openWith, syntheticCsv, touchHold } from './helpers';
+import { barAction, choosePeriod, columnFilter, deviceLine, openWith, syntheticCsv, touchHold } from './helpers';
 
 // "Alle Listen gleich" (Vincent, 2026-12-07): every transaction list is the same table with the same head row and functions.
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
@@ -11,13 +11,23 @@ async function sameTable(list: Locator) {
   const wide = list.page().viewportSize()!.width >= 600;
   // "Geprüft" (Vincent, 2026-12-08) comes first everywhere, the phone too.
   const keys = wide ? ['checked', 'date', 'party', 'purpose', 'amount', 'category', 'rule', 'comment'] : ['checked', 'date', 'party', 'purpose', 'amount', 'category', 'comment'];
-  const heads = wide ? ['Geprüft', 'Buchungsdatum', 'Name', 'Verwendungszweck', 'Betrag', 'Kategorie', 'Regel', 'Kommentar'] : ['Geprüft', 'Buchungsdatum', 'Name', 'Verwendungszweck', 'Betrag', 'Kategorie', 'Kommentar'];
+  const heads = wide ? ['Geprüft', 'Datum', 'Name', 'Verwendungszweck', 'Betrag', 'Kategorie', 'Regel', 'Kommentar'] : ['Geprüft', 'Datum', 'Name', 'Verwendungszweck', 'Betrag', 'Kategorie', 'Kommentar'];
   await expect(list.getByTestId('check').first()).toBeVisible();
   await expect(list.getByRole('button', { name: 'Tabelle' })).toHaveCount(1);
   await expect(list.getByRole('columnheader')).toHaveText(heads.map((h) => new RegExp(`^${h}`)));
   for (const key of keys) await expect(list.getByTestId(`resize-${key}`)).toHaveCount(1);
-  await expect(list.getByRole('button', { name: 'Filter Betrag' })).toHaveCount(1);
+  // No funnel in the headers (Vincent, 2026-12-11): the header itself opens sorting and filter.
+  await expect(list.getByRole('button', { name: /^Filter / })).toHaveCount(0);
+  await expect(list.getByTestId('th-amount').getByRole('button', { name: 'Betrag' })).toHaveAttribute('aria-haspopup', wide ? 'menu' : 'dialog');
 }
+
+/** Scrolls to the end of the list "Umsätze": its own box on the PC (Vincent, 2026-12-11), the page on the phone. */
+const toEnd = (page: Page) =>
+  page.evaluate(() => {
+    const box = document.querySelector('[data-testid="tx-list"] .scroll')!;
+    box.scrollTo(0, box.scrollHeight);
+    window.scrollTo(0, document.documentElement.scrollHeight);
+  });
 
 test('every list has the same table; each list filters its own rows', async ({ page }, info) => {
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
@@ -30,8 +40,7 @@ test('every list has the same table; each list filters its own rows', async ({ p
   const group = page.getByTestId('group-tx-list');
   await sameTable(group);
   await expect(group.getByRole('checkbox', { name: 'Alle markieren' })).toHaveCount(1);
-  await group.getByRole('button', { name: 'Filter Betrag' }).click();
-  const filter = page.getByRole('dialog', { name: 'Filter · Betrag' });
+  const filter = await columnFilter(page, group, 'amount', 'Betrag');
   await filter.getByLabel('Betrag ab in €').fill('100000');
   await filter.getByRole('button', { name: 'Schließen' }).click();
   await expect(group.getByTestId('filter-chip')).toHaveText('Betrag: ab 100.000,00 €');
@@ -285,8 +294,7 @@ test('Kommentar: a symbol per source; its filter narrows by source and ticked no
   await expect(rows.nth(1).locator('[data-col="comment"]').getByRole('img', { name: 'Nachverfolgen' })).toHaveCount(1);
   if (info.project.name === 'laptop') await expect(rows.nth(4).locator('[data-col="rule"]')).toHaveText('Manuell'); // symbol and word
 
-  await page.getByRole('button', { name: 'Filter Kommentar' }).click();
-  const filter = page.getByRole('dialog', { name: 'Filter · Kommentar' });
+  const filter = await columnFilter(page, page, 'comment', 'Kommentar');
   await expect(filter.getByLabel('Enthält')).not.toBeFocused(); // mostly ticked: no keyboard
   await filter.getByRole('group', { name: 'Quelle' }).getByRole('button', { name: 'Nachverfolgen' }).click();
   const notes = filter.getByRole('list', { name: 'Notizen' }).getByRole('button');
@@ -296,40 +304,41 @@ test('Kommentar: a symbol per source; its filter narrows by source and ticked no
   await filter.getByRole('button', { name: 'Schließen' }).click();
   await expect(rows).toHaveCount(1); // only the follow-up "V", not "Vertrag" nor every v
   await expect(page.getByTestId('filter-chip')).toHaveText('Kommentar: Nachverfolgen, V');
+  // The chip opens the filter alone (on the phone too, without the sorting).
   await page.getByTestId('filter-chip').getByRole('button', { name: 'Kommentar: Nachverfolgen, V' }).click();
-  await filter.getByRole('list', { name: 'Notizen' }).getByRole('button').filter({ hasText: 'V' }).click();
-  await filter.getByRole('list', { name: 'Notizen' }).getByRole('button').filter({ hasText: 'Nuts' }).click();
-  await filter.getByRole('button', { name: 'Schließen' }).click();
+  const again = page.getByRole('dialog', { name: 'Filter · Kommentar' });
+  await again.getByRole('list', { name: 'Notizen' }).getByRole('button').filter({ hasText: 'V' }).click();
+  await again.getByRole('list', { name: 'Notizen' }).getByRole('button').filter({ hasText: 'Nuts' }).click();
+  await again.getByRole('button', { name: 'Schließen' }).click();
   await expect(rows).toHaveCount(2);
 });
 
-test('PC: a table wider than the window has a scroll bar at the bottom of the window; ←/→ move it too', async ({ page }, info) => {
-  // Vincent, 2026-12-08: "nicht nach rechts und links scrollen am Rechner"; the table's own bar sat at the end of the list.
+test('PC: a table wider than its box scrolls sideways in that box, its bar at the box\'s bottom; ←/→ move it too', async ({ page }, info) => {
+  // Vincent, 2026-12-08: "nicht nach rechts und links scrollen am Rechner". Since 2026-12-11 only the rows scroll on the PC,
+  // in the list's own box, so its own scroll bars are at the box's edges and no bar of the window is needed.
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: syntheticCsv(300) });
-  const bar = page.getByTestId('tx-hbar');
-  if (info.project.name === 'phone') {
-    await expect(bar).toBeHidden(); // the phone swipes
-    return;
-  }
-  await expect(bar).toHaveCount(0); // fits: no bar
+  await expect(page.getByTestId('tx').first()).toBeVisible();
+  if (info.project.name === 'phone') return void (await expect(page.getByTestId('tx-hbar')).toBeHidden()); // the phone swipes
+  await expect(page.getByTestId('tx-hbar')).toHaveCount(0);
   await page.setViewportSize({ width: 800, height: 600 });
-  await expect(bar).toBeVisible();
   const scroller = page.getByTestId('tx-list').locator('.scroll');
+  await expect.poll(() => scroller.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0);
+  const bottom = async () => {
+    const b = (await scroller.boundingBox())!;
+    return Math.round(b.y + b.height);
+  };
+  expect(await bottom()).toBeLessThanOrEqual(600 - 16); // the box ends inside the window, not after the 300 rows
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(800); // the window doesn't scroll sideways
   const left = () => scroller.evaluate((el) => el.scrollLeft);
-  const bottom = async () => Math.round((await bar.boundingBox())!.y + (await bar.boundingBox())!.height);
-  expect(await bottom()).toBe(600); // at the bottom of the window, not after the 300 rows
-  await bar.evaluate((el) => (el.scrollLeft = 200));
-  await expect.poll(left).toBe(200);
   await page.getByTestId('tx').first().getByRole('button').focus();
   await page.keyboard.press('ArrowRight');
-  await expect.poll(left).toBeGreaterThan(200);
-  await expect.poll(() => bar.evaluate((el) => el.scrollLeft)).toBeGreaterThan(200); // the bar follows
-  // While selecting, it stays above the selection bar.
+  await expect.poll(left).toBeGreaterThan(0);
+  // While selecting, the box ends above the selection's bar.
   await page.keyboard.press('Space');
   const actions = page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' });
   await expect(actions).toBeVisible();
-  await expect.poll(bottom).toBe(Math.round((await actions.boundingBox())!.y));
+  await expect.poll(bottom).toBeLessThanOrEqual(Math.round((await actions.boundingBox())!.y));
 });
 
 test('"An Bildschirm anpassen" in Tabelle fits the shown columns into the window, or says it can\'t', async ({ page }, info) => {
@@ -388,7 +397,7 @@ test('a long list builds its rows in steps; scrolling, End and A still reach all
   await expect(rows).toHaveCount(200);
   // Scrolling towards the end builds the next rows before the end is reached.
   await expect(async () => {
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await toEnd(page);
     expect(await rows.count()).toBe(600);
   }).toPass();
   await expect(rows.last()).toContainText('01.01.2016'); // newest first: the oldest is last
@@ -407,37 +416,110 @@ test('a long list builds its rows in steps; scrolling, End and A still reach all
   await expect(page.getByTestId('selected-count')).toHaveText('600');
 });
 
-test('PC: the header and the tabs stay at the top while the page scrolls (Vincent, 2026-12-08)', async ({ page }, info) => {
-  test.skip(info.project.name !== 'laptop', 'the phone has its bar at the bottom');
+test('PC: only the rows scroll; the header with its tabs, the import row and the column heads stay (Vincent, 2026-12-11)', async ({ page }, info) => {
+  test.skip(info.project.name !== 'laptop', 'the phone scrolls the page, its tabs are the bar at the bottom');
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: syntheticCsv(300) });
   await expect(page.getByTestId('tx').first()).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'Ansichten' });
-  const at = await nav.boundingBox();
+  const title = page.getByRole('heading', { level: 1 });
+  const importBtn = page.getByRole('button', { name: 'CSV importieren' });
+  const result = page.getByRole('status').filter({ hasText: 'DKB.csv' });
+  const heads = page.getByTestId('tx-list').locator('.thead');
+  const box = async (l: Locator) => (await l.boundingBox())!;
+  // The tabs stand in the header's row, right of the title; the import result right of the buttons, on their line.
+  const t = await box(title);
+  const n = await box(nav);
+  expect(n.x).toBeGreaterThan(t.x + t.width);
+  expect(Math.abs(n.y + n.height / 2 - (t.y + t.height / 2))).toBeLessThan(4);
+  const i = await box(importBtn);
+  const r = await box(result);
+  expect(r.x).toBeGreaterThan(i.x + i.width);
+  expect(Math.abs(r.y + r.height / 2 - (i.y + i.height / 2))).toBeLessThan(4);
+
+  const at = [await box(nav), await box(importBtn), await box(heads)];
+  await page.getByTestId('tx').nth(3).hover();
   await page.mouse.wheel(0, 3000);
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(1000);
-  expect(await nav.boundingBox()).toEqual(at);
+  const list = page.getByTestId('tx-list').locator('.scroll');
+  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(1000);
+  expect(await page.evaluate(() => [window.scrollY, document.querySelector('main')!.scrollTop])).toEqual([0, 0]);
+  expect([await box(nav), await box(importBtn), await box(heads)]).toEqual(at);
   await expect(page.getByRole('button', { name: 'Rückgängig' })).toBeInViewport();
-  await nav.getByRole('button', { name: 'Regeln' }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Regeln');
+
+  // Where the names don't fit beside the title, the tabs show their symbols only (their names stay their labels).
+  await page.setViewportSize({ width: 800, height: 720 });
+  const rules = nav.getByRole('button', { name: 'Regeln' });
+  await expect.poll(async () => (await box(rules)).width).toBeLessThan(56);
+  await rules.click();
+  await expect(title).toHaveText('Regeln');
 });
 
-test('"Nach oben": shown after a screen of scrolling, above the bars, never over the last row; jumps to the top', async ({ page }) => {
+test('PC: every list fills its view and only its rows scroll, under heads that stay: Kategorisieren, Regeln, Auswertung', async ({ page }, info) => {
+  // Vincent, 2026-12-11: "Es sollen nur die TAs scrollen, alles bis Header bleibt immer sichtbar", for all lists, the rule
+  // table and the Auswertung tree too.
+  test.skip(info.project.name !== 'laptop', 'the phone scrolls the page');
+  const cats = ['Lebensmittel · Bäcker', 'Lebensmittel · Markt', 'Wohnen · Strom', 'Freizeit · Kino', 'Freizeit · Bücher', 'Gesundheit · Apotheke', 'Auto · Tanken'];
+  let log = deviceLine('handy', 'Handy');
+  for (let i = 10; i < 30; i++) {
+    const seq = i;
+    log += JSON.stringify({ id: `handy:${seq}`, device: 'handy', seq, ts: `2026-01-01T10:00:${seq}.000Z`, action: `handy:${seq}`, type: 'rule', rule: `r${i}`, when: `verwendungszweck contains "Einkauf ${i}"`, category: cats[i % 7], comment: '', pos: i - 10 }) + '\n';
+  }
+  await openWith(page, { 'log/handy.jsonl': log }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: syntheticCsv(600) });
+  await expect(page.getByTestId('tx').first()).toBeVisible();
+  const check = async (box: Locator, head: Locator, row: Locator) => {
+    await expect(row).toBeVisible();
+    expect(await box.evaluate((el) => el.scrollHeight > el.clientHeight + 100)).toBe(true);
+    const at = await head.boundingBox();
+    await row.hover();
+    await page.mouse.wheel(0, 600);
+    await expect.poll(() => box.evaluate((el) => el.scrollTop)).toBeGreaterThan(100);
+    expect(await page.evaluate(() => [window.scrollY, document.querySelector('main')!.scrollTop])).toEqual([0, 0]);
+    expect(await head.boundingBox()).toEqual(at);
+    // The box ends inside the window.
+    expect((await box.boundingBox())!.y + (await box.boundingBox())!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+  };
+  await nav(page, 'Kategorisieren').click();
+  const group = page.getByTestId('group-tx-list');
+  await check(group.locator('.scroll'), group.locator('.thead'), page.getByTestId('group-tx').nth(2));
+  await nav(page, 'Regeln').click();
+  const rules = page.getByRole('region', { name: 'Regeln' });
+  await check(rules.locator('.scroll'), rules.locator('.row.head'), page.getByTestId('rule').nth(2));
+  await nav(page, 'Auswertung').click();
+  await choosePeriod(page, 'Alles');
+  await page.getByTestId('expand-all').click();
+  const tree = page.getByRole('region', { name: 'Kategorien' });
+  await check(tree.locator('.tree'), tree.locator('.head'), page.getByTestId('stat-row').nth(2));
+  // "Exportieren" stays below the tree.
+  await expect(tree.getByRole('button', { name: 'CSV' })).toBeInViewport();
+});
+
+test('"Nach oben": shown after a screen of scrolling, above the bars, never over the last row; jumps to the top', async ({ page }, info) => {
   // Vincent, 2026-12-10: "in allen TA-Listen einen kleinen Knopf, zurück nach ganz oben, um das Scrollen zu ersparen".
+  // On the PC only the rows scroll, in the list's own box (Vincent, 2026-12-11); the phone scrolls the page or the screen.
+  const pc = info.project.name === 'laptop';
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: syntheticCsv(300) });
   const rows = page.getByTestId('tx');
   await expect(rows.first()).toBeVisible();
   const top = page.getByTestId('tx-top');
-  const height = page.viewportSize()!.height;
-  const scrollY = () => page.evaluate(() => window.scrollY);
   const box = async (l: Locator) => (await l.boundingBox())!;
+  const bottomOf = async (l: Locator) => Math.round((await box(l)).y + (await box(l)).height); // polled: it scales in
+  // What scrolls the rows: the list's box (PC) or the window (phone).
+  const own = page.getByTestId('tx-list').locator('.scroll');
+  const scrollTo = (y: number) => (pc ? own.evaluate((el, y) => el.scrollTo(0, y), y) : page.evaluate((y) => window.scrollTo(0, y), y));
+  const scrollY = () => (pc ? own.evaluate((el) => el.scrollTop) : page.evaluate(() => window.scrollY));
+  const atEnd = () => (pc ? own.evaluate((el) => Math.ceil(el.scrollTop + el.clientHeight) >= el.scrollHeight) : page.evaluate(() => Math.ceil(window.scrollY + innerHeight) >= document.documentElement.scrollHeight));
+  const height = pc ? await own.evaluate((el) => el.clientHeight) : page.viewportSize()!.height;
+  // Where the visible rows end: the box's bottom inside its scroll bar (PC), the navigation at the bottom (phone).
+  const nav = page.getByRole('navigation', { name: 'Ansichten' });
+  const floor = async () => (pc ? own.evaluate((el) => el.getBoundingClientRect().top + el.clientHeight) : (await box(nav)).y);
   await expect(top).toBeHidden();
-  await page.evaluate((h) => window.scrollTo(0, h / 2), height);
+  await scrollTo(height / 2);
   await expect.poll(scrollY).toBeGreaterThan(0);
   await page.waitForTimeout(100);
   await expect(top).toBeHidden(); // half a screen: not yet
-  await page.evaluate((h) => window.scrollTo(0, h * 3), height);
+  await scrollTo(height * 3);
   await expect(top).toBeVisible();
   // It lies over the list: nothing moves when it comes or goes.
   const layout = () => page.evaluate(() => [document.documentElement.scrollHeight, ...[...document.querySelectorAll('[data-testid="tx"]')].slice(0, 120).map((el) => el.getBoundingClientRect().y)]);
@@ -455,13 +537,8 @@ test('"Nach oben": shown after a screen of scrolling, above the bars, never over
   await top.evaluate((el) => el.classList.add('on'));
   await expect(top).toBeVisible();
 
-  // At the bottom right, 16 px above the navigation (phone) or the window's edge, the selection's bar and the PC's
-  // sideways scroll bar.
-  const nav = page.getByRole('navigation', { name: 'Ansichten' });
-  const hbar = page.getByTestId('tx-hbar');
-  const floor = async (bar: number) => ((await hbar.isVisible()) ? (await box(hbar)).y : bar);
-  const bottomOf = async (l: Locator) => Math.round((await box(l)).y + (await box(l)).height); // polled: it scales in
-  await expect.poll(() => bottomOf(top)).toBe(Math.round((await floor(page.viewportSize()!.width < 600 ? (await box(nav)).y : height)) - 16));
+  // At the bottom right, 16 px above where the rows end, and above the selection's bar.
+  await expect.poll(() => bottomOf(top)).toBe(Math.round((await floor()) - 16));
   expect((await box(top)).x + (await box(top)).width).toBeGreaterThan(page.viewportSize()!.width - 64);
   const row = rows.nth(Math.floor((await rows.count()) / 4));
   await row.scrollIntoViewIfNeeded();
@@ -469,19 +546,25 @@ test('"Nach oben": shown after a screen of scrolling, above the bars, never over
   const actions = page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' });
   await expect(actions).toBeVisible();
   await expect(top).toBeVisible();
-  await expect.poll(() => bottomOf(top)).toBe(Math.round((await floor((await box(actions)).y)) - 16));
+  if (pc) {
+    // The list's box ends above the bar, so its last rows stay reachable; the button stays in its corner.
+    await expect.poll(floor).toBeLessThanOrEqual(Math.round((await box(actions)).y));
+    await expect.poll(() => bottomOf(top)).toBe(Math.round((await floor()) - 16));
+  } else {
+    await expect.poll(() => bottomOf(top)).toBe(Math.round((await box(actions)).y - 16));
+  }
   await page.keyboard.press('Escape');
   await expect(actions).toHaveCount(0);
 
   // At the end of the list it rests below the last row.
   await expect(async () => {
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await toEnd(page);
     expect(await rows.count()).toBe(300);
   }).toPass();
   await expect(async () => {
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await toEnd(page);
     await page.waitForTimeout(100);
-    expect(await page.evaluate(() => Math.ceil(window.scrollY + innerHeight) >= document.documentElement.scrollHeight)).toBe(true);
+    expect(await atEnd()).toBe(true);
   }).toPass();
   await expect.poll(async () => (await box(top)).y).toBeGreaterThanOrEqual(Math.round((await box(rows.last())).y + (await box(rows.last())).height));
 
@@ -491,21 +574,19 @@ test('"Nach oben": shown after a screen of scrolling, above the bars, never over
   await expect(top).toBeHidden();
   await expect(rows.first().getByRole('button').first()).toBeFocused();
 
-  // The same in a list on its own screen (Auswertung → a category): it scrolls that screen.
+  // The same in a list on its own screen (Auswertung → a category): it scrolls that screen (phone) or the list's box (PC).
   await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
   await choosePeriod(page, 'Alles');
   await page.getByTestId('stat-row').first().getByRole('button').first().click(); // Ohne Kategorie
   await page.getByTestId('stat-row').nth(1).getByRole('button').first().click(); // · Ausgaben
   const screen = page.getByRole('dialog', { name: 'Ausgaben' });
-  const content = screen.locator('.content');
+  const content = pc ? screen.getByTestId('stat-tx-list').locator('.scroll') : screen.locator('.content');
   const statTop = screen.getByTestId('stat-tx-top');
   await expect(screen.getByTestId('stat-tx').first()).toBeVisible();
   await expect(statTop).toBeHidden();
   await content.evaluate((el) => el.scrollTo(0, el.clientHeight * 3));
   await expect(statTop).toBeVisible();
-  const c = await box(content);
-  const statBar = screen.getByTestId('stat-tx-hbar');
-  const statFloor = (await statBar.isVisible()) ? (await box(statBar)).y : c.y + c.height;
+  const statFloor = await content.evaluate((el) => el.getBoundingClientRect().top + el.clientHeight);
   await expect.poll(() => bottomOf(statTop)).toBe(Math.round(statFloor - 16));
   // Selecting there, it stays above the selection's bar, which covers the screen's footer.
   const statRows = screen.getByTestId('stat-tx');
@@ -513,6 +594,8 @@ test('"Nach oben": shown after a screen of scrolling, above the bars, never over
   await statRows.nth(vis).getByRole('button').first().click();
   await expect(actions).toBeVisible();
   await expect(statTop).toBeVisible();
+  // (PC: in a low window the screen scrolls too, the list keeping its smallest height; at its end the list is above the bar.)
+  if (pc) await screen.locator('.content').evaluate((el) => el.scrollTo(0, el.scrollHeight));
   await expect.poll(async () => bottomOf(statTop)).toBeLessThanOrEqual(Math.round((await box(actions)).y - 16));
   await page.keyboard.press('Escape');
   await expect(actions).toHaveCount(0);
