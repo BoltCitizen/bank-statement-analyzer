@@ -47,12 +47,12 @@
       if (info.req) info.req = null; // an explanation or the calendar lies above every other layer
       else if (datePick.req) datePick.req = null;
       else if (app.confirmingClose) app.confirmingClose = null; // the question before closing a Vorgang changes nothing
-      else if (app.editingVirtual !== null) app.editingVirtual = null;
       else if (app.picking) app.picking = null;
       else if (app.editingChip) app.editingChip = false;
       else if (app.pickCategory) {
         if (!app.categoryUp?.()) app.pickCategory = null; // the back gesture goes up one level first
       }
+      else if (app.editingVirtual !== null) app.editingVirtual = null; // below "Kategorie wählen", which opens from it
       else if (app.filtering) app.filtering = null;
       else if (app.sorting === 'columns') app.sorting = null; // the mode "Reihenfolge" inside "Tabelle" first
       else if (app.tableOpen) app.tableOpen = null;

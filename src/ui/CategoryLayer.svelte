@@ -30,7 +30,8 @@
   .layer {
     position: fixed;
     inset: 0;
-    z-index: 11;
+    /* Above every form it opens from, "Virtuell" (13) too. */
+    z-index: 14;
     background: var(--md-surface);
     display: flex;
     flex-direction: column;

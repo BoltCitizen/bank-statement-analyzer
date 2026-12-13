@@ -8,6 +8,8 @@
   import Icon from './Icon.svelte';
   import Mn from './Mn.svelte';
   import CategoryName from './CategoryName.svelte';
+  import { lockedNodes } from '../lib/catsearch';
+  import { CATEGORY_SEP, categoryKey } from '../lib/names';
   import SelectionBar from './SelectionBar.svelte';
   import TxTable from './TxTable.svelte';
   /**
@@ -20,7 +22,7 @@
    * "Zuordnungen entfernen", see app.deleteCategory). The switch "Vorgang" marks a sub-category as a Vorgang (Vincent,
    * 2026-12-08); the switch "Abgeschlossen" under it closes it once it is complete and opens it again (app.setVorgang);
    * an open Vorgang below that keeps it from closing is named under them, leading there; rules leading here are deleted
-   * after a question (CloseVorgang). A row of
+   * after a question (CloseVorgang). "+ Virtuell" adds a virtual transaction with this category (addVirtual). A row of
    * Vorgänge that "Vorgänge" does not show holds their bookings and changes nothing.
    */
   let { app, row, path, period }: { app: App; row: StatRow | null; path: string; period: string } = $props();
@@ -57,6 +59,15 @@
   // Rules leading here don't block: closing asks and deletes them (Vincent, 2026-12-08, CloseVorgang).
   const blockers = $derived(state === 'open' ? app.closeBlockers(target) : []);
   const below = (p: string) => p.slice(target.length + ' · '.length);
+  // "+ Virtuell" (Vincent, 2026-12-11): a new virtual transaction with this category in its field "Kategorie". A level
+  // that can't be chosen ("Manuell" can't either: sub-categories below, not only Vorgänge) leaves the field empty and
+  // opens "Kategorie wählen" there; "Ohne Kategorie" and the hidden Vorgänge give none.
+  const locked = $derived(lockedNodes(app.categoryNumbers.keys(), (p) => !!app.vorgangState(p)));
+  function addVirtual() {
+    if (kept || !app.categoryNumbers.has(target)) return app.newVirtual();
+    if (locked.has(categoryKey(target))) return app.newVirtual({ level: target.split(CATEGORY_SEP) });
+    app.newVirtual({ category: target });
+  }
   const status = $derived(
     kept
       ? 'Vorgänge, die „Vorgänge“ nicht einzeln zeigt.'
@@ -127,6 +138,10 @@
           </p>
         {/if}
       {/if}
+      <!-- Adding stands above the list (App-Präferenzen), as on Start; during a selection V belongs to the bar. -->
+      <div class="btns">
+        <button class="btn" aria-haspopup="dialog" aria-keyshortcuts={app.selection ? undefined : KEY.virtual} disabled={app.busy || !!app.selection} onclick={addVirtual} data-testid="stat-virtual"><Icon name="add" /><Mn text="Virtuell" k={app.selection ? '' : KEY.virtual} /></button>
+      </div>
     </section>
     <div class="txs">
       <TxTable {app} rows={txs} ctx={app.rowContext} sel={app.selection} toggle={(id) => app.toggleSelected(id)} setSel={(n) => (app.selection = n)} testid="stat-tx" />

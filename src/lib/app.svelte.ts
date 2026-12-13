@@ -145,6 +145,11 @@ export class App {
   ruleDraft = $state.raw<{ when: string; category: string; comment?: string; ids?: string[] } | null>(null);
   /** Virtual transaction in the form: an id, or "" for a new one. */
   editingVirtual = $state<string | null>(null);
+  /**
+   * Where a new virtual transaction comes from (newVirtual): the category screen gives its category, or, for a level
+   * that can't be chosen itself, the level "Kategorie wählen" opens at (Vincent, 2026-12-11).
+   */
+  virtualFrom = $state.raw<{ category?: string; level?: string[] } | null>(null);
   /** Open follow-ups and their due dates (snapshots). */
   followUps = $state.raw<Map<string, string>>(new Map());
   followUpDue = $state.raw<Map<string, string>>(new Map());
@@ -805,7 +810,18 @@ export class App {
   }
 
   /** Saves a transaction entered by hand (vid "" = new). */
-  async saveVirtual(v: { vid: string; date: string; cents: number; party: string; purpose: string; comment: string }): Promise<void> {
+  /** "+ Virtuell": the form for a new virtual transaction, from Start or from a category's screen (virtualFrom). */
+  newVirtual(from: { category?: string; level?: string[] } | null = null): void {
+    this.virtualFrom = from;
+    this.editingVirtual = '';
+  }
+
+  /**
+   * Saves the form "Virtuell": the transaction and, in the same step, its manual category (Vincent, 2026-12-11: the
+   * field "Kategorie" in the form, also when changing one). category undefined or null: none (an existing manual one
+   * goes, with its Kommentar, as with "Löschen" in "Manuell"); with vorgang it is new from "Neuer Vorgang".
+   */
+  async saveVirtual(v: { vid: string; date: string; cents: number; party: string; purpose: string; comment: string; category?: string | null; vorgang?: boolean }): Promise<void> {
     await this.guard(async () => {
       const f = this.folder!;
       const [y, m, d] = v.date.split('-');
@@ -816,12 +832,22 @@ export class App {
         'Betrag (€)': amount,
         [v.cents < 0 ? 'Zahlungsempfänger*in' : 'Zahlungspflichtige*r']: v.party.trim(),
       };
+      const name = v.category ? canonicalCategory(v.category, this.knownCategories) || null : null;
       const cur = v.vid ? f.state.virtual.get(v.vid) : undefined;
       this.editingVirtual = null;
+      this.virtualFrom = null;
+      // The virtual line comes first: a new one's id is the seq it is written with.
       const vid = cur ? cur.vid : `v_${f.device}_${f.ownSeq + 1}`;
       const next = { type: 'virtual' as const, vid, cells, comment: v.comment.trim() };
-      if (cur && JSON.stringify(cur.cells) === JSON.stringify(cells) && cur.comment === next.comment && !cur.expected) return;
-      await f.record([next]);
+      const entries: NewEntry[] = [];
+      if (!cur || JSON.stringify(cur.cells) !== JSON.stringify(cells) || cur.comment !== next.comment || cur.expected) entries.push(next);
+      const was = cur ? f.state.tx.get(vid) : undefined;
+      if ((was?.category ?? null) !== name || was?.conflict) {
+        if (name || was?.category) entries.push({ type: 'categorize', tx: vid, category: name, prev: was?.by ?? null });
+      }
+      if (v.vorgang && name) entries.push(...this.newVorgang(name));
+      if (!entries.length) return; // no change, no step
+      await f.record(entries);
       await this.saved();
     });
   }

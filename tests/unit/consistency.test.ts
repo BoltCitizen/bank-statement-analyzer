@@ -20,6 +20,10 @@ describe('consistency', () => {
     expect(files.filter((f) => f.src.includes('<CategoryFields')).map((f) => f.name).sort()).toEqual(['BulkCategory.svelte', 'RuleEditor.svelte']);
   });
 
+  it('the field "Kategorie" is one component: in those two and in "Virtuell" (Vincent, 2026-12-11)', () => {
+    expect(files.filter((f) => /<CategoryField\s/.test(f.src)).map((f) => f.name).sort()).toEqual(['CategoryFields.svelte', 'VirtualForm.svelte']);
+  });
+
   it('a text field for several transactions is one component: what they share, emptied takes it away, "Verschiedene" (Vincent, 2026-12-09)', () => {
     // Every Kommentar and Nachverfolgen field, with its trash icon (Vincent, 2026-12-10): Manuell, the rule editor, the
     // bar's "Nachverfolgen" dialog and "Virtuell".
@@ -64,7 +68,7 @@ describe('consistency', () => {
 
   it('a category reads the same everywhere: shown through CategoryName, so a Vorgang is marked in every place', () => {
     // Vincent, 2026-12-08: a Vorgang, open or closed, looks different in the transaction lists; one component does it.
-    const shows = ['CategoryFields.svelte', 'CategoryPicker.svelte', 'CategorySearch.svelte', 'ColumnFilter.svelte', 'RuleTable.svelte', 'StatCategory.svelte', 'Stats.svelte', 'TxTable.svelte'];
+    const shows = ['CategoryField.svelte', 'CategoryPicker.svelte', 'CategorySearch.svelte', 'ColumnFilter.svelte', 'RuleTable.svelte', 'StatCategory.svelte', 'Stats.svelte', 'TxTable.svelte'];
     for (const name of shows) expect(files.find((f) => f.name === name)!.src, name).toContain('<CategoryName');
     expect(files.find((f) => f.name === 'TxTable.svelte')!.src).not.toMatch(/\{eff\?\.category/);
   });
