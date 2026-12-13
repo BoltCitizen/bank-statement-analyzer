@@ -65,7 +65,7 @@
   </header>
   <div class="content">
     {#if rows.length}
-      <div class="txs">
+      <div class="txs fill">
         <TxTable {app} {rows} ctx={app.rowContext} sel={chosen} {toggle} setSel={(next) => (chosen = next)} testid="ruletx" scope={{ label: 'Nur diese Regel', ids: own, on: onlyOwn, set: (on) => (onlyOwn = on) }} />
       </div>
     {:else}
