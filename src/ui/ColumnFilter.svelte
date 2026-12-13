@@ -176,7 +176,7 @@
               }}
             />
           </label>
-          <!-- A column that is never empty ("Geprüft", "Herkunft") has no "Ohne". -->
+          <!-- A column that is never empty ("Geprüft", "Virtuell") has no "Ohne". -->
           {#if !def.always}
             <button
               class="chip"

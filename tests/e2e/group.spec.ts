@@ -289,12 +289,14 @@ test('a tap marks, "Details" shows the one marked; the "Alle markieren" box sele
   // One plain list: field name left, value right, nothing else (Vincent, 2026-12-07); empty fields are left out.
   const fields = details.getByTestId('tx-fields');
   await expect(details.locator('.content > section > *')).toHaveCount(1);
-  for (const f of ['Buchungsdatum', 'Wertstellung', 'Betrag', 'Name', 'Zahlungsempfänger*in', 'Verwendungszweck', 'Umsatztyp', 'Status', 'IBAN', 'Mandatsreferenz', 'Herkunft', 'Kategorie'])
+  for (const f of ['Buchungsdatum', 'Wertstellung', 'Betrag', 'Name', 'Zahlungsempfänger*in', 'Verwendungszweck', 'Umsatztyp', 'Status', 'IBAN', 'Mandatsreferenz', 'Kategorie'])
     await expect(fields.locator('dt', { hasText: f }).first()).toBeVisible();
   await expect(fields.locator('dd')).toHaveCount(await fields.locator('dt').count());
   await expect(fields.locator('dt').first()).toHaveText('Buchungsdatum');
   await expect(details.getByTestId('tx-category')).toHaveText('ohne');
   await expect(fields.locator('dt', { hasText: 'Kommentar' })).toHaveCount(0); // empty: left out
+  await expect(fields.locator('dt', { hasText: 'Virtuell' })).toHaveCount(0); // a statement booking: left out
+  await expect(fields.locator('dt', { hasText: 'Herkunft' })).toHaveCount(0);
   await expect(details.getByLabel('Suche')).toHaveCount(0); // no category from the details (Vincent, 2026-12-07)
   await details.getByRole('button', { name: 'Schließen' }).click();
   await expect(page.getByTestId('selected-count')).toHaveText('1'); // "Details" keeps the selection
