@@ -80,6 +80,9 @@ export function counterparty(t: Pick<Transaction, 'amountCents' | 'payer' | 'pay
 }
 
 /** Virtual transactions still to list: not deleted (and not linked, a feature that is gone; old entries stay hidden). */
+/** The order of every transaction list: newest first, on the same day the larger amount first. */
+export const newestFirst = (a: Transaction, b: Transaction): number => (a.date === b.date ? b.amountCents - a.amountCents : a.date < b.date ? 1 : -1);
+
 export function virtualTransactions(entries: Iterable<VirtualEntry>): Transaction[] {
   const out: Transaction[] = [];
   for (const v of entries) {

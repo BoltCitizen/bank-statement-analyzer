@@ -125,28 +125,47 @@ test('an open follow-up locks it and takes it back; "Erledigt" leaves it open', 
   await expect(check(page, 0)).toHaveAttribute('aria-checked', 'false'); // to be checked again
 });
 
-test('it holds for the category it was checked with: another one rests, the details say so', async ({ page }) => {
+test('once its category changes it is gone, also when the category comes back; Rückgängig brings it back', async ({ page }) => {
+  // Vincent, 2026-12-12: "wenn durch irgendwas der geprüft status weggeht, bleibt er weg" (before, it rested).
   await start(page);
-  await check(page, 4).click();
-  await rows(page).nth(4).getByRole('button').click();
-  await (await barAction(page, 'Manuell')).click();
+  await check(page, 4).click(); // "Wohnen", from the rule
+  const manual = async () => {
+    await rows(page).nth(4).getByRole('button').click();
+    await (await barAction(page, 'Manuell')).click();
+    return page.getByRole('dialog', { name: /^Manuell · / });
+  };
+  let dialog = await manual();
   const picker = page.getByRole('dialog', { name: 'Kategorie wählen' });
   await picker.getByLabel('Suche').fill('Urlaub');
   await picker.getByRole('button', { name: 'Neue Kategorie' }).click();
-  await page.getByRole('dialog', { name: /^Manuell · / }).getByRole('button', { name: 'Speichern' }).click();
-  await expect(check(page, 4)).toHaveAttribute('aria-label', 'Geprüft, ruht: Kategorie geändert');
+  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(check(page, 4)).toHaveAttribute('aria-label', 'Geprüft');
   await expect(check(page, 4)).toHaveAttribute('aria-checked', 'false');
+  expect((await checkLines(page)).at(-1)).toMatchObject({ checked: false }); // written with that step
 
   await rows(page).nth(4).getByRole('button').click();
   await (await barAction(page, 'Details')).click();
   const details = page.getByRole('dialog', { name: 'Umsatz' });
-  await expect(details.getByTestId('checked')).toHaveText('ruht, geprüft war „Wohnen“');
+  await expect(details.getByTestId('tx-category')).toContainText('Urlaub');
+  await expect(details.getByTestId('checked')).toHaveCount(0); // no "ruht" any more
   await details.getByRole('button', { name: 'Schließen' }).click();
   await page.keyboard.press('Escape'); // ends the selection
 
-  await check(page, 4).click(); // checked again, with the category it has now
+  // Löschen gives the rule's "Wohnen" back, the category it was checked with: the check stays gone.
+  dialog = await manual();
+  await dialog.getByRole('button', { name: 'Löschen', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(rows(page).nth(4)).toContainText('Wohnen');
+  await expect(check(page, 4)).toHaveAttribute('aria-checked', 'false');
+
+  // "Rückgängig" goes back step by step: Löschen (still "Urlaub", no check), then "Urlaub" (Wohnen, checked again).
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(rows(page).nth(4)).toContainText('Urlaub');
+  await expect(check(page, 4)).toHaveAttribute('aria-checked', 'false');
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(rows(page).nth(4)).toContainText('Wohnen');
   await expect(check(page, 4)).toHaveAttribute('aria-checked', 'true');
-  expect((await checkLines(page)).at(-1)).toMatchObject({ checked: true, category: 'Urlaub' });
 });
 
 test('a row without a category can\'t be checked: greyed out, the bar and F leave it out', async ({ page }) => {

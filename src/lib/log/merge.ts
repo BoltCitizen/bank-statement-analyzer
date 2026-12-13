@@ -84,7 +84,9 @@ export interface State {
   comments: Map<string, string>;
   /**
    * "Geprüft": the category each checked transaction was checked with (null: none). A follow-up set after the check
-   * takes it back, so it is left out then (Vincent, 2026-12-08: "ein Follow-up nimmt auch die Validierung zurück").
+   * takes it back, so it is left out then (Vincent, 2026-12-08: "ein Follow-up nimmt auch die Validierung zurück"). A
+   * step that changes the category writes its own line taking it back (checked.ts checkRepairs); one with another
+   * category that no step took back yet counts as not checked.
    */
   checks: Map<string, string | null>;
   virtual: Map<string, VirtualEntry>;
