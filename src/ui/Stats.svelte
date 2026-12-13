@@ -27,7 +27,7 @@
 
   // Per-device view state; the browser may refuse storage, then it is just not remembered.
   const KEY = 'bsa.stats';
-  function load(): { expanded?: string[]; real?: boolean; measure?: Measure; vorgaenge?: string; onlyVorgaenge?: boolean; years?: number; kind?: string; last?: unknown; from?: string; to?: string } {
+  function load(): { expanded?: string[]; real?: boolean; measure?: Measure; vorgaenge?: string; onlyVorgaenge?: boolean; leaves?: boolean; years?: number; kind?: string; last?: unknown; from?: string; to?: string } {
     try {
       return JSON.parse(localStorage.getItem(KEY) ?? '{}');
     } catch {
@@ -52,12 +52,14 @@
   // with their last booking: what is still open, at a glance.
   let vorgangShow = $state<VorgangShow>(VORGANG_SHOWS.find(([v]) => v === saved.vorgaenge)?.[0] ?? 'open');
   let onlyVorgaenge = $state(!!saved.onlyVorgaenge);
+  // "Nur unterste Ebene" (Vincent, 2026-12-11): the export holds only the leaves, whatever is open; the view stays.
+  let leaves = $state(!!saved.leaves);
   let help = $state(false);
   let exported = $state<ExportFormat | null>(null);
   let cpiInput = $state<HTMLInputElement>();
 
   $effect(() => {
-    const value = JSON.stringify({ expanded: [...expanded], real, measure, vorgaenge: vorgangShow, onlyVorgaenge, ...choice });
+    const value = JSON.stringify({ expanded: [...expanded], real, measure, vorgaenge: vorgangShow, onlyVorgaenge, leaves, ...choice });
     try {
       localStorage.setItem(KEY, value);
     } catch {
@@ -187,12 +189,13 @@
   function download(format: ExportFormat) {
     const mode = real && ref ? `Real, in Preisen von ${monthLabel(ref)}${stats.estimated ? ' (teils geschätzt)' : ''}` : 'Nominal';
     // What is shown is exported (Vincent, 2026-12-08): the Vorgänge "Vorgänge" shows, with "Nur Vorgänge" only those;
-    // a closed category with its own total only, without its sub-categories.
-    const blob = exportFile(statsSheet(flat ? { ...stats, rows: vorgangRows.map((r) => ({ ...r, children: [] })) } : stats, mode, isOpen), format);
+    // a closed category with its own total only, without its sub-categories. "Nur unterste Ebene" (Vincent,
+    // 2026-12-11): only the leaves of that tree, whatever is open (with "Nur Vorgänge" the shown ones without any below).
+    const blob = exportFile(statsSheet(flat ? { ...stats, rows: vorgangRows } : stats, mode, { open: isOpen, leaves, flat }), format);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     // Chrome drops a file name with an en dash, so only letters, digits, dots and hyphens stay.
-    a.download = `Auswertung ${p.label.replace(/–/g, '-').replace(/[^\p{L}\p{N}.-]+/gu, ' ').trim()}.${format}`;
+    a.download = `Auswertung ${leaves ? 'unterste Ebene ' : ''}${p.label.replace(/–/g, '-').replace(/[^\p{L}\p{N}.-]+/gu, ' ').trim()}.${format}`;
     document.body.append(a);
     a.click();
     a.remove();
@@ -405,7 +408,13 @@
   {/if}
   <div class="export">
     <span class="muted">Exportieren</span>
+    <!-- "Nur unterste Ebene" before the buttons: on the PC in their line, so the tree keeps its height (no wasted space,
+         Vincent 2026-12-11); on the phone on its own line above them. -->
     <div class="btns">
+      <div class="row pair leaves">
+        <span id="stats-leaves">Nur unterste Ebene</span>
+        <button class="switch" role="switch" aria-checked={leaves} aria-labelledby="stats-leaves" data-testid="stats-leaves" onclick={() => (leaves = !leaves)}><span class="handle"></span></button>
+      </div>
       {#each EXPORT_FORMATS as f (f.format)}
         <button class="btn" disabled={!stats.rows.length} onclick={() => download(f.format)}>
           {#if exported === f.format}<Icon name="check" /><span class="hidden-label">{f.label}</span>{:else}<Icon name="download" />{f.label}{/if}
@@ -586,6 +595,15 @@
     flex-direction: column;
     gap: 8px;
     padding: 8px 16px 0;
+  }
+  .export .leaves {
+    flex: 1 0 100%;
+  }
+  @media (min-width: 600px) {
+    .export .leaves {
+      flex: none;
+      margin-right: 16px;
+    }
   }
   .hidden-label {
     visibility: hidden;

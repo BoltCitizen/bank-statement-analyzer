@@ -54,6 +54,9 @@
   /* A label and its value stay together (Vincent, 2026-12-08: not "Umsätze" at the far left and "16" at the far
      right): a pair is at most this wide, about the phone's width, so the PC shows it as the phone does. */
   --pair-w: 24rem;
+  /* A list of one column with a button per row ("Nie gruppieren", "Nie vorschlagen"): at most this wide, so the
+     trash stays next to its entry on wide windows (Vincent, 2026-12-11: "Seite, Liste schmal"). */
+  --list-w: 40rem;
   --md-motion: 250ms cubic-bezier(0.2, 0, 0, 1);
 }
 

@@ -208,7 +208,7 @@ async function followUpOn(page: Page, note: string, ...n: number[]) {
   await expect(form).toBeHidden();
 }
 
-test('Nachverfolgen in Manuell shows theirs; emptied it goes like "Erledigt"; "Verschiedene" keep, get or lose it together', async ({ page }) => {
+test('Nachverfolgen in Manuell shows theirs; emptied, it closes theirs; "Verschiedene" keep, get or lose it together', async ({ page }) => {
   const rows = page.getByTestId('tx');
   const flagged = rows.filter({ has: page.getByRole('img', { name: 'Nachverfolgen' }) });
   const dialog = categoryDialog(page);

@@ -3,7 +3,14 @@ import { readFileSync } from 'node:fs';
 import { barAction, deviceLine, farPairs, openWith } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
-const rule = JSON.stringify({ id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r_a', when: 'verwendungszweck contains "Contract"', category: 'Ausgaben · Wohnen', comment: '', pos: 0 }) + '\n';
+const rule =
+  JSON.stringify({ id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r_a', when: 'verwendungszweck contains "Contract"', category: 'Ausgaben · Wohnen', comment: '', pos: 0 }) +
+  '\n' +
+  // One entry each for the pages "Nie gruppieren" and "Nie vorschlagen" under Einstellungen.
+  JSON.stringify({ id: 'handy:3', device: 'handy', seq: 3, ts: '2026-01-01T10:00:03.000Z', action: 'handy:3', v: 3, type: 'groupIgnore', column: 'Verwendungszweck', value: 'visa' }) +
+  '\n' +
+  JSON.stringify({ id: 'handy:4', device: 'handy', seq: 4, ts: '2026-01-01T10:00:04.000Z', action: 'handy:4', v: 3, type: 'exclusion', field: 'iban', value: 'de111' }) +
+  '\n';
 
 /*
  * A label and its value stay together (Vincent, 2026-12-08: "nicht ganz links „Umsätze“ und ganz rechts „16“").
@@ -77,5 +84,13 @@ for (const width of [1920, 900]) {
     await closeTop(page, /^Regel 1 · /);
     await page.getByRole('button', { name: 'Einstellungen' }).click();
     await check(page, 'Einstellungen');
+    for (const [link, title] of [
+      ['neverGroup-link', 'Nie gruppieren'],
+      ['neverSuggest-link', 'Nie vorschlagen'],
+    ] as const) {
+      await page.getByTestId(link).click();
+      await check(page, title);
+      await page.getByRole('button', { name: 'Zurück' }).click();
+    }
   });
 }

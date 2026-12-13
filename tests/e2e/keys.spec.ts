@@ -188,6 +188,31 @@ test('1 to 4 switch the view; in Kategorisieren Ü skips the group and R makes a
   unique(await letters(page));
 });
 
+test('"Nie gruppieren" under Einstellungen: its letters, / searches, A marks all, L deletes them, back to Einstellungen', async ({ page }) => {
+  await page.keyboard.press('2');
+  await page.keyboard.press('g'); // "Nie gruppieren": twice, two criteria
+  await expect(page.getByTestId('group-label')).toHaveText(/landlord/);
+  await page.keyboard.press('g');
+  await page.getByRole('button', { name: 'Einstellungen' }).click();
+  await page.getByTestId('neverGroup-link').click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Nie gruppieren');
+  const rows = page.getByTestId('never');
+  await expect(rows).toHaveCount(2);
+  unique(await letters(page));
+  await page.keyboard.press('/');
+  await expect(page.getByRole('searchbox')).toBeFocused();
+  await page.locator('body').click({ position: { x: 1, y: 1 } });
+  await page.keyboard.press('a');
+  await expect(page.getByTestId('selected-count')).toHaveText('2');
+  unique(await letters(page));
+  await page.keyboard.press('l');
+  await expect(rows).toHaveCount(0);
+  await page.keyboard.press('Control+z');
+  await expect(rows).toHaveCount(2);
+  await page.getByRole('button', { name: 'Zurück' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Einstellungen');
+});
+
 test('Auswertung: the category screen has its letters; Escape ends the selection first, then closes the screen', async ({ page }) => {
   await page.keyboard.press('3');
   await choosePeriod(page, 'Alles');
