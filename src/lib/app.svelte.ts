@@ -46,9 +46,12 @@ export interface SearchState {
 }
 
 export type Phase = 'loading' | 'unsupported' | 'pick' | 'permission' | 'device' | 'ready';
-export type View = 'start' | 'categorize' | 'rules' | 'stats' | 'settings';
-const VIEWS: readonly string[] = ['start', 'categorize', 'rules', 'stats', 'settings'] satisfies View[];
-/** The main views, switched by the tabs; any other view is a sub-page (Einstellungen) with a back arrow and no tabs. */
+export type View = 'start' | 'categorize' | 'rules' | 'stats' | 'settings' | 'neverGroup' | 'neverSuggest';
+const VIEWS: readonly string[] = ['start', 'categorize', 'rules', 'stats', 'settings', 'neverGroup', 'neverSuggest'] satisfies View[];
+/**
+ * The main views, switched by the tabs; any other view is a sub-page (Einstellungen and its pages "Nie gruppieren",
+ * "Nie vorschlagen", Vincent 2026-12-11) with a back arrow and no tabs.
+ */
 export const MAIN_VIEWS: readonly View[] = ['start', 'categorize', 'stats', 'rules'];
 export const isMainView = (v: View): boolean => MAIN_VIEWS.includes(v);
 /** A view kept in the browser's history, or the start view for one the app no longer has (e.g. "Erstattungen"). */
@@ -638,10 +641,17 @@ export class App {
     });
   }
 
-  /** Takes a word or value back into grouping (one step). */
-  async unignoreGroup(column: string, value: string): Promise<void> {
+  /** "Nie gruppieren" (its screen under Einstellungen): takes these criteria back into grouping, one step; ends the selection. */
+  async unignoreGroups(keys: Iterable<string>): Promise<void> {
     await this.guard(async () => {
-      await this.folder!.record([{ type: 'groupIgnore', column, value, deleted: true }]);
+      const entries: NewEntry[] = [];
+      for (const k of keys) {
+        const g = this.groupIgnored.get(k);
+        if (g) entries.push({ type: 'groupIgnore', column: g.column, value: g.value, deleted: true });
+      }
+      if (!entries.length) return;
+      await this.folder!.record(entries);
+      this.selection = null;
       await this.saved();
     });
   }
@@ -993,11 +1003,18 @@ export class App {
     });
   }
 
-  /** Takes a "Nie vorschlagen" fragment back (Einstellungen), one step. */
-  async deleteExclusion(key: string): Promise<void> {
+  /** "Nie vorschlagen" (its screen under Einstellungen): these fragments may be proposed again, one step; ends the selection. */
+  async deleteExclusions(keys: Iterable<string>): Promise<void> {
     await this.guard(async () => {
-      const i = key.indexOf('\u001f');
-      await this.folder!.record([{ type: 'exclusion', field: key.slice(0, i), value: key.slice(i + 1), deleted: true }]);
+      const entries: NewEntry[] = [];
+      for (const key of keys) {
+        if (!this.exclusions.has(key)) continue;
+        const i = key.indexOf('\u001f');
+        entries.push({ type: 'exclusion', field: key.slice(0, i), value: key.slice(i + 1), deleted: true });
+      }
+      if (!entries.length) return;
+      await this.folder!.record(entries);
+      this.selection = null;
       await this.saved();
     });
   }
