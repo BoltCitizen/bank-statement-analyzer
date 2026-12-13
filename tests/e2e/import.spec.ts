@@ -55,7 +55,7 @@ test('the back gesture closes the match dialog without importing', async ({ page
   await expect(page.getByTestId('tx').filter({ hasText: 'C' })).toHaveCount(0);
 });
 
-test('a rule\'s Nachverfolgen comes with the import for each transaction it newly categorizes; Erledigt is for good', async ({ page }) => {
+test('a rule\'s Nachverfolgen comes with the import for each transaction it newly categorizes; closed, it is gone for good', async ({ page }) => {
   // Synthetic: a rule from another device that carries a note (Vincent, 2026-12-07, "Variante 2").
   const rule = { id: 'pc:2', device: 'pc', seq: 2, ts: '2026-01-01T10:00:01.000Z', action: 'pc:2', type: 'rule', rule: 'r_pc_2', when: 'zahlungsempfaenger contains "Kiosk"', category: 'Bar', comment: 'Kiosk', followUp: 'Beleg suchen', pos: 0 };
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy'), 'log/pc.jsonl': deviceLine('pc', 'PC') + JSON.stringify(rule) + '\n' }, 'handy');
@@ -67,10 +67,12 @@ test('a rule\'s Nachverfolgen comes with the import for each transaction it newl
   const log = (await storeFiles(page))['log/handy.jsonl'];
   expect(log).toContain('"type":"followup","tx":');
   expect(log).toContain('"note":"Beleg suchen","due":null,"rule":"r_pc_2"');
-  // Erledigt, then a later statement with the same booking: the note does not come back.
+  // Closed (trash, Speichern), then a later statement with the same booking: the note does not come back.
   await longPress(page, rows.filter({ hasText: 'Kiosk Nord' }).getByRole('button'));
   await (await barAction(page, 'Nachverfolgen')).click();
-  await page.getByRole('dialog', { name: /Nachverfolgen · 1/ }).getByRole('button', { name: 'Erledigt' }).click();
+  const form = page.getByRole('dialog', { name: /Nachverfolgen · 1/ });
+  await form.getByRole('button', { name: 'Notiz löschen' }).click();
+  await form.getByRole('button', { name: 'Speichern' }).click();
   await expect(rows.filter({ has: page.getByRole('img', { name: 'Nachverfolgen' }) })).toHaveCount(0);
   await page.getByTestId('csv-input').setInputFiles(file('b.csv', HEAD + line('01.03.26', 'Kiosk Nord', 'a', '-5', 'DE1') + line('02.03.26', 'Bäcker', 'b', '-3', 'DE2') + line('03.03.26', 'Kiosk Süd', 'c', '-4', 'DE3')));
   await expect(rows).toHaveCount(3);
