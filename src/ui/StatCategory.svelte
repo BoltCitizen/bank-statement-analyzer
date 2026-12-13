@@ -25,12 +25,16 @@
    * It lists all its bookings, whatever the Zeitraum (Vincent, 2026-12-12: refunds after the Zeitraum's end were missing
    * from a Vorgang); the box on top shows them in the column "Alle" and, beside it, the Auswertung's Zeitraum (shown;
    * none with "Alles", where both would be the same): "Links alle, rechts der ausgewählte Zeitraum".
+   * With "Real" (real: the index month) a line under the sums says that they are converted while the bookings below are
+   * nominal (Vincent, 2026-12-11, his choice "Nur Hinweis bei Real": a Vorgang that adds up to 0 by hand showed a small
+   * minus, since every booking takes its own month's index).
    */
   let {
     app,
     row,
     path,
     shown = null,
+    real = null,
   }: {
     app: App;
     /** The category's row over all bookings. */
@@ -38,6 +42,8 @@
     path: string;
     /** The same row in the Auswertung's Zeitraum (null: no bookings there) and the Zeitraum's dates; null with "Alles". */
     shown?: { row: StatRow | null; from: string; to: string } | null;
+    /** With "Real": the month whose prices the sums are in. */
+    real?: string | null;
   } = $props();
 
   // The bookings of the category and of everything under it.
@@ -128,11 +134,14 @@
             {#if shown}<td class="num" data-testid="stat-count-period">{shown.row?.count ?? 0}</td>{/if}
           </tr>
           <tr>
-            <th scope="row">Summe</th><td class="num" class:income={(row?.cents ?? 0) > 0} data-testid="stat-sum">{formatCents(row?.cents ?? 0)}</td>
-            {#if shown}<td class="num" class:income={(shown.row?.cents ?? 0) > 0} data-testid="stat-sum-period">{formatCents(shown.row?.cents ?? 0)}</td>{/if}
+            <th scope="row">Summe</th><td class="num" class:income={(row?.cents ?? 0) > 0} aria-describedby={real ? 'statcat-real' : undefined} data-testid="stat-sum">{formatCents(row?.cents ?? 0)}</td>
+            {#if shown}<td class="num" class:income={(shown.row?.cents ?? 0) > 0} aria-describedby={real ? 'statcat-real' : undefined} data-testid="stat-sum-period">{formatCents(shown.row?.cents ?? 0)}</td>{/if}
           </tr>
         </tbody>
       </table>
+      {#if real}
+        <p class="why" id="statcat-real" data-testid="stat-real">Summe real, in Preisen von {real}; die Umsätze darunter nominal.</p>
+      {/if}
       {#if app.categoryNotes.get(path)}
         <p class="note" data-testid="category-note">{app.categoryNotes.get(path)}</p>
       {/if}
@@ -234,7 +243,7 @@
     text-align: right;
     overflow-wrap: anywhere;
   }
-  /* Right under the switches, as wide as their rows (label and value together). */
+  /* Right under the switches or the sum, as wide as their rows (label and value together). */
   .why {
     margin: 0;
     max-width: var(--pair-w);
