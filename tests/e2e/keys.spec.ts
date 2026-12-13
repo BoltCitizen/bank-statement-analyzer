@@ -85,7 +85,7 @@ test('arrows, Space and A select; K, a typed category, ↓ and Ctrl+Enter catego
   await page.keyboard.type('woh');
   await page.keyboard.press('ArrowDown');
   // ↓ goes through the boxes first: "Wohnen" is one, so the list below doesn't repeat it (Vincent, 2026-12-10).
-  await expect(picker(page).getByRole('group', { name: 'Ebene' }).getByRole('button', { name: '1 Wohnen', exact: true }).locator('..')).toHaveClass(/active/);
+  await expect(picker(page).getByRole('group', { name: 'Ebene' }).getByRole('button', { name: 'Wohnen', exact: true }).locator('..')).toHaveClass(/active/);
   await expect(picker(page).getByRole('list', { name: 'Kategorien' }).getByTestId('category-option')).toHaveCount(0);
   await page.keyboard.press('Enter');
   await page.keyboard.press('Control+Enter');
@@ -271,7 +271,7 @@ test('Auswertung: Ä changes the Name of a category; its dialog has its letters'
   unique(await letters(page));
   // A German keyboard's Ä key (Playwright's keyboard knows US keys only).
   await page.evaluate(() => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'ä', code: 'Quote', bubbles: true, cancelable: true })));
-  const rename = page.getByRole('dialog', { name: 'Name & Nummer ändern' });
+  const rename = page.getByRole('dialog', { name: 'Name ändern' });
   await expect(rename.getByLabel('Name')).toBeFocused();
   unique(await letters(page));
   await page.keyboard.type('BVE Beitrag');

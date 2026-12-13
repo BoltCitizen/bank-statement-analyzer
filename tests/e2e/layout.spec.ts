@@ -58,7 +58,7 @@ for (const width of [1920, 900]) {
     const screen = page.getByRole('dialog', { name: 'Wohnen' });
     await check(page, 'Kategorie');
     for (const [button, title] of [
-      ['Name & Nummer ändern', 'Name & Nummer ändern'],
+      ['Name ändern', 'Name ändern'],
       ['Zusammenführen', 'Zusammenführen'],
     ] as const) {
       await screen.getByRole('button', { name: button }).click();
