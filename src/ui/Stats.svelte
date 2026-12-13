@@ -9,7 +9,7 @@
   import { untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { MEASURES, choicePeriod, computeStats, lastFullDay, measureValue, normalizeChoice, period, periodDates, periodName, type Bookings, type Measure, type HideVorgaenge, type PeriodChoice, type StatRow } from '../lib/stats';
-  import { VORGANG_SHOWS, hiddenLevel, lastDate, vorgangLevel, type VorgangShow } from '../lib/vorgang';
+  import { VORGANG_SHOWS, hiddenLevel, lastDate, type VorgangShow } from '../lib/vorgang';
   import { CPI_SERIES, deflator, latestMonth, monthLabel } from '../lib/cpi';
   import { EXPORT_FORMATS, exportFile, statsSheet, type ExportFormat } from '../lib/export';
   import SelectionBar from './SelectionBar.svelte';
@@ -127,13 +127,11 @@
   const isOpen = (r: StatRow) => r.children.length > 0 && (sorting || expanded.has(r.path));
   // "Nur Vorgänge": the Vorgänge the tree shows, flat, in its order (not while "Reihenfolge" orders the tree).
   const flat = $derived(onlyVorgaenge && vorgangShow !== 'none' && !sorting && app.vorgaenge.size > 0);
-  // A Vorgang is a case, not a period (Vincent, 2026-12-12, his choice A: refunds after the Zeitraum's end were missing
-  // from it): its screen, and that of everything inside it, and "Nur Vorgänge" take all its bookings, whatever the
-  // Zeitraum. The tree keeps the Zeitraum, so its categories still add up to the totals above.
-  const inVorgang = (path: string) => !!vorgangLevel(path, app.vorgaenge, () => true);
-  const openedWhole = $derived(!!app.statOpen && inVorgang(app.statOpen.replace('\u0000', '')));
+  // All bookings, whatever the Zeitraum (Vincent, 2026-12-12: refunds after the Zeitraum's end were missing from a
+  // Vorgang): a category's screen lists them all and shows the Zeitraum beside them; "Nur Vorgänge" shows whole Vorgänge
+  // (his choice A: what is still open). The tree keeps the Zeitraum, so its categories add up to the totals above.
   const whole = $derived(
-    p.kind === 'all' || !(flat || openedWhole) ? stats : computeStats(app.transactions, app.effective, period('all', ''), undefined, deflate, app.categoryNumbers, hide),
+    p.kind === 'all' || !(flat || app.statOpen) ? stats : computeStats(app.transactions, app.effective, period('all', ''), undefined, deflate, app.categoryNumbers, hide),
   );
   const vorgangRows = $derived.by(() => {
     const out: StatRow[] = [];
@@ -232,18 +230,19 @@
   }
   // A category's bookings open on their own screen (app.statOpen holds the row's key, as in the list below).
   const rowKey = (r: StatRow) => (r.rest ? '\u0000' : '') + r.path;
-  const opened = $derived.by(() => {
-    if (!app.statOpen) return null;
-    const find = (rows: StatRow[]): StatRow | null => {
-      for (const r of rows) {
-        if (rowKey(r) === app.statOpen) return r;
-        const hit = find(r.children);
-        if (hit) return hit;
-      }
-      return null;
-    };
-    return find((openedWhole ? whole : stats).rows);
-  });
+  const find = (rows: StatRow[], key: string): StatRow | null => {
+    for (const r of rows) {
+      if (rowKey(r) === key) return r;
+      const hit = find(r.children, key);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  // The opened category over all bookings, and in the Zeitraum (none with "Alles": the same).
+  const opened = $derived(app.statOpen ? find(whole.rows, app.statOpen) : null);
+  const openedShown = $derived(
+    app.statOpen && p.kind !== 'all' && p.from && p.to ? { row: find(stats.rows, app.statOpen), from: p.from, to: p.to } : null,
+  );
   // Leaving Auswertung closes them and ends "Reihenfolge".
   $effect(() => () => ((app.statOpen = null), (app.statBack = []), (app.periodOpen = false), app.sorting === 'categories' && (app.sorting = null)));
 
@@ -298,7 +297,7 @@
 
 {#if !app.statOpen}<SelectionBar {app} />{/if}
 {#if app.statOpen}
-  <StatCategory {app} row={opened} path={app.statOpen.replace('\u0000', '')} period={p.label} whole={openedWhole} />
+  <StatCategory {app} row={opened} path={app.statOpen.replace('\u0000', '')} shown={openedShown} />
 {/if}
 {#if app.periodOpen}
   <PeriodLayer {app} {choice} shown={p} {bookings} onapply={apply} />

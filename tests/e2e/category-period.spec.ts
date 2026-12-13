@@ -2,9 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { barAction, categoryDialog, choosePeriod, deviceLine, longPress, openWith, picker } from './helpers';
 
 /**
- * A Vorgang is a case, not a period (Vincent, 2026-12-12: of a Vorgang with three bills and two refunds, the two refunds,
- * both "Geprüft", were missing from its screen; they lay after the Zeitraum's end). Its screen and "Nur Vorgänge" take all
- * its bookings, whatever the Zeitraum; the tree keeps the Zeitraum.
+ * Vincent, 2026-12-12: of a Vorgang with three bills and two refunds, the two refunds, both "Geprüft", were missing from
+ * its screen; they lay after the Zeitraum's end. A category's screen now lists all its bookings, with "Alle" and the
+ * Zeitraum side by side on top; "Nur Vorgänge" shows whole Vorgänge; the tree keeps the Zeitraum.
  */
 const head =
   '"Girokonto";"DE00 0000"\n"Zeitraum:";"01.11.2026 – 08.12.2026";\n"Kontostand vom 08.12.2026:";"9.999,99 €"\n""\n' +
@@ -56,28 +56,54 @@ async function start(page: Page) {
   return rows;
 }
 
-test('a Vorgang\'s screen shows all its bookings, whatever the Zeitraum; the tree and plain categories keep it', async ({ page }) => {
+test('a category\'s screen lists all its bookings; the box shows "Alle" and the Zeitraum side by side', async ({ page }) => {
   const rows = await start(page);
   // The tree keeps the Zeitraum: only the November bills.
   const vorgang = rows.filter({ hasText: 'Einreichung 1' });
   await expect(vorgang.getByTestId('stat-value')).toHaveText('−180,00 €');
   await vorgang.getByRole('button', { name: /Einreichung 1/ }).click();
   const screen = page.getByRole('dialog', { name: 'Einreichung 1' });
-  await expect(screen.getByTestId('stat-period')).toHaveText('Ganzer Vorgang · 03.11.2026–08.12.2026');
+  // All five, the checked refunds too.
   await expect(screen.getByTestId('stat-tx')).toHaveCount(5);
   await expect(screen.getByTestId('stat-tx').filter({ hasText: 'Erstattung' })).toHaveCount(2);
   await expect(screen.getByTestId('stat-tx').getByRole('checkbox', { checked: true })).toHaveCount(2);
-  await expect(screen.locator('.row.pair', { hasText: 'Umsätze' })).toContainText('5');
-  await expect(screen.locator('.row.pair', { hasText: 'Summe' })).toContainText('−60,00 €');
+  // Left all, right the Zeitraum (Vincent, 2026-12-12), heads "Alle" and "Zeitraum".
+  const figures = screen.getByTestId('stat-figures');
+  await expect(figures.getByRole('columnheader')).toHaveText(['Alle', 'Zeitraum']);
+  await expect(figures.getByRole('rowheader')).toHaveText(['Von', 'Bis', 'Umsätze', 'Summe']);
+  await expect(screen.getByTestId('stat-from')).toHaveText('03.11.2026');
+  await expect(screen.getByTestId('stat-to')).toHaveText('08.12.2026');
+  await expect(screen.getByTestId('stat-count')).toHaveText('5');
+  await expect(screen.getByTestId('stat-sum')).toHaveText('−60,00 €');
+  await expect(screen.getByTestId('stat-from-period')).toHaveText('03.11.2026');
+  await expect(screen.getByTestId('stat-to-period')).toHaveText('30.11.2026');
+  await expect(screen.getByTestId('stat-count-period')).toHaveText('3');
+  await expect(screen.getByTestId('stat-sum-period')).toHaveText('−180,00 €');
+  // Each value stands under its head.
+  for (const [head, cells] of [['Alle', ['stat-from', 'stat-sum']], ['Zeitraum', ['stat-from-period', 'stat-sum-period']]] as const) {
+    const h = (await figures.getByRole('columnheader', { name: head }).boundingBox())!;
+    for (const c of cells) {
+      const b = (await screen.getByTestId(c).boundingBox())!;
+      expect(Math.abs(b.x + b.width - (h.x + h.width))).toBeLessThan(2);
+    }
+  }
   await screen.getByRole('button', { name: 'Zurück' }).click();
   await expect(screen).toHaveCount(0);
 
-  // Its Oberkategorie is no Vorgang: the Zeitraum applies there.
+  // Every category, not only a Vorgang (his choice A): its Oberkategorie too.
   await rows.filter({ hasText: 'Gesundheit' }).first().getByRole('button', { name: /^1\.1\s*Gesundheit/ }).click();
   const above = page.getByRole('dialog', { name: 'Gesundheit' });
-  await expect(above.getByTestId('stat-period')).toHaveText('03.11.2026–30.11.2026');
-  await expect(above.getByTestId('stat-tx')).toHaveCount(3);
+  await expect(above.getByTestId('stat-tx')).toHaveCount(5);
+  await expect(above.getByTestId('stat-count')).toHaveText('5');
+  await expect(above.getByTestId('stat-count-period')).toHaveText('3');
   await above.getByRole('button', { name: 'Zurück' }).click();
+
+  // With "Alles" both would be the same: only "Alle".
+  await choosePeriod(page, 'Alles');
+  await rows.filter({ hasText: 'Einreichung 1' }).getByRole('button', { name: /Einreichung 1/ }).click();
+  await expect(screen.getByTestId('stat-figures').getByRole('columnheader')).toHaveText(['Alle']);
+  await expect(screen.getByTestId('stat-sum-period')).toHaveCount(0);
+  await expect(screen.getByTestId('stat-sum')).toHaveText('−60,00 €');
 });
 
 test('"Nur Vorgänge" shows whole Vorgänge: their sum and last booking, whatever the Zeitraum', async ({ page }) => {

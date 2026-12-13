@@ -22,10 +22,23 @@
    * an open Vorgang below that keeps it from closing is named under them, leading there; rules leading here are deleted
    * after a question (CloseVorgang). A row of
    * Vorgänge that "Vorgänge" does not show holds their bookings and changes nothing.
-   * A Vorgang and everything inside it shows whole (whole: row holds all its bookings, Vincent 2026-12-12): "Zeitraum"
-   * reads "Ganzer Vorgang" with the dates of its first and last booking.
+   * It lists all its bookings, whatever the Zeitraum (Vincent, 2026-12-12: refunds after the Zeitraum's end were missing
+   * from a Vorgang); the box on top shows them in the column "Alle" and, beside it, the Auswertung's Zeitraum (shown;
+   * none with "Alles", where both would be the same): "Links alle, rechts der ausgewählte Zeitraum".
    */
-  let { app, row, path, period, whole = false }: { app: App; row: StatRow | null; path: string; period: string; whole?: boolean } = $props();
+  let {
+    app,
+    row,
+    path,
+    shown = null,
+  }: {
+    app: App;
+    /** The category's row over all bookings. */
+    row: StatRow | null;
+    path: string;
+    /** The same row in the Auswertung's Zeitraum (null: no bookings there) and the Zeitraum's dates; null with "Alles". */
+    shown?: { row: StatRow | null; from: string; to: string } | null;
+  } = $props();
 
   // The bookings of the category and of everything under it.
   const txs = $derived.by(() => {
@@ -37,12 +50,17 @@
     if (row) walk(row);
     return out;
   });
+  // "Alle" runs from the first to the last booking.
   const span = $derived.by(() => {
-    const dates = txs.map((t) => t.date).sort();
-    const [first, last] = [dates[0], dates.at(-1)];
-    return !first || !last ? '' : first === last ? dmy(first) : `${dmy(first)}–${dmy(last)}`;
+    let first: string | null = null;
+    let last: string | null = null;
+    for (const t of txs) {
+      if (!first || t.date < first) first = t.date;
+      if (!last || t.date > last) last = t.date;
+    }
+    return { first, last };
   });
-  const shownPeriod = $derived(whole ? ['Ganzer Vorgang', span].filter(Boolean).join(' · ') : period);
+  const day = (iso: string | null) => (iso ? dmy(iso) : '–');
   // "Ohne Unterkategorie" stands for the bookings on its parent itself; "Ohne Kategorie" has nothing to delete.
   const only = $derived(!!row?.rest);
   const target = $derived(only ? path.slice(0, path.lastIndexOf(' · ')) : path);
@@ -91,9 +109,30 @@
   <div class="content" class:selecting={!!app.selection}>
     <section class="box">
       {#if above}<div class="row pair"><span>Oberkategorie</span><span data-testid="stat-above">{#if app.categoryNumbers.get(above)}<span class="nr">{app.categoryNumbers.get(above)}</span>{' '}{/if}<CategoryName {app} path={above} /></span></div>{/if}
-      <div class="row pair"><span>Zeitraum</span><span data-testid="stat-period">{shownPeriod}</span></div>
-      <div class="row pair"><span>Umsätze</span><span class="num">{row?.count ?? 0}</span></div>
-      <div class="row pair"><span>Summe</span><span class="num" class:income={(row?.cents ?? 0) > 0}>{formatCents(row?.cents ?? 0)}</span></div>
+      <!-- Left all bookings, right the Zeitraum (Vincent, 2026-12-12; heads "Alle" and "Zeitraum", his choice A). -->
+      <table class="figures" data-testid="stat-figures">
+        <thead>
+          <tr><td></td><th scope="col">Alle</th>{#if shown}<th scope="col">Zeitraum</th>{/if}</tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Von</th><td class="num" data-testid="stat-from">{day(span.first)}</td>
+            {#if shown}<td class="num" data-testid="stat-from-period">{day(shown.from)}</td>{/if}
+          </tr>
+          <tr>
+            <th scope="row">Bis</th><td class="num" data-testid="stat-to">{day(span.last)}</td>
+            {#if shown}<td class="num" data-testid="stat-to-period">{day(shown.to)}</td>{/if}
+          </tr>
+          <tr>
+            <th scope="row">Umsätze</th><td class="num" data-testid="stat-count">{row?.count ?? 0}</td>
+            {#if shown}<td class="num" data-testid="stat-count-period">{shown.row?.count ?? 0}</td>{/if}
+          </tr>
+          <tr>
+            <th scope="row">Summe</th><td class="num" class:income={(row?.cents ?? 0) > 0} data-testid="stat-sum">{formatCents(row?.cents ?? 0)}</td>
+            {#if shown}<td class="num" class:income={(shown.row?.cents ?? 0) > 0} data-testid="stat-sum-period">{formatCents(shown.row?.cents ?? 0)}</td>{/if}
+          </tr>
+        </tbody>
+      </table>
       {#if app.categoryNotes.get(path)}
         <p class="note" data-testid="category-note">{app.categoryNotes.get(path)}</p>
       {/if}
@@ -219,5 +258,35 @@
   }
   .txs {
     margin: 0 -16px;
+  }
+  /* "Alle" and "Zeitraum": each value right-aligned under its head, label and values together (--pair-w). */
+  .figures {
+    width: 100%;
+    max-width: var(--pair-w);
+    border-collapse: collapse;
+  }
+  .figures th,
+  .figures td {
+    padding: 0;
+    font-weight: 400;
+    text-align: right;
+    white-space: nowrap;
+  }
+  .figures th[scope='row'] {
+    text-align: left;
+  }
+  .figures thead th {
+    font: var(--md-label-large);
+    color: var(--md-on-surface-variant);
+  }
+  .figures tr + tr > * {
+    padding-top: 12px;
+  }
+  .figures tbody tr:first-child > * {
+    padding-top: 8px;
+  }
+  .figures td + td,
+  .figures th + th {
+    padding-left: 16px;
   }
 </style>
