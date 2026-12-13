@@ -76,7 +76,7 @@ export interface FollowUpEntry extends Base {
  * "Geprüft" (Vincent, 2026-12-08): the user checked this transaction's category by hand, always as its own step, never by
  * a rule or together with "Manuell". It holds for the category it was given with: when the category changes, the check
  * rests (shown pale) and holds again if the category comes back. A follow-up line with a note written after it takes it
- * back (merge.ts); "Erledigt" doesn't bring it back. Renaming, moving and merging a category carry it along.
+ * back (merge.ts); closing it (done) doesn't bring it back. Renaming, moving and merging a category carry it along.
  */
 export interface CheckEntry extends Base {
   type: 'check';

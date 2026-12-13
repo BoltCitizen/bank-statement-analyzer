@@ -102,7 +102,7 @@ test('the bar checks the marked ones, and takes the checks back when all are che
   await expect(check(page, 1)).toHaveAttribute('aria-checked', 'false');
 });
 
-test('an open follow-up locks it and takes it back; "Erledigt" leaves it open', async ({ page }) => {
+test('an open follow-up locks it and takes it back; closing it leaves it open', async ({ page }) => {
   await start(page);
   await check(page, 0).click();
   await rows(page).nth(0).getByRole('button').click();
@@ -120,7 +120,8 @@ test('an open follow-up locks it and takes it back; "Erledigt" leaves it open', 
   if (await page.getByRole('menu').count()) await page.keyboard.press('Escape'); // the phone's "Mehr"
 
   await (await barAction(page, 'Nachverfolgen')).click();
-  await form.getByRole('button', { name: 'Erledigt' }).click();
+  await form.getByRole('button', { name: 'Notiz löschen' }).click();
+  await form.getByRole('button', { name: 'Speichern' }).click();
   await expect(check(page, 0)).toHaveAttribute('aria-label', 'Geprüft');
   await expect(check(page, 0)).toHaveAttribute('aria-checked', 'false'); // to be checked again
 });
