@@ -12,33 +12,48 @@ export const EXPORT_FORMATS: { format: ExportFormat; label: string; mime: string
   { format: 'xlsx', label: 'XLSX', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
 ];
 
-/** A cell: text, or a number of euros (2 decimals). */
-export type Cell = string | { euros: number };
+/** A cell: text, a number of euros (2 decimals), or a truth value (TRUE/FALSE, Vincent 2026-12-11). */
+export type Cell = string | { euros: number } | { bool: boolean };
 export type Sheet = Cell[][];
 
 const euros = (cents: number): Cell => ({ euros: cents / 100 });
 
+export interface SheetOptions {
+  /** Whether a category's sub-categories are shown (Vincent, 2026-12-08: "was gerade sichtbar ist"). Without it, every level. */
+  open?: (row: StatRow) => boolean;
+  /** "Nur unterste Ebene" (Vincent, 2026-12-11): only the leaves, whatever is open. */
+  leaves?: boolean;
+  /** The rows are a flat list ("Nur Vorgänge"): no sub-categories follow them, though they keep their children. */
+  flat?: boolean;
+}
+
 /**
- * The tree as rows: a title block (period, mode), then one row per category
- * with its level and full path. "Ø/Monat" is left out for a single month, like
- * in the view. Only what the view shows (Vincent, 2026-12-08: "was gerade
- * sichtbar ist"): a category's sub-categories only when open says it is open,
- * so a closed one stands with its own total only. Without open, every level.
+ * The tree as rows: a title block (period, mode), then one row per category with its level and full path. "Ø/Monat"
+ * is left out for a single month, like in the view. Only what the view shows: a category's sub-categories only when
+ * open says it is open, so a closed one stands with its own total only.
+ *
+ * "Nur unterste Ebene" (Vincent, 2026-12-11) takes only the leaves of the tree, whatever is open: rows without
+ * sub-categories, as Auswertung builds them, so shown Vorgänge are leaves, a category's own bookings beside its
+ * sub-categories are its leaf "Ohne Unterkategorie", and the leaves add up to Einnahmen and Ausgaben. The last column
+ * "Unterste Ebene" says it for every row (TRUE/FALSE): a closed category with sub-categories is FALSE.
  */
-export function statsSheet(stats: Stats, mode: string, open: (row: StatRow) => boolean = () => true): Sheet {
+export function statsSheet(stats: Stats, mode: string, options: SheetOptions = {}): Sheet {
+  const { open = () => true, leaves = false, flat = false } = options;
   const avg = stats.period.kind !== 'month';
   const rows: Sheet = [
     ['Zeitraum', stats.period.label],
     ['Beträge', mode],
+    ...(leaves ? [['Kategorien', 'Nur unterste Ebene']] : []),
     ['Einnahmen', euros(stats.income)],
     ['Ausgaben', euros(stats.expense)],
     [],
-    ['Kategorie', 'Ebene', 'Pfad', 'Summe', ...(avg ? ['Ø/Monat'] : []), 'Umsätze'],
+    ['Kategorie', 'Ebene', 'Pfad', 'Summe', ...(avg ? ['Ø/Monat'] : []), 'Umsätze', 'Unterste Ebene'],
   ];
+  const leaf = (r: StatRow) => r.children.length === 0;
   const walk = (list: StatRow[]) => {
     for (const r of list) {
-      rows.push([r.name, String(r.depth + 1), r.path, euros(r.cents), ...(avg ? [euros(r.perMonth)] : []), String(r.count)]);
-      if (open(r)) walk(r.children);
+      if (!leaves || leaf(r)) rows.push([r.name, String(r.depth + 1), r.path, euros(r.cents), ...(avg ? [euros(r.perMonth)] : []), String(r.count), { bool: leaf(r) }]);
+      if (!flat && (leaves || open(r))) walk(r.children);
     }
   };
   walk(stats.rows);
@@ -50,7 +65,7 @@ export function statsSheet(stats: Stats, mode: string, open: (row: StatRow) => b
 /** Semicolons and decimal commas, with BOM, so LibreOffice and Excel (German) open it directly. */
 export function toCsv(sheet: Sheet): string {
   const cell = (c: Cell) => {
-    if (typeof c !== 'string') return c.euros.toFixed(2).replace('.', ',');
+    if (typeof c !== 'string') return 'bool' in c ? (c.bool ? 'TRUE' : 'FALSE') : c.euros.toFixed(2).replace('.', ',');
     return /[;"\r\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c;
   };
   return '﻿' + sheet.map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n';
@@ -149,7 +164,7 @@ export function toXlsx(sheet: Sheet): Uint8Array {
       const cells = r
         .map((c, ci) => {
           const ref = `${colName(ci)}${ri + 1}`;
-          if (typeof c !== 'string') return `<c r="${ref}" s="1"><v>${c.euros}</v></c>`;
+          if (typeof c !== 'string') return 'bool' in c ? `<c r="${ref}" t="b"><v>${c.bool ? 1 : 0}</v></c>` : `<c r="${ref}" s="1"><v>${c.euros}</v></c>`;
           return c === '' ? '' : `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xml(c)}</t></is></c>`;
         })
         .join('');
@@ -193,8 +208,9 @@ export function toOds(sheet: Sheet): Uint8Array {
     .map((r) => {
       const cells = r
         .map((c) => {
-          if (typeof c !== 'string') return `<table:table-cell table:style-name="ce1" office:value-type="float" office:value="${c.euros}"><text:p>${c.euros.toFixed(2)}</text:p></table:table-cell>`;
-          return c === '' ? '<table:table-cell/>' : `<table:table-cell office:value-type="string"><text:p>${xml(c)}</text:p></table:table-cell>`;
+          if (typeof c === 'string') return c === '' ? '<table:table-cell/>' : `<table:table-cell office:value-type="string"><text:p>${xml(c)}</text:p></table:table-cell>`;
+          if ('bool' in c) return `<table:table-cell table:style-name="ce2" office:value-type="boolean" office:boolean-value="${c.bool}"><text:p>${c.bool ? 'TRUE' : 'FALSE'}</text:p></table:table-cell>`;
+          return `<table:table-cell table:style-name="ce1" office:value-type="float" office:value="${c.euros}"><text:p>${c.euros.toFixed(2)}</text:p></table:table-cell>`;
         })
         .join('');
       return `<table:table-row>${cells || '<table:table-cell/>'}</table:table-row>`;
@@ -212,7 +228,7 @@ export function toOds(sheet: Sheet): Uint8Array {
     },
     {
       name: 'content.xml',
-      text: `${head}<office:document-content ${ns} office:version="1.2"><office:automatic-styles><number:number-style style:name="N1"><number:number number:decimal-places="2" number:min-decimal-places="2" number:min-integer-digits="1" number:grouping="true"/></number:number-style><style:style style:name="ce1" style:family="table-cell" style:data-style-name="N1"/></office:automatic-styles><office:body><office:spreadsheet><table:table table:name="Auswertung">${rows}</table:table></office:spreadsheet></office:body></office:document-content>`,
+      text: `${head}<office:document-content ${ns} office:version="1.2"><office:automatic-styles><number:number-style style:name="N1"><number:number number:decimal-places="2" number:min-decimal-places="2" number:min-integer-digits="1" number:grouping="true"/></number:number-style><style:style style:name="ce1" style:family="table-cell" style:data-style-name="N1"/><number:boolean-style style:name="N2"><number:boolean/></number:boolean-style><style:style style:name="ce2" style:family="table-cell" style:data-style-name="N2"/></office:automatic-styles><office:body><office:spreadsheet><table:table table:name="Auswertung">${rows}</table:table></office:spreadsheet></office:body></office:document-content>`,
     },
   ]);
 }

@@ -763,6 +763,57 @@ test('"Alle aufklappen" and "Alle zuklappen"; the export holds exactly the rows 
   await expect(expand).toBeEnabled();
 });
 
+// "Nur unterste Ebene" (Vincent, 2026-12-11): a switch in the export box; the file then holds only the leaves, whatever
+// is open, and every export marks its rows with "Unterste Ebene" TRUE/FALSE (a closed category with sub-categories FALSE).
+test('"Nur unterste Ebene" exports only the leaves, whatever is open; every row says whether it is one', async ({ page }) => {
+  await openTree(page, false);
+  const download = async () => {
+    const [file] = await Promise.all([page.waitForEvent('download'), page.locator('.export').getByRole('button').first().click()]);
+    const text = await (await file.createReadStream()).toArray().then((c) => Buffer.concat(c).toString('utf8'));
+    return { name: file.suggestedFilename(), lines: text.replace(/^\uFEFF/, '').split('\r\n').filter(Boolean) };
+  };
+  const leaves = page.getByRole('switch', { name: 'Nur unterste Ebene' });
+  await expect(leaves).toHaveAttribute('aria-checked', 'false');
+  // Off: what is shown, with the new last column; the closed top categories have sub-categories, so FALSE.
+  let { name, lines } = await download();
+  expect(name).toBe('Auswertung Alles.csv');
+  expect(lines[4]).toBe('Kategorie;Ebene;Pfad;Summe;Ø/Monat;Umsätze;Unterste Ebene');
+  expect(lines.slice(5).map((l) => [l.split(';')[2], l.split(';').at(-1)])).toEqual([
+    ['Ausgaben', 'FALSE'],
+    ['Einnahmen', 'FALSE'],
+  ]);
+  // On: only the leaves at every depth, though nothing is open; the view stays as it is.
+  const before = await tree(page);
+  const box = (await page.locator('.export').getByRole('button').first().boundingBox())!;
+  await leaves.click();
+  await expect(leaves).toHaveAttribute('aria-checked', 'true');
+  expect(await tree(page)).toEqual(before);
+  expect(await page.locator('.export').getByRole('button').first().boundingBox()).toEqual(box);
+  ({ name, lines } = await download());
+  expect(name).toBe('Auswertung unterste Ebene Alles.csv');
+  expect(lines[2]).toBe('Kategorien;Nur unterste Ebene');
+  expect(lines[5]).toBe('Kategorie;Ebene;Pfad;Summe;Ø/Monat;Umsätze;Unterste Ebene');
+  const rows = lines.slice(6).map((l) => l.split(';'));
+  expect(rows.map((r) => [r[2], r[1], r.at(-1)])).toEqual([
+    ['Ausgaben · Wohnen · Miete', '3', 'TRUE'],
+    ['Ausgaben · Wohnen · Strom', '3', 'TRUE'],
+    ['Ausgaben · Wohnen · Internet', '3', 'TRUE'],
+    ['Ausgaben · Freizeit · Sport', '3', 'TRUE'],
+    ['Ausgaben · Freizeit · Kino', '3', 'TRUE'],
+    ['Ausgaben · Freizeit · Streaming', '3', 'TRUE'],
+    ['Ausgaben · Internet', '2', 'TRUE'],
+    ['Einnahmen · Gehalt', '2', 'TRUE'],
+  ]);
+  // The leaves add up to Einnahmen and Ausgaben.
+  const cents = (v: string) => Math.round(Number(v.replace(',', '.')) * 100);
+  const total = cents(lines[3]!.split(';')[1]!) + cents(lines[4]!.split(';')[1]!);
+  expect(rows.reduce((s, r) => s + cents(r[3]!), 0)).toBe(total);
+  // Remembered per device, like the view's settings: back from another view it is still on.
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Umsätze' }).click();
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+  await expect(page.getByRole('switch', { name: 'Nur unterste Ebene' })).toHaveAttribute('aria-checked', 'true');
+});
+
 test('a category is dragged into another branch: both levels are numbered without gaps, its rule follows, one step', async ({ page }) => {
   await openTree(page);
   expect(await tree(page)).toEqual(ALL);
