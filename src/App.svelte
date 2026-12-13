@@ -24,7 +24,8 @@
   import SelectionList from './ui/SelectionList.svelte';
   import Cleanup from './ui/Cleanup.svelte';
   import RuleTransactions from './ui/RuleTransactions.svelte';
-  import { viewOf, type App } from './lib/app.svelte';
+  import { isMainView, viewOf, type App } from './lib/app.svelte';
+  import NeverList from './ui/NeverList.svelte';
   import { tick } from 'svelte';
   import { KEY } from './lib/shortcuts';
   import { datePick } from './lib/datepick.svelte';
@@ -200,6 +201,7 @@
   $effect.pre(() => {
     void app.view;
     window.scrollTo(0, 0); // before the new view is built, so its list starts with the first rows
+    document.querySelector('main')?.scrollTo(0, 0); // the PC scrolls main, not the window
   });
 
   let layerOpen = false;
@@ -217,14 +219,22 @@
 </script>
 
 {#if app.phase === 'ready'}
-  <Header {app} />
-  {#if app.view !== 'settings'}
-    <!-- Stays during a selection (inert there), so nothing moves (Vincent, 2026-12-07). -->
-    <Nav {app} />
-  {/if}
+  <!-- On the PC the window doesn't scroll: the header stays, and a view's list scrolls its own rows (Vincent, 2026-12-11). -->
+  <div class="shell">
+  <Header {app}>
+    {#if isMainView(app.view)}
+      <!-- Stays during a selection (inert there), so nothing moves (Vincent, 2026-12-07). On the PC the tabs stand in the
+           header's row beside the title (Vincent, 2026-12-11); on the phone they are the bar at the bottom. -->
+      <Nav {app} />
+    {/if}
+  </Header>
   <main>
     {#if app.view === 'settings'}
       <Settings {app} {testBuild} />
+    {:else if app.view === 'neverGroup'}
+      <NeverList {app} kind="group" />
+    {:else if app.view === 'neverSuggest'}
+      <NeverList {app} kind="suggest" />
     {:else if app.view === 'categorize'}
       <Categorize {app} />
     {:else if app.view === 'stats'}
@@ -235,6 +245,7 @@
       <Start {app} />
     {/if}
   </main>
+  </div>
   {#if app.pendingImport}
     <ImportMatch {app} />
   {/if}
@@ -312,6 +323,25 @@
     main {
       padding-left: 24px;
       padding-right: 24px;
+    }
+  }
+  .shell {
+    display: contents;
+  }
+  /* The PC (App-Präferenzen: from 600 × 480 px): the window keeps its height and nothing in it scrolls but a view's list
+     rows (Vincent, 2026-12-11: "Es sollen nur die TAs scrollen, alles bis Header bleibt immer sichtbar"). main scrolls
+     only what doesn't fit (Einstellungen, a very low window); its bottom stays clear of the selection's bar. */
+  @media (min-width: 600px) and (min-height: 480px) {
+    .shell {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+    }
+    main {
+      flex: 1 1 0;
+      min-height: 0;
+      overflow: auto;
+      padding-bottom: calc(16px + var(--selbar, 0px));
     }
   }
 </style>

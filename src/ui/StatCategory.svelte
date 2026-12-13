@@ -143,7 +143,7 @@
         <button class="btn" aria-haspopup="dialog" aria-keyshortcuts={app.selection ? undefined : KEY.virtual} disabled={app.busy || !!app.selection} onclick={addVirtual} data-testid="stat-virtual"><Icon name="add" /><Mn text="Virtuell" k={app.selection ? '' : KEY.virtual} /></button>
       </div>
     </section>
-    <div class="txs">
+    <div class="txs fill">
       <TxTable {app} rows={txs} ctx={app.rowContext} sel={app.selection} toggle={(id) => app.toggleSelected(id)} setSel={(n) => (app.selection = n)} testid="stat-tx" />
     </div>
   </div>

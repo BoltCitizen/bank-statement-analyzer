@@ -33,7 +33,7 @@ test('filters per column, several sort levels, kept in the data folder and not u
   await filter.getByRole('button', { name: 'Schließen' }).click();
 
   // Sort by purpose only.
-  await table.getByRole('button', { name: 'Sortierung entfernen: Buchungsdatum' }).click();
+  await table.getByRole('button', { name: 'Sortierung entfernen: Datum' }).click();
   await table.getByRole('button', { name: 'Sortierung entfernen: Betrag' }).click();
   await table.getByLabel('Sortieren nach').selectOption({ label: 'Betrag' });
   await table.getByRole('button', { name: 'Absolut' }).click();
@@ -82,21 +82,51 @@ test('filters per column, several sort levels, kept in the data folder and not u
   await again.close();
 });
 
-test('header click sorts, drag and drop moves a column, columns can be hidden', async ({ page }, info) => {
-  test.skip(info.project.name !== 'laptop', 'headers show on wide windows only');
+test('a header opens its menu to sort or filter, drag and drop moves a column, columns can be hidden', async ({ page }, info) => {
+  test.skip(info.project.name !== 'laptop', 'the phone opens a screen (next test)');
   await start(page);
   const headers = page.getByRole('columnheader');
-  await expect(headers).toHaveText(['Geprüft', 'Buchungsdatum', 'Name', 'Verwendungszweck', 'Betrag', 'Kategorie', 'Regel', 'Kommentar'].map((h) => new RegExp(`^${h}`)));
+  // Short headers (Vincent, 2026-12-11): "Geprüft" is its symbol, the booking date "Datum", no funnel.
+  await expect(headers).toHaveText(['Geprüft', 'Datum', 'Name', 'Verwendungszweck', 'Betrag', 'Kategorie', 'Regel', 'Kommentar'].map((h) => new RegExp(`^${h}`)));
   await expect(page.getByTestId('th-date')).toHaveAttribute('aria-sort', 'descending');
 
-  // A click sorts by that column only; Shift-click adds a level.
-  await page.getByTestId('th-purpose').getByRole('button', { name: 'Verwendungszweck', exact: true }).click();
+  // A click opens the column's menu (Vincent, 2026-12-11: "Klick öffnet Menü"): a choice sorts by that column only.
+  const head = (key: string) => page.getByTestId(`th-${key}`).getByRole('button').first();
+  await head('purpose').click();
+  const menu = page.getByRole('menu', { name: 'Verwendungszweck' });
+  await expect(menu.getByRole('menuitemradio')).toHaveText(['Aufsteigend sortieren', 'Absteigend sortieren']);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Filter …']);
+  await expect(menu.getByRole('menuitemradio').first()).toBeFocused();
+  await menu.getByRole('menuitemradio', { name: 'Aufsteigend sortieren' }).click();
+  await expect(menu).toHaveCount(0);
   await expect(page.getByTestId('th-purpose')).toHaveAttribute('aria-sort', 'ascending');
   await expect(page.getByTestId('sort-date')).toHaveCount(0);
   await expect(page.getByTestId('tx').first()).toContainText('Apr 26');
-  await page.getByTestId('th-date').getByRole('button', { name: 'Buchungsdatum', exact: true }).click({ modifiers: ['Shift'] });
+  // With Shift a choice adds a level.
+  await head('date').click();
+  await page.getByRole('menu', { name: 'Datum' }).getByRole('menuitemradio', { name: 'Absteigend sortieren' }).click({ modifiers: ['Shift'] });
   await expect(page.getByTestId('sort-purpose')).toContainText('1');
   await expect(page.getByTestId('sort-date')).toContainText('2');
+  // The menu ticks the sort there is; ↑/↓ move in it, Escape closes it and the focus goes back to the header.
+  await head('purpose').click();
+  await expect(menu.getByRole('menuitemradio', { name: 'Aufsteigend sortieren' })).toHaveAttribute('aria-checked', 'true');
+  await expect(menu.getByRole('menuitemradio', { name: 'Aufsteigend sortieren' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(menu.getByRole('menuitemradio', { name: 'Absteigend sortieren' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(head('purpose')).toBeFocused();
+  await expect(page.getByTestId('sort-purpose')).toContainText('1'); // Escape changed nothing
+  // Enter on a header opens it too; the amount also sorts by its absolute value; a click outside closes it.
+  await page.keyboard.press('Enter');
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await head('amount').click();
+  const amount = page.getByRole('menu', { name: 'Betrag' });
+  await expect(amount.getByRole('menuitemradio')).toHaveText(['Aufsteigend sortieren', 'Absteigend sortieren', 'Absolut aufsteigend sortieren', 'Absolut absteigend sortieren']);
+  await page.mouse.click(5, 300);
+  await expect(amount).toHaveCount(0);
+  await expect(page.getByTestId('sort-purpose')).toContainText('1');
 
   // Width: drag the edge, double-click fits the content, "Tabelle" resets.
   const th = page.getByTestId('th-party');
@@ -137,6 +167,29 @@ test('header click sorts, drag and drop moves a column, columns can be hidden', 
   await page.getByRole('button', { name: 'Tabelle' }).click();
   await table.getByRole('button', { name: 'Spaltenbreiten zurücksetzen' }).click();
   await expect(table.getByRole('button', { name: 'Spaltenbreiten zurücksetzen' })).toBeDisabled();
+});
+
+test('phone: a header opens the column\'s own screen, its sorting above its filter (Vincent, 2026-12-11)', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone', 'the PC opens a menu (test above)');
+  await start(page);
+  await page.getByTestId('th-amount').getByRole('button').first().click();
+  const screen = page.getByRole('dialog', { name: 'Betrag', exact: true });
+  const sort = screen.getByRole('radiogroup', { name: 'Sortieren' });
+  await expect(sort.getByRole('radio')).toHaveText(['Aufsteigend', 'Absteigend', 'Absolut aufsteigend', 'Absolut absteigend']);
+  await expect(sort.getByRole('radio', { checked: true })).toHaveText(['Absteigend']); // its level after the date
+  await expect(screen.getByLabel('Betrag ab in €')).not.toBeFocused(); // no keyboard: opened to sort as often as to filter
+  await sort.getByRole('radio', { name: 'Absolut aufsteigend' }).click();
+  await expect(sort.getByRole('radio', { name: 'Absolut aufsteigend' })).toHaveAttribute('aria-checked', 'true');
+  await screen.getByLabel('Betrag ab in €').fill('2000');
+  await screen.getByRole('button', { name: 'Schließen' }).click();
+  await expect(screen).toHaveCount(0);
+  await expect(page.getByTestId('sort-amount')).toBeVisible();
+  await expect(page.getByTestId('sort-date')).toHaveCount(0);
+  await expect(page.getByTestId('filter-chip')).toHaveText('Betrag: ab 2.000,00 €');
+  await expect(page.getByTestId('tx').first()).toContainText('2.000,00');
+  // A filter chip opens the filter alone, as before.
+  await page.getByTestId('filter-chip').getByRole('button').first().click();
+  await expect(page.getByRole('dialog', { name: 'Filter · Betrag' })).toBeVisible();
 });
 
 test('Herkunft filter shows only transactions entered by hand', async ({ page }) => {

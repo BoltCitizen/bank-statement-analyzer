@@ -248,9 +248,10 @@ test('"Regel möglich" proposes rules from manual categories: Umsätze, editor, 
   await expect(proposal.locator('[data-col="when"]')).toHaveText('Gläubiger-ID ist "DE876"');
   await screen.getByRole('button', { name: 'Zurück' }).click();
   await page.getByRole('button', { name: 'Einstellungen' }).click();
-  await expect(page.getByTestId('excluded')).toHaveText(['Mandatsreferenz ist "mref-1010101"']);
+  await page.getByTestId('neverSuggest-link').click();
+  await expect(page.getByTestId('never')).toHaveText(['Mandatsreferenz ist "mref-1010101"']);
   await page.getByRole('button', { name: /Löschen:.*mref-1010101/ }).click();
-  await expect(page.getByTestId('excluded')).toHaveCount(0);
+  await expect(page.getByTestId('never')).toHaveCount(0);
 });
 
 test('a rule leading to a category with sub-categories is marked in Regeln and Bereinigen; only Vorgänge below: not (Vincent, 2026-12-10)', async ({ page }) => {

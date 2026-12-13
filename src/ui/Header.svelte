@@ -1,16 +1,30 @@
 <script lang="ts">
   import { KEY } from '../lib/shortcuts';
   import Icon from './Icon.svelte';
-  import type { App } from '../lib/app.svelte';
-  let { app }: { app: App } = $props();
-  const title = $derived(app.view === 'settings' ? 'Einstellungen' : app.view === 'rules' ? 'Regeln' : app.view === 'stats' ? 'Auswertung' : app.view === 'categorize' ? 'Kategorisieren' : 'Umsätze');
+  import { isMainView, type App, type View } from '../lib/app.svelte';
+  import type { Snippet } from 'svelte';
+  /** children: the tabs, which stand beside the title on the PC (Nav). */
+  let { app, children }: { app: App; children?: Snippet } = $props();
+  const TITLES: Record<View, string> = {
+    start: 'Umsätze',
+    categorize: 'Kategorisieren',
+    stats: 'Auswertung',
+    rules: 'Regeln',
+    settings: 'Einstellungen',
+    neverGroup: 'Nie gruppieren',
+    neverSuggest: 'Nie vorschlagen',
+  };
+  const title = $derived(TITLES[app.view]);
 </script>
 
 <header>
-  {#if app.view === 'settings'}
+  <!-- A sub-page (Einstellungen and its pages "Nie gruppieren", "Nie vorschlagen") has the back arrow and no tabs. -->
+  {#if !isMainView(app.view)}
     <button class="icon-btn" aria-label="Zurück" onclick={() => history.back()}><Icon name="back" /></button>
   {/if}
   <h1>{title}</h1>
+  {@render children?.()}
+  <span class="gap"></span>
   <button class="icon-btn" aria-label="Rückgängig" title="Rückgängig (Strg+Z)" aria-keyshortcuts={KEY.undo} disabled={!app.canUndo || app.busy} onclick={() => app.undo()}>
     <Icon name="undo" />
   </button>
@@ -18,7 +32,7 @@
     class="icon-btn"
     aria-label="Einstellungen"
     title="Einstellungen"
-    disabled={app.view === 'settings'}
+    disabled={!isMainView(app.view)}
     onclick={() => {
       history.pushState({ view: 'settings' }, '');
       app.view = 'settings';
@@ -44,9 +58,12 @@
     padding-left: 4px;
   }
   h1 {
-    flex: 1;
     margin: 0;
     font: var(--md-title-large);
     white-space: nowrap;
+  }
+  /* Pushes "Rückgängig" and the gear to the right edge, whatever stands beside the title. */
+  .gap {
+    flex: 1;
   }
 </style>
