@@ -80,14 +80,31 @@ export function placesFor(
   if (!candidates.length) return [];
   const index = new Map(rules.map((r, i) => [r.entry.rule, i]));
   const place = (before: string | null, pos: number): Place => {
-    // The new rule decides a transaction there unless it is manual or a rule before that place decides it now.
-    const decided = matches.filter((t) => {
-      const e = effective.get(t.id);
-      if (!e) return true;
-      if (!e.rule) return false;
-      return (index.get(e.rule) ?? Infinity) >= pos;
-    });
+    const ids = decidedAt(matches, effective, rules, pos);
+    const decided = matches.filter((t) => ids.has(t.id));
     return { before, decides: decided.length, unchosen: chosen ? decided.filter((t) => !chosen.has(t.id)).length : 0 };
   };
   return [...candidates.map((r) => place(r.entry.rule, index.get(r.entry.rule)!)), place(null, rules.length)];
+}
+
+/**
+ * Of the transactions a rule's condition matches, those it decides, or would decide, at place `pos` in the order (the
+ * index it has or would get; the rules before it decide first): not categorized by hand, and no rule before that place
+ * decides them now. What the rules in `self` decide now counts as its own (the rule itself, and the rules a merge
+ * replaces). "Nur diese Regel" in every rule preview (Vincent, 2026-12-11).
+ */
+export function decidedAt(
+  matches: Iterable<Transaction>,
+  effective: Map<string, Effective>,
+  rules: CompiledRule[],
+  pos: number,
+  self: ReadonlySet<string> = new Set(),
+): Set<string> {
+  const index = new Map(rules.map((r, i) => [r.entry.rule, i]));
+  const out = new Set<string>();
+  for (const t of matches) {
+    const e = effective.get(t.id);
+    if (!e || (e.rule && (self.has(e.rule) || (index.get(e.rule) ?? Infinity) >= pos))) out.add(t.id);
+  }
+  return out;
 }
