@@ -51,11 +51,11 @@
   </header>
   <div class="content">
     <section class="box">
-      <div class="row pair"><span>Kategorie</span><span>{#if app.categoryNumbers.get(path)}<span class="nr">{app.categoryNumbers.get(path)}</span>{' '}{/if}<CategoryName {app} {path} /></span></div>
+      <div class="row pair"><span>Kategorie</span><span><CategoryName {app} {path} /></span></div>
       <button class="pick" aria-keyshortcuts={KEY.category} data-testid="merge-target" onclick={choose}>
         <span class="label"><Mn text="Zielkategorie" k={KEY.category} /></span>
         <span class="value">
-          {#if target}<span>{#if app.categoryNumbers.get(target)}<span class="nr">{app.categoryNumbers.get(target)}</span>{' '}{/if}<CategoryName {app} path={target} /></span>{:else}<span class="muted">Kategorie wählen</span>{/if}
+          {#if target}<span><CategoryName {app} path={target} /></span>{:else}<span class="muted">Kategorie wählen</span>{/if}
           <Icon name="right" />
         </span>
       </button>
@@ -66,7 +66,7 @@
         {#each subs as s (s.from)}
           <div class="row pair" data-testid="merge-sub">
             <span>{s.from.slice(path.length + CATEGORY_SEP.length)}</span>
-            <span><span class="nr">{app.mergedNumber(path, target, s.to)}</span>{' '}{s.to}{#if !s.into}{' '}<span class="tag">neu</span>{/if}</span>
+            <span>{s.to}{#if !s.into}{' '}<span class="tag">neu</span>{/if}</span>
           </div>
         {/each}
       </section>

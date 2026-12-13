@@ -2,7 +2,7 @@
  * Statistics: totals per category and period. Derived from the transactions
  * and their effective categories every time; nothing here is stored.
  */
-import { CATEGORY_SEP, categoryKey, parentOf } from './names';
+import { CATEGORY_SEP } from './names';
 import type { Effective } from './rules/apply';
 import type { Transaction } from './transactions';
 
@@ -370,8 +370,8 @@ export function monthsBetween(start: string, end: string): number {
  * With hide, those Vorgänge are not shown: their bookings count into the
  * Oberkategorie of the hidden level, in its child HIDDEN_ROW when it has
  * other sub-categories, else as its own.
- * With numbers, every numbered category has its row, with 0 when it has no bookings in the period.
- * Rows are sorted by their numbers, else by the size of their total.
+ * Only categories with bookings in the period have a row (Vincent, 2026-12-11: those without are hidden again).
+ * Rows are sorted by the categories' order (numbers), else by the size of their total.
  */
 export function computeStats(
   transactions: Iterable<Transaction>,
@@ -380,7 +380,7 @@ export function computeStats(
   today: string = new Date().toISOString().slice(0, 10),
   /** Given: all amounts in prices of its reference month ("Real"). */
   deflate?: Deflate,
-  /** Category numbers ("1.2"): siblings are sorted by them (Vincent, 2026-12-08), else by the size of their total. */
+  /** The categories' order as numbers ("1.2", never shown): siblings are sorted by it (Vincent, 2026-12-08), else by the size of their total. */
   numbers?: ReadonlyMap<string, string>,
   /** Hides Vorgänge ("Vorgänge" in Auswertung, Vincent 2026-12-08). */
   hide?: HideVorgaenge,
@@ -434,23 +434,6 @@ export function computeStats(
       parent = row;
     });
   }
-  // Every category there is shows, also without bookings in the period, with 0 (Vincent, 2026-12-08: "Oberkategorien
-  // sind 1 bis 3 und dann kommt direkt die 6"): a category exists through its uses, a rule too, so the numbers never
-  // seem to skip one, and its screen stays reachable. Not those a hidden Vorgang holds.
-  if (numbers) {
-    const byKey = new Map([...byPath].map(([path, row]) => [categoryKey(path), row]));
-    const paths = [...numbers.keys()].sort((a, b) => a.split(CATEGORY_SEP).length - b.split(CATEGORY_SEP).length);
-    for (const path of paths) {
-      const key = categoryKey(path);
-      if (byKey.has(key) || hide?.level(path)) continue;
-      const up = parentOf(path);
-      const parent = up ? byKey.get(categoryKey(up)) : root;
-      if (!parent) continue;
-      const row: StatRow = { path, name: path.split(CATEGORY_SEP).at(-1)!, depth: parent.depth + 1, cents: 0, count: 0, perMonth: 0, children: [], transactions: [], estimated: false };
-      byKey.set(key, row);
-      parent.children.push(row);
-    }
-  }
   // Months the averages divide by: a month or year counts whole, the running one up to today;
   // "Alles" runs from the first to the last booking.
   const dates = inside.map((t) => t.date).sort();
@@ -490,8 +473,9 @@ export function computeStats(
 }
 
 /**
- * Siblings in the order of their numbers, compared part by part as numbers ("1.9" before "1.10"; Vincent, 2026-12-08:
- * "nach Nummer sortiert"). Rows without a number ("Ohne Kategorie", "Ohne Unterkategorie") come after them.
+ * Siblings in the categories' order, compared part by part as numbers ("1.9" before "1.10"; Vincent, 2026-12-08:
+ * "nach Nummer sortiert", the order stays without the numbers since 2026-12-11). Rows without one ("Ohne Kategorie",
+ * "Ohne Unterkategorie") come after them.
  */
 function byNumber(a: StatRow, b: StatRow, numbers?: ReadonlyMap<string, string>): number {
   if (!numbers) return 0;

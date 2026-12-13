@@ -36,7 +36,7 @@ async function openTrip(page: Page) {
 
 /** The screen of "Urlaub", the Oberkategorie of the trip. */
 async function openHoliday(page: Page) {
-  await page.getByTestId('stat-row').filter({ hasText: 'Urlaub' }).getByRole('button', { name: /^1\.2\s*Urlaub/ }).click();
+  await page.getByTestId('stat-row').filter({ hasText: 'Urlaub' }).getByRole('button', { name: /^Urlaub/ }).click();
   return page.getByRole('dialog', { name: 'Urlaub' });
 }
 

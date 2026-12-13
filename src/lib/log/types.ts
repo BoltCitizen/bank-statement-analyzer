@@ -134,7 +134,8 @@ export interface CategoryNoteEntry extends Base {
 
 /**
  * A category's number on its level (Vincent, 2026-12-08: fixed, set automatically for a new category, changed only by
- * hand in "Name & Nummer ändern"): its full number is its parent's, a dot and n ("1.2"). The newest one per category (by key) wins;
+ * hand; since 2026-12-11 never shown, only the order on its level, changed by dragging in Auswertung): its full number is its
+ * parent's, a dot and n ("1.2"). The newest one per category (by key) wins;
  * n null takes it away (the category was renamed).
  */
 export interface CategoryNumberEntry extends Base {
