@@ -9,6 +9,7 @@
   import { longpress } from '../lib/longpress';
   import { markRange } from '../lib/range';
   import { neverGroupItems, neverMatches, neverSuggestItems } from '../lib/never';
+  import { reserve } from '../lib/selbar';
   /**
    * "Nie gruppieren" and "Nie vorschlagen", each its own page under Einstellungen, built the same (Vincent, 2026-12-11:
    * "Ja, beide gleich gebaut"; "Wie Regeln"): a search, then one row per Kriterium with the trash icon on its right. A
@@ -61,7 +62,7 @@
   </label>
 </section>
 
-<section class="box list" aria-label={kind === 'group' ? 'Nie gruppieren' : 'Nie vorschlagen'} data-list>
+<section class="box list" class:fill={items.length > 0} aria-label={kind === 'group' ? 'Nie gruppieren' : 'Nie vorschlagen'} data-list>
   {#if !items.length}
     <p class="muted">Keine Einträge.</p>
   {:else}
@@ -104,7 +105,7 @@
 </section>
 
 {#if sel}
-  <div class="actions" role="toolbar" aria-label="Aktionen für die Auswahl">
+  <div class="actions" role="toolbar" aria-label="Aktionen für die Auswahl" use:reserve>
     <button aria-keyshortcuts={KEY.delete} disabled={app.busy} onclick={() => remove([...sel])}><Icon name="delete" /><span><Mn text="Löschen" k={KEY.delete} /></span></button>
   </div>
 {/if}
@@ -130,6 +131,24 @@
     gap: 4px 8px;
     min-height: 48px;
     padding: 0 8px 0 16px;
+  }
+  .listhead {
+    flex: none;
+  }
+  /* The PC: the rest of the box, the rows scrolling under the head row, which stays (as in Regeln, Vincent, 2026-12-11). */
+  @media (min-width: 600px) and (min-height: 480px) {
+    .fill .table {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow: auto;
+      scrollbar-color: var(--md-outline) transparent;
+    }
+    .fill .row.head {
+      position: sticky;
+      top: 0;
+      z-index: 3;
+      background: var(--list-bg);
+    }
   }
   .right {
     display: flex;

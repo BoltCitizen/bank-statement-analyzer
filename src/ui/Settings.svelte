@@ -1,6 +1,6 @@
 <script module lang="ts">
   // Back from a sub-page, Einstellungen stands where it was left, with the focus on the row that opened it.
-  let back: { y: number; view: string } | null = null;
+  let back: { y: number; main: number; view: string } | null = null;
 </script>
 
 <script lang="ts">
@@ -27,15 +27,17 @@
   // end of the box it belongs to; greyed out while it has no entries.
   const neverGroup = $derived(neverGroupItems(app.groupIgnored).length);
   function open(view: 'neverGroup' | 'neverSuggest') {
-    back = { y: window.scrollY, view };
+    // The phone scrolls the window, the PC main (Vincent, 2026-12-11): both come back.
+    back = { y: window.scrollY, main: document.querySelector('main')?.scrollTop ?? 0, view };
     history.pushState({ view }, '');
     app.view = view;
   }
   onMount(() => {
     if (!back) return;
-    const { y, view } = back;
+    const { y, main, view } = back;
     back = null;
     window.scrollTo(0, y);
+    document.querySelector('main')?.scrollTo(0, main);
     document.querySelector<HTMLElement>(`[data-testid="${view}-link"]`)?.focus({ preventScroll: true });
   });
 </script>

@@ -43,14 +43,16 @@ test('Einstellungen opens each list from the box it belongs to, with its count; 
   await expect(page.getByRole('region', { name: 'Nie gruppieren' })).toHaveCount(0);
 
   await suggest.scrollIntoViewIfNeeded();
-  const y = await page.evaluate(() => scrollY);
+  // The phone scrolls the window, the PC main.
+  const scrolled = () => page.evaluate(() => scrollY + (document.querySelector('main')?.scrollTop ?? 0));
+  const y = await scrolled();
   await suggest.click();
   await expect(page.getByRole('heading', { name: 'Nie vorschlagen' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Ansichten' })).toHaveCount(0);
   await expect(page.getByTestId('never')).toHaveText(['IBAN ist "de111"', 'Verwendungszweck enthält "beitrag"']);
   await page.getByRole('button', { name: 'Zurück' }).click();
   await expect(page.getByRole('heading', { name: 'Einstellungen' })).toBeVisible();
-  expect(await page.evaluate(() => scrollY)).toBe(y);
+  expect(await scrolled()).toBe(y);
   await expect(suggest).toBeFocused();
   // The back gesture too, and from Einstellungen on to Umsätze.
   await group.click();
@@ -104,4 +106,30 @@ test('on wide windows the list stays narrow, so the trash stands next to its Kri
   expect(box.width).toBeLessThanOrEqual(40 * 16);
   const trash = (await row.getByRole('button', { name: /^Löschen:/ }).boundingBox())!;
   expect(trash.x + trash.width).toBeLessThanOrEqual(box.x + box.width);
+});
+
+test('PC: only the rows scroll; the search and the head row "Kriterium" stay, as in Regeln (Vincent, 2026-12-11)', async ({ page }) => {
+  test.skip(test.info().project.name !== 'laptop', 'the phone scrolls the page');
+  const many = Array.from({ length: 40 }, (_, i) => line({ type: 'groupIgnore', column: 'Verwendungszweck', value: `wort${String(i).padStart(2, '0')}` })).join('');
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + many }, 'handy');
+  await page.getByRole('button', { name: 'Einstellungen' }).click();
+  await page.getByTestId('neverGroup-link').click();
+  const list = page.getByRole('region', { name: 'Nie gruppieren' });
+  const box = list.locator('.table');
+  const head = list.locator('.row.head');
+  await expect(page.getByTestId('never')).toHaveCount(40);
+  expect(await box.evaluate((el) => el.scrollHeight > el.clientHeight + 100)).toBe(true);
+  const at = await head.boundingBox();
+  await page.getByTestId('never').nth(2).hover();
+  await page.mouse.wheel(0, 600);
+  await expect.poll(() => box.evaluate((el) => el.scrollTop)).toBeGreaterThan(100);
+  expect(await page.evaluate(() => [window.scrollY, document.querySelector('main')!.scrollTop])).toEqual([0, 0]);
+  expect(await head.boundingBox()).toEqual(at);
+  await expect(page.getByRole('searchbox')).toBeInViewport();
+  // The box ends inside the window; with a selection, above its bar, so the last row stays reachable.
+  const end = async () => ((await list.boundingBox())!.y + (await list.boundingBox())!.height);
+  expect(await end()).toBeLessThanOrEqual(page.viewportSize()!.height);
+  await page.getByTestId('never').nth(3).getByRole('button').first().click();
+  const bar = (await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).boundingBox())!;
+  await expect.poll(end).toBeLessThanOrEqual(bar.y + 1);
 });

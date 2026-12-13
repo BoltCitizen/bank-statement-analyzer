@@ -108,12 +108,14 @@ function valuta(t: Transaction): string {
   }
 }
 
-// The smallest widths keep the default columns inside a 1280 px window, "Geprüft" included (2026-12-09).
+// The smallest widths keep the default columns inside a 1280 px window, "Geprüft" included (2026-12-09). A header is no
+// wider than its column's content (Vincent, 2026-12-11: "Kürzer ist gut"): "Geprüft" shows its symbol only, the
+// booking date is "Datum", and no funnel stands in the headers.
 export const COLUMNS: ColumnDef[] = [
   // "Geprüft" (Vincent, 2026-12-08): a symbol in the row checks just that row (TxTable); the column sorts and filters.
-  { key: 'checked', label: 'Geprüft', kind: 'choice', min: 6, grow: 0, always: true, get: (t, c) => c.checked(t) },
-  { key: 'date', label: 'Buchungsdatum', kind: 'date', min: 12, grow: 0, get: (t) => t.date },
-  { key: 'valuta', label: 'Wertstellung', kind: 'date', min: 10, grow: 0, get: valuta },
+  { key: 'checked', label: 'Geprüft', kind: 'choice', min: 3, grow: 0, always: true, get: (t, c) => c.checked(t) },
+  { key: 'date', label: 'Datum', kind: 'date', min: 8, grow: 0, get: (t) => t.date },
+  { key: 'valuta', label: 'Wertstellung', kind: 'date', min: 8, grow: 0, get: valuta },
   { key: 'party', label: 'Name', kind: 'text', min: 7, grow: 2, get: (t) => counterparty(t) },
   { key: 'payer', label: 'Zahlungspflichtige*r', kind: 'text', min: 9, grow: 2, get: cell('Zahlungspflichtige*r') },
   { key: 'payee', label: 'Zahlungsempfänger*in', kind: 'text', min: 9, grow: 2, get: cell('Zahlungsempfänger*in') },
@@ -165,8 +167,8 @@ export const DEFAULT_VIEW: TableView = {
   widths: {},
 };
 
-/** Smallest width a column can be dragged to, in rem. */
-export const MIN_WIDTH = 4;
+/** Smallest width a column can be dragged to, in rem: the width of "Geprüft", a symbol only (2026-12-11). */
+export const MIN_WIDTH = 3;
 
 /** At most this many sort levels. */
 export const MAX_SORT = 3;
@@ -489,35 +491,41 @@ export function applyView(rows: Transaction[], view: TableView, ctx: RowContext,
   return rows.filter((t) => active.every(({ def, filter }) => passes(def, filter, t, ctx))).sort(rowComparator(view, ctx));
 }
 
-/**
- * The next state of a sort level on a header click: the direction turns; the
- * amount also goes through its absolute value (↓, ↑, |↓|, |↑|, then ↓ again).
- */
-export function nextSort(s: SortLevel): SortLevel {
-  if (s.key !== 'amount') return { ...s, desc: !s.desc };
-  if (s.desc) return s.abs ? { key: s.key, desc: false, abs: true } : { key: s.key, desc: false };
-  return s.abs ? { key: s.key, desc: true } : { key: s.key, desc: true, abs: true };
+/** A sort choice of a column: its header's menu on the PC, its screen on the phone (Vincent, 2026-12-11). */
+export interface SortChoice {
+  /** The menu's words; `short` under the screen's heading "Sortieren". */
+  label: string;
+  short: string;
+  desc: boolean;
+  abs: boolean;
+}
+
+/** Both directions; the amount also by its absolute value ("Absolut", as in "Tabelle"). */
+export function sortChoices(def: ColumnDef): SortChoice[] {
+  const both: SortChoice[] = [
+    { label: 'Aufsteigend sortieren', short: 'Aufsteigend', desc: false, abs: false },
+    { label: 'Absteigend sortieren', short: 'Absteigend', desc: true, abs: false },
+  ];
+  if (def.kind !== 'amount') return both;
+  return [...both, { label: 'Absolut aufsteigend sortieren', short: 'Absolut aufsteigend', desc: false, abs: true }, { label: 'Absolut absteigend sortieren', short: 'Absolut absteigend', desc: true, abs: true }];
+}
+
+/** Whether the view sorts by the column in that way, at any level. */
+export function sortsBy(view: TableView, key: ColumnKey, c: Pick<SortChoice, 'desc' | 'abs'>): boolean {
+  return view.sort.some((s) => s.key === key && s.desc === c.desc && !!s.abs === c.abs);
 }
 
 /**
- * A click on a column header sorts by that column only; a click on the only
- * sort column moves it on (see nextSort).
+ * Sorts by the column that way: by it alone, or (`add`, Shift on the PC) as the next level after the ones there; a
+ * column that already is a level changes in its place. At MAX_SORT levels a new one is left out.
  */
-export function clickSort(view: TableView, key: ColumnKey): TableView {
-  const first = view.sort[0];
-  if (first?.key === key) return { ...view, sort: [view.sort.length === 1 ? nextSort(first) : first] };
-  return { ...view, sort: [{ key, desc: defaultDesc(COLUMN.get(key)!) }] };
-}
-
-/**
- * Shift-click: the column becomes the next sort level, or, if it already is
- * one, moves that level on (see nextSort).
- */
-export function addSort(view: TableView, key: ColumnKey): TableView {
+export function sortBy(view: TableView, key: ColumnKey, c: Pick<SortChoice, 'desc' | 'abs'>, add = false): TableView {
+  const level: SortLevel = c.abs ? { key, desc: c.desc, abs: true } : { key, desc: c.desc };
+  if (!add) return { ...view, sort: [level] };
   const i = view.sort.findIndex((s) => s.key === key);
-  if (i >= 0) return { ...view, sort: view.sort.map((s, j) => (j === i ? nextSort(s) : s)) };
+  if (i >= 0) return { ...view, sort: view.sort.map((s, j) => (j === i ? level : s)) };
   if (view.sort.length >= MAX_SORT) return view;
-  return { ...view, sort: [...view.sort, { key, desc: defaultDesc(COLUMN.get(key)!) }] };
+  return { ...view, sort: [...view.sort, level] };
 }
 
 // ---------- Columns ----------

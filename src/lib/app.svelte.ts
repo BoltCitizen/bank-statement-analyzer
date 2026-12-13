@@ -49,11 +49,11 @@ export type Phase = 'loading' | 'unsupported' | 'pick' | 'permission' | 'device'
 export type View = 'start' | 'categorize' | 'rules' | 'stats' | 'settings' | 'neverGroup' | 'neverSuggest';
 const VIEWS: readonly string[] = ['start', 'categorize', 'rules', 'stats', 'settings', 'neverGroup', 'neverSuggest'] satisfies View[];
 /**
- * Einstellungen and its sub-pages ("Nie gruppieren", "Nie vorschlagen"; Vincent, 2026-12-11): back arrow and title in
- * the header, no navigation; the back arrow and the back gesture return where they came from.
+ * The main views, switched by the tabs; any other view is a sub-page (Einstellungen and its pages "Nie gruppieren",
+ * "Nie vorschlagen", Vincent 2026-12-11) with a back arrow and no tabs.
  */
-export const SETTINGS_VIEWS: readonly View[] = ['settings', 'neverGroup', 'neverSuggest'];
-export const inSettings = (v: View): boolean => SETTINGS_VIEWS.includes(v);
+export const MAIN_VIEWS: readonly View[] = ['start', 'categorize', 'stats', 'rules'];
+export const isMainView = (v: View): boolean => MAIN_VIEWS.includes(v);
 /** A view kept in the browser's history, or the start view for one the app no longer has (e.g. "Erstattungen"). */
 export function viewOf(v: unknown): View {
   return typeof v === 'string' && VIEWS.includes(v) ? (v as View) : 'start';
@@ -228,8 +228,11 @@ export class App {
   tableOpen = $state.raw<TableList | null>(null);
   /** Each shown list's "An Bildschirm anpassen", registered by its TxTable (it measures its own columns); false: doesn't fit. */
   readonly fitters = new Map<string, () => boolean>();
-  /** Column whose filter is being edited, in this list. */
-  filtering = $state.raw<(TableList & { key: ColumnKey }) | null>(null);
+  /**
+   * Column whose filter is being edited, in this list. `sort`: the phone's screen of a column header (Vincent,
+   * 2026-12-11), its sorting above its filter.
+   */
+  filtering = $state.raw<(TableList & { key: ColumnKey; sort?: boolean }) | null>(null);
   /** Auswertung: the category whose bookings are shown on their own screen (its row key, see Stats.svelte). */
   statOpen = $state<string | null>(null);
   /**

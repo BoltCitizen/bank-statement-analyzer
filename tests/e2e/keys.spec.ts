@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { choosePeriod, deviceLine, narrowLaptop, openWith, picker } from './helpers';
+import { choosePeriod, columnFilter, deviceLine, narrowLaptop, openWith, picker } from './helpers';
 
 // Keyboard work on the PC (Vincent, 2026-12-07): arrows, Space, A ("Alle", Vincent 2026-12-08: not Ctrl+A), letters underlined in the label, Ctrl+Enter, Escape.
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
@@ -127,8 +127,7 @@ test('Enter that saves or closes from a field opens nothing behind it; fields ha
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
   // The same for a column filter: Enter closes it, and it doesn't open again on the column's button.
-  await page.getByRole('button', { name: 'Filter Verwendungszweck' }).click();
-  const filter = page.getByRole('dialog', { name: 'Filter · Verwendungszweck' });
+  const filter = await columnFilter(page, page, 'purpose', 'Verwendungszweck');
   await expect(filter.getByLabel('Enthält')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(filter).toBeHidden();
