@@ -101,7 +101,7 @@
   let followUp = $state(existing?.followUp ?? '');
   // "Nachverfolgen der Ausgewählten" (Vincent, 2026-12-09: "dann kann das Follow-up weg"; card: a field of its own): a
   // new rule made from transactions of which any has an open follow-up shows theirs below, like the field in "Manuell":
-  // emptied, it closes them like "Erledigt"; changed, its text goes to all of them; "Verschiedene" keep their own.
+  // emptied, it closes them; changed, its text goes to all of them; "Verschiedene" keep their own.
   // Only those transactions and only now; the rule's own Nachverfolgen above is for every one it newly categorizes.
   const selectedIds = draft?.ids ?? [];
   const selectedOpen = untrack(() => !existing && !merging && selectedIds.some((tx) => app.followUps.has(tx)));
