@@ -12,6 +12,15 @@ import { CATEGORY_SEP, joinCategory, parentOf } from '../lib/names';
  *
  * The rows are the list's direct children with data-key; each one renders with transform: translateY(shift(key)).
  */
+/** The nearest box around the element that scrolls it up and down now; null: the page. */
+export function scrollParent(el: HTMLElement | null | undefined): HTMLElement | null {
+  for (let e = el?.parentElement; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
+    const o = getComputedStyle(e).overflowY;
+    if ((o === 'auto' || o === 'scroll') && e.scrollHeight > e.clientHeight) return e;
+  }
+  return null;
+}
+
 export class Reorder {
   /** The key of the row being dragged, and how far it is from where it started. */
   dragging = $state<string | null>(null);
@@ -45,11 +54,12 @@ export class Reorder {
   constructor(
     list: () => HTMLElement | null | undefined,
     onmove: (ids: ReadonlySet<string>, target: string, where: Where) => Promise<void> | void,
-    scroller: () => HTMLElement | null | undefined = () => null,
+    /** The box that scrolls the list; by default the nearest one that scrolls it now (on the PC the list's own), else the page. */
+    scroller?: () => HTMLElement | null | undefined,
   ) {
     this.list = list;
     this.onmove = onmove;
-    this.scroller = scroller;
+    this.scroller = scroller ?? (() => scrollParent(this.list()));
   }
 
   protected scrollTop(): number {
