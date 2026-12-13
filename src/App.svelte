@@ -25,6 +25,7 @@
   import Cleanup from './ui/Cleanup.svelte';
   import RuleTransactions from './ui/RuleTransactions.svelte';
   import { isMainView, viewOf, type App } from './lib/app.svelte';
+  import NeverList from './ui/NeverList.svelte';
   import { tick } from 'svelte';
   import { KEY } from './lib/shortcuts';
   import { datePick } from './lib/datepick.svelte';
@@ -200,6 +201,7 @@
   $effect.pre(() => {
     void app.view;
     window.scrollTo(0, 0); // before the new view is built, so its list starts with the first rows
+    document.querySelector('main')?.scrollTo(0, 0); // the PC scrolls main, not the window
   });
 
   let layerOpen = false;
@@ -229,6 +231,10 @@
   <main>
     {#if app.view === 'settings'}
       <Settings {app} {testBuild} />
+    {:else if app.view === 'neverGroup'}
+      <NeverList {app} kind="group" />
+    {:else if app.view === 'neverSuggest'}
+      <NeverList {app} kind="suggest" />
     {:else if app.view === 'categorize'}
       <Categorize {app} />
     {:else if app.view === 'stats'}

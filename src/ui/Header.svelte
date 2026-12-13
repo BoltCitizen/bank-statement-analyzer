@@ -1,15 +1,24 @@
 <script lang="ts">
   import { KEY } from '../lib/shortcuts';
   import Icon from './Icon.svelte';
-  import { isMainView, type App } from '../lib/app.svelte';
+  import { isMainView, type App, type View } from '../lib/app.svelte';
   import type { Snippet } from 'svelte';
   /** children: the tabs, which stand beside the title on the PC (Nav). */
   let { app, children }: { app: App; children?: Snippet } = $props();
-  const title = $derived(app.view === 'settings' ? 'Einstellungen' : app.view === 'rules' ? 'Regeln' : app.view === 'stats' ? 'Auswertung' : app.view === 'categorize' ? 'Kategorisieren' : 'Umsätze');
+  const TITLES: Record<View, string> = {
+    start: 'Umsätze',
+    categorize: 'Kategorisieren',
+    stats: 'Auswertung',
+    rules: 'Regeln',
+    settings: 'Einstellungen',
+    neverGroup: 'Nie gruppieren',
+    neverSuggest: 'Nie vorschlagen',
+  };
+  const title = $derived(TITLES[app.view]);
 </script>
 
 <header>
-  <!-- A sub-page (Einstellungen) has the back arrow and no tabs. -->
+  <!-- A sub-page (Einstellungen and its pages "Nie gruppieren", "Nie vorschlagen") has the back arrow and no tabs. -->
   {#if !isMainView(app.view)}
     <button class="icon-btn" aria-label="Zurück" onclick={() => history.back()}><Icon name="back" /></button>
   {/if}
@@ -23,7 +32,7 @@
     class="icon-btn"
     aria-label="Einstellungen"
     title="Einstellungen"
-    disabled={app.view === 'settings'}
+    disabled={!isMainView(app.view)}
     onclick={() => {
       history.pushState({ view: 'settings' }, '');
       app.view = 'settings';

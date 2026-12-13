@@ -169,10 +169,18 @@ test('"Überspringen" hides a group for the session, "Nie gruppieren" for good (
   await page.getByRole('button', { name: 'Nie gruppieren', exact: true }).click();
   await expect(page.getByTestId('group-label')).toHaveText(/landlord/);
   await expect(page.getByTestId('open-count')).toHaveText('5');
+  // Listed on its own page under Einstellungen (Vincent, 2026-12-11), opened from the end of "Gruppieren nach".
   await page.getByRole('button', { name: 'Einstellungen' }).click();
-  await expect(page.getByTestId('ignored')).toHaveText([/usher/]);
+  const link = page.getByTestId('neverGroup-link');
+  await expect(link).toHaveText(/Nie gruppieren\s*1/);
+  await link.click();
+  await expect(page.getByRole('heading', { name: 'Nie gruppieren' })).toBeVisible();
+  await expect(page.getByTestId('never')).toHaveText([/usher/]);
   await page.getByRole('button', { name: /Löschen:.*usher/ }).click();
-  await expect(page.getByTestId('ignored')).toHaveCount(0);
+  await expect(page.getByTestId('never')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Zurück' }).click();
+  await expect(link).toHaveText(/Nie gruppieren\s*0/);
+  await expect(link).toBeDisabled();
 });
 
 test('"Modus" picks the group: income, expenses, absolute total or most transactions', async ({ page }) => {
