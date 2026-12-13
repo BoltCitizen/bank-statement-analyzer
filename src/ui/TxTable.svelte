@@ -4,6 +4,10 @@
    * with "Alle", "Nachverfolgen", the filter chips, the count and "Tabelle"; headers with sort, drag, width
    * and filter. Every list shares the stored layout; each list filters its own rows. The phone shows the
    * same table with its own columns and widths and scrolls sideways when they don't fit.
+   *
+   * On the PC only the rows scroll (Vincent, 2026-12-11: "Es sollen nur die TAs scrollen, alles bis Header bleibt immer
+   * sichtbar"): the table fills the rest of its box (the box has `fill`) and scrolls inside, both ways, under its column
+   * heads; the phone scrolls the page as before.
    */
   import type { App } from '../lib/app.svelte';
   import { counterparty } from '../lib/transactions';
@@ -14,10 +18,11 @@
   import Icon from './Icon.svelte';
   import CategoryName from './CategoryName.svelte';
   import SelectAll from './SelectAll.svelte';
+  import HeadMenu, { type HeadMenuItem } from './HeadMenu.svelte';
   import { ROW, rememberRow } from '../lib/keys';
   import { KEY } from '../lib/shortcuts';
   import { canCheck, type CheckState } from '../lib/checked';
-  import { MANUAL, NOTE_SOURCE, WIDE_QUERY, activeFilters, addSort, applyView, clickSort, filterLabel, fitWidths, freezeWidths, gridTemplate, withSomeWidths, isActive, moveColumn, setWidth, shownColumns, widthsOf, type ColumnDef, type ColumnKey, type OwnColumn, type RowContext, type TableView } from '../lib/table';
+  import { COLUMN, MANUAL, NOTE_SOURCE, WIDE_QUERY, activeFilters, applyView, filterLabel, sortBy, sortChoices, sortsBy, fitWidths, freezeWidths, gridTemplate, withSomeWidths, isActive, moveColumn, setWidth, shownColumns, widthsOf, type ColumnDef, type ColumnKey, type OwnColumn, type RowContext, type TableView } from '../lib/table';
   import type { Transaction } from '../lib/transactions';
   let {
     app,
@@ -30,6 +35,7 @@
     setSel,
     onopen = (id) => (app.picking = id),
     own = null,
+    scroll = true,
   }: {
     app: App;
     /** The list's transactions; the table filters and sorts them. */
@@ -50,6 +56,11 @@
      * with its own columns).
      */
     own?: { replaces: ColumnKey[]; columns: OwnColumn[] } | null;
+    /**
+     * On the PC the rows scroll inside the table, under its heads (default). false: the table is as long as its rows and
+     * scrolls with its screen, for a box that holds more than this list (Bereinigen).
+     */
+    scroll?: boolean;
   } = $props();
 
   const view = $derived(app.tableView);
@@ -93,6 +104,21 @@
     return { destroy: stop };
   }
   const openFilter = (key: ColumnKey) => (app.filtering = { list, rows: all, key });
+
+  // A column header (Vincent, 2026-12-11: "Klick öffnet Menü"): on the PC a menu under it to sort (with Shift as a
+  // further level) or filter; on the phone the column's own screen, its sorting above its filter (a sub-menu is a screen
+  // there). The headers have no funnel any more ("nur das Symbol stört"): a filtered column's name is in colour.
+  let menu = $state<{ key: ColumnKey; el: HTMLElement } | null>(null);
+  let menuClosed = { key: '', at: 0 }; // a click on the header whose menu that press just closed doesn't open it again
+  function headClick(el: HTMLElement, key: ColumnKey) {
+    if (!wide) return void (app.filtering = { list, rows: all, key, sort: true });
+    if (menuClosed.key === key && performance.now() - menuClosed.at < 400) return;
+    menu = { key, el };
+  }
+  const menuItems = (key: ColumnKey): HeadMenuItem[] => [
+    ...sortChoices(COLUMN.get(key)!).map((c): HeadMenuItem => ({ label: c.label, icon: c.desc ? 'down' : 'up', checked: sortsBy(view, key, c), run: (add) => app.setTableView(sortBy(app.tableView, key, c, add)) })),
+    { label: 'Filter …', icon: 'filter', sep: true, run: () => openFilter(key) },
+  ];
 
   // A tap marks or unmarks the row (Vincent, 2026-12-08, chosen over Material's "tap opens": in this app one marks
   // almost always). A long press marks a range (Vincent, 2026-12-10): every row from the one tapped last to the pressed
@@ -176,9 +202,15 @@
   let barEl = $state<HTMLElement | null>(null);
   let overflowW = $state(0);
   let inDialog = $state(false);
+  let barH = $state(0); // the list's own scroll bars (PC), which "Nach oben" keeps clear of
+  let barW = $state(0);
   function hscroll(node: HTMLElement) {
     inDialog = !!node.closest('[role="dialog"]');
-    const measure = () => (overflowW = node.scrollWidth > node.clientWidth + 1 ? node.scrollWidth : 0);
+    const measure = () => {
+      overflowW = node.scrollWidth > node.clientWidth + 1 ? node.scrollWidth : 0;
+      barH = node.offsetHeight - node.clientHeight;
+      barW = node.offsetWidth - node.clientWidth;
+    };
     const ro = new ResizeObserver(measure);
     ro.observe(node);
     if (node.firstElementChild) ro.observe(node.firstElementChild);
@@ -201,7 +233,9 @@
   // "Nach oben" (Vincent, 2026-12-10: "zurück nach ganz oben, um das Scrollen zu ersparen"): a small round button at the
   // bottom right of the list's scroll area, above the bars at the bottom, shown once the list's head row lies a screen
   // height above the visible part. It hangs from a sticky anchor of no height after the table, so it lies over the
-  // content and nothing moves; at the end of the list it rests below the last row instead of covering it.
+  // content and nothing moves; at the end of the list it rests below the last row instead of covering it. On the PC the
+  // rows scroll in the table's own box: the button lies in that box's corner, over the room kept after the last row,
+  // and shows once the rows are scrolled more than the box's height.
   let toolsEl = $state<HTMLElement | null>(null);
   let hbarH = $state(0);
   let up = $state(false);
@@ -216,10 +250,12 @@
     return null;
   }
   function totop(node: HTMLElement) {
-    scroller = scrollerOf(node);
+    const own = fixed;
+    scroller = own ? scrollEl : scrollerOf(node);
     let frame = 0;
     const check = () => {
       frame = 0;
+      if (own) return void (up = !!scroller && scroller.scrollTop > scroller.clientHeight);
       pad = scroller ? parseFloat(getComputedStyle(scroller).paddingBottom) || 0 : 0;
       const head = toolsEl?.getClientRects()[0]; // none while the list is hidden
       if (!head) return void (up = false);
@@ -256,6 +292,7 @@
     wideQuery.addEventListener('change', on);
     return () => wideQuery.removeEventListener('change', on);
   });
+  const fixed = $derived(wide && scroll);
 
   const cols = $derived(own ? shownColumns(view, !wide).filter((c) => !own.replaces.includes(c.key)) : shownColumns(view, !wide));
   // The shared columns and the list's own ones, in their places.
@@ -317,7 +354,6 @@
     handle.addEventListener('pointerup', up);
     handle.addEventListener('pointercancel', up);
   }
-  const FBTN_GAP = 4; // px between a header's label and its funnel (.th gap)
   function autoWidth(key: ColumnKey) {
     if (!tableEl) return;
     let px = 0;
@@ -332,9 +368,7 @@
     };
     for (const el of tableEl.querySelectorAll<HTMLElement>(`[data-col="${key}"]`)) {
       const sort = el.querySelector('.sort');
-      const filter = el.querySelector<HTMLElement>('.fbtn');
-      const need = sort ? contentWidth(sort) + FBTN_GAP + (filter?.offsetWidth ?? 0) : contentWidth(el);
-      px = Math.max(px, need);
+      px = Math.max(px, contentWidth(sort ?? el));
     }
     if (px) app.setTableView(setWidth(frozen(view), key, px / remPx() + 0.5, !wide));
   }
@@ -355,7 +389,7 @@
       const sort = th?.querySelector('.sort');
       if (sort) {
         range.selectNodeContents(sort);
-        px = range.getBoundingClientRect().width + FBTN_GAP + (th!.querySelector<HTMLElement>('.fbtn')?.offsetWidth ?? 0);
+        px = range.getBoundingClientRect().width;
       }
       const sample = (c.key === 'comment' ? tableEl.querySelector('.tx .ntext') : null) ?? tableEl.querySelector(`.tx [data-col="${c.key}"]`);
       if (sample) {
@@ -405,7 +439,7 @@
 </script>
 
 <!-- No box of its own (display: contents): the head row and the table sit in the page's layout. -->
-<div class="txtable" data-testid="{testid}-list">
+<div class="txtable" class:fixed data-testid="{testid}-list">
 <!-- One head row, the same in every list (Vincent, 2026-12-07: nothing stacks); the phone puts the chips on a line below. -->
 <div class="tools" bind:this={toolsEl}>
   {#if setSel && rows.length}
@@ -469,11 +503,18 @@
             }}
             ondragend={() => (dragging = dragOver = null)}
           >
-            <button class="sort" title="Sortieren · mit Umschalttaste als weitere Stufe" onclick={(e) => app.setTableView(e.shiftKey ? addSort(view, c.key) : clickSort(view, c.key))}>
-              <span class="label">{c.label}</span>
+            <button
+              class="sort"
+              class:filtered={isActive(filters[c.key])}
+              title={c.key === 'checked' ? `${c.label} · sortieren und filtern` : 'Sortieren und filtern'}
+              aria-haspopup={wide ? 'menu' : 'dialog'}
+              aria-expanded={wide ? menu?.key === c.key : undefined}
+              onclick={(e) => headClick(e.currentTarget, c.key)}
+            >
+              <!-- "Geprüft" as its symbol only, the rows' check without its circle (Vincent, 2026-12-11). -->
+              {#if c.key === 'checked'}<span class="label icon"><Icon name="check" /><span class="vh">{c.label}</span></span>{:else}<span class="label">{c.label}</span>{/if}
               {#if lvl}<span class="mark" data-testid="sort-{c.key}">{#if lvl.abs}<span>|</span>{/if}<Icon name={lvl.desc ? 'down' : 'up'} />{#if lvl.abs}<span>|</span>{/if}{#if view.sort.length > 1}<span class="num">{lvl.n}</span>{/if}</span>{/if}
             </button>
-            <button class="fbtn" class:active={isActive(filters[c.key])} aria-label="Filter {c.label}" onclick={() => openFilter(c.key)}><Icon name="filter" /></button>
             <!-- svelte-ignore a11y_no_static_element_interactions -->
             <span
               class="resize"
@@ -562,18 +603,26 @@
       </ul>
     </div>
   </div>
-{#if overflowW}
+{#if overflowW && !fixed}
   <div class="hbar" bind:this={barEl} bind:offsetHeight={hbarH} onscroll={fromBar} style:bottom={barBottom} aria-hidden="true" data-testid="{testid}-hbar">
     <div style:width="{overflowW}px"></div>
   </div>
 {/if}
-{#if rows.length}
+{#if rows.length && fixed}
+  <!-- In the corner of the rows' box, clear of its sideways scroll bar. -->
+  <div class="top-corner" use:totop style:bottom="{barH}px" style:right="{barW}px">
+    <button class="totop" class:on={up} aria-label="Nach oben" title="Nach oben" data-testid="{testid}-top" onclick={toTop}><Icon name="toTop" /></button>
+  </div>
+{:else if rows.length}
   <!-- 64 px: the button (40), its gap below the last row (8) and its margin above the bars (16). -->
   <div class="top-anchor" use:totop style:bottom="calc({barBottom} + {overflowW ? hbarH : 0}px + 64px)">
     <button class="totop" class:on={up} aria-label="Nach oben" title="Nach oben" data-testid="{testid}-top" onclick={toTop}><Icon name="toTop" /></button>
   </div>
 {/if}
 </div>
+{#if menu}
+  <HeadMenu anchor={menu.el} label={COLUMN.get(menu.key)!.label} end={COLUMN.get(menu.key)!.kind === 'amount'} items={menuItems(menu.key)} onclose={(pointer) => ((menuClosed = { key: pointer ? (menu?.key ?? '') : '', at: performance.now() }), (menu = null))} />
+{/if}
 </div>
 
 <style>
@@ -749,6 +798,53 @@
   .hbar {
     display: none;
   }
+  /* The PC (Vincent, 2026-12-11: "Es sollen nur die TAs scrollen"): the table takes the rest of its box, its rows scroll
+     inside both ways under the column heads, which stay; the list's own scroll bars show (no bar of its own at the
+     window's bottom). In a box without a set height it is simply as long as its rows. */
+  .txtable.fixed {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    gap: inherit;
+  }
+  .fixed .tools {
+    flex: none;
+  }
+  .fixed .body {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .txtable.fixed .scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    scrollbar-width: auto;
+    scrollbar-color: var(--md-outline) transparent;
+  }
+  .fixed .thead {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--list-bg);
+  }
+  /* Room after the last row for "Nach oben", so at the end it doesn't cover the row. */
+  .fixed ul:has(> li.row) {
+    padding-bottom: 56px;
+  }
+  .top-corner {
+    position: absolute;
+    left: 0;
+    height: 0;
+    z-index: 3;
+  }
+  .top-corner .totop {
+    top: auto;
+    bottom: 16px;
+  }
   .top-anchor {
     position: sticky;
     z-index: 1;
@@ -836,7 +932,7 @@
     position: relative;
     display: flex;
     align-items: center;
-    gap: 4px; /* FBTN_GAP: an active funnel's filled circle doesn't touch the label */
+    gap: 4px;
     min-width: 0;
     min-height: var(--md-touch);
     border-radius: var(--md-shape-field);
@@ -900,25 +996,30 @@
     font-size: 0.75rem;
   }
   .mark :global(svg),
-  .fbtn :global(svg) {
+  .label.icon :global(svg) {
     width: 18px;
     height: 18px;
     fill: currentColor;
     flex: none;
   }
-  .fbtn {
+  .label.icon {
     display: grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    flex: none;
-    border-radius: var(--md-shape-full);
-    opacity: 0.6;
   }
-  .fbtn.active {
-    opacity: 1;
-    color: var(--md-on-primary) !important;
-    background: var(--md-primary) !important;
+  .label.icon :global(svg) {
+    width: 24px;
+    height: 24px;
+  }
+  /* A filtered column: its name in colour, as the funnel did. */
+  .sort.filtered .label {
+    color: var(--md-primary);
+  }
+  .vh {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .tx.grid {
     min-height: 48px;

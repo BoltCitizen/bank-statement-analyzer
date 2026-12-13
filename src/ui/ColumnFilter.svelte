@@ -3,7 +3,7 @@
   import DialogFooter from './DialogFooter.svelte';
   import { onMount, untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
-  import { COLUMN, NOTE_SOURCE, NOTE_SOURCES, choiceValues, emptyFilter, isActive, noteValues, type Filter, type NoteSource } from '../lib/table';
+  import { COLUMN, NOTE_SOURCE, NOTE_SOURCES, choiceValues, emptyFilter, isActive, noteValues, sortBy, sortChoices, sortsBy, type Filter, type NoteSource } from '../lib/table';
   import { parseAmountInput } from '../lib/rules/chips';
   import Icon from './Icon.svelte';
   import CategoryName from './CategoryName.svelte';
@@ -11,8 +11,11 @@
 
   // Changes apply at once, like sorting and columns.
   // Each list filters its own rows (see App.listFilters).
-  const { key, list, rows } = untrack(() => app.filtering!);
+  const { key, list, rows, sort } = untrack(() => app.filtering!);
   const def = COLUMN.get(key)!;
+  // A column header tapped on the phone opens this screen with the column's sorting above its filter (Vincent,
+  // 2026-12-11: a sub-menu is a screen of its own there); the PC's header opens a menu (HeadMenu) instead.
+  const choices = sort ? sortChoices(def) : [];
   const start = untrack(() => app.filtersOf(list)[key]);
   let f = $state<Filter>(start ? structuredClone(start) : emptyFilter(def.kind));
   function apply() {
@@ -22,8 +25,9 @@
   let textInput = $state<HTMLInputElement>();
   // Kommentar is mostly ticked from its list, so the keyboard stays closed there (App-Präferenzen).
   const isNote = key === 'comment';
+  // From a header the keyboard stays closed too: it is opened to sort as often as to filter.
   onMount(() => {
-    if (!isNote) textInput?.focus();
+    if (!isNote && !sort) textInput?.focus();
   });
   function close() {
     app.filtering = null;
@@ -101,10 +105,23 @@
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="filter-title">
   <header>
     <button class="icon-btn" aria-label="Schließen" onclick={close}><Icon name="close" /></button>
-    <h1 id="filter-title">Filter · {def.label}</h1>
+    <h1 id="filter-title">{sort ? def.label : `Filter · ${def.label}`}</h1>
   </header>
   <div class="content">
-    <section class="box">
+    {#if sort}
+      <!-- Applies at once, like the filter below; the sort set here is the only one (more levels: "Tabelle"). -->
+      <section class="box" aria-labelledby="sort-head">
+        <h2 id="sort-head">Sortieren</h2>
+        <div class="btns" role="radiogroup" aria-labelledby="sort-head">
+          {#each choices as c (c.label)}
+            {@const on = sortsBy(app.tableView, key, c)}
+            <button class="btn" class:filled={on} role="radio" aria-checked={on} onclick={() => app.setTableView(sortBy(app.tableView, key, c))}><Icon name={c.desc ? 'down' : 'up'} />{c.short}</button>
+          {/each}
+        </div>
+      </section>
+    {/if}
+    <section class="box" aria-labelledby={sort ? 'filter-head' : undefined}>
+      {#if sort}<h2 id="filter-head">Filter</h2>{/if}
       {#if f.kind === 'text'}
         {#if isNote}
           <div class="sources" role="group" aria-label="Quelle">
@@ -227,6 +244,9 @@
   .content {
     flex: 1;
     overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
     padding: 0 16px 16px;
     max-width: 720px;
     width: 100%;
@@ -234,7 +254,7 @@
   }
   .pair {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 12px;
     align-items: start;
   }

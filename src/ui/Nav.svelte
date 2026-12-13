@@ -26,7 +26,7 @@
     <!-- Keys 1 to 4 switch the view on the PC (Vincent, 2026-12-07). -->
     <button title="{it.label} ({i + 1})" aria-keyshortcuts={String(i + 1)} class:active={app.view === it.view} aria-current={app.view === it.view ? 'page' : undefined} onclick={() => go(it.view)}>
       <span class="pill"><Icon name={it.icon} /></span>
-      <span>{it.label}</span>
+      <span class="name">{it.label}</span>
     </button>
   {/each}
 </nav>
@@ -39,13 +39,8 @@
   }
   nav {
     display: flex;
-    justify-content: center;
     gap: 8px;
     background: var(--md-surface);
-    max-width: 720px;
-    margin: 0 auto;
-    width: 100%;
-    padding: 0 16px;
   }
   button {
     border: none;
@@ -70,15 +65,34 @@
     fill: currentColor;
     display: block;
   }
-  /* On the PC the tabs stay under the header while the page scrolls, so the view can always be switched (Vincent,
-     2026-12-08; Material: tabs pinned to the top app bar). Its background reaches the window's edges. */
-  @media (min-width: 600px) and (min-height: 480px) {
+  /* Wider windows: the tabs stand in the header's row, right after the title, as high as the row, so the active one's
+     line lies on the header's lower edge (Vincent, 2026-12-11: "Titel bleibt. Reiter daneben."). */
+  @media (min-width: 600px) {
     nav {
-      position: sticky;
-      top: 64px;
-      z-index: 1;
-      box-shadow: 0 0 0 100vmax var(--md-surface);
-      clip-path: inset(0 -100vmax);
+      align-self: stretch;
+      margin-left: 24px;
+      min-width: 0;
+    }
+    button {
+      min-height: 64px;
+    }
+  }
+  /* Where the names don't fit beside the title, the tabs show their symbols only; the name stays their label. */
+  @media (min-width: 600px) and (max-width: 899px) {
+    nav {
+      margin-left: 8px;
+      gap: 0;
+    }
+    button {
+      padding: 0 12px;
+    }
+    .name {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
   }
   @media (max-width: 599px) {
