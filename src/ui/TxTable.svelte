@@ -9,7 +9,7 @@
   import { counterparty } from '../lib/transactions';
   import { formatCents, formatDate } from '../lib/format';
   import { longpress } from '../lib/longpress';
-  import { markRange } from '../lib/range';
+  import { explorerSelect, listKey, markRange, modsOf, type Mods } from '../lib/range';
   import { tick } from 'svelte';
   import Icon from './Icon.svelte';
   import CategoryName from './CategoryName.svelte';
@@ -96,12 +96,15 @@
 
   // A tap marks or unmarks the row (Vincent, 2026-12-08, chosen over Material's "tap opens": in this app one marks
   // almost always). A long press marks a range (Vincent, 2026-12-10): every row from the one tapped last to the pressed
-  // one (lib/range.ts); without a selection it marks just the pressed row. On the PC a click with Shift does the same.
-  // The details open from the bar's "Details"; on the PC also with a double click (its two clicks mark and unmark, so
-  // the selection stays) or Enter. No double tap on the phone: every tap would have to wait for a second one. A list
-  // that can't select (the rule editor's "Betroffene Umsätze") has nothing to mark, so a tap there opens the details.
+  // one (lib/range.ts); without a selection it marks just the pressed row. The details open from the bar's "Details". A
+  // list that can't select (the rule editor's "Betroffene Umsätze") has nothing to mark, so a tap there opens the details.
+  // On the PC the mouse and the keys select like a file explorer (Vincent, 2026-12-13: "wie normal im Dateiexplorer"):
+  // a click selects only that row, Ctrl+click takes one in or out, Shift+click the range from the anchor (and nothing
+  // else), Ctrl+Shift+click adds it; a double click opens the details of the one row its first click selected; ↑/↓
+  // select like clicks (`rowKey`). Only a finger taps, also on a laptop's touch screen; no double tap on the phone:
+  // every tap would have to wait for a second one.
   const selectable = $derived(!!setSel);
-  // The range's anchor: the row tapped last (a tap, Space, Shift+↑/↓ or a long press); it goes with the selection.
+  // The range's anchor: the row tapped or clicked last (without Shift), or long-pressed; it goes with the selection.
   let anchor: string | null = null;
   $effect(() => {
     if (!sel?.size) anchor = null;
@@ -116,32 +119,43 @@
     setSel(markRange(rows.map((t) => t.id), sel, anchor, id));
     anchor = id;
   };
+  /** The PC's way, for a click or a key; `from` is the anchor (the keys start from the focused row without one). */
+  const pick = (id: string, mods: Mods, from: string | null = anchor) => {
+    if (!setSel) return onopen(id);
+    const next = explorerSelect(rows.map((t) => t.id), sel, from, id, mods);
+    setSel(next.sel);
+    anchor = next.sel ? next.anchor : null;
+  };
   let pointer = '';
+  const click = (e: MouseEvent, id: string) => (pointer === 'mouse' ? pick(id, modsOf(e)) : tap(id));
   const dblclick = (id: string) => selectable && pointer === 'mouse' && onopen(id);
 
-  // Keys (Vincent, 2026-12-07): ↑/↓ move between rows, Shift adds the rows passed to the selection, Space selects or
-  // takes out the row, Enter opens the details, Home/End go to the first and last row.
+  // Keys (Vincent, 2026-12-07; like a file explorer since 2026-12-13): ↑/↓, Home and End go to a row and select only it,
+  // with Shift the range from the anchor, with Ctrl they only move; Space selects the row, Ctrl+Space takes it in or out;
+  // Enter opens the details (lib/range.ts `listKey`).
   function rowKey(e: KeyboardEvent, i: number) {
-    if (e.key === 'Enter') {
-      e.preventDefault(); // not also a click, which marks
+    const k = listKey(e, i, rows.length);
+    if (k?.kind === 'open') {
+      e.preventDefault(); // not also a click, which selects
       if (!e.repeat) onopen(rows[i]!.id);
       return;
     }
-    const go = (j: number) => {
-      if (j < 0 || j >= rows.length) return;
-      if (e.shiftKey) {
-        for (const id of [rows[i]!.id, rows[j]!.id]) if (!sel?.has(id)) toggle(id);
-        anchor = rows[j]!.id;
-      }
+    if (k?.kind === 'select') {
+      e.preventDefault();
+      if (!e.repeat) (selectable ? pick(rows[i]!.id, k.mods, anchor ?? rows[i]!.id) : onopen(rows[i]!.id));
+      return;
+    }
+    if (k?.kind === 'move') {
+      e.preventDefault();
+      const j = k.to;
+      if (k.mods && selectable) pick(rows[j]!.id, k.mods, anchor ?? rows[i]!.id);
       const focus = () => tableEl?.querySelectorAll<HTMLElement>(ROW)[j]?.focus();
       if (j < shown) return focus();
       shown = j + 1; // a row not built yet (End, or ↓ past the last one): build up to it first
       void tick().then(focus);
-    };
-    if (e.key === ' ') {
-      e.preventDefault();
-      if (!e.repeat) tap(rows[i]!.id);
-    } else if (e.key.toLowerCase() === KEY.checked.toLowerCase() && !e.ctrlKey && !e.metaKey && !e.altKey && !sel?.size) {
+      return;
+    }
+    if (e.key.toLowerCase() === KEY.checked.toLowerCase() && !e.ctrlKey && !e.metaKey && !e.altKey && !sel?.size) {
       // P checks the focused row like a tap on its symbol; with a selection the bar's "Geprüft" takes the key.
       e.preventDefault();
       if (e.repeat) return;
@@ -153,19 +167,10 @@
         if (rows.some((t) => t.id === id) || !rows.length) return;
         tableEl?.querySelectorAll<HTMLElement>(ROW)[Math.min(i, rows.length - 1)]?.focus();
       });
-    } else if (e.key === 'ArrowDown' && !e.altKey) {
-      e.preventDefault();
-      go(Math.min(i + 1, rows.length - 1));
-    } else if (e.key === 'ArrowUp' && !e.altKey) {
-      e.preventDefault();
-      go(Math.max(i - 1, 0));
     } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.altKey && scrollEl) {
       // ←/→ move the table sideways when it is wider than its box (Vincent, 2026-12-08: no way to scroll on the PC).
       e.preventDefault();
       scrollEl.scrollBy({ left: (e.key === 'ArrowLeft' ? -1 : 1) * scrollEl.clientWidth * 0.4 });
-    } else if (e.key === 'Home' || e.key === 'End') {
-      e.preventDefault();
-      go(e.key === 'Home' ? 0 : rows.length - 1);
     }
   }
 
@@ -500,7 +505,7 @@
               class:selected={sel?.has(t.id)}
               use:longpress={() => range(t.id)}
               onpointerdown={(e) => (pointer = e.pointerType)}
-              onclick={(e) => (e.shiftKey && selectable ? range(t.id) : tap(t.id))}
+              onclick={(e) => click(e, t.id)}
               ondblclick={() => dblclick(t.id)}
               onkeydown={(e) => rowKey(e, i)}
               onkeyup={(e) => e.key === ' ' && e.preventDefault()}

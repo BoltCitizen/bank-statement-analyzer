@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { barAction, choosePeriod, deviceLine, longPress, openWith, syntheticCsv, touchHold } from './helpers';
+import { barAction, choosePeriod, deviceLine, openWith, syntheticCsv, touchHold } from './helpers';
 
 // "Alle Listen gleich" (Vincent, 2026-12-07): every transaction list is the same table with the same head row and functions.
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
@@ -112,7 +112,8 @@ test('a tap marks and unmarks; "Details" shows the one marked and keeps it; on t
   const rows = page.getByTestId('tx');
   await expect(rows).toHaveCount(5);
   const phone = info.project.name === 'phone';
-  const tap = (l: Locator) => (phone ? l.tap() : l.click());
+  // On the PC a click with Ctrl marks and unmarks one row like the phone's tap (Vincent, 2026-12-13).
+  const tap = (l: Locator) => (phone ? l.tap() : l.click({ modifiers: ['ControlOrMeta'] }));
   const row = rows.nth(1).getByRole('button');
   const details = page.getByRole('dialog', { name: 'Umsatz' });
   const bar = page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' });
@@ -137,26 +138,42 @@ test('a tap marks and unmarks; "Details" shows the one marked and keeps it; on t
     await expect(details).toBeHidden();
     return;
   }
-  // PC: a double click opens the details; its two clicks mark and unmark, so the selection is as before.
-  await rows.nth(3).getByRole('button').click();
-  await row.dblclick();
+  // PC, like a file explorer (Vincent, 2026-12-13): a click selects only that row, also out of a selection.
+  await tap(rows.nth(3).getByRole('button'));
+  await tap(rows.nth(4).getByRole('button'));
+  await expect(page.getByTestId('selected-count')).toHaveText('2');
+  await row.click();
+  await expect(page.getByTestId('selected-count')).toHaveText('1');
+  await expect(row).toHaveAttribute('aria-pressed', 'true');
+  await row.click(); // the only selected one stays
+  await expect(row).toHaveAttribute('aria-pressed', 'true');
+  // A double click opens the details of the one row its first click selected (Vincent, 2026-12-13).
+  await tap(rows.nth(3).getByRole('button'));
+  await rows.nth(4).getByRole('button').dblclick();
   await expect(details).toBeVisible();
   await details.getByRole('button', { name: 'Schließen' }).click();
+  await expect(rows.nth(4).getByRole('button')).toHaveAttribute('aria-pressed', 'true');
   await expect(row).toHaveAttribute('aria-pressed', 'false');
-  await expect(rows.nth(3).getByRole('button')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('selected-count')).toHaveText('1');
+  // A long press of the mouse is a plain click (a mouse has no long press): only that row, no range.
+  await tap(rows.nth(3).getByRole('button'));
+  await expect(page.getByTestId('selected-count')).toHaveText('2');
+  await rows.nth(4).getByRole('button').hover();
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await page.mouse.up();
   await expect(page.getByTestId('selected-count')).toHaveText('1');
 });
 
 test('tap the first row, long-press the last: everything between is marked (Vincent, 2026-12-10)', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone', 'the finger: the PC selects like a file explorer (next test)');
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: syntheticCsv(40) });
   const rows = page.getByTestId('tx');
   await expect(rows).toHaveCount(40);
-  const phone = info.project.name === 'phone';
   const row = (i: number) => rows.nth(i).getByRole('button');
-  const tap = (i: number) => (phone ? row(i).tap() : row(i).click());
-  // The phone holds a finger (touch events), the PC holds the mouse button.
-  const hold = (i: number) => (phone ? touchHold(page, row(i)) : longPress(page, row(i)));
+  const tap = (i: number) => row(i).tap();
+  const hold = (i: number) => touchHold(page, row(i));
   const marked = () => rows.evaluateAll((els) => els.flatMap((e, i) => (e.querySelector('button.tx')?.getAttribute('aria-pressed') === 'true' ? [i] : [])));
   const span = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, k) => a + k);
   const end = () => page.keyboard.press('Escape'); // ends the selection, like the back gesture
@@ -190,15 +207,50 @@ test('tap the first row, long-press the last: everything between is marked (Vinc
   await end();
   await hold(9);
   await expect.poll(marked).toEqual([9]);
-  if (phone) return;
+});
 
-  // PC: a click with Shift does the same as the long press.
-  await end();
-  await row(1).click();
-  await row(4).click({ modifiers: ['Shift'] });
-  await expect.poll(marked).toEqual(span(1, 4));
-  await row(0).click({ modifiers: ['Shift'] });
-  await expect.poll(marked).toEqual(span(0, 4));
+test('PC: a click selects only that row, Ctrl+click one more, Shift+click the range from the anchor (Vincent, 2026-12-13)', async ({ page }, info) => {
+  test.skip(info.project.name === 'phone', 'the mouse');
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: syntheticCsv(40) });
+  const rows = page.getByTestId('tx');
+  await expect(rows).toHaveCount(40);
+  const row = (i: number) => rows.nth(i).getByRole('button');
+  const marked = () => rows.evaluateAll((els) => els.flatMap((e, i) => (e.querySelector('button.tx')?.getAttribute('aria-pressed') === 'true' ? [i] : [])));
+  const span = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, k) => a + k);
+  const ctrl = { modifiers: ['ControlOrMeta' as const] };
+  const shift = { modifiers: ['Shift' as const] };
+
+  // "Wenn ich auf eine TA klicke, und dann auf eine andere, sollen nicht beide ausgewählt sein, sondern nur die zweite."
+  await row(2).click();
+  await row(5).click();
+  await expect.poll(marked).toEqual([5]);
+  // Shift: from the anchor (5) to the clicked row, nothing else; a second Shift+click moves the same range's end.
+  await row(9).click(shift);
+  await expect.poll(marked).toEqual(span(5, 9));
+  await row(3).click(shift);
+  await expect.poll(marked).toEqual(span(3, 5));
+  // Ctrl takes one in or out and becomes the anchor.
+  await row(12).click(ctrl);
+  await expect.poll(marked).toEqual([...span(3, 5), 12]);
+  await row(4).click(ctrl);
+  await expect.poll(marked).toEqual([3, 5, 12]);
+  // Ctrl+Shift adds the range from the anchor (4, taken out) and keeps the rest.
+  await row(1).click({ modifiers: ['ControlOrMeta', 'Shift'] });
+  await expect.poll(marked).toEqual([...span(1, 5), 12]);
+  // Shift alone replaces it all with the range.
+  await row(6).click(shift);
+  await expect.poll(marked).toEqual(span(4, 6));
+  // Nothing opens, nothing moves on.
+  await expect(page.getByRole('dialog', { name: 'Umsatz' })).toBeHidden();
+  // The anchor goes with the selection: after it ends, Shift+click selects only the clicked row.
+  await page.keyboard.press('Escape');
+  await expect.poll(marked).toEqual([]);
+  await row(8).click(shift);
+  await expect.poll(marked).toEqual([8]);
+  // Ctrl+click on the last one ends the selection.
+  await row(8).click(ctrl);
+  await expect(page.getByTestId('selected-count')).toHaveCount(0);
 });
 
 test('Kommentar: a symbol per source; its filter narrows by source and ticked notes; "Regel" shows "Manuell"', async ({ page }, info) => {

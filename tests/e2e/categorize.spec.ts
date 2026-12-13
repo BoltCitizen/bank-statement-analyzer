@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { barAction, categoryDialog, deviceLine, longPress, openWith, picker } from './helpers';
+import { barAction, categoryDialog, deviceLine, longPress, mark, openWith, picker } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 
@@ -109,7 +109,7 @@ test('the path and the back arrow go up one level; "Neue Kategorie" creates unde
 test('Kommentar and Nachverfolgen go with the category, as one step', async ({ page }) => {
   const rows = page.getByTestId('tx');
   await longPress(page, rows.nth(1).getByRole('button'));
-  await rows.nth(2).getByRole('button').click();
+  await mark(rows.nth(2).getByRole('button'));
   await bar(page).getByRole('button', { name: 'Manuell' }).click();
   const dialog = page.getByRole('dialog', { name: /Manuell · 2/ });
   await picker(page).getByLabel('Suche').fill('#Wohnen');
@@ -142,7 +142,7 @@ test('a manual Kommentar can be emptied, "Verschiedene" keep their own, and Lös
   const field = dialog.getByRole('textbox', { name: 'Kommentar' });
   const manuell = async (...n: number[]) => {
     await longPress(page, rows.nth(n[0]!).getByRole('button'));
-    for (const i of n.slice(1)) await rows.nth(i).getByRole('button').click();
+    for (const i of n.slice(1)) await mark(rows.nth(i).getByRole('button'));
     await bar(page).getByRole('button', { name: 'Manuell' }).click();
   };
   const wohnen = async (comment: string) => {
@@ -200,7 +200,7 @@ test('a manual Kommentar can be emptied, "Verschiedene" keep their own, and Lös
 async function followUpOn(page: Page, note: string, ...n: number[]) {
   const rows = page.getByTestId('tx');
   await longPress(page, rows.nth(n[0]!).getByRole('button'));
-  for (const i of n.slice(1)) await rows.nth(i).getByRole('button').click();
+  for (const i of n.slice(1)) await mark(rows.nth(i).getByRole('button'));
   await (await barAction(page, 'Nachverfolgen')).click();
   const form = page.getByRole('dialog', { name: /^Nachverfolgen · / });
   await form.getByLabel('Notiz', { exact: true }).fill(note);
@@ -217,7 +217,7 @@ test('Nachverfolgen in Manuell shows theirs; emptied it goes like "Erledigt"; "V
   const trash = dialog.getByRole('button', { name: 'Nachverfolgen löschen' });
   const manuell = async (...n: number[]) => {
     await longPress(page, rows.nth(n[0]!).getByRole('button'));
-    for (const i of n.slice(1)) await rows.nth(i).getByRole('button').click();
+    for (const i of n.slice(1)) await mark(rows.nth(i).getByRole('button'));
     await bar(page).getByRole('button', { name: 'Manuell' }).click();
   };
   const wohnen = async () => {
@@ -287,7 +287,7 @@ test('Nachverfolgen in Manuell shows theirs; emptied it goes like "Erledigt"; "V
 
   // The bar's "Nachverfolgen" says "Verschiedene" too.
   await longPress(page, rows.nth(1).getByRole('button'));
-  await rows.nth(2).getByRole('button').click();
+  await mark(rows.nth(2).getByRole('button'));
   await (await barAction(page, 'Nachverfolgen')).click();
   const form = page.getByRole('dialog', { name: /^Nachverfolgen · / });
   await expect(form.getByLabel('Notiz', { exact: true })).toHaveAttribute('placeholder', 'Verschiedene');
@@ -301,7 +301,7 @@ test('a new rule from transactions with Nachverfolgen: "Nachverfolgen der Ausgew
   const own = editor.getByRole('textbox', { name: 'Nachverfolgen', exact: true });
   const ruleFrom = async (...n: number[]) => {
     await longPress(page, rows.nth(n[0]!).getByRole('button'));
-    for (const i of n.slice(1)) await rows.nth(i).getByRole('button').click();
+    for (const i of n.slice(1)) await mark(rows.nth(i).getByRole('button'));
     await (await barAction(page, 'Regel')).click();
     await expect(editor).toBeVisible();
   };

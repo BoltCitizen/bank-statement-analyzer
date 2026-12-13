@@ -27,23 +27,40 @@ export async function storeFiles(page: Page): Promise<Record<string, string>> {
   );
 }
 
+const onPhone = () => test.info().project.name === 'phone';
+
 /**
- * Long press (500 ms) with the mouse: it marks the range from the row tapped last to this one, or only this one without a
- * selection (Vincent, 2026-12-10); in the list of rules it also starts selection mode.
+ * Marks one more row without unmarking others, the way each device does: a finger's long press (500 ms) on the phone,
+ * which marks the range from the row tapped last to this one, or only this one without a selection (Vincent,
+ * 2026-12-10), and in the list of rules also starts selection mode; on the PC, where a mouse has no long press, Ctrl +
+ * Shift + click, which adds the range from the anchor (Vincent, 2026-12-13: like a file explorer).
  */
 export async function longPress(page: Page, target: Locator): Promise<void> {
-  await target.hover();
-  await page.mouse.down();
-  await page.waitForTimeout(700);
-  await page.mouse.up();
+  if (onPhone()) await touchHold(page, target);
+  else await target.click({ modifiers: ['ControlOrMeta', 'Shift'] });
+}
+
+/**
+ * Marks or unmarks one row and keeps the others: a tap of a finger on the phone, Ctrl + click on the PC (Vincent,
+ * 2026-12-13: there a plain click selects only that row, like a file explorer).
+ */
+export async function mark(target: Locator): Promise<void> {
+  if (onPhone()) await target.tap();
+  else await target.click({ modifiers: ['ControlOrMeta'] });
+}
+
+/** Opens a rule of the rule table: a tap on the phone, a double click on the PC (Vincent, 2026-12-13). */
+export async function openRule(target: Locator): Promise<void> {
+  if (onPhone()) await target.tap();
+  else await target.dblclick();
 }
 
 /** A long press of a finger, as on the phone: touch events through the browser's own input, held 700 ms. */
 export async function touchHold(page: Page, target: Locator): Promise<void> {
   await target.scrollIntoViewIfNeeded();
   const box = (await target.boundingBox())!;
-  // The phone's table is wider than the screen: hold in the visible part of the row.
-  const point = { x: Math.min(box.x + box.width / 2, page.viewportSize()!.width / 2), y: box.y + box.height / 2 };
+  // The phone's table is wider than the screen and may be scrolled sideways: hold in the middle of the row's visible part.
+  const point = { x: (Math.max(box.x, 0) + Math.min(box.x + box.width, page.viewportSize()!.width)) / 2, y: box.y + box.height / 2 };
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
   await page.waitForTimeout(700);

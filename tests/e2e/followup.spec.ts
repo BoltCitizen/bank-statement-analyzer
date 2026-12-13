@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { barAction, deviceLine, longPress, openWith, picker } from './helpers';
+import { barAction, deviceLine, longPress, mark, openWith, picker } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 
@@ -118,7 +118,7 @@ test('"Nachverfolgen" in the selection bar sets one note for all selected; Erled
   await start(page);
   const rows = page.getByTestId('tx');
   await longPress(page, rows.nth(1).getByRole('button'));
-  await rows.nth(2).getByRole('button').click();
+  await mark(rows.nth(2).getByRole('button'));
   await (await barAction(page, 'Nachverfolgen')).click();
   const layer = page.getByRole('dialog', { name: /Nachverfolgen · 2/ });
   await layer.getByLabel('Notiz', { exact: true }).fill('Beleg prüfen');

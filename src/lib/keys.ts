@@ -65,10 +65,13 @@ export const ROW = '.txtable li > button.tx';
 let lastRow: HTMLElement | null = null;
 export const rememberRow = (el: HTMLElement) => (lastRow = el);
 
+/** Rows of the rule table (Regeln, Bereinigen, the list "Regel"): the same keys as the transactions' (2026-12-13). */
+export const RULE_ROW = 'button.cells.rule';
+
 /** The row to start from with the arrows: the last one, if it is still there, else the first in the scope. */
 export function startRow(scope: HTMLElement): HTMLElement | null {
   if (lastRow?.isConnected && scope.contains(lastRow) && usable(lastRow)) return lastRow;
-  return [...scope.querySelectorAll<HTMLElement>(ROW)].find(usable) ?? null;
+  return [...scope.querySelectorAll<HTMLElement>(`${ROW}, ${RULE_ROW}`)].find(usable) ?? null;
 }
 
 /** The "Alle markieren" box of the list that has the focus, else the first one in the scope. */
