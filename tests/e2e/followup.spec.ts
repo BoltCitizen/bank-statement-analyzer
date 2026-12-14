@@ -151,7 +151,7 @@ test('"Nachverfolgen" in the selection bar sets one note for all selected; empti
   // "Verschiedene" (one open, one without): untouched, Speichern changes nothing; the trash icon, then Speichern closes
   // the open one only, in one step.
   await longPress(page, rows.nth(3).getByRole('button'));
-  await rows.nth(4).getByRole('button').click();
+  await mark(rows.nth(4).getByRole('button'));
   await (await barAction(page, 'Nachverfolgen')).click();
   await expect(layer.getByLabel('Notiz', { exact: true })).toHaveAttribute('placeholder', 'Verschiedene');
   await expect(layer.getByRole('button', { name: 'Speichern' })).toBeDisabled();

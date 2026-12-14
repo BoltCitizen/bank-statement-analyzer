@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { barAction, categoryDialog, deviceLine, openWith, picker } from './helpers';
+import { barAction, categoryDialog, deviceLine, mark, openRule, openWith, picker } from './helpers';
 
 // "Nur diese Regel" (Vincent, 2026-12-11): every rule preview lists everything the condition matches; a chip, on whenever
 // the preview opens, keeps to what the rule decides at its place. The column "Regel" says who decides the others.
@@ -70,7 +70,7 @@ test('a rule\'s Umsätze open on "Nur diese Regel"; off, they show what manual a
 test('the rule editor has the chip too: a saved rule at its place, a new one at the place "Reihenfolge" chooses', async ({ page }) => {
   await start(page);
   await regeln(page);
-  await page.getByTestId('rule').nth(1).getByRole('button').first().click();
+  await openRule(page.getByTestId('rule').nth(1).getByRole('button').first());
   const saved = page.getByRole('dialog', { name: 'Regel 2' });
   await expect(saved.getByTestId('matches')).toHaveText('2');
   await showMatches(saved);
@@ -80,12 +80,14 @@ test('the rule editor has the chip too: a saved rule at its place, a new one at 
   await expect(saved.getByTestId('rule-tx')).toHaveCount(4);
   await saved.getByRole('button', { name: 'Schließen' }).click();
   await expect(saved).toBeHidden();
+  // On the PC the double click left the rule selected (Vincent, 2026-12-13); Escape ends it.
+  if (test.info().project.name !== 'phone') await page.keyboard.press('Escape');
 
   // A new rule from March and April, which rule 2 decides: before rule 2 it takes them, not January (rule 1) or
   // February (by hand); at the end it decides none.
   await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Umsätze' }).click();
   const rows = page.getByTestId('tx');
-  for (const month of ['Mar', 'Apr']) await rows.filter({ hasText: `${month} 26` }).getByRole('button').click();
+  for (const month of ['Mar', 'Apr']) await mark(rows.filter({ hasText: `${month} 26` }).getByRole('button'));
   await (await barAction(page, 'Regel')).click();
   await page.getByRole('dialog', { name: /^Regel · / }).getByRole('button', { name: 'Neue Regel' }).click();
   const editor = page.getByRole('dialog', { name: 'Neue Regel' });
