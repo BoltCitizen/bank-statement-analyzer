@@ -4,7 +4,7 @@ import type { FileStore } from './store/types';
 import { getLocal, setLocal } from './local';
 import { previewImport, resolveOpen, type ImportPreview } from './importer';
 import { FormatError } from './dkb/statement';
-import { virtualTransactions, type Transaction } from './transactions';
+import type { Transaction } from './transactions';
 import type { TxState } from './log/merge';
 import type { NewEntry } from './log/types';
 import { CATEGORY_SEP, canonicalCategory, categoryKey, joinCategory, normalizeName, parentOf } from './names';
@@ -16,7 +16,8 @@ import { planMigration, type MigrationPlan } from './migration';
 import { followUpEdits } from './followups';
 import { CSV_FOLDER_ERROR, findCsv } from './store/csvguard';
 import type { RuleEntry } from './log/types';
-import { compileRules, effectiveCategories, type CompiledRule, type Effective } from './rules/apply';
+import { compileRules, type CompiledRule, type Effective } from './rules/apply';
+import { effectiveOf, transactionsOf } from './rules/followup';
 import { findCleanups, type CleanupInput, type Finding } from './rules/cleanup';
 import { manualCovered, type Covered } from './rules/covered';
 import { exclusionKey, suggestRules, type RuleSuggestion } from './suggest';
@@ -158,8 +159,8 @@ export class App {
   /** Open follow-ups and their due dates (snapshots). */
   followUps = $state.raw<Map<string, string>>(new Map());
   followUpDue = $state.raw<Map<string, string>>(new Map());
-  /** "Geprüft" per checked transaction: yes, or rests when its category changed since (checked.ts); the rest are not. */
-  checkStates = $state.raw<Map<string, 'yes' | 'rests'>>(new Map());
+  /** "Geprüft": the transactions checked with the category they have now (checked.ts); the rest are not. */
+  checked = $state.raw<Set<string>>(new Set());
   /**
    * "Geprüft" taps not written yet, shown at once: a tap has to be quick (Vincent, 2026-12-08: "dass man einfach einmal
    * anklickt"), so taps don't wait for each other; their steps are written one after another (DataFolder.record).
@@ -215,7 +216,7 @@ export class App {
     if (!this.effective.get(tx)?.category) return 'uncategorized';
     const pending = this.pendingChecks.get(tx);
     if (pending !== undefined) return pending ? 'yes' : 'no';
-    return this.checkStates.get(tx) ?? 'no';
+    return this.checked.has(tx) ? 'yes' : 'no';
   }
 
   /** The column "Regel" (Vincent, 2026-12-07): the rule that gave the category, "Manuell" (which wins over any rule), or "". */
@@ -409,9 +410,8 @@ export class App {
   private sync(): void {
     this.canUndo = this.folder?.canUndo ?? false;
     const st = this.folder?.state;
-    this.transactions = st
-      ? [...st.transactions.values(), ...virtualTransactions(st.virtual.values())].sort((a, b) => (a.date === b.date ? b.amountCents - a.amountCents : a.date < b.date ? 1 : -1))
-      : [];
+    // Shared with the step that wrote this state (rules/followup.ts): its categories are worked out once.
+    this.transactions = st ? transactionsOf(st) : [];
     this.imported = st ? st.imported : [];
     this.categories = st ? new Map(st.tx) : new Map();
     this.followUps = st ? new Map(st.followUps) : new Map();
@@ -424,7 +424,7 @@ export class App {
     this.groupSettings = st?.groupSettings ?? DEFAULT_GROUP_SETTINGS;
     if (this.groupSettings.mode !== this.storedMode) this.groupMode = this.storedMode = this.groupSettings.mode;
     this.cpi = mergeCpi(st?.cpi ?? []);
-    this.effective = st ? effectiveCategories(this.transactions, st.tx, this.rules, { comments: st.comments, followUps: st.followUps }) : new Map();
+    this.effective = st ? effectiveOf(st) : new Map();
     // Only the rule's Kommentar: its Name has the column "Regel" (Vincent, 2026-12-08: "Regel: HVV" stood in both).
     const ruleComment = new Map(this.rules.map((r) => [r.entry.rule, r.entry.note]));
     this.ruleNames = new Map(this.rules.map((r) => [r.entry.rule, r.entry.comment || whenLabel(r.entry.when)]));
@@ -450,12 +450,9 @@ export class App {
     this.knownCategories = st ? knownCategoriesOf(st) : [];
     this.categoryNumbers = st ? numbersOf(st, this.knownCategories) : new Map();
     this.vorgaenge = st ? new Map(st.vorgaenge) : new Map();
-    const checks = new Map<string, 'yes' | 'rests'>();
-    for (const [tx, with_] of st?.checks ?? []) {
-      const s = checkStateOf(with_, this.effective.get(tx)?.category ?? null, false);
-      if (s === 'yes' || s === 'rests') checks.set(tx, s);
-    }
-    this.checkStates = checks;
+    const checked = new Set<string>();
+    for (const [tx, with_] of st?.checks ?? []) if (checkStateOf(with_, this.effective.get(tx)?.category ?? null, false) === 'yes') checked.add(tx);
+    this.checked = checked;
   }
 
   /**

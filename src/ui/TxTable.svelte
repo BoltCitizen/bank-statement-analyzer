@@ -433,11 +433,10 @@
   // only and never marks it). It stands in the row's grid at the column's place; the cell below it stays empty.
   const checkAt = $derived(layout.findIndex((x) => !x.own && x.c.key === 'checked'));
   // Without a category (Vincent, 2026-12-11) the empty circle is greyed out: the empty category beside it says why.
-  const CHECK_ICON: Record<CheckState, 'checkOn' | 'checkOff' | 'checkRests' | 'flag'> = { yes: 'checkOn', no: 'checkOff', rests: 'checkRests', locked: 'flag', uncategorized: 'checkOff' };
+  const CHECK_ICON: Record<CheckState, 'checkOn' | 'checkOff' | 'flag'> = { yes: 'checkOn', no: 'checkOff', locked: 'flag', uncategorized: 'checkOff' };
   const CHECK_LABEL: Record<CheckState, string> = {
     yes: 'Geprüft',
     no: 'Geprüft',
-    rests: 'Geprüft, ruht: Kategorie geändert',
     locked: 'Geprüft, gesperrt: Nachverfolgen offen',
     uncategorized: 'Geprüft, gesperrt: ohne Kategorie',
   };
@@ -784,11 +783,6 @@
   }
   .check.yes {
     color: var(--md-primary);
-  }
-  /* Resting (the category changed since): pale, the check still there (App-Präferenzen: "ruht"). */
-  .check.rests {
-    color: var(--md-on-surface-variant);
-    opacity: 0.6;
   }
   /* Locked by an open follow-up (its flag says why) or without a category: greyed out. */
   .check.locked,
