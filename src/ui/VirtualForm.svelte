@@ -1,5 +1,6 @@
 <script lang="ts">
   import NoteField from './NoteField.svelte';
+  import CategoryField from './CategoryField.svelte';
   import DateField from './DateField.svelte';
   import DialogFooter from './DialogFooter.svelte';
   import { KEY, primary } from '../lib/shortcuts';
@@ -10,11 +11,21 @@
   import { parseAmountInput } from '../lib/rules/chips';
   let { app }: { app: App } = $props();
 
+  /**
+   * "+ Virtuell" (Start, a category's screen) and "Ändern" (the selection's list "Virtuell"). The field "Kategorie" sets
+   * its manual category in the same step (Vincent, 2026-12-11): from a category's screen it holds that category, a level
+   * that can't be chosen opens "Kategorie wählen" there; changing one shows its own. The date starts empty (Vincent,
+   * 2026-12-11: "Gar nicht vorbelegt").
+   */
   // The form works on a copy taken when it opens.
   const vid = untrack(() => app.editingVirtual ?? '');
   const cur = untrack(() => (vid ? app.transactions.find((t) => t.id === vid) : undefined));
   const entry = untrack(() => (vid ? app.folder?.state.virtual.get(vid) : undefined));
-  let date = $state(cur?.date ?? new Date().toISOString().slice(0, 10));
+  const from = untrack(() => (vid ? null : app.virtualFrom));
+  let category = $state<string | null | undefined>(untrack(() => (vid ? (app.folder?.state.tx.get(vid)?.category ?? undefined) : from?.category)));
+  let newVorgang = $state(false);
+  const level = from?.level ? { node: from.level, text: '' } : undefined;
+  let date = $state(cur?.date ?? '');
   let income = $state((cur?.amountCents ?? -1) > 0);
   let amount = $state(cur ? (Math.abs(cur.amountCents) / 100).toFixed(2).replace('.', ',') : '');
   let party = $state(cur ? (cur.amountCents < 0 ? cur.payee : cur.payer) : '');
@@ -29,13 +40,13 @@
   async function save() {
     if (problem || value === null) return;
     const cents = Math.round(Math.abs(value) * 100) * (income ? 1 : -1);
-    await app.saveVirtual({ vid, date, cents, party, purpose, comment });
+    await app.saveVirtual({ vid, date, cents, party, purpose, comment, category, vorgang: newVorgang });
   }
 </script>
 
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="virtual-title">
   <header>
-    <button class="icon-btn" aria-label="Schließen" onclick={() => (app.editingVirtual = null)}><Icon name="close" /></button>
+    <button class="icon-btn" aria-label="Schließen" onclick={() => ((app.editingVirtual = null), (app.virtualFrom = null))}><Icon name="close" /></button>
     <h1 id="virtual-title">{vid ? 'Virtuellen Umsatz ändern' : 'Neuer virtueller Umsatz'}</h1>
   </header>
   <div class="content">
@@ -48,6 +59,8 @@
       <DateField label="Datum" bind:value={date} />
       <label class="field"><span>{income ? 'Von' : 'An'}</span><input bind:value={party} autocomplete="off" /></label>
       <label class="field"><span>Verwendungszweck</span><input bind:value={purpose} autocomplete="off" /></label>
+      <!-- Kategorie, then Kommentar: the order of "Manuell" and the rule editor (CategoryFields). -->
+      <CategoryField {app} bind:category bind:newVorgang allowNone archived {level} />
       <NoteField label="Kommentar" bind:value={comment} />
     </section>
   </div>
