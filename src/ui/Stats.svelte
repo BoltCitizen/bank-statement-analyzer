@@ -8,7 +8,7 @@
   import Icon from './Icon.svelte';
   import { untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
-  import { MEASURES, choicePeriod, computeStats, lastFullDay, measureValue, normalizeChoice, periodDates, periodName, type Bookings, type Measure, type HideVorgaenge, type PeriodChoice, type StatRow } from '../lib/stats';
+  import { MEASURES, choicePeriod, computeStats, lastFullDay, measureValue, normalizeChoice, period, periodDates, periodName, type Bookings, type Measure, type HideVorgaenge, type PeriodChoice, type StatRow } from '../lib/stats';
   import { VORGANG_SHOWS, hiddenLevel, lastDate, type VorgangShow } from '../lib/vorgang';
   import { CPI_SERIES, deflator, latestMonth, monthLabel } from '../lib/cpi';
   import { EXPORT_FORMATS, exportFile, statsSheet, type ExportFormat } from '../lib/export';
@@ -121,13 +121,20 @@
   const hide = $derived<HideVorgaenge | undefined>(
     vorgangShow === 'all' ? undefined : { level: (c) => hiddenLevel(c, app.vorgaenge, vorgangShow), kind: vorgangShow === 'none' ? 'both' : vorgangShow === 'open' ? 'closed' : 'open' },
   );
-  const stats = $derived(computeStats(app.transactions, app.effective, p, undefined, real && ref ? deflator(app.cpi, ref) : undefined, app.categoryNumbers, hide));
+  const deflate = $derived(real && ref ? deflator(app.cpi, ref) : undefined);
+  const stats = $derived(computeStats(app.transactions, app.effective, p, undefined, deflate, app.categoryNumbers, hide));
   // "Reihenfolge" (Vincent, 2026-12-08): the whole tree is open and every category has its grip on the left, where the
   // arrow to open it stands otherwise; the sums stay, as they matter for the order. Without the mode, no grips.
   const sorting = $derived(app.sorting === 'categories');
   const isOpen = (r: StatRow) => r.children.length > 0 && (sorting || expanded.has(r.path));
   // "Nur Vorgänge": the Vorgänge the tree shows, flat, in its order (not while "Reihenfolge" orders the tree).
   const flat = $derived(onlyVorgaenge && vorgangShow !== 'none' && !sorting && app.vorgaenge.size > 0);
+  // All bookings, whatever the Zeitraum (Vincent, 2026-12-12: refunds after the Zeitraum's end were missing from a
+  // Vorgang): a category's screen lists them all and shows the Zeitraum beside them; "Nur Vorgänge" shows whole Vorgänge
+  // (his choice A: what is still open). The tree keeps the Zeitraum, so its categories add up to the totals above.
+  const whole = $derived(
+    p.kind === 'all' || !(flat || app.statOpen) ? stats : computeStats(app.transactions, app.effective, period('all', ''), undefined, deflate, app.categoryNumbers, hide),
+  );
   const vorgangRows = $derived.by(() => {
     const out: StatRow[] = [];
     const walk = (rows: StatRow[]) => {
@@ -136,7 +143,7 @@
         walk(r.children);
       }
     };
-    if (flat) walk(stats.rows);
+    if (flat) walk(whole.rows);
     return out;
   });
   // The last booking of a Vorgang and everything under it.
@@ -175,7 +182,7 @@
   const collapseAll = () => (expanded = new Set());
   const measureLabel = $derived(MEASURES.find(([m]) => m === measure)![1]);
   function shown(r: StatRow, parent: StatRow | null): string {
-    const v = measureValue(r, parent, stats, measure);
+    const v = measureValue(r, parent, flat ? whole : stats, measure);
     if (v === null) return '–';
     return measure === 'parent' || measure === 'share' ? formatPercent(v) : formatCents(v);
   }
@@ -187,11 +194,12 @@
     return next;
   }
   function download(format: ExportFormat) {
-    const mode = real && ref ? `Real, in Preisen von ${monthLabel(ref)}${stats.estimated ? ' (teils geschätzt)' : ''}` : 'Nominal';
+    const mode = real && ref ? `Real, in Preisen von ${monthLabel(ref)}${(flat ? whole : stats).estimated ? ' (teils geschätzt)' : ''}` : 'Nominal';
     // What is shown is exported (Vincent, 2026-12-08): the Vorgänge "Vorgänge" shows, with "Nur Vorgänge" only those;
     // a closed category with its own total only, without its sub-categories. "Nur unterste Ebene" (Vincent,
     // 2026-12-11): only the leaves of that tree, whatever is open (with "Nur Vorgänge" the shown ones without any below).
-    const blob = exportFile(statsSheet(flat ? { ...stats, rows: vorgangRows } : stats, mode, { open: isOpen, leaves, flat }), format);
+    // "Nur Vorgänge" holds whole Vorgänge (Vincent, 2026-12-12), so its file reads "Alles", with the totals of all bookings.
+    const blob = exportFile(statsSheet(flat ? { ...whole, rows: vorgangRows } : stats, mode, { open: isOpen, leaves, flat }), format);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     // Chrome drops a file name with an en dash, so only letters, digits, dots and hyphens stay.
@@ -210,18 +218,19 @@
   }
   // A category's bookings open on their own screen (app.statOpen holds the row's key, as in the list below).
   const rowKey = (r: StatRow) => (r.rest ? '\u0000' : '') + r.path;
-  const opened = $derived.by(() => {
-    if (!app.statOpen) return null;
-    const find = (rows: StatRow[]): StatRow | null => {
-      for (const r of rows) {
-        if (rowKey(r) === app.statOpen) return r;
-        const hit = find(r.children);
-        if (hit) return hit;
-      }
-      return null;
-    };
-    return find(stats.rows);
-  });
+  const find = (rows: StatRow[], key: string): StatRow | null => {
+    for (const r of rows) {
+      if (rowKey(r) === key) return r;
+      const hit = find(r.children, key);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  // The opened category over all bookings, and in the Zeitraum (none with "Alles": the same).
+  const opened = $derived(app.statOpen ? find(whole.rows, app.statOpen) : null);
+  const openedShown = $derived(
+    app.statOpen && p.kind !== 'all' && p.from && p.to ? { row: find(stats.rows, app.statOpen), from: p.from, to: p.to } : null,
+  );
   // Leaving Auswertung closes them and ends "Reihenfolge".
   $effect(() => () => ((app.statOpen = null), (app.statBack = []), (app.periodOpen = false), app.sorting === 'categories' && (app.sorting = null)));
 
@@ -273,7 +282,7 @@
 
 {#if !app.statOpen}<SelectionBar {app} />{/if}
 {#if app.statOpen}
-  <StatCategory {app} row={opened} path={app.statOpen.replace('\u0000', '')} period={p.label} />
+  <StatCategory {app} row={opened} path={app.statOpen.replace('\u0000', '')} shown={openedShown} real={real && ref ? monthLabel(ref) : null} />
 {/if}
 {#if app.periodOpen}
   <PeriodLayer {app} {choice} shown={p} {bookings} onapply={apply} />
