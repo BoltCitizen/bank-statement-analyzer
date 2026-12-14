@@ -8,7 +8,7 @@
   import Icon from './Icon.svelte';
   import { untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
-  import { MEASURES, choicePeriod, computeStats, lastFullDay, measureValue, normalizeChoice, periodDates, periodName, type Bookings, type Measure, type HideVorgaenge, type PeriodChoice, type StatRow } from '../lib/stats';
+  import { MEASURES, choicePeriod, computeStats, lastFullDay, measureValue, normalizeChoice, period, periodDates, periodName, type Bookings, type Measure, type HideVorgaenge, type PeriodChoice, type StatRow } from '../lib/stats';
   import { VORGANG_SHOWS, hiddenLevel, lastDate, type VorgangShow } from '../lib/vorgang';
   import { CPI_SERIES, deflator, latestMonth, monthLabel } from '../lib/cpi';
   import { EXPORT_FORMATS, exportFile, statsSheet, type ExportFormat } from '../lib/export';
@@ -21,13 +21,13 @@
   import CategoryName from './CategoryName.svelte';
   import { formatCents, formatPercent } from '../lib/format';
   import { TreeReorder, type TreeRow } from './reorder.svelte';
-  import { levelOf, numbersAfterDrop, type Place } from '../lib/categorynumbers';
+  import { levelOf, type Place } from '../lib/categorynumbers';
   import { CATEGORY_SEP, joinCategory } from '../lib/names';
   let { app }: { app: App } = $props();
 
   // Per-device view state; the browser may refuse storage, then it is just not remembered.
   const KEY = 'bsa.stats';
-  function load(): { expanded?: string[]; real?: boolean; measure?: Measure; vorgaenge?: string; onlyVorgaenge?: boolean; years?: number; kind?: string; last?: unknown; from?: string; to?: string } {
+  function load(): { expanded?: string[]; real?: boolean; measure?: Measure; vorgaenge?: string; onlyVorgaenge?: boolean; leaves?: boolean; years?: number; kind?: string; last?: unknown; from?: string; to?: string } {
     try {
       return JSON.parse(localStorage.getItem(KEY) ?? '{}');
     } catch {
@@ -52,12 +52,14 @@
   // with their last booking: what is still open, at a glance.
   let vorgangShow = $state<VorgangShow>(VORGANG_SHOWS.find(([v]) => v === saved.vorgaenge)?.[0] ?? 'open');
   let onlyVorgaenge = $state(!!saved.onlyVorgaenge);
+  // "Nur unterste Ebene" (Vincent, 2026-12-11): the export holds only the leaves, whatever is open; the view stays.
+  let leaves = $state(!!saved.leaves);
   let help = $state(false);
   let exported = $state<ExportFormat | null>(null);
   let cpiInput = $state<HTMLInputElement>();
 
   $effect(() => {
-    const value = JSON.stringify({ expanded: [...expanded], real, measure, vorgaenge: vorgangShow, onlyVorgaenge, ...choice });
+    const value = JSON.stringify({ expanded: [...expanded], real, measure, vorgaenge: vorgangShow, onlyVorgaenge, leaves, ...choice });
     try {
       localStorage.setItem(KEY, value);
     } catch {
@@ -119,13 +121,20 @@
   const hide = $derived<HideVorgaenge | undefined>(
     vorgangShow === 'all' ? undefined : { level: (c) => hiddenLevel(c, app.vorgaenge, vorgangShow), kind: vorgangShow === 'none' ? 'both' : vorgangShow === 'open' ? 'closed' : 'open' },
   );
-  const stats = $derived(computeStats(app.transactions, app.effective, p, undefined, real && ref ? deflator(app.cpi, ref) : undefined, app.categoryNumbers, hide));
+  const deflate = $derived(real && ref ? deflator(app.cpi, ref) : undefined);
+  const stats = $derived(computeStats(app.transactions, app.effective, p, undefined, deflate, app.categoryNumbers, hide));
   // "Reihenfolge" (Vincent, 2026-12-08): the whole tree is open and every category has its grip on the left, where the
   // arrow to open it stands otherwise; the sums stay, as they matter for the order. Without the mode, no grips.
   const sorting = $derived(app.sorting === 'categories');
   const isOpen = (r: StatRow) => r.children.length > 0 && (sorting || expanded.has(r.path));
   // "Nur Vorgänge": the Vorgänge the tree shows, flat, in its order (not while "Reihenfolge" orders the tree).
   const flat = $derived(onlyVorgaenge && vorgangShow !== 'none' && !sorting && app.vorgaenge.size > 0);
+  // All bookings, whatever the Zeitraum (Vincent, 2026-12-12: refunds after the Zeitraum's end were missing from a
+  // Vorgang): a category's screen lists them all and shows the Zeitraum beside them; "Nur Vorgänge" shows whole Vorgänge
+  // (his choice A: what is still open). The tree keeps the Zeitraum, so its categories add up to the totals above.
+  const whole = $derived(
+    p.kind === 'all' || !(flat || app.statOpen) ? stats : computeStats(app.transactions, app.effective, period('all', ''), undefined, deflate, app.categoryNumbers, hide),
+  );
   const vorgangRows = $derived.by(() => {
     const out: StatRow[] = [];
     const walk = (rows: StatRow[]) => {
@@ -134,7 +143,7 @@
         walk(r.children);
       }
     };
-    if (flat) walk(stats.rows);
+    if (flat) walk(whole.rows);
     return out;
   });
   // The last booking of a Vorgang and everything under it.
@@ -171,24 +180,9 @@
   const canCollapse = $derived(!sorting && !flat && nodes.some((n) => expanded.has(n)));
   const expandAll = () => (expanded = new Set([...expanded, ...nodes]));
   const collapseAll = () => (expanded = new Set());
-  // The numbers stand in a column of their own, as wide as the longest one at that depth in the whole tree, so the
-  // names line up (Vincent, 2026-12-08) and do not move when a category opens.
-  const nrWidth = $derived.by(() => {
-    const w: number[] = [];
-    const walk = (rows: StatRow[]) => {
-      for (const r of rows) {
-        const n = r.rest ? undefined : app.categoryNumbers.get(r.path);
-        if (n) w[r.depth] = Math.max(w[r.depth] ?? 0, n.length);
-        walk(r.children);
-      }
-    };
-    if (flat) for (const r of vorgangRows) w[r.depth] = Math.max(w[r.depth] ?? 0, ...vorgangRows.map((v) => app.categoryNumbers.get(v.path)?.length ?? 0));
-    else walk(stats.rows);
-    return w;
-  });
   const measureLabel = $derived(MEASURES.find(([m]) => m === measure)![1]);
   function shown(r: StatRow, parent: StatRow | null): string {
-    const v = measureValue(r, parent, stats, measure);
+    const v = measureValue(r, parent, flat ? whole : stats, measure);
     if (v === null) return '–';
     return measure === 'parent' || measure === 'share' ? formatPercent(v) : formatCents(v);
   }
@@ -200,14 +194,16 @@
     return next;
   }
   function download(format: ExportFormat) {
-    const mode = real && ref ? `Real, in Preisen von ${monthLabel(ref)}${stats.estimated ? ' (teils geschätzt)' : ''}` : 'Nominal';
+    const mode = real && ref ? `Real, in Preisen von ${monthLabel(ref)}${(flat ? whole : stats).estimated ? ' (teils geschätzt)' : ''}` : 'Nominal';
     // What is shown is exported (Vincent, 2026-12-08): the Vorgänge "Vorgänge" shows, with "Nur Vorgänge" only those;
-    // a closed category with its own total only, without its sub-categories.
-    const blob = exportFile(statsSheet(flat ? { ...stats, rows: vorgangRows.map((r) => ({ ...r, children: [] })) } : stats, mode, isOpen), format);
+    // a closed category with its own total only, without its sub-categories. "Nur unterste Ebene" (Vincent,
+    // 2026-12-11): only the leaves of that tree, whatever is open (with "Nur Vorgänge" the shown ones without any below).
+    // "Nur Vorgänge" holds whole Vorgänge (Vincent, 2026-12-12), so its file reads "Alles", with the totals of all bookings.
+    const blob = exportFile(statsSheet(flat ? { ...whole, rows: vorgangRows } : stats, mode, { open: isOpen, leaves, flat }), format);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     // Chrome drops a file name with an en dash, so only letters, digits, dots and hyphens stay.
-    a.download = `Auswertung ${p.label.replace(/–/g, '-').replace(/[^\p{L}\p{N}.-]+/gu, ' ').trim()}.${format}`;
+    a.download = `Auswertung ${leaves ? 'unterste Ebene ' : ''}${p.label.replace(/–/g, '-').replace(/[^\p{L}\p{N}.-]+/gu, ' ').trim()}.${format}`;
     document.body.append(a);
     a.click();
     a.remove();
@@ -222,24 +218,24 @@
   }
   // A category's bookings open on their own screen (app.statOpen holds the row's key, as in the list below).
   const rowKey = (r: StatRow) => (r.rest ? '\u0000' : '') + r.path;
-  const opened = $derived.by(() => {
-    if (!app.statOpen) return null;
-    const find = (rows: StatRow[]): StatRow | null => {
-      for (const r of rows) {
-        if (rowKey(r) === app.statOpen) return r;
-        const hit = find(r.children);
-        if (hit) return hit;
-      }
-      return null;
-    };
-    return find(stats.rows);
-  });
+  const find = (rows: StatRow[], key: string): StatRow | null => {
+    for (const r of rows) {
+      if (rowKey(r) === key) return r;
+      const hit = find(r.children, key);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  // The opened category over all bookings, and in the Zeitraum (none with "Alles": the same).
+  const opened = $derived(app.statOpen ? find(whole.rows, app.statOpen) : null);
+  const openedShown = $derived(
+    app.statOpen && p.kind !== 'all' && p.from && p.to ? { row: find(stats.rows, app.statOpen), from: p.from, to: p.to } : null,
+  );
   // Leaving Auswertung closes them and ends "Reihenfolge".
   $effect(() => () => ((app.statOpen = null), (app.statBack = []), (app.periodOpen = false), app.sorting === 'categories' && (app.sorting = null)));
 
   // Dragging a category by its grip (Vincent, 2026-12-08: "per Drag and Drop verschieben", on the phone too), in the
-  // mode "Reihenfolge": on its level or into another branch; the levels it touches are numbered without gaps
-  // (app.dropCategory).
+  // mode "Reihenfolge": on its level or into another branch (app.dropCategory); the dashed slot shows where it goes.
   let treeEl = $state<HTMLElement>();
   const rowsByKey = $derived(new Map(visible.map(({ r }) => [rowKey(r), r])));
   /** A row's category (null for "Ohne Kategorie" and "Ohne Unterkategorie", which can't be dragged). */
@@ -273,8 +269,6 @@
     void visible;
     reorder.settle();
   });
-  /** While dragging: the numbers the drop would give, shown in their rows. */
-  const preview = $derived(reorder.dragging && reorder.target && !reorder.target.problem ? numbersAfterDrop(app.categoryNumbers, reorder.dragging, reorder.target.place) : null);
   function moveOf(key: string): string | null {
     const y = reorder.shift(key);
     const x = reorder.moving.has(key) ? (reorder.target?.indent ?? 0) : 0;
@@ -288,7 +282,7 @@
 
 {#if !app.statOpen}<SelectionBar {app} />{/if}
 {#if app.statOpen}
-  <StatCategory {app} row={opened} path={app.statOpen.replace('\u0000', '')} period={p.label} />
+  <StatCategory {app} row={opened} path={app.statOpen.replace('\u0000', '')} shown={openedShown} real={real && ref ? monthLabel(ref) : null} />
 {/if}
 {#if app.periodOpen}
   <PeriodLayer {app} {choice} shown={p} {bookings} onapply={apply} />
@@ -409,7 +403,7 @@
               <span class="twist"></span>
             {/if}
             <button class="open" aria-haspopup="dialog" onclick={() => ((app.statBack = []), (app.statOpen = rowKey(r)))}>
-              <span class="name" class:numbered={!!nrWidth[r.depth]} style:--nr-w={nrWidth[r.depth] ? `${nrWidth[r.depth]}ch` : undefined}>{#if nrWidth[r.depth]}<span class="nr" class:changed={!!preview?.has(r.path)} data-testid="stat-nr">{r.rest ? '' : (preview?.get(r.path) ?? app.categoryNumbers.get(r.path) ?? '')}</span>{/if}{#if flat}<span class="lines" title={r.path}><span><CategoryName {app} path={r.path} name={r.name} /></span><span class="last" data-testid="stat-last">Letzte Buchung {lastOf(r)?.split('-').reverse().join('.') ?? '–'}</span></span>{:else}<span><CategoryName {app} path={r.path} name={r.name} mark={r.hidden} /></span>{/if}</span>
+              <span class="name">{#if flat}<span class="lines" title={r.path}><span><CategoryName {app} path={r.path} name={r.name} /></span><span class="last" data-testid="stat-last">Letzte Buchung {lastOf(r)?.split('-').reverse().join('.') ?? '–'}</span></span>{:else}<span><CategoryName {app} path={r.path} name={r.name} mark={r.hidden} /></span>{/if}</span>
               <span class="num amount" class:income={r.cents > 0} data-testid="stat-value">{shown(r, parent)}</span>
             </button>
           </div>
@@ -423,7 +417,13 @@
   {/if}
   <div class="export">
     <span class="muted">Exportieren</span>
+    <!-- "Nur unterste Ebene" before the buttons: on the PC in their line, so the tree keeps its height (no wasted space,
+         Vincent 2026-12-11); on the phone on its own line above them. -->
     <div class="btns">
+      <div class="row pair leaves">
+        <span id="stats-leaves">Nur unterste Ebene</span>
+        <button class="switch" role="switch" aria-checked={leaves} aria-labelledby="stats-leaves" data-testid="stats-leaves" onclick={() => (leaves = !leaves)}><span class="handle"></span></button>
+      </div>
       {#each EXPORT_FORMATS as f (f.format)}
         <button class="btn" disabled={!stats.rows.length} onclick={() => download(f.format)}>
           {#if exported === f.format}<Icon name="check" /><span class="hidden-label">{f.label}</span>{:else}<Icon name="download" />{f.label}{/if}
@@ -605,6 +605,15 @@
     gap: 8px;
     padding: 8px 16px 0;
   }
+  .export .leaves {
+    flex: 1 0 100%;
+  }
+  @media (min-width: 600px) {
+    .export .leaves {
+      flex: none;
+      margin-right: 16px;
+    }
+  }
   .hidden-label {
     visibility: hidden;
     width: 0;
@@ -708,10 +717,6 @@
   li.slot.bad {
     border-color: var(--md-error);
   }
-  .name .nr.changed {
-    color: var(--md-primary);
-    font-weight: 600;
-  }
   .cat {
     display: flex;
     align-items: center;
@@ -762,13 +767,6 @@
     grid-template-columns: minmax(0, 1fr);
     column-gap: 8px;
     align-items: baseline;
-  }
-  .name.numbered {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-  .name .nr {
-    width: var(--nr-w);
-    font-weight: normal;
   }
   .amount {
     font-size: var(--text-amount);

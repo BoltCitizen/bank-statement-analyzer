@@ -1,9 +1,10 @@
 import type { FileStore } from './store/types';
 import { mergeLogs, parseLog, type LogProblem, type State } from './log/merge';
 import { lastNumbers, newCategoryNumbers, numberRepairs } from './categorynumbers';
+import { changesCategories, checkRepairs } from './checked';
 import { LOG_FORMAT, type LogEntry, type NewEntry } from './log/types';
 import { NEWER_FORMAT } from './log/format';
-import { ruleFollowUps } from './rules/followup';
+import { ruleFollowUps, sameCategories } from './rules/followup';
 
 export const LOG_DIR = 'log';
 
@@ -182,18 +183,27 @@ export class DataFolder {
     const undoable = opts.undoable !== false;
     // A rule's Nachverfolgen comes with the step that makes the rule categorize a transaction (rules/followup.ts).
     const notes = undoable ? ruleFollowUps(this.state, () => this.preview(newEntries), newEntries) : [];
+    // "Geprüft" stays gone once its category changed (Vincent, 2026-12-12): a step that can change a category takes back
+    // the checks older lines left with another category first, and those it ends itself after its lines (checked.ts).
+    const repairChecks = undoable && changesCategories(newEntries);
     // The numbers as the tree shows them come first, so the step's own numbers fit them (categorynumbers.ts).
-    const steps = [...(undoable ? numberRepairs(this.state) : []), ...newEntries];
+    const steps = [...(undoable ? numberRepairs(this.state) : []), ...(repairChecks ? checkRepairs(this.state) : []), ...newEntries];
     // A category the step starts to use gets its fixed number with it (Vincent, 2026-12-08, categorynumbers.ts).
     const lines = [...steps, ...newCategoryNumbers(this.state, steps), ...notes];
     let { written, seq, action } = this.build(lastNumbers(lines));
     let state = this.merged(written);
-    // A category the step leaves without uses is gone: the numbers after it on its level close up, in the same step.
-    const closing = undoable ? numberRepairs(state) : [];
+    // A category the step leaves without uses is gone: the numbers after it on its level close up, in the same step;
+    // and every check whose category the step changed goes with it.
+    const closing = [...(undoable ? numberRepairs(state) : []), ...(repairChecks ? checkRepairs(state) : [])];
     if (closing.length) {
       ({ written, seq, action } = this.build(lastNumbers([...lines, ...closing])));
+      const before = state;
       state = this.merged(written);
+      // Number and check lines change no category, so the categories just worked out still hold.
+      if (!changesCategories(closing)) sameCategories(before, state);
     }
+    // A step that changes no category ("Geprüft" taps, notes, numbers) keeps the categories of the state before.
+    if (!changesCategories([...lines, ...closing])) sameCategories(this.state, state);
     const next = [...this.own, ...written];
     // Whole file from memory: no append, no read-back of our own file.
     await this.store.write(this.logPath, next.map((e) => JSON.stringify(e) + '\n').join(''));

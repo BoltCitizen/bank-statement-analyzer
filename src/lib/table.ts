@@ -98,6 +98,12 @@ export interface ColumnDef {
   always?: boolean;
 }
 
+/** The column "Virtuell"'s values, the same words as "Geprüft"'s. */
+export const VIRTUAL_YES = 'Ja';
+export const VIRTUAL_NO = 'Nein';
+/** Until 2026-12-11 the column was "Herkunft" and its filter stored these. */
+const OLD_SOURCE: Record<string, string> = { Virtuell: VIRTUAL_YES, Auszug: VIRTUAL_NO };
+
 const cell = (name: string) => (t: Transaction) => (t.row[name as keyof typeof t.row] ?? '').trim();
 
 function valuta(t: Transaction): string {
@@ -132,8 +138,10 @@ export const COLUMNS: ColumnDef[] = [
   // The table shows "Manuell" with its symbol and colour, set apart from rule names (Vincent, 2026-12-08).
   { key: 'rule', label: 'Regel', kind: 'choice', min: 7, grow: 1, get: (t, c) => c.rule(t) },
   { key: 'comment', label: 'Kommentar', kind: 'text', min: 8.5, grow: 3, get: (t, c) => c.comment(t) },
-  // From a statement or entered in the app.
-  { key: 'source', label: 'Herkunft', kind: 'choice', min: 8, grow: 0, always: true, get: (t) => (t.virtual ? 'Virtuell' : 'Auszug') },
+  // "Virtuell" (Vincent, 2026-12-11, was "Herkunft" with "Auszug" / "Virtuell"): a hand-entered transaction shows the
+  // Virtuell symbol (TxTable), a statement booking nothing; it sorts and filters by "Ja" / "Nein" like "Geprüft". The
+  // key stays "source", so stored views keep the column, its width and sorting.
+  { key: 'source', label: 'Virtuell', kind: 'choice', min: 6, grow: 0, always: true, get: (t) => (t.virtual ? VIRTUAL_YES : VIRTUAL_NO) },
 ];
 
 export const COLUMN = new Map(COLUMNS.map((c) => [c.key, c]));
@@ -213,9 +221,11 @@ export function normalizeView(raw: unknown): TableView {
   for (const [key, f] of Object.entries(v.filters && typeof v.filters === 'object' ? v.filters : {})) {
     const def = COLUMN.get(key as ColumnKey);
     if (!def || !f || (f as Filter).kind !== def.kind) continue;
-    // Until 2026-12-08 the value was written "manuell".
+    // Until 2026-12-08 the value was written "manuell"; until 2026-12-11 "Virtuell" filtered by "Auszug" / "Virtuell".
     const ff = f as Filter;
-    filters[def.key] = def.key === 'rule' && ff.kind === 'choice' ? { ...ff, values: ff.values.map((x) => (x === 'manuell' ? MANUAL : x)) } : ff;
+    if (def.key === 'rule' && ff.kind === 'choice') filters[def.key] = { ...ff, values: ff.values.map((x) => (x === 'manuell' ? MANUAL : x)) };
+    else if (def.key === 'source' && ff.kind === 'choice') filters[def.key] = { ...ff, values: [...new Set(ff.values.map((x) => OLD_SOURCE[x] ?? x))] };
+    else filters[def.key] = ff;
   }
   const readWidths = (raw: unknown): TableView['widths'] => {
     const widths: TableView['widths'] = {};

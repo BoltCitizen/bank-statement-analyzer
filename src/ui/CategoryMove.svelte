@@ -8,8 +8,8 @@
   import type { App } from '../lib/app.svelte';
   /**
    * "Verschieben" (Vincent, 2026-12-08: rebuilding the category tree): a category, leaf or node, goes below another
-   * Oberkategorie or to the top level. Its sub-categories, manual categorizations, rules, notes and numbers move along
-   * in one step (app.moveCategory); it keeps its Name and gets the lowest free number there. The Oberkategorie is chosen
+   * Oberkategorie or to the top level. Its sub-categories, manual categorizations, rules and notes move along in one
+   * step (app.moveCategory); it keeps its Name and comes last there. The Oberkategorie is chosen
    * on its own screen ("Kategorie wählen"), where a new one can be made; choosing only fills the field, "Speichern" saves.
    */
   let { app }: { app: App } = $props();
@@ -39,13 +39,13 @@
   </header>
   <div class="content">
     <section class="box">
-      <div class="row"><span>Kategorie</span><span>{#if app.categoryNumbers.get(path)}<span class="nr">{app.categoryNumbers.get(path)}</span>{' '}{/if}{path}</span></div>
+      <div class="row pair"><span>Kategorie</span><span>{path}</span></div>
       <button class="pick" aria-keyshortcuts={KEY.category} data-testid="move-parent" onclick={choose}>
         <span class="label"><Mn text="Oberkategorie" k={KEY.category} /></span>
         <span class="value">{parent || 'Oberste Ebene'}<Icon name="right" /></span>
       </button>
       {#if !problem && !same}
-        <div class="row"><span>Neu</span><span data-testid="move-next"><span class="nr">{app.movedNumber(path, parent)}</span>{' '}{next}</span></div>
+        <div class="row pair"><span>Neu</span><span data-testid="move-next">{next}</span></div>
       {/if}
     </section>
   </div>

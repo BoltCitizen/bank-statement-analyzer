@@ -10,8 +10,8 @@ export function sharedValue(values: Iterable<string | undefined>): string | unde
 /**
  * The Nachverfolgen field of a form for several transactions ("Manuell", the rule editor's "Nachverfolgen der
  * Ausgewählten", the bar's "Nachverfolgen"; Vincent, 2026-12-09: "dann kann das Follow-up weg"): a text goes to all of
- * them, an empty one closes each open one like "Erledigt" (done, so it never comes back and "Geprüft" stays as
- * "Erledigt" leaves it), undefined leaves each its own (the field showed "Verschiedene" and wasn't edited). A date
+ * them, an empty one closes each open one (a line with done, so it never comes back and "Geprüft" stays as it is; the
+ * one way to close a follow-up, Vincent 2026-12-11), undefined leaves each its own (the field showed "Verschiedene" and wasn't edited). A date
  * already set on a transaction is kept. Only lines that change something.
  */
 export function followUpEdits(st: Pick<State, 'followUps' | 'followUpDue'>, ids: Iterable<string>, note: string | undefined): NewEntry[] {

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { App } from '../lib/app.svelte';
-  import type { StatRow } from '../lib/stats';
+  import { dmy, type StatRow } from '../lib/stats';
   import type { Transaction } from '../lib/transactions';
   import { formatCents } from '../lib/format';
   import { KEY } from '../lib/shortcuts';
@@ -8,22 +8,45 @@
   import Icon from './Icon.svelte';
   import Mn from './Mn.svelte';
   import CategoryName from './CategoryName.svelte';
+  import { lockedNodes } from '../lib/catsearch';
+  import { CATEGORY_SEP, categoryKey } from '../lib/names';
   import SelectionBar from './SelectionBar.svelte';
   import TxTable from './TxTable.svelte';
   /**
    * A category's bookings in Auswertung, on their own screen (Vincent, 2026-12-08: inline they could not be seen to
    * close again; sub-steps are screens of their own). The back arrow, the back gesture and Escape close it.
-   * "Name & Nummer ändern" (Vincent, 2026-12-08: "Ändern" alone did not say what) gives it a new Name or number
-   * (CategoryRename, app.renameCategory); "Verschieben" puts it below another Oberkategorie (CategoryMove,
+   * "Name ändern" (Vincent, 2026-12-08: "Ändern" alone did not say what; no number since 2026-12-11) gives it a new
+   * Name (CategoryRename, app.renameCategory); "Verschieben" puts it below another Oberkategorie (CategoryMove,
    * app.moveCategory); "Zusammenführen" puts everything of it into another one (CategoryMerge, app.mergeCategory);
    * "Löschen" deletes the category (his choice
    * "Zuordnungen entfernen", see app.deleteCategory). The switch "Vorgang" marks a sub-category as a Vorgang (Vincent,
    * 2026-12-08); the switch "Abgeschlossen" under it closes it once it is complete and opens it again (app.setVorgang);
    * an open Vorgang below that keeps it from closing is named under them, leading there; rules leading here are deleted
-   * after a question (CloseVorgang). A row of
+   * after a question (CloseVorgang). "+ Virtuell" adds a virtual transaction with this category (addVirtual). A row of
    * Vorgänge that "Vorgänge" does not show holds their bookings and changes nothing.
+   * It lists all its bookings, whatever the Zeitraum (Vincent, 2026-12-12: refunds after the Zeitraum's end were missing
+   * from a Vorgang); the box on top shows them in the column "Alle" and, beside it, the Auswertung's Zeitraum (shown;
+   * none with "Alles", where both would be the same): "Links alle, rechts der ausgewählte Zeitraum".
+   * With "Real" (real: the index month) a line under the sums says that they are converted while the bookings below are
+   * nominal (Vincent, 2026-12-11, his choice "Nur Hinweis bei Real": a Vorgang that adds up to 0 by hand showed a small
+   * minus, since every booking takes its own month's index).
    */
-  let { app, row, path, period }: { app: App; row: StatRow | null; path: string; period: string } = $props();
+  let {
+    app,
+    row,
+    path,
+    shown = null,
+    real = null,
+  }: {
+    app: App;
+    /** The category's row over all bookings. */
+    row: StatRow | null;
+    path: string;
+    /** The same row in the Auswertung's Zeitraum (null: no bookings there) and the Zeitraum's dates; null with "Alles". */
+    shown?: { row: StatRow | null; from: string; to: string } | null;
+    /** With "Real": the month whose prices the sums are in. */
+    real?: string | null;
+  } = $props();
 
   // The bookings of the category and of everything under it.
   const txs = $derived.by(() => {
@@ -35,6 +58,17 @@
     if (row) walk(row);
     return out;
   });
+  // "Alle" runs from the first to the last booking.
+  const span = $derived.by(() => {
+    let first: string | null = null;
+    let last: string | null = null;
+    for (const t of txs) {
+      if (!first || t.date < first) first = t.date;
+      if (!last || t.date > last) last = t.date;
+    }
+    return { first, last };
+  });
+  const day = (iso: string | null) => (iso ? dmy(iso) : '–');
   // "Ohne Unterkategorie" stands for the bookings on its parent itself; "Ohne Kategorie" has nothing to delete.
   const only = $derived(!!row?.rest);
   const target = $derived(only ? path.slice(0, path.lastIndexOf(' · ')) : path);
@@ -57,6 +91,15 @@
   // Rules leading here don't block: closing asks and deletes them (Vincent, 2026-12-08, CloseVorgang).
   const blockers = $derived(state === 'open' ? app.closeBlockers(target) : []);
   const below = (p: string) => p.slice(target.length + ' · '.length);
+  // "+ Virtuell" (Vincent, 2026-12-11): a new virtual transaction with this category in its field "Kategorie". A level
+  // that can't be chosen ("Manuell" can't either: sub-categories below, not only Vorgänge) leaves the field empty and
+  // opens "Kategorie wählen" there; "Ohne Kategorie" and the hidden Vorgänge give none.
+  const locked = $derived(lockedNodes(app.categoryNumbers.keys(), (p) => !!app.vorgangState(p)));
+  function addVirtual() {
+    if (kept || !app.categoryNumbers.has(target)) return app.newVirtual();
+    if (locked.has(categoryKey(target))) return app.newVirtual({ level: target.split(CATEGORY_SEP) });
+    app.newVirtual({ category: target });
+  }
   const status = $derived(
     kept
       ? 'Vorgänge, die „Vorgänge“ nicht einzeln zeigt.'
@@ -78,14 +121,38 @@
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="statcat-title">
   <header>
     <button class="icon-btn" aria-label="Zurück" onclick={() => app.closeStat()}><Icon name="back" /></button>
-    <h1 id="statcat-title">{#if app.categoryNumbers.get(path)}<span class="nr">{app.categoryNumbers.get(path)}</span>{' '}{/if}<CategoryName {app} path={path} name={row?.name ?? path.split(' · ').at(-1)} mark={row?.hidden} /></h1>
+    <h1 id="statcat-title"><CategoryName {app} path={path} name={row?.name ?? path.split(' · ').at(-1)} mark={row?.hidden} /></h1>
   </header>
   <div class="content" class:selecting={!!app.selection}>
     <section class="box">
-      {#if above}<div class="row pair"><span>Oberkategorie</span><span data-testid="stat-above">{#if app.categoryNumbers.get(above)}<span class="nr">{app.categoryNumbers.get(above)}</span>{' '}{/if}<CategoryName {app} path={above} /></span></div>{/if}
-      <div class="row pair"><span>Zeitraum</span><span>{period}</span></div>
-      <div class="row pair"><span>Umsätze</span><span class="num">{row?.count ?? 0}</span></div>
-      <div class="row pair"><span>Summe</span><span class="num" class:income={(row?.cents ?? 0) > 0}>{formatCents(row?.cents ?? 0)}</span></div>
+      {#if above}<div class="row pair"><span>Oberkategorie</span><span data-testid="stat-above"><CategoryName {app} path={above} /></span></div>{/if}
+      <!-- Left all bookings, right the Zeitraum (Vincent, 2026-12-12; heads "Alle" and "Zeitraum", his choice A). -->
+      <table class="figures" data-testid="stat-figures">
+        <thead>
+          <tr><td></td><th scope="col">Alle</th>{#if shown}<th scope="col">Zeitraum</th>{/if}</tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Von</th><td class="num" data-testid="stat-from">{day(span.first)}</td>
+            {#if shown}<td class="num" data-testid="stat-from-period">{day(shown.from)}</td>{/if}
+          </tr>
+          <tr>
+            <th scope="row">Bis</th><td class="num" data-testid="stat-to">{day(span.last)}</td>
+            {#if shown}<td class="num" data-testid="stat-to-period">{day(shown.to)}</td>{/if}
+          </tr>
+          <tr>
+            <th scope="row">Umsätze</th><td class="num" data-testid="stat-count">{row?.count ?? 0}</td>
+            {#if shown}<td class="num" data-testid="stat-count-period">{shown.row?.count ?? 0}</td>{/if}
+          </tr>
+          <tr>
+            <th scope="row">Summe</th><td class="num" class:income={(row?.cents ?? 0) > 0} aria-describedby={real ? 'statcat-real' : undefined} data-testid="stat-sum">{formatCents(row?.cents ?? 0)}</td>
+            {#if shown}<td class="num" class:income={(shown.row?.cents ?? 0) > 0} aria-describedby={real ? 'statcat-real' : undefined} data-testid="stat-sum-period">{formatCents(shown.row?.cents ?? 0)}</td>{/if}
+          </tr>
+        </tbody>
+      </table>
+      {#if real}
+        <p class="why" id="statcat-real" data-testid="stat-real">Summe real, in Preisen von {real}; die Umsätze darunter nominal.</p>
+      {/if}
       {#if app.categoryNotes.get(path)}
         <p class="note" data-testid="category-note">{app.categoryNotes.get(path)}</p>
       {/if}
@@ -127,6 +194,10 @@
           </p>
         {/if}
       {/if}
+      <!-- Adding stands above the list (App-Präferenzen), as on Start; during a selection V belongs to the bar. -->
+      <div class="btns">
+        <button class="btn" aria-haspopup="dialog" aria-keyshortcuts={app.selection ? undefined : KEY.virtual} disabled={app.busy || !!app.selection} onclick={addVirtual} data-testid="stat-virtual"><Icon name="add" /><Mn text="Virtuell" k={app.selection ? '' : KEY.virtual} /></button>
+      </div>
     </section>
     <div class="txs fill">
       <TxTable {app} rows={txs} ctx={app.rowContext} sel={app.selection} toggle={(id) => app.toggleSelected(id)} setSel={(n) => (app.selection = n)} testid="stat-tx" />
@@ -134,7 +205,7 @@
   </div>
   <DialogFooter full {status} testid="statcat-status">
     <button class="btn" aria-keyshortcuts={KEY.edit} aria-haspopup="dialog" disabled={app.busy || !!app.selection || only || !app.categoryNumbers.has(target)} onclick={() => (app.renamingCategory = target)}>
-      <Mn text="Name & Nummer ändern" k={KEY.edit} />
+      <Mn text="Name ändern" k={KEY.edit} />
     </button>
     <button class="btn" aria-keyshortcuts={KEY.move} aria-haspopup="dialog" disabled={app.busy || !!app.selection || only || !app.categoryNumbers.has(target)} onclick={() => (app.movingCategory = target)}>
       <Mn text="Verschieben" k={KEY.move} />
@@ -187,7 +258,7 @@
     text-align: right;
     overflow-wrap: anywhere;
   }
-  /* Right under the switches, as wide as their rows (label and value together). */
+  /* Right under the switches or the sum, as wide as their rows (label and value together). */
   .why {
     margin: 0;
     max-width: var(--pair-w);
@@ -211,5 +282,35 @@
   }
   .txs {
     margin: 0 -16px;
+  }
+  /* "Alle" and "Zeitraum": each value right-aligned under its head, label and values together (--pair-w). */
+  .figures {
+    width: 100%;
+    max-width: var(--pair-w);
+    border-collapse: collapse;
+  }
+  .figures th,
+  .figures td {
+    padding: 0;
+    font-weight: 400;
+    text-align: right;
+    white-space: nowrap;
+  }
+  .figures th[scope='row'] {
+    text-align: left;
+  }
+  .figures thead th {
+    font: var(--md-label-large);
+    color: var(--md-on-surface-variant);
+  }
+  .figures tr + tr > * {
+    padding-top: 12px;
+  }
+  .figures tbody tr:first-child > * {
+    padding-top: 8px;
+  }
+  .figures td + td,
+  .figures th + th {
+    padding-left: 16px;
   }
 </style>

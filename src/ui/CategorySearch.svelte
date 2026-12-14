@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { App, SearchState } from '../lib/app.svelte';
   import { CATEGORY_SEP, categoryKey } from '../lib/names';
-  import { deeperOptions, exactCategory, lockedNodes, looksLikeNumber, numberMatches, numberQuery, pathParts, searchCategories, similarCategories, typedPath } from '../lib/catsearch';
+  import { deeperOptions, exactCategory, lockedNodes, pathParts, searchCategories, similarCategories, typedPath } from '../lib/catsearch';
   import Icon from './Icon.svelte';
   import CategoryName from './CategoryName.svelte';
   import { onMount, untrack } from 'svelte';
@@ -13,13 +13,12 @@
    * with its new levels marked, and a near miss is offered first as "Meintest du …?".
    * Always its own screen (Material search view): the field has the keyboard when it opens; a tap on a
    * level or a category puts the keyboard away until the field is tapped again (Vincent, 2026-12-07).
-   * Every category shows its number, and a typed number chooses it, like the Python app (Vincent, 2026-12-08:
-   * "Zahlen kürzel für schnellere Eingabe"): "1.2" lists 1.2 and what is below it, Enter takes the first;
-   * "1.2 Strom" (or "1.2 > Strom") names a category below 1.2. Numbers are always the whole tree's, also in a level.
+   * No numbers (Vincent, 2026-12-11: "Die Zahlen bei den Kategorien sollen wieder ganz raus"): the boxes follow the
+   * categories' order (app.categoryNumbers, set by dragging in Auswertung), and a name may start with a digit.
    * Closed Vorgänge are not offered (Vincent, 2026-12-08); with archived (only "Manuell") the chip "Abgeschlossene"
    * adds them. Typed, a hidden closed one is named instead of being made new, so it never comes twice.
    * With levels ("Verschieben", "Zusammenführen") a level without bookings of its own (one with sub-categories) can be
-   * chosen too (Vincent, 2026-12-08: "Medien" was not offered as an Oberkategorie): the search and the numbers list
+   * chosen too (Vincent, 2026-12-08: "Medien" was not offered as an Oberkategorie): the search lists
    * the levels like categories, and an open level is the first row of its list. Without allowNew ("Zusammenführen":
    * only into a category that is there) it never makes one.
    * Every row has "›" at its end, which opens that category as the level, also one without sub-categories, so a new one
@@ -73,13 +72,9 @@
   // Closed Vorgänge only after the chip; it starts on when the current category is in one, so it can be seen.
   let showArchived = $state(untrack(() => archived && !!app.archivedLevel(current)));
   const known = $derived(showArchived ? app.knownCategories : app.knownCategories.filter((c) => !app.archivedLevel(c)));
-  const numbers = $derived(app.categoryNumbers);
-  // A typed number: only the number lists its category and those below it; with a name after it, that name below it.
-  const num = $derived(numberQuery(text, numbers));
-  const byNumber = $derived(!!num?.path && !num.rest);
-  const badNumber = $derived(!!num && !num.path);
-  const pathQuery = (path: string) => `${path.split(CATEGORY_SEP).join(' > ')} > `;
-  const query = $derived(num?.path && num.rest ? pathQuery(num.path) + num.rest : node.length ? `${node.join(' > ')} > ${text}` : text);
+  // Every category and level, in their order (the boxes follow it).
+  const order = $derived(app.categoryNumbers);
+  const query = $derived(node.length ? `${node.join(' > ')} > ${text}` : text);
   let input = $state<HTMLInputElement>();
   onMount(() => {
     input?.focus();
@@ -91,12 +86,12 @@
     return () => (app.categoryUp = null);
   });
 
-  const typed = $derived(byNumber || badNumber ? null : typedPath(query));
+  const typed = $derived(typedPath(query));
   // What is typed is a hidden closed Vorgang, lies below one, or has the Name of one or of a level below it: it is
   // named, and never made new (a second "Teneriffa 2026" at the top would be a near-duplicate).
   const hidden = $derived.by(() => {
     if (showArchived) return null;
-    const direct = app.archivedLevel(num?.path && !num.rest ? num.path : typed);
+    const direct = app.archivedLevel(typed);
     if (direct || !typed) return direct;
     const name = categoryKey(typed.split(CATEGORY_SEP).at(-1)!);
     for (const c of app.knownCategories) {
@@ -107,29 +102,25 @@
     }
     return null;
   });
-  // What can be chosen: the known categories, with levels also every level above one (all of them have a number).
+  // What can be chosen: the known categories, with levels also every level above one.
   // Without levels ("Manuell", the rule editor) a category with sub-categories can't be chosen, unless only Vorgänge lie
   // below it (Vincent, 2026-12-10: "Ein Knoten soll nicht als Kategorie gewählt werden dürfen … Außer es sind nur
   // Vorgänge unter dem Knoten"); typed, such a level is no "Neue Kategorie" either. Its box opens it.
-  const locked = $derived(lockedNodes(numbers.keys(), (p) => !!app.vorgangState(p)));
+  const locked = $derived(lockedNodes(order.keys(), (p) => !!app.vorgangState(p)));
   const lockedNode = (c: string) => !levels && locked.has(categoryKey(c));
-  const pickable = $derived(levels ? [...new Set([...known, ...[...numbers.keys()].filter((c) => showArchived || !app.archivedLevel(c))])] : known.filter((c) => !lockedNode(c)));
-  const exact = $derived(byNumber ? (pickable.includes(num!.path!) ? num!.path : null) : badNumber ? null : exactCategory(query, pickable));
+  const pickable = $derived(levels ? [...new Set([...known, ...[...order.keys()].filter((c) => showArchived || !app.archivedLevel(c))])] : known.filter((c) => !lockedNode(c)));
+  const exact = $derived(exactCategory(query, pickable));
   const matches = $derived(
-    badNumber
-      ? []
-      : byNumber
-        ? numberMatches(num!.nr, numbers, pickable).slice(0, 60)
-        : !text.trim()
-          ? [] // nothing typed: no list, only the box
-          : searchCategories(query, pickable).slice(0, 60).map((m) => m.category),
+    !text.trim()
+      ? [] // nothing typed: no list, only the box
+      : searchCategories(query, pickable).slice(0, 60).map((m) => m.category),
   );
   // With levels a level that is named exactly heads the list, so a tap can choose it.
   const offers = $derived(levels && exact && !matches.includes(exact) ? [exact, ...matches] : matches);
-  const similar = $derived(typed && !exact && !byNumber && text.trim() ? similarCategories(query, pickable).slice(0, 2) : []);
-  const deeper = $derived(badNumber ? [] : deeperOptions(byNumber ? pathQuery(num!.path!) : query, known, numbers));
-  // "Neue Kategorie": what is typed, under the open level, unless it exists; a new level is never a number.
-  const fresh = $derived(allowNew && text.trim() && typed && !exact && !hidden && !lockedNode(typed) && !pathParts(typed, known).some((p) => p.isNew && looksLikeNumber(p.name)) ? typed : null);
+  const similar = $derived(typed && !exact && text.trim() ? similarCategories(query, pickable).slice(0, 2) : []);
+  const deeper = $derived(deeperOptions(query, known, order));
+  // "Neue Kategorie": what is typed, under the open level, unless it exists.
+  const fresh = $derived(allowNew && text.trim() && typed && !exact && !hidden && !lockedNode(typed) ? typed : null);
   const parts = $derived(fresh ? pathParts(fresh, known) : []);
   // Typed, a level with sub-categories says why "Neue Kategorie" is greyed out.
   const nodeWhy = $derived(allowNew && text.trim() && typed && lockedNode(typed) ? `„${typed.split(CATEGORY_SEP).at(-1)}“ hat Unterkategorien: › öffnet sie.` : null);
@@ -253,7 +244,7 @@
   <input
     bind:this={input}
     bind:value={text}
-    placeholder={node.length ? `In ${node.at(-1)} suchen oder neu` : 'Nummer, Suche oder neu, Ebenen mit >'}
+    placeholder={node.length ? `In ${node.at(-1)} suchen oder neu` : 'Suche oder neu, Ebenen mit >'}
     autocomplete="off"
     data-search
     role="combobox"
@@ -293,14 +284,13 @@
     {#if boxes.length}
       <div class="deeper" role="group" aria-label="Ebene">
         {#each boxes as b, i (b.path)}
-          {@const nr = numbers.get(b.path)}
           {#if b.pick && b.open}
             <span class="lvl split" class:selected={current === b.path} class:active={active === i}>
-              <button id="cs-opt-{i}" class="name" onmousedown={noSel} onclick={() => pick(b.path)}>{#if nr}<span class="nr">{nr}</span>{' '}{/if}<CategoryName {app} path={b.path} name={b.name} /></button>
+              <button id="cs-opt-{i}" class="name" onmousedown={noSel} onclick={() => pick(b.path)}><CategoryName {app} path={b.path} name={b.name} /></button>
               <button class="go" aria-label="Ebene öffnen: {b.name}" title="Ebene öffnen: {b.name}" data-testid="open-level" onmousedown={noSel} onclick={() => openRow(b.path)}>›</button>
             </span>
           {:else}
-            <button id="cs-opt-{i}" class="lvl" class:selected={current === b.path} class:active={active === i} onmousedown={noSel} onclick={() => tapBox(b)}>{#if nr}<span class="nr">{nr}</span>{' '}{/if}<CategoryName {app} path={b.path} name={b.pick ? b.name : `${b.name} ›`} /></button>
+            <button id="cs-opt-{i}" class="lvl" class:selected={current === b.path} class:active={active === i} onmousedown={noSel} onclick={() => tapBox(b)}><CategoryName {app} path={b.path} name={b.pick ? b.name : `${b.name} ›`} /></button>
           {/if}
         {/each}
       </div>
@@ -310,7 +300,7 @@
         {#each rows as c, k (c)}
           {@const i = boxes.length + k}
           <li class="row-item" class:selected={current === c}>
-            <button id="cs-opt-{i}" class="item" data-testid="category-option" class:active={active === i} onmousedown={noSel} onclick={() => pick(c)}>{#if numbers.get(c)}<span class="nr">{numbers.get(c)}</span>{' '}{/if}<CategoryName {app} path={c} /></button>
+            <button id="cs-opt-{i}" class="item" data-testid="category-option" class:active={active === i} onmousedown={noSel} onclick={() => pick(c)}><CategoryName {app} path={c} /></button>
             {#if canOpen(c)}
               {@const name = c.split(CATEGORY_SEP).at(-1)}
               <button class="icon-btn open" aria-label="Ebene öffnen: {name}" title="Ebene öffnen: {name}" data-testid="open-level" onmousedown={noSel} onclick={() => openRow(c)}><Icon name="right" /></button>
@@ -331,7 +321,7 @@
           <li class="muted empty" data-testid="archived-hint">„{hidden.split(CATEGORY_SEP).at(-1)}“ ist abgeschlossen.{archived ? ' „Abgeschlossene“ zeigt es.' : ''}</li>
         {/if}
         {#if !hidden && !rows.length && !hints.length && !boxes.length}
-          <li class="muted empty">{badNumber ? `Keine Kategorie hat die Nummer ${num?.nr}.` : 'Keine Kategorie passt.'}</li>
+          <li class="muted empty">Keine Kategorie passt.</li>
         {/if}
       </ul>
     {/if}
@@ -384,8 +374,7 @@
     color: var(--md-on-primary);
   }
   .row-item.selected .item,
-  .row-item.selected .open,
-  .row-item.selected .nr {
+  .row-item.selected .open {
     color: inherit;
   }
   .open {
@@ -426,9 +415,6 @@
     background: var(--md-primary);
     color: var(--md-on-primary);
     border-color: transparent;
-  }
-  .lvl.selected .nr {
-    color: inherit;
   }
   /* A box that chooses its category on a tap and opens it with its own "›" (Material's chip with a trailing action). */
   .split {

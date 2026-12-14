@@ -84,7 +84,9 @@ export interface State {
   comments: Map<string, string>;
   /**
    * "Geprüft": the category each checked transaction was checked with (null: none). A follow-up set after the check
-   * takes it back, so it is left out then (Vincent, 2026-12-08: "ein Follow-up nimmt auch die Validierung zurück").
+   * takes it back, so it is left out then (Vincent, 2026-12-08: "ein Follow-up nimmt auch die Validierung zurück"). A
+   * step that changes the category writes its own line taking it back (checked.ts checkRepairs); one with another
+   * category that no step took back yet counts as not checked.
    */
   checks: Map<string, string | null>;
   virtual: Map<string, VirtualEntry>;
@@ -176,7 +178,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
       else checks.delete(e.tx);
     } else if (e.type === 'followup') {
       if (e.rule) ruleNotes.add(ruleNoteKey(e.tx, e.rule));
-      // A new follow-up takes "Geprüft" back; "Erledigt" (done) and taking the note away don't bring it back.
+      // A new follow-up takes "Geprüft" back; closing it (done) and taking the note away don't bring it back.
       if (e.note !== null && !e.done) checks.delete(e.tx);
       followUpDue.delete(e.tx);
       if (e.note === null || e.done) followUps.delete(e.tx);

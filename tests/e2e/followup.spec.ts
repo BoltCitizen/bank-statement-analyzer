@@ -10,7 +10,7 @@ async function start(page: Page) {
   await expect(page.getByTestId('tx')).toHaveCount(5);
 }
 
-test('follow-up from the selection; the details only show it; the filter shows open ones until Erledigt', async ({ page }) => {
+test('follow-up from the selection; the details only show it; the filter shows open ones until it is closed', async ({ page }) => {
   await start(page);
   const row = page.getByTestId('tx').filter({ hasText: 'Firma/Ausland' });
   await longPress(page, row.getByRole('button'));
@@ -35,7 +35,14 @@ test('follow-up from the selection; the details only show it; the filter shows o
   await expect(page.getByTestId('tx')).toHaveCount(1);
   await longPress(page, page.getByTestId('tx').getByRole('button'));
   await (await barAction(page, 'Nachverfolgen')).click();
-  await form.getByRole('button', { name: 'Erledigt' }).click();
+  // No "Erledigt" (Vincent, 2026-12-11: "der Mülleimer tut das gleiche"): the trash icon empties the Notiz, Speichern closes it.
+  await expect(form.getByRole('button', { name: 'Erledigt' })).toHaveCount(0);
+  await expect(form.getByLabel('Notiz', { exact: true })).toHaveValue('Beleg suchen');
+  await form.getByRole('button', { name: 'Notiz löschen' }).click();
+  await expect(form.getByLabel('Notiz', { exact: true })).toHaveValue('');
+  await expect(form.getByRole('contentinfo')).not.toContainText('Notiz fehlt.');
+  await form.getByRole('button', { name: 'Speichern' }).click();
+  await expect(form).toBeHidden();
   await expect(page.getByTestId('tx')).toHaveCount(5);
   await expect(page.getByRole('button', { name: /Nachverfolgen ·/ })).toHaveCount(0);
 });
@@ -94,6 +101,7 @@ test('a tap selects hand-entered transactions to delete them in the list "Virtue
   const form = page.getByRole('dialog', { name: 'Neuer virtueller Umsatz' });
   await form.getByLabel('Betrag in €').fill('5');
   await form.getByLabel('Verwendungszweck').fill('Bargeld Kiosk');
+  await form.getByLabel('Datum').fill('01.06.2026'); // empty at first (Vincent, 2026-12-11)
   await form.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByTestId('tx')).toHaveCount(6);
   await page.getByTestId('tx').filter({ hasText: 'Bargeld Kiosk' }).getByRole('button').click();
@@ -114,7 +122,7 @@ test('a tap selects hand-entered transactions to delete them in the list "Virtue
   await expect(page.getByTestId('tx')).toHaveCount(6);
 });
 
-test('"Nachverfolgen" in the selection bar sets one note for all selected; Erledigt closes them', async ({ page }) => {
+test('"Nachverfolgen" in the selection bar sets one note for all selected; emptied, Speichern closes the open ones', async ({ page }) => {
   await start(page);
   const rows = page.getByTestId('tx');
   await longPress(page, rows.nth(1).getByRole('button'));
@@ -129,4 +137,30 @@ test('"Nachverfolgen" in the selection bar sets one note for all selected; Erled
   // One step for Rückgängig.
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(rows.filter({ has: page.getByRole('img', { name: 'Nachverfolgen' }) })).toHaveCount(0);
+
+  // Empty with none open: nothing to close, "Notiz fehlt.".
+  await longPress(page, rows.nth(3).getByRole('button'));
+  await (await barAction(page, 'Nachverfolgen')).click();
+  const one = page.getByRole('dialog', { name: /Nachverfolgen · 1/ });
+  await expect(one.getByRole('contentinfo')).toContainText('Notiz fehlt.');
+  await expect(one.getByRole('button', { name: 'Speichern' })).toBeDisabled();
+  await one.getByLabel('Notiz', { exact: true }).fill('Quittung');
+  await one.getByRole('button', { name: 'Speichern' }).click();
+  await expect(one).toBeHidden();
+
+  // "Verschiedene" (one open, one without): untouched, Speichern changes nothing; the trash icon, then Speichern closes
+  // the open one only, in one step.
+  await longPress(page, rows.nth(3).getByRole('button'));
+  await rows.nth(4).getByRole('button').click();
+  await (await barAction(page, 'Nachverfolgen')).click();
+  await expect(layer.getByLabel('Notiz', { exact: true })).toHaveAttribute('placeholder', 'Verschiedene');
+  await expect(layer.getByRole('button', { name: 'Speichern' })).toBeDisabled();
+  await layer.getByRole('button', { name: 'Notiz löschen' }).click();
+  await expect(layer.getByRole('button', { name: 'Speichern' })).toBeEnabled();
+  await layer.getByRole('button', { name: 'Speichern' }).click();
+  await expect(layer).toBeHidden();
+  await expect(rows.filter({ has: page.getByRole('img', { name: 'Nachverfolgen' }) })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(rows.filter({ has: page.getByRole('img', { name: 'Nachverfolgen' }) })).toHaveCount(1);
+  await expect(rows.nth(3)).toContainText('Quittung');
 });

@@ -74,9 +74,10 @@ export interface FollowUpEntry extends Base {
 
 /**
  * "Geprüft" (Vincent, 2026-12-08): the user checked this transaction's category by hand, always as its own step, never by
- * a rule or together with "Manuell". It holds for the category it was given with: when the category changes, the check
- * rests (shown pale) and holds again if the category comes back. A follow-up line with a note written after it takes it
- * back (merge.ts); "Erledigt" doesn't bring it back. Renaming, moving and merging a category carry it along.
+ * a rule or together with "Manuell". It holds only for the category it was given with: a step that changes the category
+ * writes a line taking it back (Vincent, 2026-12-12: it stays gone; checked.ts checkRepairs), and a check with another
+ * category than the transaction's counts as not checked. A follow-up line with a note written after it takes it back
+ * (merge.ts); closing it (done) doesn't bring it back. Renaming, moving and merging a category carry it along.
  */
 export interface CheckEntry extends Base {
   type: 'check';
@@ -134,7 +135,8 @@ export interface CategoryNoteEntry extends Base {
 
 /**
  * A category's number on its level (Vincent, 2026-12-08: fixed, set automatically for a new category, changed only by
- * hand in "Name & Nummer ändern"): its full number is its parent's, a dot and n ("1.2"). The newest one per category (by key) wins;
+ * hand; since 2026-12-11 never shown, only the order on its level, changed by dragging in Auswertung): its full number is its
+ * parent's, a dot and n ("1.2"). The newest one per category (by key) wins;
  * n null takes it away (the category was renamed).
  */
 export interface CategoryNumberEntry extends Base {

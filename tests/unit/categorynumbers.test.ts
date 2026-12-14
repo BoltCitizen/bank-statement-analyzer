@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { categoryNumbers } from '../../src/lib/catsearch';
-import { dropNumbers, levelOf, numberRepairs, numbersAfterDrop, numbersOf } from '../../src/lib/categorynumbers';
+import { dropNumbers, levelOf, numberRepairs, numbersOf } from '../../src/lib/categorynumbers';
 import { DataFolder } from '../../src/lib/folder';
 import { MemoryStore } from '../../src/lib/store/memory';
 import { categoryKey } from '../../src/lib/names';
@@ -261,15 +261,5 @@ describe('dragging a category in Auswertung (Vincent, 2026-12-08: the levels it 
   it('closes gaps that were there, also typed ones', () => {
     const gaps = new Map([['A', '1'], ['B', '3'], ['C', '9']]);
     expect(obj(dropNumbers(gaps, 'C', { parent: '', after: 'B' }))).toEqual({ B: 2, C: 3 });
-  });
-
-  it('the live numbers: a node takes its sub-categories along, the others follow their parents', () => {
-    const after = numbersAfterDrop(nrs, W, { parent: '', after: 'Ausgaben' });
-    expect(after.get(W)).toBe('2');
-    expect(after.get(`${W} · Miete`)).toBe('2.1');
-    expect(after.get('Einnahmen')).toBe('3');
-    expect(after.get('Ausgaben · Mobilität')).toBe('1.1');
-    expect(after.get(`${F} · Sport`)).toBe('1.2.1');
-    expect(after.has('Ausgaben')).toBe(false);
   });
 });

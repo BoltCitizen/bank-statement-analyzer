@@ -26,7 +26,7 @@
     <div class="btns">
       <button class="btn" disabled={app.busy} aria-keyshortcuts={KEY.importCsv} onclick={() => input.click()}><Mn text="CSV importieren" k={KEY.importCsv} /></button>
       <!-- In selection mode V belongs to the bar's "Virtuell" (like "Überspringen" in Kategorisieren). -->
-      <button class="btn" disabled={app.busy} aria-keyshortcuts={sel ? undefined : KEY.virtual} onclick={() => (app.editingVirtual = '')}><Icon name="add" /><Mn text="Virtuell" k={sel ? '' : KEY.virtual} /></button>
+      <button class="btn" disabled={app.busy} aria-keyshortcuts={sel ? undefined : KEY.virtual} onclick={() => app.newVirtual()}><Icon name="add" /><Mn text="Virtuell" k={sel ? '' : KEY.virtual} /></button>
     </div>
     <!-- The result has its place from the start, so nothing jumps: on the PC right beside the buttons, on the phone on its
          own line below them (Vincent, 2026-12-11). -->

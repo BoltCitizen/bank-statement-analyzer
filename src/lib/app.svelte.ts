@@ -4,11 +4,10 @@ import type { FileStore } from './store/types';
 import { getLocal, setLocal } from './local';
 import { previewImport, resolveOpen, type ImportPreview } from './importer';
 import { FormatError } from './dkb/statement';
-import { virtualTransactions, type Transaction } from './transactions';
+import type { Transaction } from './transactions';
 import type { TxState } from './log/merge';
 import type { NewEntry } from './log/types';
 import { CATEGORY_SEP, canonicalCategory, categoryKey, joinCategory, normalizeName, parentOf } from './names';
-import { looksLikeNumber } from './catsearch';
 import { dropNumbers, knownCategoriesOf, levelOf, newCategoryNumbers, numbersOf, type Place } from './categorynumbers';
 import { vorgangLevel, type Vorgang } from './vorgang';
 import { mergePlan, within } from './catmerge';
@@ -17,7 +16,8 @@ import { planMigration, type MigrationPlan } from './migration';
 import { followUpEdits } from './followups';
 import { CSV_FOLDER_ERROR, findCsv } from './store/csvguard';
 import type { RuleEntry } from './log/types';
-import { compileRules, effectiveCategories, type CompiledRule, type Effective } from './rules/apply';
+import { compileRules, type CompiledRule, type Effective } from './rules/apply';
+import { effectiveOf, transactionsOf } from './rules/followup';
 import { findCleanups, type CleanupInput, type Finding } from './rules/cleanup';
 import { manualCovered, type Covered } from './rules/covered';
 import { exclusionKey, suggestRules, type RuleSuggestion } from './suggest';
@@ -151,11 +151,16 @@ export class App {
   ruleDraft = $state.raw<{ when: string; category: string; comment?: string; ids?: string[] } | null>(null);
   /** Virtual transaction in the form: an id, or "" for a new one. */
   editingVirtual = $state<string | null>(null);
+  /**
+   * Where a new virtual transaction comes from (newVirtual): the category screen gives its category, or, for a level
+   * that can't be chosen itself, the level "Kategorie wählen" opens at (Vincent, 2026-12-11).
+   */
+  virtualFrom = $state.raw<{ category?: string; level?: string[] } | null>(null);
   /** Open follow-ups and their due dates (snapshots). */
   followUps = $state.raw<Map<string, string>>(new Map());
   followUpDue = $state.raw<Map<string, string>>(new Map());
-  /** "Geprüft" per checked transaction: yes, or rests when its category changed since (checked.ts); the rest are not. */
-  checkStates = $state.raw<Map<string, 'yes' | 'rests'>>(new Map());
+  /** "Geprüft": the transactions checked with the category they have now (checked.ts); the rest are not. */
+  checked = $state.raw<Set<string>>(new Set());
   /**
    * "Geprüft" taps not written yet, shown at once: a tap has to be quick (Vincent, 2026-12-08: "dass man einfach einmal
    * anklickt"), so taps don't wait for each other; their steps are written one after another (DataFolder.record).
@@ -211,7 +216,7 @@ export class App {
     if (!this.effective.get(tx)?.category) return 'uncategorized';
     const pending = this.pendingChecks.get(tx);
     if (pending !== undefined) return pending ? 'yes' : 'no';
-    return this.checkStates.get(tx) ?? 'no';
+    return this.checked.has(tx) ? 'yes' : 'no';
   }
 
   /** The column "Regel" (Vincent, 2026-12-07): the rule that gave the category, "Manuell" (which wins over any rule), or "". */
@@ -242,7 +247,7 @@ export class App {
   confirmingClose = $state<string | null>(null);
   /** The category screens statOpen was opened from (openStatFrom), the last one on top: closing returns there. */
   statBack = $state.raw<string[]>([]);
-  /** "Name & Nummer ändern": the category whose Name and number are being changed (from its screen in Auswertung). */
+  /** "Name ändern": the category whose Name is being changed (from its screen in Auswertung). */
   renamingCategory = $state<string | null>(null);
   /** "Verschieben": the category being put under another parent (from its screen in Auswertung). */
   movingCategory = $state<string | null>(null);
@@ -405,9 +410,8 @@ export class App {
   private sync(): void {
     this.canUndo = this.folder?.canUndo ?? false;
     const st = this.folder?.state;
-    this.transactions = st
-      ? [...st.transactions.values(), ...virtualTransactions(st.virtual.values())].sort((a, b) => (a.date === b.date ? b.amountCents - a.amountCents : a.date < b.date ? 1 : -1))
-      : [];
+    // Shared with the step that wrote this state (rules/followup.ts): its categories are worked out once.
+    this.transactions = st ? transactionsOf(st) : [];
     this.imported = st ? st.imported : [];
     this.categories = st ? new Map(st.tx) : new Map();
     this.followUps = st ? new Map(st.followUps) : new Map();
@@ -420,7 +424,7 @@ export class App {
     this.groupSettings = st?.groupSettings ?? DEFAULT_GROUP_SETTINGS;
     if (this.groupSettings.mode !== this.storedMode) this.groupMode = this.storedMode = this.groupSettings.mode;
     this.cpi = mergeCpi(st?.cpi ?? []);
-    this.effective = st ? effectiveCategories(this.transactions, st.tx, this.rules, { comments: st.comments, followUps: st.followUps }) : new Map();
+    this.effective = st ? effectiveOf(st) : new Map();
     // Only the rule's Kommentar: its Name has the column "Regel" (Vincent, 2026-12-08: "Regel: HVV" stood in both).
     const ruleComment = new Map(this.rules.map((r) => [r.entry.rule, r.entry.note]));
     this.ruleNames = new Map(this.rules.map((r) => [r.entry.rule, r.entry.comment || whenLabel(r.entry.when)]));
@@ -446,12 +450,9 @@ export class App {
     this.knownCategories = st ? knownCategoriesOf(st) : [];
     this.categoryNumbers = st ? numbersOf(st, this.knownCategories) : new Map();
     this.vorgaenge = st ? new Map(st.vorgaenge) : new Map();
-    const checks = new Map<string, 'yes' | 'rests'>();
-    for (const [tx, with_] of st?.checks ?? []) {
-      const s = checkStateOf(with_, this.effective.get(tx)?.category ?? null, false);
-      if (s === 'yes' || s === 'rests') checks.set(tx, s);
-    }
-    this.checkStates = checks;
+    const checked = new Set<string>();
+    for (const [tx, with_] of st?.checks ?? []) if (checkStateOf(with_, this.effective.get(tx)?.category ?? null, false) === 'yes') checked.add(tx);
+    this.checked = checked;
   }
 
   /**
@@ -584,7 +585,7 @@ export class App {
    * Nachverfolgen note (Vincent, 2026-12-07: both must be possible before the transactions leave Kategorisieren).
    * The Kommentar goes to all of them, an empty one takes theirs away (Vincent, 2026-12-09); undefined leaves each its
    * own (the "Manuell" dialog when theirs differ and the field wasn't edited). "Ohne" takes it away with the category.
-   * The Nachverfolgen likewise: a text goes to all, empty closes theirs like "Erledigt" (Vincent, 2026-12-09: "dann kann
+   * The Nachverfolgen likewise: a text goes to all, empty closes theirs (Vincent, 2026-12-09: "dann kann
    * das Follow-up weg"), undefined leaves each its own (followUpEdits). One undoable step; closes the picker and ends the selection. With vorgang the category, new from "Neuer Vorgang" in
    * "Kategorie wählen", becomes an open Vorgang in the same step (Vincent, 2026-12-09).
    */
@@ -781,47 +782,36 @@ export class App {
     });
   }
 
-  /** One follow-up note for several transactions (a date already set is kept): one undoable step; closes the layer and ends the selection. */
+  /**
+   * The "Nachverfolgen" dialog's Speichern: one note for several transactions (a date already set is kept); an empty
+   * note closes the open ones among them, as an emptied Nachverfolgen field does in "Manuell" (followUpEdits). One
+   * undoable step; closes the layer and ends the selection.
+   */
   async setFollowUpMany(ids: string[], note: string): Promise<void> {
     await this.guard(async () => {
       const st = this.folder!.state;
-      const clean = note.trim();
       this.followingUp = null;
       this.selection = null;
-      if (!clean) return;
-      const entries = followUpEdits(st, ids, clean);
+      const entries = followUpEdits(st, ids, note);
       if (!entries.length) return;
       await this.folder!.record(entries);
-      await this.saved();
-    });
-  }
-
-  /** "Erledigt" for several: every open follow-up among them is closed in one step. */
-  async doneFollowUpMany(ids: string[]): Promise<void> {
-    await this.guard(async () => {
-      const st = this.folder!.state;
-      this.followingUp = null;
-      this.selection = null;
-      const entries = followUpEdits(st, ids, '');
-      if (!entries.length) return;
-      await this.folder!.record(entries);
-      await this.saved();
-    });
-  }
-
-  /** "Erledigt": the follow-up is no longer shown. */
-  async doneFollowUp(tx: string): Promise<void> {
-    await this.guard(async () => {
-      const st = this.folder!.state;
-      const note = st.followUps.get(tx);
-      if (note === undefined) return;
-      await this.folder!.record([{ type: 'followup', tx, note, due: st.followUpDue.get(tx) ?? null, done: true }]);
       await this.saved();
     });
   }
 
   /** Saves a transaction entered by hand (vid "" = new). */
-  async saveVirtual(v: { vid: string; date: string; cents: number; party: string; purpose: string; comment: string }): Promise<void> {
+  /** "+ Virtuell": the form for a new virtual transaction, from Start or from a category's screen (virtualFrom). */
+  newVirtual(from: { category?: string; level?: string[] } | null = null): void {
+    this.virtualFrom = from;
+    this.editingVirtual = '';
+  }
+
+  /**
+   * Saves the form "Virtuell": the transaction and, in the same step, its manual category (Vincent, 2026-12-11: the
+   * field "Kategorie" in the form, also when changing one). category undefined or null: none (an existing manual one
+   * goes, with its Kommentar, as with "Löschen" in "Manuell"); with vorgang it is new from "Neuer Vorgang".
+   */
+  async saveVirtual(v: { vid: string; date: string; cents: number; party: string; purpose: string; comment: string; category?: string | null; vorgang?: boolean }): Promise<void> {
     await this.guard(async () => {
       const f = this.folder!;
       const [y, m, d] = v.date.split('-');
@@ -832,12 +822,22 @@ export class App {
         'Betrag (€)': amount,
         [v.cents < 0 ? 'Zahlungsempfänger*in' : 'Zahlungspflichtige*r']: v.party.trim(),
       };
+      const name = v.category ? canonicalCategory(v.category, this.knownCategories) || null : null;
       const cur = v.vid ? f.state.virtual.get(v.vid) : undefined;
       this.editingVirtual = null;
+      this.virtualFrom = null;
+      // The virtual line comes first: a new one's id is the seq it is written with.
       const vid = cur ? cur.vid : `v_${f.device}_${f.ownSeq + 1}`;
       const next = { type: 'virtual' as const, vid, cells, comment: v.comment.trim() };
-      if (cur && JSON.stringify(cur.cells) === JSON.stringify(cells) && cur.comment === next.comment && !cur.expected) return;
-      await f.record([next]);
+      const entries: NewEntry[] = [];
+      if (!cur || JSON.stringify(cur.cells) !== JSON.stringify(cells) || cur.comment !== next.comment || cur.expected) entries.push(next);
+      const was = cur ? f.state.tx.get(vid) : undefined;
+      if ((was?.category ?? null) !== name || was?.conflict) {
+        if (name || was?.category) entries.push({ type: 'categorize', tx: vid, category: name, prev: was?.by ?? null });
+      }
+      if (v.vorgang && name) entries.push(...this.newVorgang(name));
+      if (!entries.length) return; // no change, no step
+      await f.record(entries);
       await this.saved();
     });
   }
@@ -1221,14 +1221,14 @@ export class App {
   }
 
   /**
-   * Why a category can't get this Name, or null. A Name is one level (no "·" or ">"), never a number (those choose a
-   * category, "1.2") and not the Name of another category on the same level; only its spelling may change ("Bve" → "BVE").
+   * Why a category can't get this Name, or null. A Name is one level (no "·" or ">") and not the Name of another
+   * category on the same level; only its spelling may change ("Bve" → "BVE"). It may start with a digit ("2026 Urlaub"):
+   * categories have no numbers to type since 2026-12-11.
    */
   renameProblem(path: string, name: string): string | null {
     const clean = normalizeName(name);
     if (!clean) return 'Name fehlt.';
     if (/[·>]/.test(clean)) return 'Nur der Name dieser Ebene, ohne „·“ und „>“.';
-    if (looksLikeNumber(clean)) return 'Ein Name beginnt nicht mit einer Nummer wie „1.2“.';
     return this.takenProblem(path, joinCategory(parentOf(path), clean));
   }
 
@@ -1238,15 +1238,9 @@ export class App {
     return null;
   }
 
-  /** A category's own number on its level (the last part of "1.2"). */
+  /** A category's place on its level (the last part of "1.2"; never shown, Vincent 2026-12-11). */
   localNumber(path: string): number {
     return Number(this.categoryNumbers.get(path)?.split('.').at(-1) ?? 0);
-  }
-
-  /** The category on the same level that has this number now, if another one has it. */
-  numberHolder(path: string, n: number): string | null {
-    for (const c of this.childrenOf(parentOf(path))) if (c !== path && this.localNumber(c) === n) return c;
-    return null;
   }
 
   /** The categories one level below parent ('' = the top level), from the numbered ones. */
@@ -1263,17 +1257,6 @@ export class App {
     return n;
   }
 
-  /**
-   * Why a category can't get this number on its level, or null: a whole number from 1 to the number of categories there
-   * (another one's number is swapped; a level has no gaps, so a higher one would only make it the last).
-   */
-  numberProblem(path: string, text: string): string | null {
-    const max = this.childrenOf(parentOf(path)).length;
-    const n = /^\s*\d{1,4}\s*$/.test(text) ? Number(text) : 0;
-    if (n >= 1 && n <= max) return null;
-    return max > 1 ? `Die Nummer ist eine ganze Zahl von 1 bis ${max}.` : 'Auf dieser Ebene gibt es nur die Nummer 1.';
-  }
-
   /** Why a category can't go below parent ('' = the top level), or null: not into itself, not onto a taken name. */
   moveProblem(path: string, parent: string): string | null {
     if (parent === path || parent.startsWith(path + CATEGORY_SEP)) return 'Eine Kategorie kann nicht unter sich selbst liegen.';
@@ -1282,16 +1265,15 @@ export class App {
   }
 
   /**
-   * The lines that give a category a new path and number (Vincent, 2026-12-08: names keep case and spaces; numbers are
+   * The lines that give a category a new path and place (Vincent, 2026-12-08: names keep case and spaces; the order is
    * fixed; categories can be renamed and moved). Everything that names it or a sub-category moves along: manual
-   * categorizations (with their Kommentar), rules, notes and numbers (the sub-categories keep theirs). A number another
-   * category on the new level has is swapped: that one gets the old number. A category exists only through its uses,
-   * so nothing else is stored. New levels above it get their numbers when the step is written (DataFolder.write).
+   * categorizations (with their Kommentar), rules, notes and places (the numbers, never shown; the sub-categories keep
+   * theirs). A category exists only through its uses, so nothing else is stored. New levels above it get their places
+   * when the step is written (DataFolder.write).
    */
   private relocation(path: string, next: string, number: number): NewEntry[] {
     const f = this.folder!;
     const old = this.localNumber(path);
-    const holder = parentOf(next) === parentOf(path) && number !== old ? this.numberHolder(path, number) : null;
     const inside = (c: string | null | undefined) => !!c && (c === path || c.startsWith(path + CATEGORY_SEP));
     const moved = (c: string): string => next + c.slice(path.length);
     const entries: NewEntry[] = [];
@@ -1320,7 +1302,6 @@ export class App {
       for (const c of nodes) entries.push({ type: 'categoryNumber', category: c, n: null });
       for (const c of nodes) entries.push({ type: 'categoryNumber', category: moved(c), n: c === path ? number : this.localNumber(c) });
     } else if (number !== old) entries.push({ type: 'categoryNumber', category: path, n: number });
-    if (holder) entries.push({ type: 'categoryNumber', category: holder, n: old });
     return entries;
   }
 
@@ -1338,15 +1319,15 @@ export class App {
     });
   }
 
-  /** "Name & Nummer ändern" of a category: a new Name on its level and its number there (see relocation). */
-  async renameCategory(path: string, name: string, number: number = this.localNumber(path)): Promise<void> {
-    if (this.renameProblem(path, name) || this.numberProblem(path, String(number))) return;
-    await this.relocate(path, joinCategory(parentOf(path), normalizeName(name)), number);
+  /** "Name ändern" of a category: a new Name on its level; it keeps its place there (see relocation). */
+  async renameCategory(path: string, name: string): Promise<void> {
+    if (this.renameProblem(path, name)) return;
+    await this.relocate(path, joinCategory(parentOf(path), normalizeName(name)), this.localNumber(path));
   }
 
   /**
    * "Verschieben" of a category (Vincent, 2026-12-08: rebuilding the category tree): below another parent ('' = the
-   * top level), with its sub-categories. It keeps its Name and gets the lowest free number there (see relocation).
+   * top level), with its sub-categories. It keeps its Name and comes last there (the lowest free place; see relocation).
    */
   async moveCategory(path: string, parent: string): Promise<void> {
     if (this.moveProblem(path, parent) || parent === parentOf(path)) return;
@@ -1434,18 +1415,6 @@ export class App {
     return [...plan.paths].filter(([c]) => c !== path).map(([from, to]) => ({ from, to, into: plan.into.has(from) }));
   }
 
-  /** The full number a category will have after "Zusammenführen" (its own number from the plan, the rest from now). */
-  mergedNumber(path: string, target: string, next: string): string {
-    const into = this.existingCategory(target);
-    if (!into) return '';
-    const { plan } = this.mergeMap(path, into);
-    const parts = next.split(CATEGORY_SEP);
-    return parts.map((_, i) => {
-      const level = parts.slice(0, i + 1).join(CATEGORY_SEP);
-      return plan.numbers.get(level) ?? this.localNumber(level);
-    }).join('.');
-  }
-
   /**
    * "Zusammenführen" of a category (Vincent, 2026-12-08: "Geschenke" into "Mischwaren"): everything of it and its
    * sub-categories goes into target, as one step for "Rückgängig" (see mergeEntries). The category's screen follows
@@ -1498,27 +1467,6 @@ export class App {
     });
   }
 
-  /**
-   * The full number a category gets below parent ("3.1"): its parent's number, also of a parent the move creates
-   * (the number the step will give it), and the lowest free number there.
-   */
-  movedNumber(path: string, parent: string): string {
-    const n = this.freeNumber(parent);
-    if (!parent) return String(n);
-    const known = this.categoryNumbers.get(parent);
-    if (known) return `${known}.${n}`;
-    const f = this.folder;
-    if (!f) return '';
-    const next = joinCategory(parent, path.split(CATEGORY_SEP).at(-1)!);
-    const entries = this.relocation(path, next, n);
-    const given = new Map<string, number | null>();
-    for (const e of [...entries, ...newCategoryNumbers(f.state, entries)]) if (e.type === 'categoryNumber') given.set(categoryKey(e.category), e.n);
-    const parts = next.split(CATEGORY_SEP);
-    return parts.map((_, i) => {
-      const level = parts.slice(0, i + 1).join(CATEGORY_SEP);
-      return given.get(categoryKey(level)) ?? this.localNumber(level);
-    }).join('.');
-  }
 
   /**
    * Moves rules as one block before or after another one (Vincent, 2026-12-08: the grip in Regeln, dragged or with

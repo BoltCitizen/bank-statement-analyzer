@@ -187,6 +187,7 @@ test('"Virtuell" lists the selected ones entered by hand: Ändern for one, Lösc
   const form = page.getByRole('dialog', { name: 'Neuer virtueller Umsatz' });
   await form.getByLabel('Betrag in €').fill('5');
   await form.getByLabel('Verwendungszweck').fill('Bargeld Kiosk');
+  await form.getByLabel('Datum').fill('01.06.2026'); // empty at first (Vincent, 2026-12-11)
   await form.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByTestId('tx')).toHaveCount(6);
   const rows = page.getByTestId('tx');
