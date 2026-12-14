@@ -1,6 +1,7 @@
 /**
  * Fixed category numbers (Vincent, 2026-12-08): a new category gets the next number on its level when it is first
- * saved, and keeps its place; only "Name & Nummer ändern", "Verschieben" and dragging in Auswertung change it.
+ * saved, and keeps its place; only "Verschieben" and dragging in Auswertung change it. Since 2026-12-11 the numbers are
+ * never shown (Vincent: "Die Zahlen bei den Kategorien sollen wieder ganz raus"); they only hold the categories' order.
  * Categories of the lines before numbers were stored keep the automatic numbers they showed then (catsearch.ts
  * legacyNumbers). A category exists only through its uses: when the last one goes (Manuell, a rule, "Kategorie
  * löschen", "Zusammenführen", "Verschieben"), the numbers after it on its level close up (Vincent, 2026-12-08: "6 hätte
@@ -70,7 +71,7 @@ export function lastNumbers(entries: readonly NewEntry[]): NewEntry[] {
 /**
  * Number lines for the categories a step starts to use (DataFolder.write adds them to the step): every level of a
  * category the step names that has no fixed number yet gets the number it shows, which for a new one is the next
- * number on its level. Levels the step numbers itself ("Name & Nummer ändern") are left to it.
+ * number on its level. Levels the step numbers itself (a rename, "Verschieben", dragging) are left to it.
  */
 export function newCategoryNumbers(st: State, entries: readonly NewEntry[]): NewEntry[] {
   const named = new Set<string>();
@@ -122,11 +123,6 @@ export function levelOf(numbers: ReadonlyMap<string, string>, parent: string): s
     .sort((a, b) => local(numbers, a) - local(numbers, b));
 }
 
-/** A category's path after it (or one of its parents) went from path to next. */
-function movedPath(c: string, path: string, next: string): string {
-  return c === path || c.startsWith(path + CATEGORY_SEP) ? next + c.slice(path.length) : c;
-}
-
 /**
  * The own numbers a drop gives (Vincent, 2026-12-08: dragging a category in Auswertung renumbers every level it leaves
  * or enters 1, 2, 3 … in its order, without gaps; his choice over moving only the ones in between). The dropped one
@@ -147,30 +143,6 @@ export function dropNumbers(numbers: ReadonlyMap<string, string>, path: string, 
       .forEach((c, i) => {
         if (local(numbers, c) !== i + 1) out.set(c, i + 1);
       });
-  }
-  return out;
-}
-
-/**
- * The full numbers a drop would change, by the categories' paths now ("1.1.3" → "1.3.2"): the live numbers while a
- * category is dragged. Sub-categories follow their parent.
- */
-export function numbersAfterDrop(numbers: ReadonlyMap<string, string>, path: string, place: Place): Map<string, string> {
-  const next = joinCategory(place.parent, path.split(CATEGORY_SEP).at(-1)!);
-  const changes = dropNumbers(numbers, path, place);
-  const own = new Map<string, number>();
-  for (const c of numbers.keys()) {
-    const p = movedPath(c, path, next);
-    own.set(p, changes.get(p) ?? local(numbers, c));
-  }
-  const full = (p: string): string => {
-    const up = parentOf(p);
-    return (up ? `${full(up)}.` : '') + own.get(p);
-  };
-  const out = new Map<string, string>();
-  for (const [c, nr] of numbers) {
-    const nf = full(movedPath(c, path, next));
-    if (nf !== nr) out.set(c, nf);
   }
   return out;
 }

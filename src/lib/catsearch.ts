@@ -265,7 +265,7 @@ export function keptNumbers(fixed: FixedNumbers): Map<string, number | null> {
 
 /**
  * Number of every category and every level above one ("1", "1.2"; Vincent, 2026-12-08: "Zahlen kürzel für schnellere
- * Eingabe"). Numbers are fixed (Vincent, 2026-12-08): each level has its own place among its siblings, stored with the
+ * Eingabe"; never shown since 2026-12-11, they only hold the order). Numbers are fixed (Vincent, 2026-12-08): each level has its own place among its siblings, stored with the
  * category (a log line "categoryNumber"), or, for categories of the older lines, the automatic number they had then.
  * Every level is numbered 1, 2, 3 … in that order, without gaps (Vincent, 2026-12-08: a category no longer in use
  * leaves no gap, "6 hätte zur 5 werden sollen"); DataFolder.write stores the numbers as shown (categorynumbers.ts).
@@ -299,35 +299,4 @@ export function compareNumbers(a: string, b: string): number {
   const y = b.split('.').map(Number);
   for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i]! - y[i]!;
   return x.length - y.length;
-}
-
-/** Text that starts with a number: "1.2", "1.2.", "1.2 Strom", "1.2 > Strom" (a new category below 1.2). */
-const NUMBER_QUERY = /^\s*(\d+(?:\.\d+)*)\.?(?:(?:\s*[>·]\s*|\s+)(.*))?$/u;
-
-/** Whether a name would be read as a number (so it can't be one: "2026", "1.2 Strom"). */
-export function looksLikeNumber(name: string): boolean {
-  return NUMBER_QUERY.test(name);
-}
-
-/**
- * A typed number: the category it names (null = no category has it) and the text after it ("" = only the number).
- * Null when the text does not start with a number.
- */
-export function numberQuery(text: string, numbers: ReadonlyMap<string, string>): { nr: string; path: string | null; rest: string } | null {
-  const m = NUMBER_QUERY.exec(text);
-  if (!m) return null;
-  const nr = m[1]!;
-  let path: string | null = null;
-  for (const [p, n] of numbers) if (n === nr) path = p;
-  return { nr, path, rest: (m[2] ?? '').trim() };
-}
-
-/** The known categories with this number or below it ("" = all), in the order of their numbers. */
-export function numberMatches(nr: string, numbers: ReadonlyMap<string, string>, known: readonly string[]): string[] {
-  return known
-    .filter((c) => {
-      const n = numbers.get(c);
-      return n !== undefined && (!nr || n === nr || n.startsWith(nr + '.'));
-    })
-    .sort((a, b) => compareNumbers(numbers.get(a)!, numbers.get(b)!));
 }

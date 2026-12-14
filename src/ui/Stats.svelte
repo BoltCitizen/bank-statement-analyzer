@@ -21,7 +21,7 @@
   import CategoryName from './CategoryName.svelte';
   import { formatCents, formatPercent } from '../lib/format';
   import { TreeReorder, type TreeRow } from './reorder.svelte';
-  import { levelOf, numbersAfterDrop, type Place } from '../lib/categorynumbers';
+  import { levelOf, type Place } from '../lib/categorynumbers';
   import { CATEGORY_SEP, joinCategory } from '../lib/names';
   let { app }: { app: App } = $props();
 
@@ -180,21 +180,6 @@
   const canCollapse = $derived(!sorting && !flat && nodes.some((n) => expanded.has(n)));
   const expandAll = () => (expanded = new Set([...expanded, ...nodes]));
   const collapseAll = () => (expanded = new Set());
-  // The numbers stand in a column of their own, as wide as the longest one at that depth in the whole tree, so the
-  // names line up (Vincent, 2026-12-08) and do not move when a category opens.
-  const nrWidth = $derived.by(() => {
-    const w: number[] = [];
-    const walk = (rows: StatRow[]) => {
-      for (const r of rows) {
-        const n = r.rest ? undefined : app.categoryNumbers.get(r.path);
-        if (n) w[r.depth] = Math.max(w[r.depth] ?? 0, n.length);
-        walk(r.children);
-      }
-    };
-    if (flat) for (const r of vorgangRows) w[r.depth] = Math.max(w[r.depth] ?? 0, ...vorgangRows.map((v) => app.categoryNumbers.get(v.path)?.length ?? 0));
-    else walk(stats.rows);
-    return w;
-  });
   const measureLabel = $derived(MEASURES.find(([m]) => m === measure)![1]);
   function shown(r: StatRow, parent: StatRow | null): string {
     const v = measureValue(r, parent, flat ? whole : stats, measure);
@@ -250,8 +235,7 @@
   $effect(() => () => ((app.statOpen = null), (app.statBack = []), (app.periodOpen = false), app.sorting === 'categories' && (app.sorting = null)));
 
   // Dragging a category by its grip (Vincent, 2026-12-08: "per Drag and Drop verschieben", on the phone too), in the
-  // mode "Reihenfolge": on its level or into another branch; the levels it touches are numbered without gaps
-  // (app.dropCategory).
+  // mode "Reihenfolge": on its level or into another branch (app.dropCategory); the dashed slot shows where it goes.
   let treeEl = $state<HTMLElement>();
   const rowsByKey = $derived(new Map(visible.map(({ r }) => [rowKey(r), r])));
   /** A row's category (null for "Ohne Kategorie" and "Ohne Unterkategorie", which can't be dragged). */
@@ -285,8 +269,6 @@
     void visible;
     reorder.settle();
   });
-  /** While dragging: the numbers the drop would give, shown in their rows. */
-  const preview = $derived(reorder.dragging && reorder.target && !reorder.target.problem ? numbersAfterDrop(app.categoryNumbers, reorder.dragging, reorder.target.place) : null);
   function moveOf(key: string): string | null {
     const y = reorder.shift(key);
     const x = reorder.moving.has(key) ? (reorder.target?.indent ?? 0) : 0;
@@ -421,7 +403,7 @@
               <span class="twist"></span>
             {/if}
             <button class="open" aria-haspopup="dialog" onclick={() => ((app.statBack = []), (app.statOpen = rowKey(r)))}>
-              <span class="name" class:numbered={!!nrWidth[r.depth]} style:--nr-w={nrWidth[r.depth] ? `${nrWidth[r.depth]}ch` : undefined}>{#if nrWidth[r.depth]}<span class="nr" class:changed={!!preview?.has(r.path)} data-testid="stat-nr">{r.rest ? '' : (preview?.get(r.path) ?? app.categoryNumbers.get(r.path) ?? '')}</span>{/if}{#if flat}<span class="lines" title={r.path}><span><CategoryName {app} path={r.path} name={r.name} /></span><span class="last" data-testid="stat-last">Letzte Buchung {lastOf(r)?.split('-').reverse().join('.') ?? '–'}</span></span>{:else}<span><CategoryName {app} path={r.path} name={r.name} mark={r.hidden} /></span>{/if}</span>
+              <span class="name">{#if flat}<span class="lines" title={r.path}><span><CategoryName {app} path={r.path} name={r.name} /></span><span class="last" data-testid="stat-last">Letzte Buchung {lastOf(r)?.split('-').reverse().join('.') ?? '–'}</span></span>{:else}<span><CategoryName {app} path={r.path} name={r.name} mark={r.hidden} /></span>{/if}</span>
               <span class="num amount" class:income={r.cents > 0} data-testid="stat-value">{shown(r, parent)}</span>
             </button>
           </div>
@@ -735,10 +717,6 @@
   li.slot.bad {
     border-color: var(--md-error);
   }
-  .name .nr.changed {
-    color: var(--md-primary);
-    font-weight: 600;
-  }
   .cat {
     display: flex;
     align-items: center;
@@ -789,13 +767,6 @@
     grid-template-columns: minmax(0, 1fr);
     column-gap: 8px;
     align-items: baseline;
-  }
-  .name.numbered {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-  .name .nr {
-    width: var(--nr-w);
-    font-weight: normal;
   }
   .amount {
     font-size: var(--text-amount);

@@ -46,6 +46,19 @@ describe('order', () => {
     // Without numbers: by the size of the total, as before.
     expect(computeStats(T, e, period('all', '2026-01-01'), '2026-12-31').rows[0]!.name).toBe('Ausgaben');
   });
+
+  it('shows only categories with bookings in the period, also when they have a number (Vincent, 2026-12-11)', () => {
+    const e = new Map<string, Effective>([['a', { category: 'Ausgaben · Wohnen' }]]);
+    const numbers = new Map([
+      ['Ausgaben', '1'],
+      ['Ausgaben · Bank', '1.1'],
+      ['Ausgaben · Wohnen', '1.2'],
+      ['Freizeit', '2'],
+    ]);
+    const s = computeStats(T, e, period('all', '2026-01-01'), '2026-12-31', undefined, numbers);
+    expect(s.rows.map((r) => r.name)).not.toContain('Freizeit');
+    expect(s.rows[0]!.children.map((r) => r.name)).toEqual(['Wohnen']);
+  });
 });
 
 describe('Letzte x', () => {

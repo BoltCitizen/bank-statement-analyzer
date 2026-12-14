@@ -91,7 +91,7 @@ test('a category\'s screen lists all its bookings; the box shows "Alle" and the 
   await expect(screen).toHaveCount(0);
 
   // Every category, not only a Vorgang (his choice A): its Oberkategorie too.
-  await rows.filter({ hasText: 'Gesundheit' }).first().getByRole('button', { name: /^1\.1\s*Gesundheit/ }).click();
+  await rows.filter({ hasText: 'Gesundheit' }).first().getByRole('button', { name: /^\s*Gesundheit/ }).click();
   const above = page.getByRole('dialog', { name: 'Gesundheit' });
   await expect(above.getByTestId('stat-tx')).toHaveCount(5);
   await expect(above.getByTestId('stat-count')).toHaveText('5');
