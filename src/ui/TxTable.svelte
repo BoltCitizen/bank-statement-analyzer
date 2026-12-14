@@ -35,6 +35,7 @@
     setSel,
     onopen = (id) => (app.picking = id),
     own = null,
+    scope = null,
     scroll = true,
   }: {
     app: App;
@@ -57,6 +58,12 @@
      */
     own?: { replaces: ColumnKey[]; columns: OwnColumn[] } | null;
     /**
+     * "Nur diese Regel" (Vincent, 2026-12-11), only in a rule's previews: they list everything its condition matches,
+     * and this chip, first in the head row, keeps to `ids`, what the rule decides at its place. The preview holds the
+     * state (on when it opens); the chip shows only when the condition matches others too.
+     */
+    scope?: { label: string; ids: ReadonlySet<string>; on: boolean; set: (on: boolean) => void } | null;
+    /**
      * On the PC the rows scroll inside the table, under its heads (default). false: the table is as long as its rows and
      * scrolls with its screen, for a box that holds more than this list (Bereinigen).
      */
@@ -67,15 +74,19 @@
   const list = $derived(testid);
   const filters = $derived(app.filtersOf(list));
   const active = $derived(activeFilters(view, filters));
+  // "Nur diese Regel": a rule preview's own ones, when others match too.
+  const scoped = $derived(scope ? all.filter((t) => scope.ids.has(t.id)) : all);
+  const scopeChip = $derived(!!scope && scoped.length !== all.length);
+  const base = $derived(scopeChip && scope!.on ? scoped : all);
   // "Nachverfolgen": only the list's transactions with a follow-up.
   let onlyFollowUp = $state(false);
-  const followUps = $derived(all.filter((t) => app.followUps.has(t.id)));
+  const followUps = $derived(base.filter((t) => app.followUps.has(t.id)));
   $effect(() => {
     if (!followUps.length) onlyFollowUp = false;
   });
   // A row checked or taken back while "Geprüft" filters goes at once (Vincent, 2026-12-11, his choice over keeping it
   // until the row is scrolled out or the view is left, knowing the rows below move up).
-  const rows = $derived(applyView(onlyFollowUp ? followUps : all, view, ctx, filters));
+  const rows = $derived(applyView(onlyFollowUp ? followUps : base, view, ctx, filters));
   // Long lists build their rows in steps (Vincent, 2026-12-08: 5300 transactions took 10 to 15 s to show): STEP at
   // once, the next STEP when a marker LOOKAHEAD rows before the end comes near the screen, and as many as a key needs.
   const STEP = 200;
@@ -447,8 +458,13 @@
   {#if setSel && rows.length}
     <SelectAll ids={rows.map((t) => t.id)} {sel} {setSel} />
   {/if}
-  {#if followUps.length || active.length}
+  {#if scopeChip || followUps.length || active.length}
     <div class="chips">
+      {#if scopeChip}
+        <button class="chip" class:selected={scope!.on} aria-pressed={scope!.on} data-testid="scope-chip" onclick={() => scope!.set(!scope!.on)}>
+          {scope!.label} · <span class="num">{scoped.length}</span>
+        </button>
+      {/if}
       {#if followUps.length}
         <button class="chip" class:selected={onlyFollowUp} aria-pressed={onlyFollowUp} onclick={() => (onlyFollowUp = !onlyFollowUp)}>
           Nachverfolgen · <span class="num">{followUps.length}</span>
