@@ -1,4 +1,7 @@
-/** Svelte action: calls onLong after a press of 500 ms without moving; a short tap stays a normal click. */
+/**
+ * Svelte action: calls onLong after a press of 500 ms without moving; a short tap stays a normal click. Only a finger
+ * or a pen: a mouse selects like a file explorer, where holding the button is just a click (Vincent, 2026-12-13).
+ */
 export function longpress(node: HTMLElement, onLong: () => void) {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let fired = false;
@@ -10,9 +13,10 @@ export function longpress(node: HTMLElement, onLong: () => void) {
   };
   const down = (e: PointerEvent) => {
     fired = false;
+    clear();
+    if (e.pointerType === 'mouse') return;
     x = e.clientX;
     y = e.clientY;
-    clear();
     timer = setTimeout(() => {
       fired = true;
       onLong();

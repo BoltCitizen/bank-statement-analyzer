@@ -53,19 +53,39 @@ async function letters(page: Page): Promise<string[]> {
 const unique = (keys: string[]) => expect(keys.length, keys.join(' ')).toBe(new Set(keys).size);
 
 test('arrows, Space and A select; K, a typed category, ↓ and Ctrl+Enter categorize; Ctrl+Z undoes', async ({ page }) => {
+  // Like a file explorer (Vincent, 2026-12-13): ↓ selects only the row it goes to, Shift the range, Ctrl only moves.
   const rows = page.getByTestId('tx');
-  await page.keyboard.press('ArrowDown');
+  const count = page.getByTestId('selected-count');
+  const pressed = () => rows.evaluateAll((els) => els.flatMap((e, i) => (e.querySelector('button.tx')?.getAttribute('aria-pressed') === 'true' ? [i] : [])));
+  await page.keyboard.press('ArrowDown'); // into the list: the focus only
   await expect(rows.nth(0).getByRole('button')).toBeFocused();
+  await expect(count).toHaveCount(0);
   await page.keyboard.press('ArrowDown');
   await expect(rows.nth(1).getByRole('button')).toBeFocused();
-  await page.keyboard.press('Space');
-  await expect(page.getByTestId('selected-count')).toHaveText('1');
-  await expect(page.getByRole('dialog')).toHaveCount(0); // Space selects, it doesn't open
+  await expect.poll(pressed).toEqual([1]);
+  await expect(page.getByRole('dialog')).toHaveCount(0); // it selects, it doesn't open
   await page.keyboard.press('Shift+ArrowDown');
-  await expect(page.getByTestId('selected-count')).toHaveText('2');
-  await expect(rows.nth(2).getByRole('button')).toHaveAttribute('aria-pressed', 'true');
-  await page.keyboard.press('Space'); // takes the focused row out again
-  await expect(page.getByTestId('selected-count')).toHaveText('1');
+  await page.keyboard.press('Shift+ArrowDown');
+  await expect.poll(pressed).toEqual([1, 2, 3]);
+  await page.keyboard.press('Shift+ArrowUp'); // the range from the anchor shrinks again
+  await expect.poll(pressed).toEqual([1, 2]);
+  await page.keyboard.press('Control+ArrowDown'); // only the focus
+  await page.keyboard.press('Control+ArrowDown');
+  await expect(rows.nth(4).getByRole('button')).toBeFocused();
+  await expect.poll(pressed).toEqual([1, 2]);
+  await page.keyboard.press('Control+Space'); // takes the focused row in
+  await expect.poll(pressed).toEqual([1, 2, 4]);
+  await page.keyboard.press('Control+Space'); // and out again
+  await expect.poll(pressed).toEqual([1, 2]);
+  await page.keyboard.press('Space'); // selects only the focused row
+  await expect.poll(pressed).toEqual([4]);
+  await page.keyboard.press('Home');
+  await expect.poll(pressed).toEqual([0]);
+  await page.keyboard.press('Shift+End');
+  await expect.poll(pressed).toEqual([0, 1, 2, 3, 4]);
+  await page.keyboard.press('ArrowUp');
+  await expect(rows.nth(3).getByRole('button')).toBeFocused();
+  await expect(count).toHaveText('1');
   unique(await letters(page));
   await page.keyboard.press('m');
   const dialog = page.getByRole('dialog', { name: /Manuell · 1/ });
@@ -75,7 +95,7 @@ test('arrows, Space and A select; K, a typed category, ↓ and Ctrl+Enter catego
   await expect(dialog.getByTestId('category-value')).toHaveText('Wohnen');
   await page.keyboard.press('Control+Enter');
   await expect(dialog).toBeHidden();
-  await expect(rows.nth(1)).toContainText('Wohnen');
+  await expect(rows.nth(3)).toContainText('Wohnen');
 
   // A selects the whole list; the category is found by typing and ↓.
   await page.keyboard.press('ArrowDown');
@@ -114,8 +134,7 @@ test('Enter that saves or closes from a field opens nothing behind it; fields ha
   const rows = page.getByTestId('tx');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Space');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Space');
+  await page.keyboard.press('Shift+ArrowDown');
   await page.keyboard.press('n');
   const form = page.getByRole('dialog', { name: /Nachverfolgen · 2/ });
   await expect(form.getByLabel('Notiz', { exact: true })).toBeFocused();

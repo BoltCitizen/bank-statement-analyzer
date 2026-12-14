@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { deviceLine, longPress, openWith, picker } from './helpers';
+import { deviceLine, longPress, mark, openRule, openWith, picker } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 const rule = (seq: number, id: string, when: string, category: string, pos: number) =>
@@ -141,11 +141,18 @@ test('every rule has its number; in "Reihenfolge" the grip drags it to another p
   await drag(page, 1, 1);
   await expect(rows).toHaveText([/Betrag < 0/, /Contract/, /VISA/]);
   // The opened rule shows its number.
-  await rows.nth(2).locator('button.rule').click();
+  await openRule(rows.nth(2).locator('button.rule'));
   await expect(page.getByRole('heading', { name: 'Regel 3', level: 1 })).toBeVisible();
   await page.getByRole('button', { name: 'Schließen' }).first().click();
-  // The back gesture ends the mode, like a selection.
+  // The back gesture ends the mode, like a selection. On the PC the double click left the rule selected (Vincent,
+  // 2026-12-13): that ends first.
   await expect(sort).toHaveAttribute('aria-pressed', 'true');
+  if (test.info().project.name !== 'phone') {
+    await expect(page.getByTestId('selected-count')).toHaveText('1');
+    await page.goBack();
+    await expect(page.getByTestId('selected-count')).toHaveCount(0);
+    await expect(sort).toHaveAttribute('aria-pressed', 'true');
+  }
   await page.goBack();
   await expect(sort).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('[data-grip]')).toHaveCount(0);
@@ -166,7 +173,7 @@ test('the grip moves with ↑/↓ and keeps the focus; a selected block moves to
   await expect(rows).toHaveText([/VISA/, /Contract/, /Betrag < 0/]);
   // Two selected ones go as one block.
   await longPress(page, rows.nth(0).locator('button.rule'));
-  await rows.nth(1).locator('button.rule').click();
+  await mark(rows.nth(1).locator('button.rule'));
   await expect(page.getByTestId('selected-count')).toHaveText('2');
   await rows.nth(1).getByRole('button', { name: /^Verschieben/ }).focus();
   await page.keyboard.press('ArrowDown');
@@ -209,7 +216,7 @@ test('the search finds rules by text or number; "Ohne Name" and "Namen vorschlag
 
 test('the editor suggests a Name for a saved rule; empty, the condition shows grey', async ({ page }) => {
   await start(page, three());
-  await page.getByTestId('rule').first().getByRole('button').first().click();
+  await openRule(page.getByTestId('rule').first().getByRole('button').first());
   const dialog = page.getByRole('dialog', { name: 'Regel 1' });
   const name = dialog.getByTestId('rule-name');
   await expect(name).toHaveValue('');
@@ -222,6 +229,8 @@ test('the editor suggests a Name for a saved rule; empty, the condition shows gr
   await dialog.getByRole('button', { name: 'Namen vorschlagen' }).click();
   await dialog.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByTestId('rule').first()).toContainText('Landlord');
+  // On the PC the double click left the rule selected (Vincent, 2026-12-13); Escape ends it.
+  if (test.info().project.name !== 'phone') await page.keyboard.press('Escape');
   // A new rule has no "Vorschlagen": its Name follows the suggestion already.
   await page.getByRole('button', { name: 'Neue Regel' }).click();
   await expect(page.getByRole('dialog', { name: 'Neue Regel' }).getByRole('button', { name: 'Namen vorschlagen' })).toHaveCount(0);
@@ -230,7 +239,7 @@ test('the editor suggests a Name for a saved rule; empty, the condition shows gr
 
 test('a tap opens a stored rule with its chips', async ({ page }) => {
   await start(page, rule(2, 'r_a', 'verwendungszweck contains ("Contract" OR "Miete") AND NOT betrag > 0', 'Wohnen', 0));
-  await page.getByTestId('rule').getByRole('button').first().click();
+  await openRule(page.getByTestId('rule').getByRole('button').first());
   const dialog = page.getByRole('dialog', { name: 'Regel' });
   await expect(dialog.getByTestId('cond-chip')).toHaveText(['Verwendungszweck enthält "Contract" oder "Miete"', 'Betrag > 0']);
   await expect(dialog.getByTestId('word')).toHaveText(['UND', 'NICHT']);
@@ -345,8 +354,30 @@ test('rules: after a long press selects, a long press on another rule marks the 
   await expect.poll(marked).toEqual([0, 1, 2]);
   await expect(page.getByRole('dialog', { name: /^Regel/ })).toHaveCount(0);
   if (info.project.name === 'phone') return;
-  // PC: Shift and click from the rule tapped last.
-  await cell(2).click(); // out again, the anchor
+  // PC (Vincent, 2026-12-13: "Ganz wie die Umsatzlisten"): a click selects only that rule, Shift+click the range from
+  // it, Ctrl+click one more; nothing opens.
+  await cell(1).click();
+  await expect.poll(marked).toEqual([1]);
   await cell(3).click({ modifiers: ['Shift'] });
+  await expect.poll(marked).toEqual([1, 2, 3]);
+  await cell(0).click({ modifiers: ['ControlOrMeta'] });
   await expect.poll(marked).toEqual([0, 1, 2, 3]);
+  await expect(page.getByRole('dialog', { name: /^Regel/ })).toHaveCount(0);
+  // The count and the trash stay usable while rules are selected.
+  await expect(rows.nth(0).getByTestId('rule-count')).toBeEnabled();
+  await expect(rows.nth(0).getByRole('button', { name: /^Regel löschen/ })).toBeEnabled();
+  // A double click opens the one rule its first click selected.
+  await cell(2).dblclick();
+  const editor = page.getByRole('dialog', { name: 'Regel 3' });
+  await expect(editor).toBeVisible();
+  await editor.getByRole('button', { name: 'Schließen' }).click();
+  await expect.poll(marked).toEqual([2]);
+  // The keys as in every list: ↓ selects only the next rule, Shift the range, Enter opens the focused one.
+  await cell(0).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(marked).toEqual([1]);
+  await page.keyboard.press('Shift+ArrowDown');
+  await expect.poll(marked).toEqual([1, 2]);
+  await page.keyboard.press('Enter');
+  await expect(editor).toBeVisible();
 });

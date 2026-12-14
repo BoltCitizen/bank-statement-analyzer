@@ -1,5 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
-import { deviceLine, longPress, openWith, touchHold } from './helpers';
+import { expect, test } from '@playwright/test';
+import { deviceLine, longPress, openWith } from './helpers';
 
 /*
  * "Nie gruppieren" and "Nie vorschlagen" as pages of their own under Einstellungen (Vincent, 2026-12-11): opened from a
@@ -24,10 +24,8 @@ const LOG =
   line({ type: 'exclusion', field: 'verwendungszweck', value: 'beitrag' }) +
   line({ type: 'exclusion', field: 'iban', value: 'de111' });
 
-async function hold(page: Page, row: Locator): Promise<void> {
-  if (test.info().project.name === 'phone') await touchHold(page, row);
-  else await longPress(page, row);
-}
+// The phone's long press; on the PC Ctrl+Shift+click (helpers.ts).
+const hold = longPress;
 
 test.beforeEach(async ({ page }) => {
   await openWith(page, { 'log/handy.jsonl': LOG }, 'handy');
@@ -81,8 +79,23 @@ test('"Nie gruppieren": search, a tap marks, a long press marks a range, "Lösch
   await expect(rows.nth(1).getByRole('button').first()).toHaveAttribute('aria-pressed', 'true');
   await expect(rows.nth(2).getByRole('button').first()).toHaveAttribute('aria-pressed', 'true');
   expect(await top()).toBe(before);
-  // While marking, the row's trash is greyed out: the bar acts on the marked ones.
-  await expect(rows.nth(0).getByRole('button', { name: /^Löschen:/ })).toBeDisabled();
+  // The row's trash stays usable while marking (on the PC a click marks; 2026-12-13) and acts on its own row only.
+  await expect(rows.nth(0).getByRole('button', { name: /^Löschen:/ })).toBeEnabled();
+  if (test.info().project.name !== 'phone') {
+    // PC, like a file explorer (Vincent, 2026-12-13): a click selects only that row, Shift+click the range.
+    await rows.nth(3).getByRole('button').first().click();
+    await expect(page.getByTestId('selected-count')).toHaveText('1');
+    await rows.nth(1).getByRole('button').first().click({ modifiers: ['Shift'] });
+    await expect(page.getByTestId('selected-count')).toHaveText('3');
+    await rows.nth(3).getByRole('button').first().click({ modifiers: ['ControlOrMeta'] });
+    await expect(page.getByTestId('selected-count')).toHaveText('2');
+    // ↑ selects only the row above, as in every list.
+    await rows.nth(2).getByRole('button').first().focus();
+    await page.keyboard.press('ArrowUp');
+    await expect(page.getByTestId('selected-count')).toHaveText('1');
+    await expect(rows.nth(1).getByRole('button').first()).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Shift+ArrowDown');
+  }
 
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Löschen' }).click();
   await expect(rows).toHaveText(['Zahlungspflichtige*r enthält "usher"', 'IBAN ist "DE987"']);

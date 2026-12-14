@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { barAction, columnFilter, deviceLine, openWith, storeFiles } from './helpers';
+import { barAction, columnFilter, deviceLine, mark, openWith, storeFiles } from './helpers';
 
 /**
  * "Geprüft" (Vincent, 2026-12-08): every transaction can be checked by hand, its own step, never by a rule or with
@@ -84,8 +84,8 @@ test('the filter "Nein" takes a row checked in it away at once; Rückgängig bri
 
 test('the bar checks the marked ones, and takes the checks back when all are checked', async ({ page }) => {
   await start(page);
-  await rows(page).nth(0).getByRole('button').click();
-  await rows(page).nth(1).getByRole('button').click();
+  await mark(rows(page).nth(0).getByRole('button'));
+  await mark(rows(page).nth(1).getByRole('button'));
   let bar = await barAction(page, 'Geprüft');
   await expect(bar).toBeEnabled();
   await bar.click();
@@ -93,8 +93,8 @@ test('the bar checks the marked ones, and takes the checks back when all are che
   await expect(check(page, 0)).toHaveAttribute('aria-checked', 'true');
   await expect(check(page, 1)).toHaveAttribute('aria-checked', 'true');
   expect(await checkLines(page)).toHaveLength(2);
-  await rows(page).nth(0).getByRole('button').click();
-  await rows(page).nth(1).getByRole('button').click();
+  await mark(rows(page).nth(0).getByRole('button'));
+  await mark(rows(page).nth(1).getByRole('button'));
   bar = await barAction(page, 'Geprüft');
   await expect(bar).toHaveAttribute(test.info().project.name === 'phone' ? 'aria-checked' : 'aria-pressed', 'true');
   await bar.click();

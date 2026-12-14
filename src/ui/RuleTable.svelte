@@ -11,7 +11,8 @@
   import CategoryName from './CategoryName.svelte';
   import SelectAll from './SelectAll.svelte';
   import { longpress } from '../lib/longpress';
-  import { markRange } from '../lib/range';
+  import { explorerSelect, listKey, markRange, modsOf, type Mods } from '../lib/range';
+  import { RULE_ROW, rememberRow } from '../lib/keys';
   import { lockedNodes } from '../lib/catsearch';
   import { categoryKey } from '../lib/names';
   import type { Snippet } from 'svelte';
@@ -20,9 +21,12 @@
    * The one table of rules (Vincent, 2026-12-09: "Überall dieselbe Regeltabelle"): in Regeln, in the selection's list
    * "Regel" and in "Bereinigen". A column for every part of a rule (Nr., Name, Bedingung, Kategorie, Kommentar,
    * Nachverfolgen, Angelegt), chosen and ordered under "Tabelle"; at the end of each row a button with the number of
-   * transactions the rule decides opens them on their own screen (Vincent, 2026-12-09), and the trash icon. A tap opens
-   * the rule in the editor; a long press or "Alle" selects (Material), then a tap toggles and a long press (on the PC
-   * also Shift and click) marks every rule from the one tapped last to the pressed one (lib/range.ts). In Regeln, in the mode
+   * transactions the rule decides opens them on their own screen (Vincent, 2026-12-09), and the trash icon; both stay
+   * usable while rules are selected and act on their own row. A tap opens the rule in the editor; a long press or "Alle"
+   * selects (Material), then a tap toggles and a long press marks every rule from the one tapped last to the pressed one
+   * (lib/range.ts). On the PC the mouse and the keys select like in every transaction list (Vincent, 2026-12-13: "Ganz
+   * wie die Umsatzlisten"): a click selects only that rule, Ctrl+click takes one in or out, Shift+click the range; a
+   * double click or Enter opens it in the editor. In Regeln, in the mode
    * "Reihenfolge", a grip on the left sorts (reorder.svelte.ts). "Bereinigen" shows sections of groups: the rules of a
    * group stand under each other, what differs reddish.
    */
@@ -90,7 +94,7 @@
   /** The rows that go along when one is moved: the selection, if the row is in it. */
   const moving = (id: string) => (sel?.has(id) ? new Set(sel) : new Set([id]));
 
-  // The anchor of a range, as in every list: the rule tapped last; it goes with the selection.
+  // The anchor of a range, as in every list: the rule tapped or clicked last (without Shift); it goes with the selection.
   let anchor: string | null = null;
   $effect(() => {
     if (!sel?.size) anchor = null;
@@ -106,9 +110,48 @@
     setSel(markRange(ids, sel, anchor, id));
     anchor = id;
   }
+  const open = (id: string) => {
+    const proposal = shown.find((s) => s.suggestions?.has(id))?.suggestions?.get(id);
+    if (proposal) app.openSuggestion(proposal);
+    else app.editingRule = id;
+  };
   function tap(id: string) {
     if (sel) toggle(id);
-    else app.editingRule = id;
+    else open(id);
+  }
+  // The PC: like a file explorer, the same as the transaction lists (lib/range.ts).
+  function pick(id: string, mods: Mods, from: string | null = anchor) {
+    const next = explorerSelect(ids, sel, from, id, mods);
+    setSel(next.sel);
+    anchor = next.sel ? next.anchor : null;
+  }
+  /** The trash icon deletes its own rule, also while others are selected; it leaves the selection. */
+  function drop(id: string) {
+    if (sel?.has(id)) {
+      const next = new Set(sel);
+      next.delete(id);
+      setSel(next.size ? next : null);
+    }
+    ondelete(id);
+  }
+  let pointer = '';
+  const click = (e: MouseEvent, id: string) => (pointer === 'mouse' ? pick(id, modsOf(e)) : tap(id));
+  const rowsOf = () => [...(listEl?.querySelectorAll<HTMLElement>(RULE_ROW) ?? [])];
+  // The keys go by the rows as shown ("Bereinigen" may show a rule in more than one group).
+  function rowKey(e: KeyboardEvent, id: string) {
+    const rows = rowsOf();
+    const k = listKey(e, rows.indexOf(e.currentTarget as HTMLElement), rows.length);
+    if (!k) return;
+    e.preventDefault();
+    if (k.kind === 'open') {
+      if (!e.repeat) open(id);
+    } else if (k.kind === 'select') {
+      if (!e.repeat) pick(id, k.mods, anchor ?? id);
+    } else {
+      const to = rows[k.to]!;
+      if (k.mods) pick(to.dataset.rule!, k.mods, anchor ?? id);
+      to.focus();
+    }
   }
   // Wider than the window (the phone): the table scrolls sideways under the count and trash, which a line sets apart.
   let scrollW = $state(0);
@@ -172,8 +215,14 @@
                 <button
                   class="cells rule"
                   class:selected={sel?.has(id)}
+                  data-rule={id}
                   use:longpress={() => range(id)}
-                  onclick={(e) => (sel && e.shiftKey ? range(id) : proposal && !sel ? app.openSuggestion(proposal) : tap(id))}
+                  onpointerdown={(e) => (pointer = e.pointerType)}
+                  onclick={(e) => click(e, id)}
+                  ondblclick={() => pointer === 'mouse' && open(id)}
+                  onkeydown={(e) => rowKey(e, id)}
+                  onkeyup={(e) => e.key === ' ' && e.preventDefault()}
+                  onfocus={(e) => rememberRow(e.currentTarget)}
                   aria-pressed={sel ? sel.has(id) : undefined}
                   aria-label={proposal ? `Neue Regel: ${r.entry.comment || whenLabel(r.entry.when)}` : `Regel ${app.ruleNumbers.get(id) ?? ''}: ${app.ruleNames.get(id) ?? whenLabel(r.entry.when)}`}
                 >
@@ -203,18 +252,18 @@
                   <!-- Its transactions on their own screen (Vincent, 2026-12-09: "Knopf mit Anzahl in jeder Zeile"); the back arrow returns here. -->
                   {#if proposal}
                     <!-- A proposal decides nothing yet: the count is what its condition matches (Vincent, 2026-12-10). -->
-                    <button class="btn count" data-testid="rule-count" aria-label="Umsätze der neuen Regel: {proposal.matches.length}" title="Umsätze ansehen" disabled={!!sel} onclick={() => (app.ruleTxOpen = proposal)}
+                    <button class="btn count" data-testid="rule-count" aria-label="Umsätze der neuen Regel: {proposal.matches.length}" title="Umsätze ansehen" onclick={() => (app.ruleTxOpen = proposal)}
                       ><Icon name="list" /><span class="num">{proposal.matches.length}</span></button
                     >
                   {:else}
-                    <button class="btn count" data-testid="rule-count" aria-label="Umsätze von Regel {app.ruleNumbers.get(id) ?? ''}: {app.ruleCounts.get(id) ?? 0}" title="Umsätze ansehen" disabled={!!sel} onclick={() => (app.ruleTxOpen = id)}
+                    <button class="btn count" data-testid="rule-count" aria-label="Umsätze von Regel {app.ruleNumbers.get(id) ?? ''}: {app.ruleCounts.get(id) ?? 0}" title="Umsätze ansehen" onclick={() => (app.ruleTxOpen = id)}
                       ><Icon name="list" /><span class="num">{app.ruleCounts.get(id) ?? 0}</span></button
                     >
                   {/if}
                   <!-- While sorting the grip takes the trash icon's room, so the rows keep their width and their text its lines.
                        A proposal has nothing to delete. -->
                   {#if !sortable && !proposal}
-                    <button class="icon-btn" aria-label="Regel löschen: {whenLabel(r.entry.when)}" title="Regel löschen" disabled={app.busy || !!sel} onclick={() => ondelete(id)}><Icon name="delete" /></button>
+                    <button class="icon-btn" aria-label="Regel löschen: {whenLabel(r.entry.when)}" title="Regel löschen" disabled={app.busy} onclick={() => drop(id)}><Icon name="delete" /></button>
                   {:else}
                     <span class="spacer"></span>
                   {/if}

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { barAction, deviceLine, longPress, openWith, picker, storeFiles } from './helpers';
+import { barAction, deviceLine, longPress, mark, openRule, openWith, picker, storeFiles } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 
@@ -96,7 +96,7 @@ test('"Neue Regel" opens the editor with everything the group shares; preview, c
   await expect(page.getByTestId('tx').filter({ hasText: 'Mietvertrag prüfen' })).toHaveCount(4);
   await nav(page, 'Regeln').click();
   await expect(page.getByTestId('rule')).toHaveText([/usher.*MREF-1010101.*Miete.*4/i]);
-  await page.getByTestId('rule').getByRole('button').first().click();
+  await openRule(page.getByTestId('rule').getByRole('button').first());
   await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Name' })).toHaveValue('Wohnung');
   // A saved rule's Name goes back to the saved one.
   await page.getByRole('dialog').getByRole('textbox', { name: 'Name' }).fill('Anders');
@@ -117,7 +117,7 @@ test('"Neue Regel" opens the editor with everything the group shares; preview, c
 test('a rule from chosen transactions starts with everything they share', async ({ page }) => {
   await nav(page, 'Kategorisieren').click();
   await longPress(page, page.getByTestId('group-tx').first().getByRole('button'));
-  await page.getByTestId('group-tx').nth(1).getByRole('button').click();
+  await mark(page.getByTestId('group-tx').nth(1).getByRole('button'));
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Regel' }).click();
   const editor = page.getByRole('dialog', { name: 'Neue Regel' });
   await expect(editor.getByTestId('cond-chip')).toHaveCount(6); // no Umsatztyp unless Einstellungen ask for it
@@ -153,7 +153,7 @@ test('a rule from chosen transactions starts with everything they share', async 
   await expect(sw).toHaveAttribute('aria-checked', 'true');
   await page.getByRole('button', { name: 'Zurück' }).click(); // back to Kategorisieren
   await longPress(page, page.getByTestId('group-tx').first().getByRole('button'));
-  await page.getByTestId('group-tx').nth(1).getByRole('button').click();
+  await mark(page.getByTestId('group-tx').nth(1).getByRole('button'));
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Regel' }).click();
   await expect(editor.getByTestId('cond-chip')).toHaveCount(7);
   await expect(editor.getByTestId('cond-chip').filter({ hasText: 'Umsatztyp' })).toHaveCount(1);
@@ -206,7 +206,7 @@ test('"Modus" picks the group: income, expenses, absolute total or most transact
 test('long press picks some transactions of the group for a category', async ({ page }) => {
   await nav(page, 'Kategorisieren').click();
   await longPress(page, page.getByTestId('group-tx').first().getByRole('button'));
-  await page.getByTestId('group-tx').nth(1).getByRole('button').click();
+  await mark(page.getByTestId('group-tx').nth(1).getByRole('button'));
   await expect(page.getByTestId('selected-count')).toHaveText('2');
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Manuell' }).click();
   const dialog = page.getByRole('dialog', { name: /Manuell · 2 Umsätze/ });
@@ -220,7 +220,7 @@ test('long press picks some transactions of the group for a category', async ({ 
 test('Umsätze: long press selects any transactions for one category', async ({ page }) => {
   const rows = page.getByTestId('tx');
   await longPress(page, rows.nth(1).getByRole('button'));
-  await rows.nth(2).getByRole('button').click();
+  await mark(rows.nth(2).getByRole('button'));
   await expect(page.getByTestId('selected-count')).toHaveText('2');
   const bar = page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' });
   await expect(await barAction(page, 'Virtuell')).toBeDisabled(); // statement bookings only
@@ -322,7 +322,7 @@ test('a tap marks, "Details" shows the one marked; the "Alle markieren" box sele
   await longPress(page, rows.first().getByRole('button'));
   await expect(page.getByRole('dialog')).toHaveCount(0); // no dialog from a long press
   await expect(count).toHaveText('1');
-  await rows.first().getByRole('button').click();
+  await mark(rows.first().getByRole('button'));
   await expect(count).toHaveCount(0);
   // The back gesture and Escape end it.
   await longPress(page, rows.first().getByRole('button'));

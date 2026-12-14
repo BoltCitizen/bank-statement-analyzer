@@ -7,14 +7,16 @@
   import type { App } from '../lib/app.svelte';
   import { whenLabel } from '../lib/rules/chips';
   import { longpress } from '../lib/longpress';
-  import { markRange } from '../lib/range';
+  import { explorerSelect, listKey, markRange, modsOf, type Mods } from '../lib/range';
+  import { NEVER_ROW, rememberRow } from '../lib/keys';
   import { neverGroupItems, neverMatches, neverSuggestItems } from '../lib/never';
   import { reserve } from '../lib/selbar';
   /**
    * "Nie gruppieren" and "Nie vorschlagen", each its own page under Einstellungen, built the same (Vincent, 2026-12-11:
    * "Ja, beide gleich gebaut"; "Wie Regeln"): a search, then one row per Kriterium with the trash icon on its right. A
-   * tap marks, a long press (on the PC also Shift and click) marks a range (lib/range.ts), "Löschen" in the bar deletes
-   * the marked ones; every delete is one step for "Rückgängig". On wide windows the list stays narrow, so the trash
+   * tap marks, a long press marks a range (lib/range.ts); on the PC the mouse and the keys select like in every list, like
+   * a file explorer (Vincent, 2026-12-13). "Löschen" in the bar deletes the marked ones; the trash icon its own row, also
+   * while others are marked; every delete is one step for "Rückgängig". On wide windows the list stays narrow, so the trash
    * stands next to its Kriterium (Vincent, 2026-12-11: "Seite, Liste schmal").
    */
   let { app, kind }: { app: App; kind: 'group' | 'suggest' } = $props();
@@ -53,6 +55,37 @@
     setSel(markRange(ids, sel, anchor, id));
     anchor = id;
   }
+  // The PC: like a file explorer, the same as every list (lib/range.ts).
+  function pick(id: string, mods: Mods, from: string | null = anchor) {
+    const next = explorerSelect(ids, sel, from, id, mods);
+    setSel(next.sel);
+    anchor = next.sel ? next.anchor : null;
+  }
+  let pointer = '';
+  const click = (e: MouseEvent, id: string) => (pointer === 'mouse' ? pick(id, modsOf(e)) : toggle(id));
+  let listEl = $state<HTMLElement>();
+  function rowKey(e: KeyboardEvent, id: string) {
+    const rows = [...(listEl?.querySelectorAll<HTMLElement>(NEVER_ROW) ?? [])];
+    const k = listKey(e, rows.indexOf(e.currentTarget as HTMLElement), rows.length);
+    if (!k || k.kind === 'open') return; // an entry has nothing to open
+    e.preventDefault();
+    if (k.kind === 'select') {
+      if (!e.repeat) pick(id, k.mods, anchor ?? id);
+    } else {
+      const to = rows[k.to]!;
+      if (k.mods) pick(to.dataset.key!, k.mods, anchor ?? id);
+      to.focus();
+    }
+  }
+  /** The trash icon deletes its own entry, also while others are marked; it leaves the selection. */
+  function drop(id: string) {
+    if (sel?.has(id)) {
+      const next = new Set(sel);
+      next.delete(id);
+      setSel(next.size ? next : null);
+    }
+    remove([id]);
+  }
 </script>
 
 <section class="box">
@@ -78,22 +111,27 @@
         <div class="cells"><span class="th" role="columnheader">Kriterium</span></div>
         <span class="ends"></span>
       </div>
-      <ul>
+      <ul bind:this={listEl}>
         {#each shown as it (it.key)}
           <li data-testid="never" data-key={it.key}>
             <div class="row">
               <button
                 class="cells entry"
                 class:selected={sel?.has(it.key)}
+                data-key={it.key}
                 use:longpress={() => range(it.key)}
-                onclick={(e) => (sel && e.shiftKey ? range(it.key) : toggle(it.key))}
+                onpointerdown={(e) => (pointer = e.pointerType)}
+                onclick={(e) => click(e, it.key)}
+                onkeydown={(e) => rowKey(e, it.key)}
+                onkeyup={(e) => e.key === ' ' && e.preventDefault()}
+                onfocus={(e) => rememberRow(e.currentTarget)}
                 aria-pressed={!!sel?.has(it.key)}
                 aria-label={whenLabel(it.when)}
               >
                 <span class="td"><CondText when={it.when} /></span>
               </button>
               <span class="ends">
-                <button class="icon-btn" aria-label="Löschen: {whenLabel(it.when)}" title="Löschen" disabled={app.busy || !!sel} onclick={() => remove([it.key])}><Icon name="delete" /></button>
+                <button class="icon-btn" aria-label="Löschen: {whenLabel(it.when)}" title="Löschen" disabled={app.busy} onclick={() => drop(it.key)}><Icon name="delete" /></button>
               </span>
             </div>
           </li>

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { barAction, categoryDialog, deviceLine, longPress, openWith, picker } from './helpers';
+import { barAction, categoryDialog, deviceLine, longPress, mark, openRule, openWith, picker } from './helpers';
 
 /** "Regel" in the bar: the list of the rules deciding the selected ones, then "Neue Regel" in it. */
 async function newRuleFromList(page: Page) {
@@ -28,7 +28,7 @@ async function start(page: Page) {
 async function selectContract(page: Page) {
   const rows = page.getByTestId('tx');
   await longPress(page, rows.nth(1).getByRole('button'));
-  for (const i of [2, 3, 4]) await rows.nth(i).getByRole('button').click();
+  for (const i of [2, 3, 4]) await mark(rows.nth(i).getByRole('button'));
   await expect(page.getByTestId('selected-count')).toHaveText('4');
 }
 
@@ -90,15 +90,18 @@ test('"Regel" lists the rules that decide the selection: a tap opens one, the se
   const rules = list.getByTestId('rule');
   await expect(rules).toHaveText([/Muster AG.*Contract.*Muster-AG.*4/]);
   // A tap opens the rule; closing the editor comes back to the list (Vincent, 2026-12-08).
-  await rules.getByRole('button').first().click();
+  await openRule(rules.getByRole('button').first());
   const editor = page.getByRole('dialog', { name: /^Regel \d+$/ });
   await expect(editor.getByRole('textbox', { name: 'Name' })).toHaveValue('Muster AG');
   await expect(editor.getByTestId('rule-problem')).toHaveText('Löschen: danach 4 ohne Kategorie.');
   await editor.getByRole('button', { name: 'Schließen' }).click();
   await expect(list).toBeVisible();
-  // "Löschen" says what it does before, and asks nothing.
-  await expect(list.getByTestId('listing-status')).toHaveText('Regeln auswählen.');
-  await list.getByLabel('Alle markieren').check();
+  // "Löschen" says what it does before, and asks nothing. On the PC the double click left the rule selected (Vincent,
+  // 2026-12-13).
+  if (test.info().project.name === 'phone') {
+    await expect(list.getByTestId('listing-status')).toHaveText('Regeln auswählen.');
+    await list.getByLabel('Alle markieren').check();
+  }
   await expect(list.getByTestId('listing-status')).toHaveText('Löschen entfernt 1 Regel; danach 4 ohne Kategorie.');
   await list.getByRole('contentinfo').getByRole('button', { name: 'Löschen', exact: true }).click();
   await expect(list.getByText('Keine Regel entscheidet diese Umsätze.')).toBeVisible();
@@ -109,7 +112,7 @@ test('"Regel" lists the rules that decide the selection: a tap opens one, the se
   await expect(page.getByTestId('tx').filter({ hasText: 'Muster-AG' })).toHaveCount(4);
   // The editor deletes its rule too and comes back to the list.
   await (await barAction(page, 'Regel')).click();
-  await rules.getByRole('button').first().click();
+  await openRule(rules.getByRole('button').first());
   await editor.getByRole('button', { name: 'Löschen', exact: true }).click();
   await expect(editor).toBeHidden();
   await expect(list.getByText('Keine Regel entscheidet diese Umsätze.')).toBeVisible();
@@ -130,14 +133,14 @@ test('a new rule from transactions with different parties gets a Name like "Vors
   const rows = page.getByTestId('tx');
   await expect(rows).toHaveCount(2);
   await longPress(page, rows.nth(0).getByRole('button'));
-  await rows.nth(1).getByRole('button').click();
+  await mark(rows.nth(1).getByRole('button'));
   const list = await newRuleFromList(page);
   const editor = page.getByRole('dialog', { name: 'Neue Regel' });
   await expect(editor.getByTestId('cond-chip').filter({ hasText: 'Miete' })).toHaveCount(1);
   await expect(editor.getByTestId('rule-name')).toHaveValue('Miete');
   // The old rule's editor proposes the same.
   await editor.getByRole('button', { name: 'Schließen' }).click();
-  await list.getByTestId('rule').getByRole('button').first().click();
+  await openRule(list.getByTestId('rule').getByRole('button').first());
   const old = page.getByRole('dialog', { name: /^Regel \d+$/ });
   await expect(old.getByTestId('rule-name')).toHaveValue('');
   await old.getByRole('button', { name: 'Namen vorschlagen' }).click();
@@ -189,7 +192,7 @@ test('"Virtuell" lists the selected ones entered by hand: Ändern for one, Lösc
   await expect(page.getByTestId('tx')).toHaveCount(6);
   const rows = page.getByTestId('tx');
   await longPress(page, rows.filter({ hasText: 'Bargeld Kiosk' }).getByRole('button'));
-  await rows.filter({ hasText: 'VISA' }).getByRole('button').click();
+  await mark(rows.filter({ hasText: 'VISA' }).getByRole('button'));
   await expect(page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Löschen', exact: true })).toHaveCount(0);
   await expect(page.getByRole('menuitem', { name: 'Löschen', exact: true })).toHaveCount(0);
   await (await barAction(page, 'Virtuell')).click();

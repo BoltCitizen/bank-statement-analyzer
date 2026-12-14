@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { barAction, categoryDialog, deviceLine, longPress, openWith, picker, storeFiles } from './helpers';
+import { barAction, categoryDialog, deviceLine, longPress, mark, openRule, openWith, picker, storeFiles } from './helpers';
 
 // "Bereinigen" for rules (Vincent, 2026-12-09): one list in sections per check, similar rules under each other with
 // what differs reddish, each rule's Umsätze on their own screen, Löschen and Zusammenführen as one step each.
@@ -62,7 +62,7 @@ test('Zusammenführen offers both ways with what each does; saving keeps one rul
   const screen = await start(page);
   const group = screen.getByTestId('cleanup-rule');
   await longPress(page, group.nth(5).getByRole('button').first());
-  await group.nth(6).getByRole('button').first().click();
+  await mark(group.nth(6).getByRole('button').first());
   await screen.getByRole('button', { name: 'Zusammenführen' }).click();
   const editor = page.getByRole('dialog', { name: 'Regeln 1, 2 zusammenführen' });
   await expect(editor).toBeVisible();
@@ -164,7 +164,7 @@ test('"Manuell wie Regel" lists manual categories a rule gives too, with differe
   await expect(editor).toBeVisible();
   await editor.getByRole('button', { name: 'Schließen' }).click();
   await expect(editor).toBeHidden();
-  await jan.getByRole('button').click();
+  await mark(jan.getByRole('button'));
   await expect(status).toHaveText('Löschen: 2 manuell, danach 2 mit Regel, gleiche Kategorie; 1 mit anderem Kommentar.');
   await screen.getByRole('button', { name: 'Löschen', exact: true }).click();
   await expect(screen.getByTestId('cleanup-empty')).toHaveText('Nichts zu bereinigen.');
@@ -222,7 +222,7 @@ test('"Regel möglich" proposes rules from manual categories: Umsätze, editor, 
   await txs.getByRole('button', { name: 'Zurück' }).click();
   await expect(txs).toBeHidden();
   // A tap: the editor, filled in; it returns here.
-  await proposal.getByRole('button').first().click();
+  await openRule(proposal.getByRole('button').first());
   const editor = page.getByRole('dialog', { name: 'Neue Regel', exact: true });
   await expect(editor.getByTestId('cond-chip')).toHaveText(['Mandatsreferenz ist "MREF-1010101"']);
   await expect(editor.getByTestId('matches')).toHaveText('2');
@@ -231,6 +231,11 @@ test('"Regel möglich" proposes rules from manual categories: Umsätze, editor, 
 
   // Marked, the footer says what Übernehmen does; it makes the rule, and its manual ones move to "Manuell wie Regel".
   const status = screen.getByTestId('cleanup-status');
+  if (test.info().project.name !== 'phone') {
+    // On the PC the double click left the proposal selected (Vincent, 2026-12-13); Ctrl+click takes it out.
+    await expect(screen.getByRole('button', { name: 'Übernehmen' })).toBeEnabled();
+    await mark(proposal.getByRole('button').first());
+  }
   await expect(screen.getByRole('button', { name: 'Übernehmen' })).toBeDisabled();
   await longPress(page, proposal.getByRole('button').first());
   await expect(status).toHaveText('Übernehmen: 1 neue Regel am Ende. 2 manuell kategorisierte stehen danach unter „Manuell wie Regel“, 2 ohne Kategorie bekommen eine.');
