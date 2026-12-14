@@ -408,6 +408,7 @@
         const w = (s: string) => (s ? g.measureText(s).width : 0);
         for (const t of rows) {
           if (c.key === 'checked') px = Math.max(px, CHECK);
+          else if (c.key === 'source') px = Math.max(px, t.virtual ? SYMBOL : 0);
           else if (c.key === 'comment') for (const n of ctx.notes(t)) px = Math.max(px, SYMBOL + w(`${n.due ? `${formatDate(n.due)} · ` : ''}${n.text}`));
           else if (c.key === 'rule' && app.effective.get(t.id) && !app.effective.get(t.id)!.rule) px = Math.max(px, SYMBOL + w(MANUAL));
           else if (c.key === 'category' && app.inVorgang(text(c, t))) px = Math.max(px, SYMBOL + w(text(c, t)));
@@ -585,6 +586,9 @@
                       <span class="nline"><span class="src" role="img" aria-label={NOTE_SOURCE[n.source].label} title={NOTE_SOURCE[n.source].label}><Icon name={NOTE_SOURCE[n.source].icon} /></span><span class="ntext">{n.due ? `${formatDate(n.due)} · ` : ''}{n.text}</span></span>
                     {/each}
                   </span>
+                {:else if c.key === 'source'}
+                  <!-- "Virtuell" (Vincent, 2026-12-11): the Virtuell symbol, as in Kommentar, or nothing; only shows, never a button. -->
+                  <span class="td mark" data-col={c.key}>{#if t.virtual}<span class="src" role="img" aria-label={NOTE_SOURCE.virtual.label} title={NOTE_SOURCE.virtual.label} data-testid="virtual-mark"><Icon name={NOTE_SOURCE.virtual.icon} /></span>{/if}</span>
                 {:else if c.key === 'rule' && eff && !eff.rule}
                   <!-- Set by hand: the bar's "Manuell" symbol and word, in the primary colour, not a chip (Vincent, 2026-12-08: a chip looks clickable). -->
                   <span class="td manual" data-col={c.key}><Icon name="label" />{MANUAL}</span>
@@ -1061,6 +1065,11 @@
     height: 16px;
     flex: none;
     fill: currentColor;
+  }
+  /* "Virtuell": the symbol in the colour of Kommentar's symbols, at the first line's height. */
+  .td.mark {
+    display: flex;
+    color: var(--md-on-surface-variant);
   }
   .td.end {
     text-align: right;

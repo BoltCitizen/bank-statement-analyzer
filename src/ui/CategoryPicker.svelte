@@ -39,6 +39,8 @@
       const v = c.get(tx, app.rowContext);
       if (key === 'amount') out.push({ label: c.label, value: `${tx.pending ? '≈ ' : ''}${formatCents(tx.amountCents)}`, num: true, income: tx.amountCents > 0 });
       else if (c.kind === 'date') out.push({ label: c.label, value: v ? formatDate(String(v)) : '', num: true });
+      // "Virtuell" (Vincent, 2026-12-11): "ja" for a hand-entered one, left out for a statement booking, like "Geprüft".
+      else if (key === 'source') out.push({ label: c.label, value: tx.virtual ? 'ja' : '', testid: 'virtual' });
       else out.push({ label: c.label, value: String(v ?? ''), num: key === 'iban' });
     }
     out.push({ label: 'Kategorie', value: eff ? `${eff.category}${eff.rule ? '' : ' (manuell)'}` : 'ohne', category: eff?.category, testid: 'tx-category' });

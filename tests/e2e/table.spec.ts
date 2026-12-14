@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { deviceLine, openWith, storeFiles } from './helpers';
+import { barAction, deviceLine, openWith, storeFiles } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 const RULE = JSON.stringify({ id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r1', when: 'verwendungszweck contains "Contract"', category: 'Wohnen', comment: 'Miete', note: 'Kaution separat', pos: 0 }) + '\n';
@@ -192,7 +192,7 @@ test('phone: a header opens the column\'s own screen, its sorting above its filt
   await expect(page.getByRole('dialog', { name: 'Filter · Betrag' })).toBeVisible();
 });
 
-test('Herkunft filter shows only transactions entered by hand', async ({ page }) => {
+test('Virtuell: the symbol marks transactions entered by hand, its filter "Ja" shows only them (was "Herkunft")', async ({ page }) => {
   await start(page);
   await page.getByRole('button', { name: 'Virtuell', exact: true }).click();
   const form = page.getByRole('dialog', { name: 'Neuer virtueller Umsatz' });
@@ -202,9 +202,25 @@ test('Herkunft filter shows only transactions entered by hand', async ({ page })
   await form.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByTestId('tx')).toHaveCount(6);
   await page.getByRole('button', { name: 'Tabelle' }).click();
-  await page.getByRole('dialog', { name: 'Tabelle' }).getByRole('button', { name: 'Filter Herkunft' }).click();
-  const f = page.getByRole('dialog', { name: 'Filter · Herkunft' });
-  await f.getByRole('button', { name: 'Virtuell' }).click();
+  const table = page.getByRole('dialog', { name: 'Tabelle' });
+  await expect(table.getByText('Herkunft')).toHaveCount(0);
+  await table.getByRole('checkbox', { name: 'Virtuell' }).check(); // hidden by default
+  // The symbol in its cell, nothing for a statement booking; it only shows (no button).
+  const mark = page.getByTestId('tx').getByTestId('virtual-mark');
+  await expect(mark).toHaveCount(1);
+  await expect(mark).toHaveAttribute('aria-label', 'Virtuell');
+  await expect(page.getByTestId('tx').filter({ hasText: 'Bargeld Kiosk' }).getByTestId('virtual-mark')).toHaveCount(1);
+  await expect(page.getByTestId('tx').locator('[data-col="source"] button')).toHaveCount(0);
+  await table.getByRole('button', { name: 'Filter Virtuell' }).click();
+  const f = page.getByRole('dialog', { name: 'Filter · Virtuell' });
+  await expect(f.getByRole('button', { name: 'Ohne' })).toHaveCount(0); // never empty, like "Geprüft"
+  await f.getByRole('button', { name: 'Ja', exact: true }).click();
   await expect(page.getByTestId('tx')).toHaveCount(1);
   await expect(page.getByTestId('tx')).toContainText('Bargeld Kiosk');
+  // "Details" says "Virtuell: ja" (a statement booking leaves the line out, group.spec).
+  await f.getByRole('button', { name: 'Schließen' }).click();
+  await table.getByRole('button', { name: 'Schließen' }).click();
+  await page.getByTestId('tx').first().getByRole('button').first().click();
+  await (await barAction(page, 'Details')).click();
+  await expect(page.getByRole('dialog', { name: 'Umsatz' }).getByTestId('virtual')).toHaveText('ja');
 });

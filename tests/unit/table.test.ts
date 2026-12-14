@@ -15,6 +15,7 @@ import {
   widthsOf,
   filterLabel,
   COLUMN,
+  choiceValues,
   noteParts,
   notePasses,
   fitWidths,
@@ -120,10 +121,23 @@ describe('filters', () => {
     expect(ids(applyView(rows, v, ctx))).toEqual(['b']);
   });
 
-  it('Herkunft: only hand-entered transactions', () => {
+  it('Virtuell: "Ja" keeps the hand-entered ones, "Nein" the statement bookings (was "Herkunft")', () => {
     const list = [...rows, { ...tx('v', '2026-05-02', 900, 'Bar'), virtual: true }];
-    const v = setFilter(DEFAULT_VIEW, 'source', { kind: 'choice', values: ['Virtuell'], none: false });
+    const def = COLUMN.get('source')!;
+    expect(def.label).toBe('Virtuell');
+    expect(choiceValues(def, list, ctx)).toEqual(['Ja', 'Nein']);
+    const v = setFilter(DEFAULT_VIEW, 'source', { kind: 'choice', values: ['Ja'], none: false });
     expect(ids(applyView(list, v, ctx))).toEqual(['v']);
+    const n = setFilter(DEFAULT_VIEW, 'source', { kind: 'choice', values: ['Nein'], none: false });
+    expect(ids(applyView(list, n, ctx))).not.toContain('v');
+    expect(ids(applyView(list, n, ctx))).toHaveLength(rows.length);
+  });
+
+  it('a stored "Herkunft" filter becomes "Ja" / "Nein"', () => {
+    const old = (values: string[]) => normalizeView({ ...DEFAULT_VIEW, filters: { source: { kind: 'choice', values, none: false } } }).filters.source;
+    expect(old(['Virtuell'])).toEqual({ kind: 'choice', values: ['Ja'], none: false });
+    expect(old(['Auszug'])).toEqual({ kind: 'choice', values: ['Nein'], none: false });
+    expect(old(['Auszug', 'Virtuell'])).toEqual({ kind: 'choice', values: ['Nein', 'Ja'], none: false });
   });
 
   it('an empty filter is removed', () => {
