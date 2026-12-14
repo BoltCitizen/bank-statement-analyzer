@@ -621,7 +621,7 @@ test('phone: the head row and the column heads stay under the header while the r
   await expect(page.getByTestId('th-date')).toBeInViewport();
   await expect(page.getByRole('button', { name: 'Tabelle' })).toBeInViewport();
   // The heads stand above the rows, not behind them.
-  const top = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('.thead') !== null, [h.x + 40, h.y + h.height / 2]);
+  const top = await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('.thead') !== null, [h.x + 40, h.y + h.height / 2]);
   expect(top).toBe(true);
   // Swiping the rows sideways takes the heads along.
   await list.locator('.scroll').evaluate((el) => (el.scrollLeft = 150));
