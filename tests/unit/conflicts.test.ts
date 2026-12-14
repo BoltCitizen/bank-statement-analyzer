@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DataFolder } from '../../src/lib/folder';
 import { previewImport } from '../../src/lib/importer';
 import { compileRules, effectiveCategories } from '../../src/lib/rules/apply';
-import { manualDeleteEffect, placesFor, ruleDeleteEffect, rulesDeciding } from '../../src/lib/rules/conflicts';
+import { decidedAt, manualDeleteEffect, placesFor, ruleDeleteEffect, rulesDeciding } from '../../src/lib/rules/conflicts';
 import { evaluate } from '../../src/lib/rules/evaluate';
 import { normalizeCondition, parseCondition } from '../../src/lib/rules/parse';
 import { MemoryStore } from '../../src/lib/store/memory';
@@ -94,5 +94,31 @@ describe('rule conflicts (Vincent, 2026-12-08)', () => {
       ['r_2', 2],
       [null, 0],
     ]);
+  });
+
+  // "Nur diese Regel" (Vincent, 2026-12-11): every rule preview can keep to what the rule decides at its place.
+  it('a saved rule decides what it matches unless it is manual or an earlier rule decides it', async () => {
+    const { f, id, now, matching } = await setup();
+    await f.categorize(id('Wocheneinkauf'), 'Haushalt');
+    const { rules, effective } = now();
+    const names = (ids: Set<string>) => [...ids].map((x) => f.state.transactions.get(x)!.purpose).sort();
+    expect(names(decidedAt(matching('ze "Muster Markt"'), effective, rules, 1, new Set(['r_2'])))).toEqual(['Einkauf', 'Pfand']);
+    // r_3 matches the refund, but r_2 before it decides it.
+    expect(names(decidedAt(matching('b > 0'), effective, rules, 2, new Set(['r_3'])))).toEqual([]);
+  });
+
+  it('an edited or new rule would decide what the rules after its place decide now, and what has no category', async () => {
+    const { f, now, matching } = await setup();
+    const { rules, effective } = now();
+    const names = (ids: Set<string>) => [...ids].map((x) => f.state.transactions.get(x)!.purpose).sort();
+    // r_1 edited to also match the shop, at its place: it takes what r_2 after it decides.
+    expect(names(decidedAt(matching('v Miete OR ze "Muster Markt"'), effective, rules, 0, new Set(['r_1'])))).toEqual(['Einkauf', 'Miete März', 'Pfand', 'Wocheneinkauf']);
+    // A new rule for every payment: at the end nothing, before r_2 the two payments, not the rent r_1 decides.
+    expect(names(decidedAt(matching('b < 0'), effective, rules, rules.length))).toEqual([]);
+    expect(names(decidedAt(matching('b < 0'), effective, rules, 1))).toEqual(['Einkauf', 'Wocheneinkauf']);
+    // Without rules, at the end: what has no category.
+    await f.setRule({ ...rule('r_2', 'ze "Muster Markt"', 'Lebensmittel', 1), deleted: true });
+    const after = now();
+    expect(names(decidedAt(matching('b < 0'), after.effective, after.rules, after.rules.length))).toEqual(['Einkauf', 'Wocheneinkauf']);
   });
 });

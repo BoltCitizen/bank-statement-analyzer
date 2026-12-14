@@ -33,6 +33,10 @@ describe('consistency', () => {
     expect(files.filter((f) => /<span>(Kommentar|Nachverfolgen|Notiz)<\/span>\s*<input/.test(f.src)).map((f) => f.name)).toEqual([]);
   });
 
+  it('no screen shows a category number; the order behind them is read, never printed (Vincent, 2026-12-11)', () => {
+    for (const f of files) expect(f.src, f.name).not.toMatch(/categoryNumbers\.get\(|movedNumber|mergedNumber/);
+  });
+
   it('one rule table: in Regeln, the selection\'s list "Regel" and Bereinigen (Vincent, 2026-12-09)', () => {
     expect(files.filter((f) => f.src.includes('<RuleTable')).map((f) => f.name).sort()).toEqual(['Cleanup.svelte', 'Rules.svelte', 'SelectionList.svelte']);
   });

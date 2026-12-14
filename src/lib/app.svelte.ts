@@ -8,7 +8,6 @@ import { virtualTransactions, type Transaction } from './transactions';
 import type { TxState } from './log/merge';
 import type { NewEntry } from './log/types';
 import { CATEGORY_SEP, canonicalCategory, categoryKey, joinCategory, normalizeName, parentOf } from './names';
-import { looksLikeNumber } from './catsearch';
 import { dropNumbers, knownCategoriesOf, levelOf, newCategoryNumbers, numbersOf, type Place } from './categorynumbers';
 import { vorgangLevel, type Vorgang } from './vorgang';
 import { mergePlan, within } from './catmerge';
@@ -247,7 +246,7 @@ export class App {
   confirmingClose = $state<string | null>(null);
   /** The category screens statOpen was opened from (openStatFrom), the last one on top: closing returns there. */
   statBack = $state.raw<string[]>([]);
-  /** "Name & Nummer ändern": the category whose Name and number are being changed (from its screen in Auswertung). */
+  /** "Name ändern": the category whose Name is being changed (from its screen in Auswertung). */
   renamingCategory = $state<string | null>(null);
   /** "Verschieben": the category being put under another parent (from its screen in Auswertung). */
   movingCategory = $state<string | null>(null);
@@ -1225,14 +1224,14 @@ export class App {
   }
 
   /**
-   * Why a category can't get this Name, or null. A Name is one level (no "·" or ">"), never a number (those choose a
-   * category, "1.2") and not the Name of another category on the same level; only its spelling may change ("Bve" → "BVE").
+   * Why a category can't get this Name, or null. A Name is one level (no "·" or ">") and not the Name of another
+   * category on the same level; only its spelling may change ("Bve" → "BVE"). It may start with a digit ("2026 Urlaub"):
+   * categories have no numbers to type since 2026-12-11.
    */
   renameProblem(path: string, name: string): string | null {
     const clean = normalizeName(name);
     if (!clean) return 'Name fehlt.';
     if (/[·>]/.test(clean)) return 'Nur der Name dieser Ebene, ohne „·“ und „>“.';
-    if (looksLikeNumber(clean)) return 'Ein Name beginnt nicht mit einer Nummer wie „1.2“.';
     return this.takenProblem(path, joinCategory(parentOf(path), clean));
   }
 
@@ -1242,15 +1241,9 @@ export class App {
     return null;
   }
 
-  /** A category's own number on its level (the last part of "1.2"). */
+  /** A category's place on its level (the last part of "1.2"; never shown, Vincent 2026-12-11). */
   localNumber(path: string): number {
     return Number(this.categoryNumbers.get(path)?.split('.').at(-1) ?? 0);
-  }
-
-  /** The category on the same level that has this number now, if another one has it. */
-  numberHolder(path: string, n: number): string | null {
-    for (const c of this.childrenOf(parentOf(path))) if (c !== path && this.localNumber(c) === n) return c;
-    return null;
   }
 
   /** The categories one level below parent ('' = the top level), from the numbered ones. */
@@ -1267,17 +1260,6 @@ export class App {
     return n;
   }
 
-  /**
-   * Why a category can't get this number on its level, or null: a whole number from 1 to the number of categories there
-   * (another one's number is swapped; a level has no gaps, so a higher one would only make it the last).
-   */
-  numberProblem(path: string, text: string): string | null {
-    const max = this.childrenOf(parentOf(path)).length;
-    const n = /^\s*\d{1,4}\s*$/.test(text) ? Number(text) : 0;
-    if (n >= 1 && n <= max) return null;
-    return max > 1 ? `Die Nummer ist eine ganze Zahl von 1 bis ${max}.` : 'Auf dieser Ebene gibt es nur die Nummer 1.';
-  }
-
   /** Why a category can't go below parent ('' = the top level), or null: not into itself, not onto a taken name. */
   moveProblem(path: string, parent: string): string | null {
     if (parent === path || parent.startsWith(path + CATEGORY_SEP)) return 'Eine Kategorie kann nicht unter sich selbst liegen.';
@@ -1286,16 +1268,15 @@ export class App {
   }
 
   /**
-   * The lines that give a category a new path and number (Vincent, 2026-12-08: names keep case and spaces; numbers are
+   * The lines that give a category a new path and place (Vincent, 2026-12-08: names keep case and spaces; the order is
    * fixed; categories can be renamed and moved). Everything that names it or a sub-category moves along: manual
-   * categorizations (with their Kommentar), rules, notes and numbers (the sub-categories keep theirs). A number another
-   * category on the new level has is swapped: that one gets the old number. A category exists only through its uses,
-   * so nothing else is stored. New levels above it get their numbers when the step is written (DataFolder.write).
+   * categorizations (with their Kommentar), rules, notes and places (the numbers, never shown; the sub-categories keep
+   * theirs). A category exists only through its uses, so nothing else is stored. New levels above it get their places
+   * when the step is written (DataFolder.write).
    */
   private relocation(path: string, next: string, number: number): NewEntry[] {
     const f = this.folder!;
     const old = this.localNumber(path);
-    const holder = parentOf(next) === parentOf(path) && number !== old ? this.numberHolder(path, number) : null;
     const inside = (c: string | null | undefined) => !!c && (c === path || c.startsWith(path + CATEGORY_SEP));
     const moved = (c: string): string => next + c.slice(path.length);
     const entries: NewEntry[] = [];
@@ -1324,7 +1305,6 @@ export class App {
       for (const c of nodes) entries.push({ type: 'categoryNumber', category: c, n: null });
       for (const c of nodes) entries.push({ type: 'categoryNumber', category: moved(c), n: c === path ? number : this.localNumber(c) });
     } else if (number !== old) entries.push({ type: 'categoryNumber', category: path, n: number });
-    if (holder) entries.push({ type: 'categoryNumber', category: holder, n: old });
     return entries;
   }
 
@@ -1342,15 +1322,15 @@ export class App {
     });
   }
 
-  /** "Name & Nummer ändern" of a category: a new Name on its level and its number there (see relocation). */
-  async renameCategory(path: string, name: string, number: number = this.localNumber(path)): Promise<void> {
-    if (this.renameProblem(path, name) || this.numberProblem(path, String(number))) return;
-    await this.relocate(path, joinCategory(parentOf(path), normalizeName(name)), number);
+  /** "Name ändern" of a category: a new Name on its level; it keeps its place there (see relocation). */
+  async renameCategory(path: string, name: string): Promise<void> {
+    if (this.renameProblem(path, name)) return;
+    await this.relocate(path, joinCategory(parentOf(path), normalizeName(name)), this.localNumber(path));
   }
 
   /**
    * "Verschieben" of a category (Vincent, 2026-12-08: rebuilding the category tree): below another parent ('' = the
-   * top level), with its sub-categories. It keeps its Name and gets the lowest free number there (see relocation).
+   * top level), with its sub-categories. It keeps its Name and comes last there (the lowest free place; see relocation).
    */
   async moveCategory(path: string, parent: string): Promise<void> {
     if (this.moveProblem(path, parent) || parent === parentOf(path)) return;
@@ -1438,18 +1418,6 @@ export class App {
     return [...plan.paths].filter(([c]) => c !== path).map(([from, to]) => ({ from, to, into: plan.into.has(from) }));
   }
 
-  /** The full number a category will have after "Zusammenführen" (its own number from the plan, the rest from now). */
-  mergedNumber(path: string, target: string, next: string): string {
-    const into = this.existingCategory(target);
-    if (!into) return '';
-    const { plan } = this.mergeMap(path, into);
-    const parts = next.split(CATEGORY_SEP);
-    return parts.map((_, i) => {
-      const level = parts.slice(0, i + 1).join(CATEGORY_SEP);
-      return plan.numbers.get(level) ?? this.localNumber(level);
-    }).join('.');
-  }
-
   /**
    * "Zusammenführen" of a category (Vincent, 2026-12-08: "Geschenke" into "Mischwaren"): everything of it and its
    * sub-categories goes into target, as one step for "Rückgängig" (see mergeEntries). The category's screen follows
@@ -1502,27 +1470,6 @@ export class App {
     });
   }
 
-  /**
-   * The full number a category gets below parent ("3.1"): its parent's number, also of a parent the move creates
-   * (the number the step will give it), and the lowest free number there.
-   */
-  movedNumber(path: string, parent: string): string {
-    const n = this.freeNumber(parent);
-    if (!parent) return String(n);
-    const known = this.categoryNumbers.get(parent);
-    if (known) return `${known}.${n}`;
-    const f = this.folder;
-    if (!f) return '';
-    const next = joinCategory(parent, path.split(CATEGORY_SEP).at(-1)!);
-    const entries = this.relocation(path, next, n);
-    const given = new Map<string, number | null>();
-    for (const e of [...entries, ...newCategoryNumbers(f.state, entries)]) if (e.type === 'categoryNumber') given.set(categoryKey(e.category), e.n);
-    const parts = next.split(CATEGORY_SEP);
-    return parts.map((_, i) => {
-      const level = parts.slice(0, i + 1).join(CATEGORY_SEP);
-      return given.get(categoryKey(level)) ?? this.localNumber(level);
-    }).join('.');
-  }
 
   /**
    * Moves rules as one block before or after another one (Vincent, 2026-12-08: the grip in Regeln, dragged or with

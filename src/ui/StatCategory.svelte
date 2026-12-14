@@ -15,8 +15,8 @@
   /**
    * A category's bookings in Auswertung, on their own screen (Vincent, 2026-12-08: inline they could not be seen to
    * close again; sub-steps are screens of their own). The back arrow, the back gesture and Escape close it.
-   * "Name & Nummer ändern" (Vincent, 2026-12-08: "Ändern" alone did not say what) gives it a new Name or number
-   * (CategoryRename, app.renameCategory); "Verschieben" puts it below another Oberkategorie (CategoryMove,
+   * "Name ändern" (Vincent, 2026-12-08: "Ändern" alone did not say what; no number since 2026-12-11) gives it a new
+   * Name (CategoryRename, app.renameCategory); "Verschieben" puts it below another Oberkategorie (CategoryMove,
    * app.moveCategory); "Zusammenführen" puts everything of it into another one (CategoryMerge, app.mergeCategory);
    * "Löschen" deletes the category (his choice
    * "Zuordnungen entfernen", see app.deleteCategory). The switch "Vorgang" marks a sub-category as a Vorgang (Vincent,
@@ -89,11 +89,11 @@
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="statcat-title">
   <header>
     <button class="icon-btn" aria-label="Zurück" onclick={() => app.closeStat()}><Icon name="back" /></button>
-    <h1 id="statcat-title">{#if app.categoryNumbers.get(path)}<span class="nr">{app.categoryNumbers.get(path)}</span>{' '}{/if}<CategoryName {app} path={path} name={row?.name ?? path.split(' · ').at(-1)} mark={row?.hidden} /></h1>
+    <h1 id="statcat-title"><CategoryName {app} path={path} name={row?.name ?? path.split(' · ').at(-1)} mark={row?.hidden} /></h1>
   </header>
   <div class="content" class:selecting={!!app.selection}>
     <section class="box">
-      {#if above}<div class="row pair"><span>Oberkategorie</span><span data-testid="stat-above">{#if app.categoryNumbers.get(above)}<span class="nr">{app.categoryNumbers.get(above)}</span>{' '}{/if}<CategoryName {app} path={above} /></span></div>{/if}
+      {#if above}<div class="row pair"><span>Oberkategorie</span><span data-testid="stat-above"><CategoryName {app} path={above} /></span></div>{/if}
       <div class="row pair"><span>Zeitraum</span><span>{period}</span></div>
       <div class="row pair"><span>Umsätze</span><span class="num">{row?.count ?? 0}</span></div>
       <div class="row pair"><span>Summe</span><span class="num" class:income={(row?.cents ?? 0) > 0}>{formatCents(row?.cents ?? 0)}</span></div>
@@ -149,7 +149,7 @@
   </div>
   <DialogFooter full {status} testid="statcat-status">
     <button class="btn" aria-keyshortcuts={KEY.edit} aria-haspopup="dialog" disabled={app.busy || !!app.selection || only || !app.categoryNumbers.has(target)} onclick={() => (app.renamingCategory = target)}>
-      <Mn text="Name & Nummer ändern" k={KEY.edit} />
+      <Mn text="Name ändern" k={KEY.edit} />
     </button>
     <button class="btn" aria-keyshortcuts={KEY.move} aria-haspopup="dialog" disabled={app.busy || !!app.selection || only || !app.categoryNumbers.has(target)} onclick={() => (app.movingCategory = target)}>
       <Mn text="Verschieben" k={KEY.move} />
