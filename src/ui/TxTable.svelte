@@ -235,7 +235,14 @@
   }
   const fromTable = () => {
     if (barEl && scrollEl && barEl.scrollLeft !== scrollEl.scrollLeft) barEl.scrollLeft = scrollEl.scrollLeft;
+    if (headEl && scrollEl && headEl.scrollLeft !== scrollEl.scrollLeft) headEl.scrollLeft = scrollEl.scrollLeft;
   };
+  const fromHead = () => {
+    if (headEl && scrollEl && scrollEl.scrollLeft !== headEl.scrollLeft) scrollEl.scrollLeft = headEl.scrollLeft;
+  };
+  $effect(() => {
+    if (headEl) fromTable(); // column heads that just appeared start where the rows are
+  });
   const fromBar = () => {
     if (barEl && scrollEl && scrollEl.scrollLeft !== barEl.scrollLeft) scrollEl.scrollLeft = barEl.scrollLeft;
   };
@@ -253,6 +260,24 @@
   // rows scroll in the table's own box: the button lies in that box's corner, over the room kept after the last row,
   // and shows once the rows are scrolled more than the box's height.
   let toolsEl = $state<HTMLElement | null>(null);
+  let rootEl = $state<HTMLElement | null>(null);
+  let bodyEl = $state<HTMLElement | null>(null);
+  let headEl = $state<HTMLElement | null>(null);
+  let toolsH = $state(0);
+  let headH = $state(0);
+  // Where the head row sticks (Vincent, 2026-12-14: on the phone, too, "Datum, Name, etc." must not scroll away): under
+  // the app's header when the page scrolls, at the top of a screen's or dialog's own scrolling content otherwise.
+  let stickTop = $state(0);
+  function stick(node: HTMLElement) {
+    const measure = () => {
+      if (scrollerOf(node)) return void (stickTop = 0);
+      const bar = document.querySelector<HTMLElement>('header');
+      stickTop = bar && getComputedStyle(bar).position === 'sticky' ? bar.offsetHeight : 0;
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return { destroy: () => window.removeEventListener('resize', measure) };
+  }
   let hbarH = $state(0);
   let up = $state(false);
   let scroller: HTMLElement | null = null; // the box that scrolls the list; null: the page
@@ -273,7 +298,7 @@
       frame = 0;
       if (own) return void (up = !!scroller && scroller.scrollTop > scroller.clientHeight);
       pad = scroller ? parseFloat(getComputedStyle(scroller).paddingBottom) || 0 : 0;
-      const head = toolsEl?.getClientRects()[0]; // none while the list is hidden
+      const head = bodyEl?.getClientRects()[0]; // none while the list is hidden; the head row itself sticks
       if (!head) return void (up = false);
       const top = scroller ? scroller.getBoundingClientRect().top : 0;
       const height = scroller ? scroller.clientHeight : window.innerHeight;
@@ -341,7 +366,7 @@
   let tableEl = $state<HTMLElement | null>(null);
   function frozen(v: TableView): TableView {
     const now: Partial<Record<ColumnKey, number>> = {};
-    for (const el of tableEl?.querySelectorAll<HTMLElement>('.th[data-col]') ?? []) now[el.dataset.col as ColumnKey] = el.getBoundingClientRect().width / remPx();
+    for (const el of rootEl?.querySelectorAll<HTMLElement>('.th[data-col]') ?? []) now[el.dataset.col as ColumnKey] = el.getBoundingClientRect().width / remPx();
     return freezeWidths(v, now, !wide);
   }
   function startResize(e: PointerEvent, key: ColumnKey) {
@@ -371,7 +396,7 @@
     handle.addEventListener('pointercancel', up);
   }
   function autoWidth(key: ColumnKey) {
-    if (!tableEl) return;
+    if (!rootEl) return;
     let px = 0;
     // Width the content needs, measured on its text (cells cut it off with "…").
     const range = document.createRange();
@@ -382,7 +407,7 @@
       for (const part of el.querySelectorAll<HTMLElement>('[data-fit] > *')) hidden += part.scrollWidth - part.clientWidth;
       return range.getBoundingClientRect().width + hidden;
     };
-    for (const el of tableEl.querySelectorAll<HTMLElement>(`[data-col="${key}"]`)) {
+    for (const el of rootEl.querySelectorAll<HTMLElement>(`[data-col="${key}"]`)) {
       const sort = el.querySelector('.sort');
       px = Math.max(px, contentWidth(sort ?? el));
     }
@@ -401,7 +426,7 @@
     const need: Partial<Record<ColumnKey, number>> = {};
     for (const c of cols) {
       let px = 0;
-      const th = tableEl.querySelector<HTMLElement>(`.th[data-col="${c.key}"]`);
+      const th = rootEl?.querySelector<HTMLElement>(`.th[data-col="${c.key}"]`);
       const sort = th?.querySelector('.sort');
       if (sort) {
         range.selectNodeContents(sort);
@@ -455,10 +480,71 @@
   }
 </script>
 
+{#snippet thead()}
+  <div class="thead" role="row" style:grid-template-columns={grid.template}>
+    {#each layout as x (x.c.key)}
+      {#if x.own}
+        <div class="th" role="columnheader" data-testid="th-{x.c.key}" data-col={x.c.key}><span class="sort"><span class="label">{x.c.label}</span></span></div>
+      {:else}
+      {@const c = x.c}
+      {@const lvl = sortLevel(c.key)}
+      <div
+        class="th"
+        class:end={c.kind === 'amount'}
+        class:over={dragOver === c.key && dragging !== c.key}
+        role="columnheader"
+        tabindex="-1"
+        aria-sort={lvl?.n === 1 ? (lvl.desc ? 'descending' : 'ascending') : undefined}
+        draggable="true"
+        data-testid="th-{c.key}"
+        data-col={c.key}
+        ondragstart={(e) => {
+          if (resizing) return void e.preventDefault();
+          dragging = c.key;
+          e.dataTransfer?.setData('text/plain', c.key);
+        }}
+        ondragover={(e) => {
+          e.preventDefault();
+          dragOver = c.key;
+        }}
+        ondragleave={() => dragOver === c.key && (dragOver = null)}
+        ondrop={(e) => {
+          e.preventDefault();
+          drop(c.key);
+        }}
+        ondragend={() => (dragging = dragOver = null)}
+      >
+        <button
+          class="sort"
+          class:filtered={isActive(filters[c.key])}
+          title={c.key === 'checked' ? `${c.label} · sortieren und filtern` : 'Sortieren und filtern'}
+          aria-haspopup={wide ? 'menu' : 'dialog'}
+          aria-expanded={wide ? menu?.key === c.key : undefined}
+          onclick={(e) => headClick(e.currentTarget, c.key)}
+        >
+          <!-- "Geprüft" as its symbol only, the rows' check without its circle (Vincent, 2026-12-11). -->
+          {#if c.key === 'checked'}<span class="label icon"><Icon name="check" /><span class="vh">{c.label}</span></span>{:else}<span class="label">{c.label}</span>{/if}
+          {#if lvl}<span class="mark" data-testid="sort-{c.key}">{#if lvl.abs}<span>|</span>{/if}<Icon name={lvl.desc ? 'down' : 'up'} />{#if lvl.abs}<span>|</span>{/if}{#if view.sort.length > 1}<span class="num">{lvl.n}</span>{/if}</span>{/if}
+        </button>
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <span
+          class="resize"
+          draggable="false"
+          title="Breite ziehen · Doppelklick: passend"
+          data-testid="resize-{c.key}"
+          onpointerdown={(e) => startResize(e, c.key)}
+          ondblclick={() => autoWidth(c.key)}
+        ></span>
+      </div>
+      {/if}
+    {/each}
+  </div>
+{/snippet}
+
 <!-- No box of its own (display: contents): the head row and the table sit in the page's layout. -->
-<div class="txtable" class:fixed data-testid="{testid}-list">
+<div class="txtable" class:fixed data-testid="{testid}-list" bind:this={rootEl} style:--stick-m={fixed ? null : `${stickTop + toolsH + headH + 8}px`}>
 <!-- One head row, the same in every list (Vincent, 2026-12-07: nothing stacks); the phone puts the chips on a line below. -->
-<div class="tools" bind:this={toolsEl}>
+<div class="tools" bind:this={toolsEl} bind:offsetHeight={toolsH} use:stick style:top={fixed ? null : `${stickTop}px`}>
   {#if setSel && rows.length}
     <SelectAll ids={rows.map((t) => t.id)} {sel} {setSel} />
   {/if}
@@ -489,67 +575,16 @@
 </div>
 
 <!-- The table, its sideways bar and "Nach oben" in one box, so the bar and the button stick to the list's scroll area. -->
-<div class="body">
+<div class="body" bind:this={bodyEl}>
+{#if !fixed}
+  <!-- The column heads outside the sideways scroller, so they can stick under the head row; they follow it sideways. -->
+  <div class="headclip" bind:this={headEl} bind:offsetHeight={headH} onscroll={fromHead} style:top="{stickTop + toolsH}px">
+    <div class="table" style:min-width="{grid.minRem}rem">{@render thead()}</div>
+  </div>
+{/if}
 <div class="scroll" bind:this={scrollEl} use:hscroll onscroll={fromTable}>
     <div class="table" style:min-width="{grid.minRem}rem" bind:this={tableEl}>
-      <div class="thead" role="row" style:grid-template-columns={grid.template}>
-        {#each layout as x (x.c.key)}
-          {#if x.own}
-            <div class="th" role="columnheader" data-testid="th-{x.c.key}" data-col={x.c.key}><span class="sort"><span class="label">{x.c.label}</span></span></div>
-          {:else}
-          {@const c = x.c}
-          {@const lvl = sortLevel(c.key)}
-          <div
-            class="th"
-            class:end={c.kind === 'amount'}
-            class:over={dragOver === c.key && dragging !== c.key}
-            role="columnheader"
-            tabindex="-1"
-            aria-sort={lvl?.n === 1 ? (lvl.desc ? 'descending' : 'ascending') : undefined}
-            draggable="true"
-            data-testid="th-{c.key}"
-            data-col={c.key}
-            ondragstart={(e) => {
-              if (resizing) return void e.preventDefault();
-              dragging = c.key;
-              e.dataTransfer?.setData('text/plain', c.key);
-            }}
-            ondragover={(e) => {
-              e.preventDefault();
-              dragOver = c.key;
-            }}
-            ondragleave={() => dragOver === c.key && (dragOver = null)}
-            ondrop={(e) => {
-              e.preventDefault();
-              drop(c.key);
-            }}
-            ondragend={() => (dragging = dragOver = null)}
-          >
-            <button
-              class="sort"
-              class:filtered={isActive(filters[c.key])}
-              title={c.key === 'checked' ? `${c.label} · sortieren und filtern` : 'Sortieren und filtern'}
-              aria-haspopup={wide ? 'menu' : 'dialog'}
-              aria-expanded={wide ? menu?.key === c.key : undefined}
-              onclick={(e) => headClick(e.currentTarget, c.key)}
-            >
-              <!-- "Geprüft" as its symbol only, the rows' check without its circle (Vincent, 2026-12-11). -->
-              {#if c.key === 'checked'}<span class="label icon"><Icon name="check" /><span class="vh">{c.label}</span></span>{:else}<span class="label">{c.label}</span>{/if}
-              {#if lvl}<span class="mark" data-testid="sort-{c.key}">{#if lvl.abs}<span>|</span>{/if}<Icon name={lvl.desc ? 'down' : 'up'} />{#if lvl.abs}<span>|</span>{/if}{#if view.sort.length > 1}<span class="num">{lvl.n}</span>{/if}</span>{/if}
-            </button>
-            <!-- svelte-ignore a11y_no_static_element_interactions -->
-            <span
-              class="resize"
-              draggable="false"
-              title="Breite ziehen · Doppelklick: passend"
-              data-testid="resize-{c.key}"
-              onpointerdown={(e) => startResize(e, c.key)}
-              ondblclick={() => autoWidth(c.key)}
-            ></span>
-          </div>
-          {/if}
-        {/each}
-      </div>
+      {#if fixed}{@render thead()}{/if}
       <ul>
         {#each visible as t, i (t.id)}
           {@const cat = app.categories.get(t.id)}
@@ -666,7 +701,7 @@
     text-align: left;
     cursor: pointer;
     /* The arrows keep the row clear of the header and of the bar at the bottom. */
-    scroll-margin: 72px 0 120px;
+    scroll-margin: var(--stick-m, 72px) 0 120px;
   }
   .tx:focus-visible {
     outline: 2px solid var(--md-primary);
@@ -819,6 +854,21 @@
   }
   .scroll {
     overflow-x: auto;
+  }
+  /* Where the page (or a screen's content) scrolls, the head row and the column heads stick at its top while the list
+     is in view (Vincent, 2026-12-14), over the rows, in the colour of the list's surface. */
+  .txtable:not(.fixed) .tools,
+  .headclip {
+    position: sticky;
+    z-index: 2;
+    background: var(--list-bg);
+  }
+  .headclip {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .headclip::-webkit-scrollbar {
+    display: none;
   }
   .hbar {
     display: none;

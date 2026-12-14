@@ -603,3 +603,27 @@ test('"Nach oben": shown after a screen of scrolling, above the bars, never over
   await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBe(0);
   await expect(statTop).toBeHidden();
 });
+
+test('phone: the head row and the column heads stay under the header while the rows scroll, also sideways (Vincent, 2026-12-14)', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone', 'the PC scrolls the rows in their own box (test above)');
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: syntheticCsv(80) });
+  await expect(page.getByTestId('tx').first()).toBeVisible();
+  const header = (await page.locator('header').first().boundingBox())!;
+  const list = page.getByTestId('tx-list');
+  const head = list.locator('.thead');
+  await page.mouse.wheel(0, 2000);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(1000);
+  const tools = (await list.locator('.tools').boundingBox())!;
+  const h = (await head.boundingBox())!;
+  expect(Math.abs(tools.y - (header.y + header.height))).toBeLessThan(1);
+  expect(Math.abs(h.y - (tools.y + tools.height))).toBeLessThan(1);
+  await expect(page.getByTestId('th-date')).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Tabelle' })).toBeInViewport();
+  // The heads stand above the rows, not behind them.
+  const top = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('.thead') !== null, [h.x + 40, h.y + h.height / 2]);
+  expect(top).toBe(true);
+  // Swiping the rows sideways takes the heads along.
+  await list.locator('.scroll').evaluate((el) => (el.scrollLeft = 150));
+  await expect.poll(() => list.locator('.headclip').evaluate((el) => el.scrollLeft)).toBe(150);
+});
