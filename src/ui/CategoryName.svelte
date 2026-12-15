@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { App } from '../lib/app.svelte';
   import { vorgangSplit } from '../lib/vorgang';
-  import { categoryKey } from '../lib/names';
+  import { CATEGORY_SEP, categoryKey } from '../lib/names';
   import Icon from './Icon.svelte';
   /**
    * A category as text, the same everywhere. A Vorgang reads differently, but not grey, which means "from a rule"
@@ -19,9 +19,14 @@
   const kind = $derived(mark ?? (split ? (split.closed ? 'closed' : 'open') : null));
   const icon = $derived(kind === 'closed' ? 'vorgangClosed' : kind === 'open' ? 'vorgangOpen' : null);
   const label = $derived(kind === 'closed' ? 'Abgeschlossener Vorgang' : kind === 'open' ? 'Offener Vorgang' : 'Vorgänge');
+  // A Knoten (Vincent, 2026-12-14: "was ist Node, was ist Leaf"): a category with sub-categories other than Vorgänge reads
+  // with the tree symbol in its own colour, like a Vorgang, everywhere; in a path only its own name, the last part. A
+  // Vorgang keeps its own mark.
+  const node = $derived(!kind && app.categoryNodes.has(categoryKey(path)));
+  const nodeAt = $derived(node && name === undefined && path.includes(CATEGORY_SEP) ? path.lastIndexOf(CATEGORY_SEP) + CATEGORY_SEP.length : 0);
 </script>
 
-{#if name !== undefined}{#if kind}<span class="vorgang" title={label} data-vorgang={kind}>{#if icon}<Icon name={icon} />{/if}{name}</span>{:else}{name}{/if}{:else if split}<span class:fit data-fit={fit || undefined} title={path}>{#if split.head}<span class="head">{split.head}</span>{/if}<span class="vorgang" title={label} data-vorgang={kind}><Icon name={icon!} />{split.tail}</span></span>{:else}{path}{/if}
+{#if node && name !== undefined}<span class="node" title="Hat Unterkategorien" data-node><Icon name="node" />{name}</span>{:else if node}<span class:fit data-fit={fit || undefined} title={path}>{#if nodeAt}<span class="head">{path.slice(0, nodeAt)}</span>{/if}<span class="node" title="Hat Unterkategorien" data-node><Icon name="node" />{path.slice(nodeAt)}</span></span>{:else if name !== undefined}{#if kind}<span class="vorgang" title={label} data-vorgang={kind}>{#if icon}<Icon name={icon} />{/if}{name}</span>{:else}{name}{/if}{:else if split}<span class:fit data-fit={fit || undefined} title={path}>{#if split.head}<span class="head">{split.head}</span>{/if}<span class="vorgang" title={label} data-vorgang={kind}><Icon name={icon!} />{split.tail}</span></span>{:else}{path}{/if}
 
 <style>
   .vorgang[data-vorgang='open'] {
@@ -30,7 +35,11 @@
   .vorgang[data-vorgang='closed'] {
     color: var(--vorgang-closed);
   }
-  .vorgang :global(svg) {
+  .node {
+    color: var(--category-node);
+  }
+  .vorgang :global(svg),
+  .node :global(svg) {
     width: 1.1em;
     height: 1.1em;
     margin-right: 2px;
@@ -50,7 +59,8 @@
     min-width: 0;
     white-space: pre;
   }
-  .fit .vorgang {
+  .fit .vorgang,
+  .fit .node {
     flex: none;
     max-width: 100%;
     white-space: nowrap;
