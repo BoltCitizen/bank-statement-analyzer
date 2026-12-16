@@ -34,7 +34,7 @@
   import { info } from './lib/info.svelte';
   import InfoLayer from './ui/InfoLayer.svelte';
   import CloseVorgang from './ui/CloseVorgang.svelte';
-  import { altLetter, isTyping, keyScope, selectAllBox, shortcutTarget, startRow, usable } from './lib/keys';
+  import { altLetter, idle, isTyping, keyScope, selectAllBox, shortcutTarget, startRow, usable } from './lib/keys';
 
   let { app, testBuild = false }: { app: App; testBuild?: boolean } = $props();
 
@@ -112,6 +112,9 @@
     }
     // Ctrl+Enter saves the dialog, also from inside a field.
     if (e.key === 'Enter' && ctrl) return press(shortcutTarget(scope, 'Control+Enter'));
+    // Plain Enter saves too while no field or button has the focus, e.g. right after choosing in "Manuell" (Vincent,
+    // 2026-12-16); a field or button keeps its own Enter.
+    if (e.key === 'Enter' && !e.altKey && !e.shiftKey && scope !== document.body && idle(scope, e.target)) return press(shortcutTarget(scope, 'Control+Enter'));
     if (typing) {
       // Alt+letter presses the underlined button from inside a field too.
       if (e.altKey && !ctrl) {

@@ -81,3 +81,9 @@ export function selectAllBox(scope: HTMLElement, from: EventTarget | null): HTML
   const list = from instanceof HTMLElement ? from.closest('.txtable, [data-list]') : null;
   return (list?.querySelector<HTMLInputElement>('input[data-select-all]') ?? scope.querySelector<HTMLInputElement>('input[data-select-all]')) || null;
 }
+
+/** Nothing in the scope that takes Enter has the focus: the dialog itself, the page or plain text. */
+export function idle(scope: HTMLElement, target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement) || target === scope || target === target.ownerDocument.body) return true;
+  return !target.closest('button, a[href], input, textarea, select, summary, [contenteditable], [role="button"], [role="checkbox"], [role="option"], [role="menuitem"], [role="radio"], [role="switch"], [role="tab"], [tabindex]:not([tabindex="-1"])');
+}
