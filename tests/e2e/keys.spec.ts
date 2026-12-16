@@ -340,6 +340,22 @@ test('Manuell: after choosing, plain Enter saves; a focused button keeps its own
   await expect(picker(page)).toBeVisible();
 });
 
+test('Manuell: Enter in Kommentar saves the dialog with the typed text (Vincent, 2026-12-16)', async ({ page }) => {
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Space');
+  await page.keyboard.press('m');
+  const dialog = page.getByRole('dialog', { name: /^Manuell · / });
+  await picker(page).getByLabel('Suche').fill('#Wohnen');
+  await picker(page).getByLabel('Suche').press('Enter');
+  await expect(picker(page)).toBeHidden();
+  const note = dialog.getByLabel('Kommentar', { exact: true });
+  await note.click();
+  await page.keyboard.type('Miete Mai');
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId('tx').filter({ hasText: 'Miete Mai' })).toHaveCount(1);
+});
+
 test('phone: no letters underlined (Vincent, 2026-12-07: PC only)', async ({ page }) => {
   await page.getByTestId('tx').first().getByRole('button').tap(); // a tap marks
   const k = page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).locator('.mn').first();

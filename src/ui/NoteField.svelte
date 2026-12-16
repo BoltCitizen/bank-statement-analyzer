@@ -1,6 +1,8 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import { onMount } from 'svelte';
+  import { keyScope, shortcutTarget } from '../lib/keys';
+  import { KEY } from '../lib/shortcuts';
   /**
    * A text field for several transactions at once: Kommentar and Nachverfolgen in "Manuell" and the rule editor, the
    * same everywhere (Vincent, 2026-12-09: Kommentar and Nachverfolgen behave alike). It shows what they share; emptied,
@@ -67,7 +69,15 @@
       oninput={() => (mixed = false)}
       onkeydown={(e) => {
         if (mixed && value === '' && (e.key === 'Backspace' || e.key === 'Delete')) clearAll();
-        if (e.key === 'Enter' && onenter) onenter();
+        if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing) return;
+        // Enter after typing saves the dialog (Vincent, 2026-12-16: "Ich tippe einen Kommentar ein und will mit Enter
+        // bestätigen"): its own handler, else the topmost dialog's primary button (the one with Ctrl+Enter).
+        if (onenter) return onenter();
+        const target = shortcutTarget(keyScope(), KEY.primary);
+        if (target) {
+          e.preventDefault();
+          target.click();
+        }
       }}
     />
     <button type="button" class="icon-btn trail" aria-label="{label} löschen" title={k ? `Löschen (Alt+${k})` : 'Löschen'} aria-keyshortcuts={k} disabled={!mixed && value === ''} onclick={clearAll}><Icon name="delete" /></button>
