@@ -5,6 +5,7 @@
   import type { App } from '../lib/app.svelte';
   import { COLUMN, NOTE_SOURCE, WIDE_QUERY, NOTE_SOURCES, choiceValues, emptyFilter, isActive, noteValues, sortBy, sortChoices, sortsBy, type Filter, type NoteSource } from '../lib/table';
   import { parseAmountInput } from '../lib/rules/chips';
+  import { KEY } from '../lib/shortcuts';
   import Icon from './Icon.svelte';
   import CategoryName from './CategoryName.svelte';
   let { app }: { app: App } = $props();
@@ -32,6 +33,12 @@
   });
   function close() {
     app.filtering = null;
+  }
+  // Enter in any of its fields applies and closes it (Vincent, 2026-12-16: "Enter im Filter soll ihn schließen und
+  // anwenden"); the fields apply as one types, a date as Enter commits it, a search its first offer. Buttons keep
+  // their own Enter; with nothing focused Enter (and Ctrl+Enter) presses "Schließen" (App.svelte).
+  function enter(e: KeyboardEvent) {
+    if (e.key === 'Enter' && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && e.target instanceof HTMLInputElement) close();
   }
 
   // Amount: fields in euros, the filter in cents, with its sign ("Normal") or without ("Absolut").
@@ -103,9 +110,10 @@
   }
 </script>
 
-<div class="layer" role="dialog" aria-modal="true" aria-labelledby="filter-title">
+<!-- svelte-ignore a11y_interactive_supports_focus -->
+<div class="layer" role="dialog" aria-modal="true" aria-labelledby="filter-title" onkeydown={enter}>
   <header>
-    <button class="icon-btn" aria-label="Schließen" onclick={close}><Icon name="close" /></button>
+    <button class="icon-btn" aria-label="Schließen" aria-keyshortcuts={KEY.primary} onclick={close}><Icon name="close" /></button>
     <h1 id="filter-title">{sort ? def.label : `Filter · ${def.label}`}</h1>
   </header>
   <div class="content">
@@ -134,7 +142,7 @@
         {/if}
         <label class="field">
           <span>Enthält</span>
-          <input bind:this={textInput} bind:value={f.text} oninput={apply} autocomplete="off" placeholder="alle" onkeydown={(e) => e.key === 'Enter' && close()} />
+          <input bind:this={textInput} bind:value={f.text} oninput={apply} autocomplete="off" placeholder="alle" />
         </label>
         {#if isNote}
           <ul class="list" aria-label="Notizen">
