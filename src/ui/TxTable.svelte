@@ -203,7 +203,7 @@
       return;
     }
     if (e.key.toLowerCase() === KEY.checked.toLowerCase() && !e.ctrlKey && !e.metaKey && !e.altKey && !sel?.size) {
-      // P checks the focused row like a tap on its symbol; with a selection the bar's "Geprüft" takes the key.
+      // G checks the focused row like a tap on its symbol; with a selection the bar's "Geprüft" takes the key.
       e.preventDefault();
       if (e.repeat) return;
       const id = rows[i]!.id;

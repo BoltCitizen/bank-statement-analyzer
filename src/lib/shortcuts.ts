@@ -24,7 +24,8 @@ export const KEY = {
   skip: 'Ü',
   /** Übersprungene zurückholen. */
   unskip: 'Z',
-  neverGroup: 'G',
+  /** Nie gruppieren: E ("Ni̲e"), since G went to "Geprüft" (Vincent, 2026-12-16). */
+  neverGroup: 'E',
   /** Ändern: a hand-entered transaction; "Name ändern" of a category (Auswertung). */
   edit: 'Ä',
   /** Verschieben: a category, below another parent (its screen in Auswertung). */
@@ -45,9 +46,9 @@ export const KEY = {
   virtual: 'V',
   /**
    * Geprüft (Vincent, 2026-12-08): the selection bar's action for the marked transactions; with no selection it checks the
-   * focused row (TxTable), like a tap on its symbol.
+   * focused row (TxTable), like a tap on its symbol. G since 2026-12-16 (Vincent: "Das G steht nicht für Geprüft"; F before).
    */
-  checked: 'F',
+  checked: 'G',
   /** Bereinigen: in Regeln, the rules that do nothing, are superfluous or could become one (Vincent, 2026-12-09). */
   cleanup: 'I',
   /** Namen vorschlagen: in Regeln for the selected rules, in the rule editor for its Name (Vincent, 2026-12-08). */
