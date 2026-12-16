@@ -1,6 +1,7 @@
 import type { TableView } from '../table';
 import { LOG_FORMAT, NUMBERS_FORMAT, type CategorizeEntry, type ImportEntry, type LogEntry, type RuleEntry, type VirtualEntry } from './types';
 import { formatOf, upgradeAll } from './format';
+import { unifySpellings } from './spelling';
 import { categoryKey } from '../names';
 import type { Vorgang } from '../vorgang';
 import { buildTransactions, type Transaction } from '../transactions';
@@ -125,9 +126,12 @@ export function mergeLogs(logs: LogEntry[][]): State {
   const upgraded = upgradeAll(raw);
   const older = new Set<LogEntry>();
   raw.forEach((e, i) => formatOf(e) < NUMBERS_FORMAT && older.add(upgraded[i]!));
-  const all = upgraded.sort(compareEntries);
+  const sorted = upgraded.sort(compareEntries);
   const undone = new Set<string>();
-  for (const e of all) if (e.type === 'undo') undone.add(e.undoes);
+  for (const e of sorted) if (e.type === 'undo') undone.add(e.undoes);
+  // One spelling per category level (spelling.ts); an older line stays older.
+  const all = unifySpellings(sorted, undone);
+  all.forEach((e, i) => older.has(sorted[i]!) && older.add(e));
 
   const devices = new Map<string, string>();
   const tx = new Map<string, TxState>();
