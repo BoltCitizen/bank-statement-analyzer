@@ -40,6 +40,11 @@ async function letters(page: Page): Promise<string[]> {
       if ((el as HTMLButtonElement).disabled || el.closest('[inert]') || !shown(el)) continue;
       for (const k of el.getAttribute('aria-keyshortcuts')!.split(/\s+/)) {
         if (k.length !== 1 || /\d/.test(k)) continue;
+        // An icon without a label (the trash of the "Nachverfolgen" note) names its key in the tooltip instead.
+        if (!el.textContent?.trim() && el.getAttribute('title')?.endsWith(`(Alt+${k})`)) {
+          out.push(k.toLowerCase());
+          continue;
+        }
         // A check box is labelled by its label: the letter is underlined there ("Alle").
         const mn = (el.matches('input') ? (el.closest('label') ?? el) : el).querySelector('.mn');
         if (mn?.textContent?.toLowerCase() !== k.toLowerCase()) throw new Error(`"${k}" is not underlined in "${el.textContent}"`);
@@ -181,6 +186,30 @@ test('H opens "Mehr", Escape closes the menu first, then ends the selection; N w
   await expect(page.getByTestId('selected-count')).toHaveCount(0);
   await page.keyboard.press('Escape'); // nothing open: nothing happens
   await expect(page.getByTestId('tx')).toHaveCount(5);
+});
+
+test('N, then Alt+L empties the note and Enter takes the follow-up away (Vincent, 2026-12-16)', async ({ page }) => {
+  const flagged = page.getByTestId('tx').filter({ has: page.getByRole('img', { name: 'Nachverfolgen' }) });
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Space');
+  await page.keyboard.press('n');
+  const form = page.getByRole('dialog', { name: /Nachverfolgen · 1/ });
+  await page.keyboard.type('Beleg suchen');
+  await page.keyboard.press('Enter');
+  await expect(form).toBeHidden();
+  await expect(flagged).toHaveCount(1);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowUp'); // the same row again
+  await page.keyboard.press('n');
+  const note = form.getByLabel('Notiz', { exact: true });
+  await expect(note).toHaveValue('Beleg suchen');
+  unique(await letters(page));
+  await page.keyboard.press('Alt+l');
+  await expect(note).toHaveValue('');
+  await expect(note).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(form).toBeHidden();
+  await expect(flagged).toHaveCount(0);
 });
 
 test('1 to 4 switch the view; in Kategorisieren Ü skips the group and R makes a rule from the selection', async ({ page }) => {
