@@ -24,7 +24,7 @@ export const FIELD_LABELS: Record<Field, string> = {
   zahlungsempfaenger: 'Empfänger*in',
   zahlungspflichtiger: 'Zahlungspflichtige*r',
   betrag: 'Betrag',
-  abs: 'Betrag ohne Vorzeichen',
+  abs: 'Betrag absolut',
   datum: 'Datum',
   umsatztyp: 'Umsatztyp',
   iban: 'IBAN',
