@@ -121,6 +121,14 @@
     if (menuClosed.key === key && performance.now() - menuClosed.at < 400) return;
     menu = { key, el };
   }
+  // A double click on a header opens its filter at once (Vincent, 2026-12-16), on the PC with a mouse only: its first
+  // click opened the menu, the second press closed it again.
+  let headPointer = '';
+  function headDblclick(key: ColumnKey) {
+    if (!wide || headPointer !== 'mouse') return;
+    menu = null;
+    openFilter(key);
+  }
   const menuItems = (key: ColumnKey): HeadMenuItem[] => [
     ...sortChoices(COLUMN.get(key)!).map((c): HeadMenuItem => ({ label: c.label, icon: c.desc ? 'down' : 'up', checked: sortsBy(view, key, c), run: (add) => app.setTableView(sortBy(app.tableView, key, c, add)) })),
     { label: 'Filter …', icon: 'filter', sep: true, run: () => openFilter(key) },
@@ -565,10 +573,12 @@
         <button
           class="sort"
           class:filtered={isActive(filters[c.key])}
-          title={c.key === 'checked' ? `${c.label} · sortieren und filtern` : 'Sortieren und filtern'}
+          title={c.key === 'checked' ? `${c.label} · sortieren und filtern · Doppelklick: Filter` : 'Sortieren und filtern · Doppelklick: Filter'}
           aria-haspopup={wide ? 'menu' : 'dialog'}
           aria-expanded={wide ? menu?.key === c.key : undefined}
+          onpointerdown={(e) => (headPointer = e.pointerType)}
           onclick={(e) => headClick(e.currentTarget, c.key)}
+          ondblclick={() => headDblclick(c.key)}
         >
           <!-- "Geprüft" as its symbol only, the rows' check without its circle (Vincent, 2026-12-11). -->
           {#if c.key === 'checked'}<span class="label icon"><Icon name="check" /><span class="vh">{c.label}</span></span>{:else}<span class="label">{c.label}</span>{/if}
