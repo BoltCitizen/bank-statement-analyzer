@@ -239,6 +239,8 @@ export class App {
    * 2026-12-11), its sorting above its filter.
    */
   filtering = $state.raw<(TableList & { key: ColumnKey; sort?: boolean }) | null>(null);
+  /** The phone's screen "Aktive Filter" of this list (Vincent, 2026-12-16), opened by "Filter · N" in its head row. */
+  filtersOpen = $state.raw<TableList | null>(null);
   /** Auswertung: the category whose bookings are shown on their own screen (its row key, see Stats.svelte). */
   statOpen = $state<string | null>(null);
   /**

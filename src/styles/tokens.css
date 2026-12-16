@@ -38,6 +38,8 @@
   --md-title-medium: 500 1rem/1.5rem var(--md-font-text);
   --md-body-large: 400 1rem/1.5rem var(--md-font-text);
   --md-label-large: 500 1rem/1.25rem var(--md-font-text);
+  /* Small labels under another (a filtered list's count under "Alle" on the phone). */
+  --md-label-medium: 500 0.875rem/1.25rem var(--md-font-text);
   /* Secondary lines (date · purpose, hints) and the key amount in lists; one step smaller on the phone. */
   --text-secondary: 1rem;
   --text-amount: 1.125rem;
@@ -102,6 +104,7 @@
   :root {
     --md-body-large: 400 0.875rem/1.25rem var(--md-font-text);
     --md-label-large: 500 0.875rem/1.25rem var(--md-font-text);
+    --md-label-medium: 500 0.75rem/1rem var(--md-font-text);
     --text-secondary: 0.875rem;
     --text-amount: 1rem;
     --text-key: 500 1rem/1.5rem var(--md-font-text);

@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * The transactions table, the same everywhere ("Alle Listen gleich", Vincent, 2026-12-07): one head row
-   * with "Alle", "Nachverfolgen", the filter chips, the count and "Tabelle"; headers with sort, drag, width
+   * with "Alle", the filter chips, the count and "Tabelle"; headers with sort, drag, width
    * and filter. Every list shares the stored layout; each list filters its own rows. The phone shows the
    * same table with its own columns and widths and scrolls sideways when they don't fit.
    *
@@ -78,15 +78,10 @@
   const scoped = $derived(scope ? all.filter((t) => scope.ids.has(t.id)) : all);
   const scopeChip = $derived(!!scope && scoped.length !== all.length);
   const base = $derived(scopeChip && scope!.on ? scoped : all);
-  // "Nachverfolgen": only the list's transactions with a follow-up.
-  let onlyFollowUp = $state(false);
-  const followUps = $derived(base.filter((t) => app.followUps.has(t.id)));
-  $effect(() => {
-    if (!followUps.length) onlyFollowUp = false;
-  });
+  // No chip "Nachverfolgen" (Vincent, 2026-12-16: the column Kommentar filters by its source Nachverfolgen already).
   // A row checked or taken back while "Geprüft" filters goes at once (Vincent, 2026-12-11, his choice over keeping it
   // until the row is scrolled out or the view is left, knowing the rows below move up).
-  const rows = $derived(applyView(onlyFollowUp ? followUps : base, view, ctx, filters));
+  const rows = $derived(applyView(base, view, ctx, filters));
   // Long lists build their rows in steps (Vincent, 2026-12-08: 5300 transactions took 10 to 15 s to show): STEP at
   // once, the next STEP when a marker LOOKAHEAD rows before the end comes near the screen, and as many as a key needs.
   const STEP = 200;
@@ -217,6 +212,7 @@
   let scrollEl = $state<HTMLElement | null>(null);
   let barEl = $state<HTMLElement | null>(null);
   let overflowW = $state(0);
+  let hmax = $state(0); // how far the rows scroll sideways
   let inDialog = $state(false);
   let barH = $state(0); // the list's own scroll bars (PC), which "Nach oben" keeps clear of
   let barW = $state(0);
@@ -224,6 +220,7 @@
     inDialog = !!node.closest('[role="dialog"]');
     const measure = () => {
       overflowW = node.scrollWidth > node.clientWidth + 1 ? node.scrollWidth : 0;
+      hmax = Math.max(node.scrollWidth - node.clientWidth, 0);
       barH = node.offsetHeight - node.clientHeight;
       barW = node.offsetWidth - node.clientWidth;
     };
@@ -233,12 +230,63 @@
     measure();
     return { destroy: () => ro.disconnect() };
   }
+  // The column heads follow the rows sideways in the same frame (Vincent, 2026-12-16: on the phone heads and rows moved
+  // apart for a moment while swiping): the browser moves them by the rows' scroll position itself (a scroll-driven
+  // animation, `--rows`), not a script one frame later. Browsers without it fall back to copying scrollLeft.
+  const cssSync = typeof CSS !== 'undefined' && CSS.supports('animation-timeline: scroll()') && CSS.supports('timeline-scope: --a');
   const fromTable = () => {
     if (barEl && scrollEl && barEl.scrollLeft !== scrollEl.scrollLeft) barEl.scrollLeft = scrollEl.scrollLeft;
-    if (headEl && scrollEl && headEl.scrollLeft !== scrollEl.scrollLeft) headEl.scrollLeft = scrollEl.scrollLeft;
+    if (!cssSync && headEl && scrollEl && headEl.scrollLeft !== scrollEl.scrollLeft) headEl.scrollLeft = scrollEl.scrollLeft;
   };
+  // A finger swiping the heads sideways moves the rows (the heads then follow them). A swipe is no tap on a head.
+  function headSwipe(node: HTMLElement) {
+    if (!cssSync) return;
+    let start: { x: number; y: number; left: number; id: number } | null = null;
+    let swiping = false;
+    const down = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch' || !scrollEl || resizing) return;
+      start = { x: e.clientX, y: e.clientY, left: scrollEl.scrollLeft, id: e.pointerId };
+      swiping = false;
+    };
+    const move = (e: PointerEvent) => {
+      if (!start || e.pointerId !== start.id || !scrollEl || resizing) return;
+      const dx = e.clientX - start.x;
+      if (!swiping && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(e.clientY - start.y)) swiping = true;
+      if (swiping) scrollEl.scrollLeft = start.left - dx;
+    };
+    const up = () => {
+      start = null;
+      if (swiping) setTimeout(() => (swiping = false));
+    };
+    const click = (e: MouseEvent) => {
+      if (!swiping) return;
+      e.stopPropagation();
+      e.preventDefault();
+    };
+    node.addEventListener('pointerdown', down);
+    node.addEventListener('pointermove', move);
+    node.addEventListener('pointerup', up);
+    node.addEventListener('pointercancel', up);
+    node.addEventListener('click', click, true);
+    return {
+      destroy() {
+        node.removeEventListener('pointerdown', down);
+        node.removeEventListener('pointermove', move);
+        node.removeEventListener('pointerup', up);
+        node.removeEventListener('pointercancel', up);
+        node.removeEventListener('click', click, true);
+      },
+    };
+  }
   const fromHead = () => {
-    if (headEl && scrollEl && scrollEl.scrollLeft !== headEl.scrollLeft) scrollEl.scrollLeft = headEl.scrollLeft;
+    if (!headEl || !scrollEl) return;
+    // The heads move by the rows' scroll; a scroll of their own box (focus bringing a head into view) goes to the rows.
+    if (cssSync) {
+      if (headEl.scrollLeft) {
+        scrollEl.scrollLeft += headEl.scrollLeft;
+        headEl.scrollLeft = 0;
+      }
+    } else if (scrollEl.scrollLeft !== headEl.scrollLeft) scrollEl.scrollLeft = headEl.scrollLeft;
   };
   $effect(() => {
     if (headEl) fromTable(); // column heads that just appeared start where the rows are
@@ -545,31 +593,35 @@
 <div class="txtable" class:fixed data-testid="{testid}-list" bind:this={rootEl} style:--stick-m={fixed ? null : `${stickTop + toolsH + headH + 8}px`}>
 <!-- One head row, the same in every list (Vincent, 2026-12-07: nothing stacks); the phone puts the chips on a line below. -->
 <div class="tools" bind:this={toolsEl} bind:offsetHeight={toolsH} use:stick style:top={fixed ? null : `${stickTop}px`}>
-  {#if setSel && rows.length}
-    <SelectAll ids={rows.map((t) => t.id)} {sel} {setSel} />
-  {/if}
-  {#if scopeChip || followUps.length || active.length}
+  <!-- "Alle" with the count of a filtered list under it on the phone; on the PC the count stands before "Tabelle". -->
+  <span class="lead">
+    {#if setSel && rows.length}
+      <SelectAll ids={rows.map((t) => t.id)} {sel} {setSel} />
+    {/if}
+    {#if rows.length !== all.length}<span class="muted num count" data-testid="shown-count">{rows.length} von {all.length}</span>{/if}
+  </span>
+  {#if scopeChip || active.length}
     <div class="chips">
       {#if scopeChip}
         <button class="chip" class:selected={scope!.on} aria-pressed={scope!.on} data-testid="scope-chip" onclick={() => scope!.set(!scope!.on)}>
           {scope!.label} · <span class="num">{scoped.length}</span>
         </button>
       {/if}
-      {#if followUps.length}
-        <button class="chip" class:selected={onlyFollowUp} aria-pressed={onlyFollowUp} onclick={() => (onlyFollowUp = !onlyFollowUp)}>
-          Nachverfolgen · <span class="num">{followUps.length}</span>
-        </button>
-      {/if}
+      {#if !wide && active.length}
+        <!-- The phone (Vincent, 2026-12-16: "Keine separate Filterzeile"): one button for the active filters; their own
+             screen lists them, opens each and deletes them. The PC keeps a chip per filter, which costs no height there. -->
+        <button class="chip fbtn" data-testid="filters-button" onclick={() => (app.filtersOpen = { list, rows: all })}><Icon name="filter" />Filter · <span class="num">{active.length}</span></button>
+      {:else}
       {#each active as f (f.def.key)}
         <span class="chip fchip" data-testid="filter-chip">
           <button class="flabel" onclick={() => openFilter(f.def.key)}>{filterLabel(f.def, f.filter)}</button>
           <button class="ficon" aria-label="Filter entfernen: {f.def.label}" onclick={() => app.setListFilter(list, f.def.key, null)}><Icon name="delete" /></button>
         </span>
       {/each}
+      {/if}
     </div>
   {/if}
   <span class="right">
-    {#if rows.length !== all.length}<span class="muted num" data-testid="shown-count">{rows.length} von {all.length}</span>{/if}
     <button class="icon-btn" aria-label="Tabelle" title="Spalten und Sortierung" onclick={() => (app.tableOpen = { list, rows: all })}><Icon name="columns" /></button>
   </span>
 </div>
@@ -578,12 +630,12 @@
 <div class="body" bind:this={bodyEl}>
 {#if !fixed}
   <!-- The column heads outside the sideways scroller, so they can stick under the head row; they follow it sideways. -->
-  <div class="headclip" bind:this={headEl} bind:offsetHeight={headH} onscroll={fromHead} style:top="{stickTop + toolsH}px">
-    <div class="table" style:min-width="{grid.minRem}rem">{@render thead()}</div>
+  <div class="headclip" class:css-sync={cssSync} bind:this={headEl} bind:offsetHeight={headH} onscroll={fromHead} use:headSwipe style:top="{stickTop + toolsH}px" style:--hmax="{hmax}px">
+    <div class="table" style:min-width="calc({grid.minRem}rem + var(--trail))">{@render thead()}</div>
   </div>
 {/if}
 <div class="scroll" bind:this={scrollEl} use:hscroll onscroll={fromTable}>
-    <div class="table" style:min-width="{grid.minRem}rem" bind:this={tableEl}>
+    <div class="table" style:min-width="calc({grid.minRem}rem + var(--trail))" bind:this={tableEl}>
       {#if fixed}{@render thead()}{/if}
       <ul>
         {#each visible as t, i (t.id)}
@@ -688,6 +740,38 @@
 <style>
   .txtable {
     display: contents;
+    --trail: 0px;
+  }
+  /* A finger (Vincent, 2026-12-16: the last column's line "kann man nicht gut greifen"): room after the last column, so
+     its line stays clear of the screen's edge (and of the back gesture there) when the rows are scrolled to the end, and
+     every line takes a 32 px wide touch. */
+  @media (pointer: coarse) {
+    .txtable {
+      --trail: 24px;
+    }
+  }
+  /* The column heads follow the rows' sideways scroll in the browser itself (see cssSync). */
+  .body {
+    timeline-scope: --rows;
+  }
+  .txtable:not(.fixed) .scroll {
+    scroll-timeline: --rows x;
+  }
+  .headclip.css-sync {
+    overflow-x: hidden;
+    touch-action: pan-y;
+  }
+  .headclip.css-sync > .table {
+    animation: rows-x linear both;
+    animation-timeline: --rows;
+  }
+  @keyframes rows-x {
+    from {
+      transform: none;
+    }
+    to {
+      transform: translateX(calc(-1 * var(--hmax, 0px)));
+    }
   }
   ul {
     list-style: none;
@@ -736,6 +820,16 @@
     cursor: pointer;
     min-height: 30px;
   }
+  .fbtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .fbtn :global(svg) {
+    width: 18px;
+    height: 18px;
+    fill: currentColor;
+  }
   .flabel {
     padding: 0 4px 0 12px;
   }
@@ -765,16 +859,56 @@
     flex: none;
     white-space: nowrap;
   }
-  /* The phone (compact window, as WIDE_QUERY): the chips get their own line under "Alle", the count and "Tabelle", so an
-     active filter stays in sight; the line is there whether or not rows are marked, so nothing moves (2026-12-09). */
+  /* The PC: "Alle", the chips, the count (pushed right), "Tabelle". */
+  .lead {
+    display: contents;
+  }
+  .count {
+    order: 2;
+    margin-left: auto;
+    white-space: nowrap;
+  }
+  .chips {
+    order: 1;
+  }
+  .right {
+    order: 3;
+  }
+  .tools:has(.count) .right {
+    margin-left: 0;
+  }
+  /* The phone (compact window, as WIDE_QUERY; Vincent, 2026-12-16: no line of its own for the chips, vertical room
+     comes first): one row. "Alle" keeps the width of "999 ausgewählt" and the count of a filtered list stands small
+     under it, both always in the same place, so marking rows or filtering moves nothing; the chips scroll sideways in
+     the room between it and "Tabelle". */
   @media not all and (min-width: 600px) and (min-height: 480px) {
     .tools {
-      flex-wrap: wrap;
-      row-gap: 0;
+      gap: 8px;
+      padding-left: 12px;
+    }
+    .lead {
+      display: grid;
+      grid-template-rows: 22px 16px;
+      align-content: center;
+      flex: none;
+      width: 8.25rem;
+      min-height: var(--md-touch);
+    }
+    .lead > :global(.all) {
+      min-height: 22px;
+    }
+    .count {
+      grid-row: 2;
+      margin: 0 0 0 28px;
+      font: var(--md-label-medium);
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .chips {
-      order: 1;
-      flex: 1 0 100%;
+      flex: 1 1 0;
+    }
+    .right {
+      margin-left: 0;
     }
   }
   /* Rows off the screen skip layout and paint until they come near it (estimated at one row's height). */
@@ -787,12 +921,12 @@
   li.row {
     display: grid;
     gap: 0 1rem;
-    padding: 0 16px;
+    padding: 0 calc(16px + var(--trail)) 0 16px;
   }
   li.row > .tx {
     grid-row: 1;
     grid-column: 1 / -1;
-    margin: 0 -16px;
+    margin: 0 calc(-16px - var(--trail)) 0 -16px;
     width: auto;
   }
   .check {
@@ -995,7 +1129,7 @@
   .tx.grid {
     display: grid;
     gap: 0 1rem;
-    padding: 0 16px;
+    padding: 0 calc(16px + var(--trail)) 0 16px;
     align-items: center;
   }
   .thead {
@@ -1036,6 +1170,15 @@
   }
   .resize:hover::after {
     background: var(--md-primary);
+  }
+  @media (pointer: coarse) {
+    .resize {
+      width: 32px;
+      margin-right: -16px;
+    }
+    .resize::after {
+      left: 15px;
+    }
   }
   .th.end {
     justify-content: flex-end;

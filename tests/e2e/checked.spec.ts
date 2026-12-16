@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { barAction, columnFilter, deviceLine, mark, openWith, storeFiles } from './helpers';
+import { barAction, columnFilter, deviceLine, mark, openWith, storeFiles, openFilters, closeFilters } from './helpers';
 
 /**
  * "Geprüft" (Vincent, 2026-12-08): every transaction can be checked by hand, its own step, never by a rule or with
@@ -60,7 +60,8 @@ test('the filter "Nein" takes a row checked in it away at once; Rückgängig bri
   await filter.getByRole('button', { name: 'Nein', exact: true }).click();
   await filter.getByRole('button', { name: 'Schließen' }).click();
   await expect(rows(page)).toHaveCount(4);
-  await expect(page.getByTestId('filter-chip')).toHaveText(['Geprüft: Nein']);
+  await expect(await openFilters(page, page)).toHaveText(['Geprüft: Nein']);
+  await closeFilters(page);
   const second = await rows(page).nth(1).textContent();
   await check(page, 0).click();
   await expect(rows(page)).toHaveCount(3); // gone at once
