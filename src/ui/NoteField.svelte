@@ -20,6 +20,7 @@
     required = false,
     focus = false,
     onenter,
+    k,
   }: {
     label: string;
     value?: string;
@@ -34,6 +35,12 @@
     focus?: boolean;
     /** Enter in the field (the "Nachverfolgen" dialog saves). */
     onenter?: () => void;
+    /**
+     * The trash icon's key (KEY.delete), only where the dialog has no other "Löschen": the "Nachverfolgen" dialog
+     * (Vincent, 2026-12-16: "Wenn ich Nachverfolgen löschen will, gehe ich N, aber dann fehlt der Shortcut zum
+     * Löschen"). The icon has no label to underline, so its tooltip names the key; Alt+L in the field.
+     */
+    k?: string;
   } = $props();
   const id = $props.id();
   let input = $state<HTMLInputElement>();
@@ -63,7 +70,7 @@
         if (e.key === 'Enter' && onenter) onenter();
       }}
     />
-    <button type="button" class="icon-btn trail" aria-label="{label} löschen" title="Löschen" disabled={!mixed && value === ''} onclick={clearAll}><Icon name="delete" /></button>
+    <button type="button" class="icon-btn trail" aria-label="{label} löschen" title={k ? `Löschen (Alt+${k})` : 'Löschen'} aria-keyshortcuts={k} disabled={!mixed && value === ''} onclick={clearAll}><Icon name="delete" /></button>
   </div>
   {#if hint}<small id="{id}-hint" data-testid={hintTestid}>{hint}</small>{/if}
 </div>

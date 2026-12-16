@@ -38,7 +38,7 @@
     <section class="box">
       {#if open}<p class="muted">{open} davon {open === 1 ? 'hat' : 'haben'} schon eine offene Nachverfolgung.</p>{/if}
       <!-- The note field has the keyboard at once (Vincent, 2026-12-08: "soll das Feld mit Notiz gleich aktiv sein"). -->
-      <NoteField label="Notiz" bind:value={note} bind:mixed required focus onenter={save} />
+      <NoteField label="Notiz" bind:value={note} bind:mixed required focus onenter={save} k={KEY.delete} />
     </section>
   </div>
   <DialogFooter status={ready ? '' : 'Notiz fehlt.'}>
