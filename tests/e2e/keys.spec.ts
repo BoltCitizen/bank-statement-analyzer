@@ -156,6 +156,22 @@ test('Enter that saves or closes from a field opens nothing behind it; fields ha
   await page.keyboard.press('Enter');
   await expect(filter).toBeHidden();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  // Enter in any of its fields applies and closes it (Vincent, 2026-12-16): an amount, a date, a value search.
+  const amount = await columnFilter(page, page, 'amount', 'Betrag');
+  await amount.getByLabel('Betrag bis in €').fill('-1');
+  await page.keyboard.press('Enter');
+  await expect(amount).toBeHidden();
+  await expect(page.getByTestId('filter-chip')).toHaveText([/^Betrag: bis −1,00/]);
+  const date = await columnFilter(page, page, 'date', 'Datum');
+  await date.getByRole('textbox').first().fill('1.1.2000');
+  await page.keyboard.press('Enter');
+  await expect(date).toBeHidden();
+  await expect(page.getByTestId('filter-chip')).toHaveCount(2);
+  const type = await columnFilter(page, page, 'category', 'Kategorie');
+  await type.getByLabel('Suche').focus(); // no category yet: nothing offered, Enter just closes
+  await page.keyboard.press('Enter');
+  await expect(type).toBeHidden();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 test('H opens "Mehr", Escape closes the menu first, then ends the selection; N with Ctrl+Enter follows up', async ({ page }) => {
