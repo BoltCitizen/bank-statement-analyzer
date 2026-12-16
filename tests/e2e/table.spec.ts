@@ -48,6 +48,9 @@ test('filters per column, several sort levels, kept in the data folder and not u
   await expect(page.getByTestId('filter-chip')).toHaveText('Betrag: ab 2.000,00 €');
   await expect(page.getByTestId('shown-count')).toHaveText('4 von 5');
   await expect(rows.first()).toContainText('Apr 26');
+  // One head row (Vincent, 2026-12-16: no wasted height on the phone): the chip and the count stand beside "Alle".
+  const tools = (await page.getByTestId('tx-list').locator('.tools').boundingBox())!;
+  expect(tools.height).toBeLessThanOrEqual(49);
 
   // Category filter: a value, then only "Ohne".
   await page.getByTestId('filter-chip').getByRole('button', { name: 'Filter entfernen: Betrag' }).click();

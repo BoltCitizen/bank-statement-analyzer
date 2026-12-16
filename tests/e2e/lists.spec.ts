@@ -623,7 +623,16 @@ test('phone: the head row and the column heads stay under the header while the r
   // The heads stand above the rows, not behind them.
   const top = await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('.thead') !== null, [h.x + 40, h.y + h.height / 2]);
   expect(top).toBe(true);
-  // Swiping the rows sideways takes the heads along.
+  // Swiping the rows sideways takes the heads along, in the same frame (Vincent, 2026-12-16): each head stays over its cells.
   await list.locator('.scroll').evaluate((el) => (el.scrollLeft = 150));
-  await expect.poll(() => list.locator('.headclip').evaluate((el) => el.scrollLeft)).toBe(150);
+  const apart = () =>
+    list.evaluate((root) => {
+      const row = root.querySelector('.scroll li.row .tx')!;
+      return Math.max(...[...root.querySelectorAll<HTMLElement>('.headclip .th')].map((th) => {
+        const td = row.querySelector(`.td[data-col="${th.dataset.col}"]`) ?? row.querySelector(`[data-col="${th.dataset.col}"]`);
+        return td ? Math.abs(th.getBoundingClientRect().x - td.getBoundingClientRect().x) : 0;
+      }));
+    });
+  await expect.poll(apart).toBeLessThan(1);
+  expect(await page.getByTestId('th-date').boundingBox().then((b) => b!.x)).toBeLessThan(0);
 });
