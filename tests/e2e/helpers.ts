@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 export const deviceLine = (id: string, name: string, seq = 1) =>
-  JSON.stringify({ id: `${id}:${seq}`, device: id, seq, ts: '2026-01-01T10:00:00.000Z', action: `${id}:${seq}`, type: 'device', name }) + '\n';
+  JSON.stringify({ v: 4, id: `${id}:${seq}`, device: id, seq, ts: '2026-01-01T10:00:00.000Z', action: `${id}:${seq}`, type: 'device', name }) + '\n';
 
 /** Opens the test build with an in-memory data folder holding these files. */
 export async function openWith(page: Page, files: Record<string, string> = {}, device?: string): Promise<string[]> {

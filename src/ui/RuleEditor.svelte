@@ -1,5 +1,6 @@
 <script lang="ts">
   import DateField from './DateField.svelte';
+  import { CATEGORY_SEP } from '../lib/names';
   import DialogFooter from './DialogFooter.svelte';
   import { KEY, primary } from '../lib/shortcuts';
   import SplitHandle from './SplitHandle.svelte';
@@ -184,7 +185,7 @@
   // No rule leads into a closed Vorgang (Vincent, 2026-12-08: "Regeln können nichts mehr in eine archivierte
   // Unterkategorie schieben"); "Kategorie wählen" doesn't offer them here, an older rule may still name one.
   const archivedCat = $derived(app.archivedLevel(catExact));
-  const problem = $derived(checked.message ?? (!catExact ? 'Kategorie wählen.' : archivedCat ? `„${archivedCat.split(' · ').at(-1)}“ ist ein abgeschlossener Vorgang: keine Regel dorthin.` : null));
+  const problem = $derived(checked.message ?? (!catExact ? 'Kategorie wählen.' : archivedCat ? `„${archivedCat.split(CATEGORY_SEP).at(-1)}“ ist ein abgeschlossener Vorgang: keine Regel dorthin.` : null));
   const problemBad = $derived(checked.states.includes('bad'));
   // A saved rule can be deleted here too (Vincent, 2026-12-08: like a manual category in "Manuell"); the footer says
   // before what that does, unless something is missing for "Speichern".

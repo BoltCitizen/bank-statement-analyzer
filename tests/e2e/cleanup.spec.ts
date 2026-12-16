@@ -6,7 +6,7 @@ import { barAction, categoryDialog, deviceLine, longPress, mark, openRule, openW
 // what differs reddish, each rule's Umsätze on their own screen, Löschen and Zusammenführen as one step each.
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 const rule = (seq: number, id: string, when: string, category: string, comment: string, pos: number) =>
-  JSON.stringify({ id: `handy:${seq}`, device: 'handy', seq, ts: `2026-01-01T10:00:0${seq}.000Z`, action: `handy:${seq}`, type: 'rule', rule: id, when, category, comment, pos }) + '\n';
+  JSON.stringify({ v: 4, id: `handy:${seq}`, device: 'handy', seq, ts: `2026-01-01T10:00:0${seq}.000Z`, action: `handy:${seq}`, type: 'rule', rule: id, when, category, comment, pos }) + '\n';
 // Synthetic: the fixture's rent is paid from DE987; a second rule for a made-up new IBAN matches nothing yet.
 const RULES =
   rule(2, 'r_old', 'verwendungszweck contains "Contract" AND iban is "DE987"', 'Wohnen', 'Miete alt', 0) +
@@ -106,7 +106,7 @@ test('I opens Bereinigen from Regeln, Escape closes it; U and L act on the selec
 // "Manuell wie Regel" (Vincent, 2026-12-09): manual categorizations a rule already gives the same category, the last
 // section, with the columns "Manuell" and "Regel" and what differs between them reddish; Löschen keeps follow-ups.
 test('"Manuell wie Regel" lists manual categories a rule gives too, with differences reddish; Löschen is one step', async ({ page }) => {
-  const rent = JSON.stringify({ id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r_rent', when: 'verwendungszweck contains "Contract"', category: 'Wohnen', comment: 'Vermieter', note: 'Miete', pos: 0 }) + '\n';
+  const rent = JSON.stringify({ v: 4, id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r_rent', when: 'verwendungszweck contains "Contract"', category: 'Wohnen', comment: 'Vermieter', note: 'Miete', pos: 0 }) + '\n';
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + rent }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
   const rows = page.getByTestId('tx');
@@ -264,8 +264,8 @@ test('"Regel möglich" proposes rules from manual categories: Umsätze, editor, 
 });
 
 test('a rule leading to a category with sub-categories is marked in Regeln and Bereinigen; only Vorgänge below: not (Vincent, 2026-12-10)', async ({ page }) => {
-  // "Karte · Bar" makes "Karte" a level with a sub-category: no rule may choose it now, the ones leading there stay, marked.
-  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + RULES + rule(6, 'r_bar', 'verwendungszweck contains "Bargeld"', 'Karte · Bar', 'Bar', 4) }, 'handy');
+  // "Karte › Bar" makes "Karte" a level with a sub-category: no rule may choose it now, the ones leading there stay, marked.
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + RULES + rule(6, 'r_bar', 'verwendungszweck contains "Bargeld"', 'Karte › Bar', 'Bar', 4) }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
   await expect(page.getByTestId('tx')).toHaveCount(5);
   await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Regeln' }).click();

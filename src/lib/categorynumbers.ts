@@ -25,7 +25,7 @@ export function numbersOf(st: State, known: readonly string[] = knownCategoriesO
   return categoryNumbers(known, { stored: st.numbers, legacy: st.legacyCategories });
 }
 
-/** Every level of a category: "A · B · C" → "A", "A · B", "A · B · C". */
+/** Every level of a category: "A › B › C" → "A", "A › B", "A › B › C". */
 function levelsOf(category: string): string[] {
   const parts = category.split(CATEGORY_SEP);
   return parts.map((_, i) => parts.slice(0, i + 1).join(CATEGORY_SEP));

@@ -2,10 +2,10 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { barAction, categoryDialog, deviceLine, longPress, openWith, picker, choosePeriod, storeFiles } from './helpers';
 
-// Vorgänge (Vincent, 2026-12-08): "Ausgaben · Urlaub · Teneriffa 2026" is marked as one, then closed when complete.
+// Vorgänge (Vincent, 2026-12-08): "Ausgaben › Urlaub › Teneriffa 2026" is marked as one, then closed when complete.
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
-const rule = JSON.stringify({ id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r_a', when: 'verwendungszweck contains "Contract"', category: 'Ausgaben · Wohnen', comment: '', pos: 0 }) + '\n';
-const TRIP = 'Ausgaben · Urlaub · Teneriffa 2026';
+const rule = JSON.stringify({ v: 4, id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r_a', when: 'verwendungszweck contains "Contract"', category: 'Ausgaben › Wohnen', comment: '', pos: 0 }) + '\n';
+const TRIP = 'Ausgaben › Urlaub › Teneriffa 2026';
 
 test.beforeEach(async ({ page }) => {
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + rule }, 'handy');
@@ -97,7 +97,7 @@ test('a Vorgang is closed with the switch "Abgeschlossen": hidden in Auswertung,
   await expect(urlaub.getByTestId('stat-value')).toHaveText(before!);
   await expect(urlaub.getByRole('button', { name: /^(Auf|Zu)klappen: Urlaub$/ })).toHaveCount(0);
   const log = (await storeFiles(page))['log/handy.jsonl']!.trim().split('\n').map((l) => JSON.parse(l));
-  expect(log.at(-1)).toMatchObject({ type: 'categoryVorgang', category: TRIP, state: 'closed', v: 3 });
+  expect(log.at(-1)).toMatchObject({ type: 'categoryVorgang', category: TRIP, state: 'closed', v: 4 });
 
   // "Vorgänge: Offene und abgeschlossene" puts it back into the tree, marked; its screen opens it again.
   await page.getByTestId('stats-vorgaenge').selectOption('all');
@@ -241,9 +241,9 @@ test('closing a Vorgang that a rule leads to asks; "Löschen und abschließen" d
   const log = (await storeFiles(page))['log/handy.jsonl']!.trim().split('\n').map((l) => JSON.parse(l));
   const step = log.filter((l) => l.action === log.at(-1).action);
   expect(step.filter((l) => l.type === 'categorize')).toHaveLength(4);
-  expect(step.filter((l) => l.type === 'categorize').every((l) => l.category === 'Ausgaben · Wohnen')).toBe(true);
+  expect(step.filter((l) => l.type === 'categorize').every((l) => l.category === 'Ausgaben › Wohnen')).toBe(true);
   expect(step.find((l) => l.type === 'rule')).toMatchObject({ rule: 'r_a', deleted: true });
-  expect(step.at(-1)).toMatchObject({ type: 'categoryVorgang', category: 'Ausgaben · Wohnen', state: 'closed' });
+  expect(step.at(-1)).toMatchObject({ type: 'categoryVorgang', category: 'Ausgaben › Wohnen', state: 'closed' });
   // The transactions keep their category, now set by hand.
   const nav = page.getByRole('navigation', { name: 'Ansichten' });
   await nav.getByRole('button', { name: 'Umsätze' }).click();
@@ -273,8 +273,8 @@ test('the rule editor makes a new Vorgang too: "Neuer Vorgang" in "Kategorie wä
   await expect(page.getByTestId('rule').filter({ hasText: 'Mallorca 2027' }).locator('[data-vorgang="open"]')).toHaveText('Mallorca 2027');
   const log = (await storeFiles(page))['log/handy.jsonl']!;
   const lines = log.trim().split('\n').map((l) => JSON.parse(l) as { type: string; category?: string; state?: string; action: string });
-  const mark = lines.find((l) => l.type === 'categoryVorgang' && l.category === 'Ausgaben · Urlaub · Mallorca 2027');
+  const mark = lines.find((l) => l.type === 'categoryVorgang' && l.category === 'Ausgaben › Urlaub › Mallorca 2027');
   expect(mark?.state).toBe('open');
   // One step with the rule.
-  expect(lines.find((l) => l.type === 'rule' && l.category === 'Ausgaben · Urlaub · Mallorca 2027')?.action).toBe(mark?.action);
+  expect(lines.find((l) => l.type === 'rule' && l.category === 'Ausgaben › Urlaub › Mallorca 2027')?.action).toBe(mark?.action);
 });

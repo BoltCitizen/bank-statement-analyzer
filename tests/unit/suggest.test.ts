@@ -83,25 +83,25 @@ describe('rule suggestions ("Regel möglich" in Bereinigen)', () => {
     ];
     const f = await folder(csvOf(rows));
     for (const i of [0, 1, 2, 4, 5]) await f.categorize(byKr(f, i), 'Lebensmittel');
-    for (const i of [6, 7, 8]) await f.categorize(byKr(f, i), 'Wohnen · Strom');
-    for (const i of [9, 10]) await f.categorize(byKr(f, i), 'Freizeit · Kino');
+    for (const i of [6, 7, 8]) await f.categorize(byKr(f, i), 'Wohnen › Strom');
+    for (const i of [9, 10]) await f.categorize(byKr(f, i), 'Freizeit › Kino');
     await f.categorize(byKr(f, 11), 'Geschenke');
     const got = suggestions(f).map((s) => [s.when, s.category, s.covered.length, s.adds.length]);
     expect(got).toEqual([
       ['zahlungspartei contains "Muster Markt"', 'Lebensmittel', 3, 1],
-      ['mandatsreferenz is "MREF-0815"', 'Wohnen · Strom', 3, 0],
+      ['mandatsreferenz is "MREF-0815"', 'Wohnen › Strom', 3, 0],
       // The party also paid the Gutschein, which is "Geschenke": the purpose word is proposed instead.
-      ['verwendungszweck contains "Kinokarte"', 'Freizeit · Kino', 2, 0],
+      ['verwendungszweck contains "Kinokarte"', 'Freizeit › Kino', 2, 0],
       ['zahlungspartei contains "Bäckerei Korn"', 'Lebensmittel', 2, 0],
     ]);
   });
 
   it('proposes nothing into a closed Vorgang, where no rule may lead', async () => {
     const f = await folder();
-    await f.categorize(byDate(f, '2026-01-01'), 'Urlaub · Teneriffa');
-    await f.categorize(byDate(f, '2026-02-01'), 'Urlaub · Teneriffa');
+    await f.categorize(byDate(f, '2026-01-01'), 'Urlaub › Teneriffa');
+    await f.categorize(byDate(f, '2026-02-01'), 'Urlaub › Teneriffa');
     expect(suggestions(f)).toHaveLength(1);
-    await f.record([{ type: 'categoryVorgang', category: 'Urlaub · Teneriffa', state: 'closed' }]);
+    await f.record([{ type: 'categoryVorgang', category: 'Urlaub › Teneriffa', state: 'closed' }]);
     expect(suggestions(f)).toEqual([]);
   });
 

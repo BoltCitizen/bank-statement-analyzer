@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { App } from '../lib/app.svelte';
+  import { CATEGORY_SEP } from '../lib/names';
   import { KEY, primary } from '../lib/shortcuts';
   import DialogFooter from './DialogFooter.svelte';
   import Mn from './Mn.svelte';
@@ -12,7 +13,7 @@
    */
   let { app, path }: { app: App; path: string } = $props();
 
-  const name = $derived(path.split(' · ').at(-1) ?? path);
+  const name = $derived(path.split(CATEGORY_SEP).at(-1) ?? path);
   const rules = $derived(app.categoryUse(path).rules);
   const count = $derived(app.ruleTransactions(rules).length);
   // A rule as its editor names it, with its Name if it has one: "Regel 3 „HVV“".

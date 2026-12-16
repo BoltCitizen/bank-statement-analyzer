@@ -1,5 +1,5 @@
 /**
- * Vorgänge (Vincent, 2026-12-08, instead of Gruppen): a sub-category marked as a Vorgang, e.g. "Ausgaben · Urlaub ·
+ * Vorgänge (Vincent, 2026-12-08, instead of Gruppen): a sub-category marked as a Vorgang, e.g. "Ausgaben › Urlaub ›
  * Teneriffa 2026", a refund still to come or money lent; "offen" while bookings are still missing, "abgeschlossen" once
  * it is complete. A closed one and everything below it count into its Oberkategorie in Auswertung without being shown
  * there (unless "Vorgänge" shows them), are not offered in "Kategorie wählen" (only "Manuell" shows them after the chip
@@ -20,7 +20,7 @@ export type VorgangShow = 'none' | 'open' | 'closed' | 'all';
 
 /**
  * The highest level of path, in its spelling, that is a Vorgang matching want (by default a closed one), or null:
- * "Ausgaben · Urlaub · Teneriffa 2026 · Flug" → "Ausgaben · Urlaub · Teneriffa 2026". A top-level one is ignored.
+ * "Ausgaben › Urlaub › Teneriffa 2026 › Flug" → "Ausgaben › Urlaub › Teneriffa 2026". A top-level one is ignored.
  */
 export function vorgangLevel(path: string, vorgaenge: VorgangMap, want: (v: Vorgang) => boolean = (v) => v.closed): string | null {
   if (!vorgaenge.size || !path) return null;
@@ -35,7 +35,7 @@ export function vorgangLevel(path: string, vorgaenge: VorgangMap, want: (v: Vorg
 
 /**
  * How a category reads (CategoryName): split where its Vorgang starts, a closed one first, else the highest open one,
- * e.g. { head: "Ausgaben · Urlaub · ", tail: "Teneriffa 2026", closed: true }; null outside every Vorgang.
+ * e.g. { head: "Ausgaben › Urlaub › ", tail: "Teneriffa 2026", closed: true }; null outside every Vorgang.
  */
 export function vorgangSplit(path: string, vorgaenge: VorgangMap): { head: string; tail: string; closed: boolean } | null {
   const closed = vorgangLevel(path, vorgaenge);

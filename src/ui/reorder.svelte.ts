@@ -241,7 +241,7 @@ export class Reorder {
 export interface TreeRow {
   /** The category, or null for rows that are none ("Ohne Kategorie", "Ohne Unterkategorie"). */
   path: string | null;
-  /** The row's place in the tree, also for those ("Ausgaben · Wohnen · Ohne Unterkategorie"). */
+  /** The row's place in the tree, also for those ("Ausgaben › Wohnen › Ohne Unterkategorie"). */
   at: string;
   depth: number;
   /** Has sub-categories (something can go into it). */

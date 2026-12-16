@@ -14,17 +14,17 @@ async function folder() {
 
 describe('"Geprüft" (Vincent, 2026-12-08)', () => {
   it('holds only for the category it was checked with; a check with another one counts as not checked', () => {
-    expect(checkStateOf(undefined, 'Ausgaben · Essen', false)).toBe('no');
-    expect(checkStateOf('Ausgaben · Essen', 'Ausgaben · Essen', false)).toBe('yes');
-    expect(checkStateOf('Ausgaben · Essen', 'ausgaben ·  essen', false)).toBe('yes'); // the same name, spelled otherwise
+    expect(checkStateOf(undefined, 'Ausgaben › Essen', false)).toBe('no');
+    expect(checkStateOf('Ausgaben › Essen', 'Ausgaben › Essen', false)).toBe('yes');
+    expect(checkStateOf('Ausgaben › Essen', 'ausgaben ›  essen', false)).toBe('yes'); // the same name, spelled otherwise
     // No resting check any more (Vincent, 2026-12-12): one with another category, not yet taken back, is "Nein".
-    expect(checkStateOf('Ausgaben · Essen', 'Ausgaben · Urlaub', false)).toBe('no');
-    expect(checkStateOf(null, 'Ausgaben · Essen', false)).toBe('no'); // checked without a category, before that was refused
+    expect(checkStateOf('Ausgaben › Essen', 'Ausgaben › Urlaub', false)).toBe('no');
+    expect(checkStateOf(null, 'Ausgaben › Essen', false)).toBe('no'); // checked without a category, before that was refused
     // Without a category there is nothing to check (Vincent, 2026-12-11), whatever was checked before.
     expect(checkStateOf(undefined, null, false)).toBe('uncategorized');
-    expect(checkStateOf('Ausgaben · Essen', null, false)).toBe('uncategorized');
+    expect(checkStateOf('Ausgaben › Essen', null, false)).toBe('uncategorized');
     expect(checkStateOf(null, null, false)).toBe('uncategorized');
-    expect(checkStateOf('Ausgaben · Essen', 'Ausgaben · Essen', true)).toBe('locked'); // an open follow-up locks it
+    expect(checkStateOf('Ausgaben › Essen', 'Ausgaben › Essen', true)).toBe('locked'); // an open follow-up locks it
   });
 
   it('writes one line per transaction; locked ones and those without a category are left out', () => {
@@ -51,17 +51,17 @@ describe('"Geprüft" (Vincent, 2026-12-08)', () => {
 
   it('a new follow-up takes it back; closing it does not bring it back; "Rückgängig" of the follow-up does', async () => {
     const { f } = await folder();
-    await f.record([{ type: 'check', tx: 't1', checked: true, category: 'Ausgaben · Essen' }]);
-    expect(f.state.checks.get('t1')).toBe('Ausgaben · Essen');
+    await f.record([{ type: 'check', tx: 't1', checked: true, category: 'Ausgaben › Essen' }]);
+    expect(f.state.checks.get('t1')).toBe('Ausgaben › Essen');
     await f.record([{ type: 'followup', tx: 't1', note: 'Beleg suchen', due: null }]);
     expect(f.state.checks.has('t1')).toBe(false);
     await f.undo();
-    expect(f.state.checks.get('t1')).toBe('Ausgaben · Essen');
+    expect(f.state.checks.get('t1')).toBe('Ausgaben › Essen');
     await f.record([{ type: 'followup', tx: 't1', note: 'Beleg suchen', due: null }]);
     await f.record([{ type: 'followup', tx: 't1', note: 'Beleg suchen', due: null, done: true }]);
     expect(f.state.checks.has('t1')).toBe(false);
-    await f.record([{ type: 'check', tx: 't1', checked: true, category: 'Ausgaben · Essen' }]);
-    expect(f.state.checks.get('t1')).toBe('Ausgaben · Essen');
+    await f.record([{ type: 'check', tx: 't1', checked: true, category: 'Ausgaben › Essen' }]);
+    expect(f.state.checks.get('t1')).toBe('Ausgaben › Essen');
     await f.record([{ type: 'check', tx: 't1', checked: false }]);
     expect(f.state.checks.has('t1')).toBe(false);
   });
@@ -77,27 +77,27 @@ describe('"Geprüft" (Vincent, 2026-12-08)', () => {
 
   it('writes the lines shown to Vincent', async () => {
     const { f, store } = await folder();
-    await f.record([{ type: 'check', tx: 'k1f3a9', checked: true, category: 'Ausgaben · Lebensmittel' }]);
+    await f.record([{ type: 'check', tx: 'k1f3a9', checked: true, category: 'Ausgaben › Lebensmittel' }]);
     await f.record([{ type: 'check', tx: 'k1f3a9', checked: false }]);
     const lines = ((await store.read('log/handy.jsonl')) ?? '').trim().split('\n').slice(1).map((l) => JSON.parse(l));
     expect(lines.map(({ type, tx, checked, category, v }) => ({ type, tx, checked, category, v }))).toEqual([
-      { type: 'check', tx: 'k1f3a9', checked: true, category: 'Ausgaben · Lebensmittel', v: 3 },
-      { type: 'check', tx: 'k1f3a9', checked: false, category: undefined, v: 3 },
+      { type: 'check', tx: 'k1f3a9', checked: true, category: 'Ausgaben › Lebensmittel', v: 4 },
+      { type: 'check', tx: 'k1f3a9', checked: false, category: undefined, v: 4 },
     ]);
   });
 
   it('moves along with a renamed, moved or merged category', () => {
     const checks = new Map<string, string | null>([
-      ['t1', 'Ausgaben · Urlaub'],
-      ['t2', 'Ausgaben · Urlaub · Teneriffa'],
-      ['t3', 'Ausgaben · Essen'],
+      ['t1', 'Ausgaben › Urlaub'],
+      ['t2', 'Ausgaben › Urlaub › Teneriffa'],
+      ['t3', 'Ausgaben › Essen'],
       ['t4', null],
     ]);
-    const path = 'Ausgaben · Urlaub';
-    const next = 'Ausgaben · Reisen';
+    const path = 'Ausgaben › Urlaub';
+    const next = 'Ausgaben › Reisen';
     expect(movedChecks(checks, (c) => within(c, path), (c) => next + c.slice(path.length))).toEqual([
-      { type: 'check', tx: 't1', checked: true, category: 'Ausgaben · Reisen' },
-      { type: 'check', tx: 't2', checked: true, category: 'Ausgaben · Reisen · Teneriffa' },
+      { type: 'check', tx: 't1', checked: true, category: 'Ausgaben › Reisen' },
+      { type: 'check', tx: 't2', checked: true, category: 'Ausgaben › Reisen › Teneriffa' },
     ]);
   });
 });

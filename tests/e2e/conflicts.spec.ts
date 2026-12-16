@@ -16,7 +16,7 @@ async function newRuleFromList(page: Page) {
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 // A rule with a Name, like the "BVE" one of the report: every "Contract" booking goes to one category.
 const OLD =
-  JSON.stringify({ id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r_old', when: 'verwendungszweck contains "Contract"', category: 'Einnahmen · Dividenden · Muster-AG', comment: 'Muster AG', pos: 0 }) + '\n';
+  JSON.stringify({ v: 4, id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r_old', when: 'verwendungszweck contains "Contract"', category: 'Einnahmen › Dividenden › Muster-AG', comment: 'Muster AG', pos: 0 }) + '\n';
 
 async function start(page: Page) {
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + OLD }, 'handy');
@@ -127,7 +127,7 @@ test('a new rule from transactions with different parties gets a Name like "Vors
       '"01.01.26";"01.01.26";"Gebucht";"Kim Muster";"Haus GmbH";"Miete Januar Wohnung 1";"Ausgang";"DE00 0001";"-900";"";"";""\n' +
       '"01.02.26";"01.02.26";"Gebucht";"Kim Muster";"Wohnen AG";"Miete Februar Wohnung 1";"Ausgang";"DE00 0002";"-900";"";"";""\n',
   );
-  const rule = JSON.stringify({ id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r_rent', when: 'verwendungszweck contains "Miete"', category: 'Wohnen', pos: 0 }) + '\n';
+  const rule = JSON.stringify({ v: 4, id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r_rent', when: 'verwendungszweck contains "Miete"', category: 'Wohnen', pos: 0 }) + '\n';
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + rule }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: csv });
   const rows = page.getByTestId('tx');

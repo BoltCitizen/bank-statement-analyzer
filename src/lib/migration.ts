@@ -4,7 +4,7 @@ import { COLUMNS, parseAmount, parseDate, type RawRow } from './dkb/statement';
 import { sha256 } from './hash';
 import type { State } from './log/merge';
 import type { ImportedRow, NewEntry } from './log/types';
-import { normalizeCategory } from './names';
+import { pythonCategory } from './names';
 import { normalizeCondition } from './rules/parse';
 import { parseRulesToml, type TomlRule } from './rules/toml';
 import { pythonIgnored } from './group';
@@ -133,7 +133,7 @@ export async function planMigration(
     for (const r of table) {
       const uid = r['uid'] ?? '';
       if (!uid || byUid.has(uid) || virtualUids.has(uid) || extraRows.some((x) => x.uid === uid)) continue;
-      const what = file === 'follow_up.csv' ? `Nachverfolgung „${r['fu_comment'] ?? ''}“` : `Kategorie „${normalizeCategory(r['category'] ?? '')}“`;
+      const what = file === 'follow_up.csv' ? `Nachverfolgung „${r['fu_comment'] ?? ''}“` : `Kategorie „${pythonCategory(r['category'] ?? '')}“`;
       if (!hasColumns(r)) {
         skipped.push(`${what}: Buchung nicht gefunden. Den Auszug mit dieser Buchung zuerst importieren.`);
         continue;
@@ -186,7 +186,7 @@ export async function planMigration(
   let categorized = 0;
   for (const r of manual) {
     const tx = byUid.get(r['uid'] ?? '');
-    const category = normalizeCategory(r['category'] ?? '');
+    const category = pythonCategory(r['category'] ?? '');
     if (!tx || !category) continue;
     const cur = state.tx.get(tx);
     if (cur?.category && cur.category !== category) {
@@ -226,7 +226,7 @@ export async function planMigration(
   }
   for (const r of manual) {
     const vid = vidOf.get(r['uid'] ?? '');
-    const category = normalizeCategory(r['category'] ?? '');
+    const category = pythonCategory(r['category'] ?? '');
     if (vid && category) {
       entries.push({ type: 'categorize', tx: vid, category, prev: null, comment: r['mc_comment'] || undefined, migrated: true });
       categorized++;
@@ -255,7 +255,7 @@ export async function planMigration(
       return;
     }
     if (appRuleIds.has(r.id)) differences.push(`Regel ${r.id} gibt es in der App schon.`);
-    entries.push({ type: 'rule', rule: r.id, when, category: normalizeCategory(r.category), comment: r.rule_comment ?? '', pos: start + i, migrated: true });
+    entries.push({ type: 'rule', rule: r.id, when, category: pythonCategory(r.category), comment: r.rule_comment ?? '', pos: start + i, migrated: true });
   });
   summary.push(`${toml.length} Regeln übernommen.`);
 
@@ -271,7 +271,7 @@ export async function planMigration(
     let n = 0;
     for (const r of readTable(texts.get('category_results.csv')!)) {
       const note = (r['user_notes'] ?? '').trim();
-      const category = normalizeCategory(r['category'] ?? '');
+      const category = pythonCategory(r['category'] ?? '');
       if (!note || !category) continue;
       entries.push({ type: 'categoryNote', category, note, migrated: true });
       n++;

@@ -318,7 +318,7 @@ export interface HideVorgaenge {
 }
 
 export interface StatRow {
-  /** Full category path ("Ausgaben · Wohnen"). */
+  /** Full category path ("Ausgaben › Wohnen"). */
   path: string;
   name: string;
   depth: number;
@@ -364,8 +364,8 @@ export function monthsBetween(start: string, end: string): number {
 
 /**
  * Totals per category for the period. Parents add up their children; a
- * transaction without category goes to "Ohne Kategorie · Einnahmen" or
- * "· Ausgaben". Bookings on a category that has sub-categories go to its own
+ * transaction without category goes to "Ohne Kategorie › Einnahmen" or
+ * "› Ausgaben". Bookings on a category that has sub-categories go to its own
  * child "Ohne Unterkategorie", so the children always add up to the parent.
  * With hide, those Vorgänge are not shown: their bookings count into the
  * Oberkategorie of the hidden level, in its child HIDDEN_ROW when it has

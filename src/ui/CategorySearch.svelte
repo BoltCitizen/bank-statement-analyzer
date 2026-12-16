@@ -23,7 +23,7 @@
    * the levels like categories, and an open level is the first row of its list. Without allowNew ("Zusammenführen":
    * only into a category that is there) it never makes one.
    * Every row has "›" at its end, which opens that category as the level, also one without sub-categories, so a new one
-   * can be made below what the search found (Vincent, 2026-12-09: "falsch" found "Falsches Konto · Nats", a tap chose it,
+   * can be made below what the search found (Vincent, 2026-12-09: "falsch" found "Falsches Konto › Nats", a tap chose it,
    * and "Neue Kategorie" made "Falsch" on the top level); a tap on the row still chooses it. On the PC → does it for the
    * row marked with ↑/↓. With vorgang ("Manuell", the rule editor) "Neuer Vorgang" beside "Neue Kategorie" makes the new
    * sub-category an open Vorgang when the form saves.

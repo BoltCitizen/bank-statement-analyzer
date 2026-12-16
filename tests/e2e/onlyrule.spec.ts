@@ -6,7 +6,7 @@ import { barAction, categoryDialog, deviceLine, mark, openRule, openWith, picker
 // the preview opens, keeps to what the rule decides at its place. The column "Regel" says who decides the others.
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 const rule = (seq: number, id: string, when: string, category: string, comment: string, pos: number) =>
-  JSON.stringify({ id: `handy:${seq}`, device: 'handy', seq, ts: `2026-01-01T10:00:0${seq}.000Z`, action: `handy:${seq}`, type: 'rule', rule: id, when, category, comment, pos }) + '\n';
+  JSON.stringify({ v: 4, id: `handy:${seq}`, device: 'handy', seq, ts: `2026-01-01T10:00:0${seq}.000Z`, action: `handy:${seq}`, type: 'rule', rule: id, when, category, comment, pos }) + '\n';
 // Synthetic: rule 1 takes January's rent, rule 2 every payment to the landlord; February is categorized by hand.
 const RULES = rule(2, 'r_jan', 'verwendungszweck contains "Jan 26"', 'Wohnen', 'Januar', 0) + rule(3, 'r_land', 'zahlungsempfaenger contains "landlord"', 'Miete', 'Landlord', 1);
 

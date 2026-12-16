@@ -9,7 +9,7 @@ import { deviceLine, longPress, openWith } from './helpers';
 let seq = 1;
 const line = (o: Record<string, unknown>) => {
   seq++;
-  return JSON.stringify({ id: `handy:${seq}`, device: 'handy', seq, ts: `2026-01-01T10:00:${String(seq).padStart(2, '0')}.000Z`, action: `handy:${seq}`, v: 3, ...o }) + '\n';
+  return JSON.stringify({ id: `handy:${seq}`, device: 'handy', seq, ts: `2026-01-01T10:00:${String(seq).padStart(2, '0')}.000Z`, action: `handy:${seq}`, v: 4, ...o }) + '\n';
 };
 const LOG =
   deviceLine('handy', 'Handy') +

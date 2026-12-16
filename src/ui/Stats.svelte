@@ -22,12 +22,12 @@
   import { formatCents, formatPercent } from '../lib/format';
   import { TreeReorder, type TreeRow } from './reorder.svelte';
   import { levelOf, type Place } from '../lib/categorynumbers';
-  import { CATEGORY_SEP, joinCategory } from '../lib/names';
+  import { CATEGORY_SEP, fromLegacy, joinCategory } from '../lib/names';
   let { app }: { app: App } = $props();
 
   // Per-device view state; the browser may refuse storage, then it is just not remembered.
   const KEY = 'bsa.stats';
-  function load(): { expanded?: string[]; real?: boolean; measure?: Measure; vorgaenge?: string; onlyVorgaenge?: boolean; leaves?: boolean; years?: number; kind?: string; last?: unknown; from?: string; to?: string } {
+  function load(): { expanded?: string[]; sep?: string; real?: boolean; measure?: Measure; vorgaenge?: string; onlyVorgaenge?: boolean; leaves?: boolean; years?: number; kind?: string; last?: unknown; from?: string; to?: string } {
     try {
       return JSON.parse(localStorage.getItem(KEY) ?? '{}');
     } catch {
@@ -43,7 +43,8 @@
     session.step = step;
   });
   /** Categories whose sub-categories are shown. */
-  let expanded = $state<Set<string>>(new Set(saved.expanded ?? []));
+  // Stored before 2026-12-16 (no sep): paths with "·" between the levels.
+  let expanded = $state<Set<string>>(new Set((saved.expanded ?? []).map((p) => (saved.sep ? p : fromLegacy(p)))));
   let real = $state(!!saved.real);
   // What the list shows per category (Vincent, 2026-12-08): Gesamt, per year, month, week or day, or a share.
   let measure = $state<Measure>(MEASURES.some(([m]) => m === saved.measure) ? saved.measure! : 'total');
@@ -59,7 +60,7 @@
   let cpiInput = $state<HTMLInputElement>();
 
   $effect(() => {
-    const value = JSON.stringify({ expanded: [...expanded], real, measure, vorgaenge: vorgangShow, onlyVorgaenge, leaves, ...choice });
+    const value = JSON.stringify({ sep: '›', expanded: [...expanded], real, measure, vorgaenge: vorgangShow, onlyVorgaenge, leaves, ...choice });
     try {
       localStorage.setItem(KEY, value);
     } catch {
