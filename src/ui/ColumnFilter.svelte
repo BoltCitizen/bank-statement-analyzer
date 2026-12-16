@@ -3,7 +3,7 @@
   import DialogFooter from './DialogFooter.svelte';
   import { onMount, untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
-  import { COLUMN, NOTE_SOURCE, NOTE_SOURCES, choiceValues, emptyFilter, isActive, noteValues, sortBy, sortChoices, sortsBy, type Filter, type NoteSource } from '../lib/table';
+  import { COLUMN, NOTE_SOURCE, WIDE_QUERY, NOTE_SOURCES, choiceValues, emptyFilter, isActive, noteValues, sortBy, sortChoices, sortsBy, type Filter, type NoteSource } from '../lib/table';
   import { parseAmountInput } from '../lib/rules/chips';
   import Icon from './Icon.svelte';
   import CategoryName from './CategoryName.svelte';
@@ -14,7 +14,7 @@
   const { key, list, rows, sort } = untrack(() => app.filtering!);
   const def = COLUMN.get(key)!;
   // A column header tapped on the phone opens this screen with the column's sorting above its filter (Vincent,
-  // 2026-12-11: a sub-menu is a screen of its own there); the PC's header opens a menu (HeadMenu) instead.
+  // 2026-12-11: a sub-menu is a screen of its own there); on the PC a double click on the header or Alt+↓ opens it (Vincent, 2026-12-16), a click there sorts.
   const choices = sort ? sortChoices(def) : [];
   const start = untrack(() => app.filtersOf(list)[key]);
   let f = $state<Filter>(start ? structuredClone(start) : emptyFilter(def.kind));
@@ -25,9 +25,10 @@
   let textInput = $state<HTMLInputElement>();
   // Kommentar is mostly ticked from its list, so the keyboard stays closed there (App-Präferenzen).
   const isNote = key === 'comment';
-  // From a header the keyboard stays closed too: it is opened to sort as often as to filter.
+  // From a header on the phone the keyboard stays closed too: it is opened to sort as often as to filter. On the PC a
+  // click sorts, so its screen is opened mostly to filter.
   onMount(() => {
-    if (!isNote && !sort) textInput?.focus();
+    if (!isNote && (!sort || window.matchMedia(WIDE_QUERY).matches)) textInput?.focus();
   });
   function close() {
     app.filtering = null;

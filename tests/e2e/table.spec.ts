@@ -88,7 +88,7 @@ test('filters per column, several sort levels, kept in the data folder and not u
   await again.close();
 });
 
-test('a header opens its menu to sort or filter, drag and drop moves a column, columns can be hidden', async ({ page }, info) => {
+test('a header sorts with a click and opens its screen with a double click, drag and drop moves a column, columns can be hidden', async ({ page }, info) => {
   test.skip(info.project.name !== 'laptop', 'the phone opens a screen (next test)');
   await start(page);
   const headers = page.getByRole('columnheader');
@@ -96,50 +96,52 @@ test('a header opens its menu to sort or filter, drag and drop moves a column, c
   await expect(headers).toHaveText(['Geprüft', 'Datum', 'Name', 'Verwendungszweck', 'Betrag', 'Kategorie', 'Regel', 'Kommentar'].map((h) => new RegExp(`^${h}`)));
   await expect(page.getByTestId('th-date')).toHaveAttribute('aria-sort', 'descending');
 
-  // A click opens the column's menu (Vincent, 2026-12-11: "Klick öffnet Menü"): a choice sorts by that column only.
+  // A click sorts by the column alone, each further click takes its next way (Vincent, 2026-12-16: "Ein Click toggelt
+  // durch die Sortierung"); Shift adds a level.
   const head = (key: string) => page.getByTestId(`th-${key}`).getByRole('button').first();
+  await expect(page.getByRole('menu')).toHaveCount(0);
   await head('purpose').click();
-  const menu = page.getByRole('menu', { name: 'Verwendungszweck' });
-  await expect(menu.getByRole('menuitemradio')).toHaveText(['Aufsteigend sortieren', 'Absteigend sortieren']);
-  await expect(menu.getByRole('menuitem')).toHaveText(['Filter …']);
-  await expect(menu.getByRole('menuitemradio').first()).toBeFocused();
-  await menu.getByRole('menuitemradio', { name: 'Aufsteigend sortieren' }).click();
-  await expect(menu).toHaveCount(0);
+  await expect(page.getByRole('menu')).toHaveCount(0);
   await expect(page.getByTestId('th-purpose')).toHaveAttribute('aria-sort', 'ascending');
   await expect(page.getByTestId('sort-date')).toHaveCount(0);
   await expect(page.getByTestId('tx').first()).toContainText('Apr 26');
-  // With Shift a choice adds a level.
-  await head('date').click();
-  await page.getByRole('menu', { name: 'Datum' }).getByRole('menuitemradio', { name: 'Absteigend sortieren' }).click({ modifiers: ['Shift'] });
+  await head('purpose').click();
+  await expect(page.getByTestId('th-purpose')).toHaveAttribute('aria-sort', 'descending');
+  await head('purpose').click();
+  await expect(page.getByTestId('th-purpose')).toHaveAttribute('aria-sort', 'ascending');
+  await head('date').click({ modifiers: ['Shift'] });
   await expect(page.getByTestId('sort-purpose')).toContainText('1');
   await expect(page.getByTestId('sort-date')).toContainText('2');
-  // The menu ticks the sort there is; ↑/↓ move in it, Escape closes it and the focus goes back to the header.
-  await head('purpose').click();
-  await expect(menu.getByRole('menuitemradio', { name: 'Aufsteigend sortieren' })).toHaveAttribute('aria-checked', 'true');
-  await expect(menu.getByRole('menuitemradio', { name: 'Aufsteigend sortieren' })).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  await expect(menu.getByRole('menuitemradio', { name: 'Absteigend sortieren' })).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(menu).toHaveCount(0);
-  await expect(head('purpose')).toBeFocused();
-  await expect(page.getByTestId('sort-purpose')).toContainText('1'); // Escape changed nothing
-  // A double click opens the column's filter at once (Vincent, 2026-12-16), the menu stays closed.
-  await head('party').dblclick();
-  await expect(page.getByRole('dialog', { name: 'Filter · Name' })).toBeVisible();
-  await expect(page.getByRole('menu')).toHaveCount(0);
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog', { name: 'Filter · Name' })).toHaveCount(0);
-  await head('purpose').focus();
-  // Enter on a header opens it too; the amount also sorts by its absolute value; a click outside closes it.
-  await page.keyboard.press('Enter');
-  await expect(menu).toBeVisible();
-  await page.keyboard.press('Escape');
+  // The amount goes on to its absolute value.
   await head('amount').click();
-  const amount = page.getByRole('menu', { name: 'Betrag' });
-  await expect(amount.getByRole('menuitemradio')).toHaveText(['Aufsteigend sortieren', 'Absteigend sortieren', 'Absolut aufsteigend sortieren', 'Absolut absteigend sortieren']);
-  await page.mouse.click(5, 300);
-  await expect(amount).toHaveCount(0);
-  await expect(page.getByTestId('sort-purpose')).toContainText('1');
+  await head('amount').click();
+  await head('amount').click();
+  await expect(page.getByTestId('sort-amount')).toContainText('|');
+  await head('amount').click();
+  await head('amount').click();
+  await expect(page.getByTestId('sort-amount')).not.toContainText('|');
+  await expect(page.getByTestId('th-amount')).toHaveAttribute('aria-sort', 'ascending');
+  await head('purpose').click();
+  await head('date').click({ modifiers: ['Shift'] });
+  // A double click opens the column's own screen, its sorting above its filter (Vincent, 2026-12-16: "Doppelklick hat
+  // unter Filter auch die Sortierung"), and leaves the sort as it was.
+  await head('purpose').dblclick();
+  const purpose = page.getByRole('dialog', { name: 'Verwendungszweck', exact: true });
+  await expect(purpose.getByRole('radio', { name: 'Aufsteigend' })).toHaveAttribute('aria-checked', 'true');
+  await expect(purpose.getByRole('heading', { name: 'Filter' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(purpose).toHaveCount(0);
+  await expect(page.getByTestId('th-purpose')).toHaveAttribute('aria-sort', 'ascending');
+  await expect(page.getByTestId('sort-date')).toContainText('2');
+  // Enter on a header sorts like a click, Alt+↓ opens its screen.
+  await head('purpose').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('th-purpose')).toHaveAttribute('aria-sort', 'descending');
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect(purpose).toBeVisible();
+  await purpose.getByRole('radio', { name: 'Aufsteigend' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('th-purpose')).toHaveAttribute('aria-sort', 'ascending');
 
   // Width: drag the edge, double-click fits the content, "Tabelle" resets.
   const th = page.getByTestId('th-party');

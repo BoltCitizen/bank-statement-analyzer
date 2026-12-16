@@ -18,11 +18,10 @@
   import Icon from './Icon.svelte';
   import CategoryName from './CategoryName.svelte';
   import SelectAll from './SelectAll.svelte';
-  import HeadMenu, { type HeadMenuItem } from './HeadMenu.svelte';
   import { ROW, rememberRow } from '../lib/keys';
   import { KEY } from '../lib/shortcuts';
   import { canCheck, type CheckState } from '../lib/checked';
-  import { COLUMN, MANUAL, NOTE_SOURCE, WIDE_QUERY, activeFilters, applyView, filterLabel, sortBy, sortChoices, sortsBy, fitWidths, freezeWidths, gridTemplate, withSomeWidths, isActive, moveColumn, setWidth, shownColumns, widthsOf, type ColumnDef, type ColumnKey, type OwnColumn, type RowContext, type TableView } from '../lib/table';
+  import { COLUMN, MANUAL, NOTE_SOURCE, WIDE_QUERY, activeFilters, applyView, filterLabel, sortBy, sortChoices, fitWidths, freezeWidths, gridTemplate, withSomeWidths, isActive, moveColumn, setWidth, shownColumns, widthsOf, type ColumnDef, type ColumnKey, type OwnColumn, type RowContext, type TableView } from '../lib/table';
   import type { Transaction } from '../lib/transactions';
   let {
     app,
@@ -111,28 +110,36 @@
   }
   const openFilter = (key: ColumnKey) => (app.filtering = { list, rows: all, key });
 
-  // A column header (Vincent, 2026-12-11: "Klick öffnet Menü"): on the PC a menu under it to sort (with Shift as a
-  // further level) or filter; on the phone the column's own screen, its sorting above its filter (a sub-menu is a screen
-  // there). The headers have no funnel any more ("nur das Symbol stört"): a filtered column's name is in colour.
-  let menu = $state<{ key: ColumnKey; el: HTMLElement } | null>(null);
-  let menuClosed = { key: '', at: 0 }; // a click on the header whose menu that press just closed doesn't open it again
-  function headClick(el: HTMLElement, key: ColumnKey) {
-    if (!wide) return void (app.filtering = { list, rows: all, key, sort: true });
-    if (menuClosed.key === key && performance.now() - menuClosed.at < 400) return;
-    menu = { key, el };
-  }
-  // A double click on a header opens its filter at once (Vincent, 2026-12-16), on the PC with a mouse only: its first
-  // click opened the menu, the second press closed it again.
+  // A column header (Vincent, 2026-12-16: "Ein Click toggelt durch die Sortierung", "Doppelklick hat unter Filter auch
+  // die Sortierung"): on the PC a click sorts by the column alone, each further click takes its next way (aufsteigend,
+  // absteigend; the amount also absolut), with Shift as a further level; a double click (mouse) or Alt+↓ opens the
+  // column's own screen, its sorting above its filter, as a tap does on the phone (a sub-menu is a screen there). A
+  // double click leaves the sort as it was before its first click. The headers have no funnel ("nur das Symbol
+  // stört"): a filtered column's name is in colour.
+  const openColumn = (key: ColumnKey) => (app.filtering = { list, rows: all, key, sort: true });
   let headPointer = '';
+  let beforeClick: { key: ColumnKey; view: typeof app.tableView } | null = null;
+  function headClick(e: MouseEvent, key: ColumnKey) {
+    if (!wide) return void openColumn(key);
+    if (e.detail >= 2) return; // the second click of a double click
+    beforeClick = { key, view: app.tableView };
+    const choices = sortChoices(COLUMN.get(key)!);
+    const level = app.tableView.sort.find((s) => s.key === key);
+    const i = level ? choices.findIndex((c) => c.desc === level.desc && c.abs === !!level.abs) : -1;
+    app.setTableView(sortBy(app.tableView, key, choices[(i + 1) % choices.length]!, e.shiftKey));
+  }
   function headDblclick(key: ColumnKey) {
     if (!wide || headPointer !== 'mouse') return;
-    menu = null;
-    openFilter(key);
+    if (beforeClick?.key === key) app.setTableView(beforeClick.view);
+    beforeClick = null;
+    openColumn(key);
   }
-  const menuItems = (key: ColumnKey): HeadMenuItem[] => [
-    ...sortChoices(COLUMN.get(key)!).map((c): HeadMenuItem => ({ label: c.label, icon: c.desc ? 'down' : 'up', checked: sortsBy(view, key, c), run: (add) => app.setTableView(sortBy(app.tableView, key, c, add)) })),
-    { label: 'Filter …', icon: 'filter', sep: true, run: () => openFilter(key) },
-  ];
+  function headKey(e: KeyboardEvent, key: ColumnKey) {
+    if (wide && e.altKey && e.key === 'ArrowDown') {
+      e.preventDefault();
+      openColumn(key);
+    }
+  }
 
   // A tap marks or unmarks the row (Vincent, 2026-12-08, chosen over Material's "tap opens": in this app one marks
   // almost always). A long press marks a range (Vincent, 2026-12-10): every row from the one tapped last to the pressed
@@ -573,12 +580,13 @@
         <button
           class="sort"
           class:filtered={isActive(filters[c.key])}
-          title={c.key === 'checked' ? `${c.label} · sortieren und filtern · Doppelklick: Filter` : 'Sortieren und filtern · Doppelklick: Filter'}
-          aria-haspopup={wide ? 'menu' : 'dialog'}
-          aria-expanded={wide ? menu?.key === c.key : undefined}
+          title={wide ? `${c.key === 'checked' ? `${c.label} · ` : ''}Klick: sortieren · Doppelklick: sortieren und filtern` : c.key === 'checked' ? `${c.label} · sortieren und filtern` : 'Sortieren und filtern'}
+          aria-haspopup={wide ? undefined : 'dialog'}
+          aria-keyshortcuts={wide ? 'Alt+ArrowDown' : undefined}
           onpointerdown={(e) => (headPointer = e.pointerType)}
-          onclick={(e) => headClick(e.currentTarget, c.key)}
+          onclick={(e) => headClick(e, c.key)}
           ondblclick={() => headDblclick(c.key)}
+          onkeydown={(e) => headKey(e, c.key)}
         >
           <!-- "Geprüft" as its symbol only, the rows' check without its circle (Vincent, 2026-12-11). -->
           {#if c.key === 'checked'}<span class="label icon"><Icon name="check" /><span class="vh">{c.label}</span></span>{:else}<span class="label">{c.label}</span>{/if}
@@ -742,9 +750,6 @@
   </div>
 {/if}
 </div>
-{#if menu}
-  <HeadMenu anchor={menu.el} label={COLUMN.get(menu.key)!.label} end={COLUMN.get(menu.key)!.kind === 'amount'} items={menuItems(menu.key)} onclose={(pointer) => ((menuClosed = { key: pointer ? (menu?.key ?? '') : '', at: performance.now() }), (menu = null))} />
-{/if}
 </div>
 
 <style>
