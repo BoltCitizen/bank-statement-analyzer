@@ -206,3 +206,23 @@ export async function closeFilters(page: Page): Promise<void> {
 
 /** What shows in a list's head row that filters are active: chips on the PC, "Filter · N" on the phone. */
 export const filterMarks = (scope: Locator | Page): Locator => scope.getByTestId(onPhone() ? 'filters-button' : 'filter-chip');
+
+/**
+ * The open level of "Kategorie wählen": on the phone, and on the PC once something is typed, its path above the field; on
+ * the PC with nothing typed (Vincent, 2026-12-16) the heads of its columns, one per level. names: the open level's path,
+ * empty at the top.
+ */
+const byPath = async (pick: Locator) => onPhone() || !!(await pick.getByLabel('Suche').inputValue()).trim();
+export async function expectLevel(pick: Locator, names: string[]): Promise<void> {
+  if (await byPath(pick)) {
+    const path = pick.getByTestId('category-path');
+    if (!names.length) await expect(path).toBeHidden();
+    else await expect(path).toHaveText(new RegExp(`^Alle${names.map((n) => `\\s*›\\s*${n}`).join('')}$`));
+  } else await expect(pick.getByTestId('level-head')).toHaveText(['Alle', ...names]);
+}
+
+/** Goes to a level of the open path ("Alle" for the top): its part of the path, or its column's head on the PC. */
+export async function toLevel(pick: Locator, name: string): Promise<void> {
+  if (await byPath(pick)) await pick.getByTestId('category-path').getByRole('button', { name, exact: true }).click();
+  else await pick.getByTestId('level-head').getByText(name, { exact: true }).click();
+}

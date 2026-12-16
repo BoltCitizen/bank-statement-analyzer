@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { barAction, choosePeriod, deviceLine, mark, openWith, picker } from './helpers';
+import { barAction, categoryDialog, choosePeriod, deviceLine, mark, openWith, picker } from './helpers';
 
 // Knoten and leaves look different wherever a category is shown (Vincent, 2026-12-14: "was ist Node, was ist Leaf"):
 // a Knoten carries the tree symbol in its own colour; a category with only Vorgänge below looks like a leaf.
@@ -37,10 +37,12 @@ test('"Kategorie wählen" marks Knoten, not leaves nor a category with only Vorg
   await expect(deeper.getByRole('button', { name: 'Wohnen ›' }).locator('[data-node]')).toHaveCount(1);
   await expect(deeper.getByRole('button', { name: 'Lebensmittel', exact: true }).locator('[data-node]')).toHaveCount(0);
   await expect(deeper.getByRole('button', { name: /^Urlaub/ }).locator('[data-node]')).toHaveCount(0);
-  // The symbol stands in the chip's own colour, not the primary or the Vorgang colour.
-  const color = await deeper.locator('[data-node]').first().evaluate((e) => getComputedStyle(e).color);
-  const plain = await deeper.getByRole('button', { name: 'Lebensmittel', exact: true }).evaluate((e) => getComputedStyle(e).color);
-  expect(color).not.toBe(plain);
+  // Bold with the number of its sub-categories, a leaf plain (Vincent, 2026-12-16: no violet, no tree symbol).
+  const weight = await deeper.locator('[data-node]').first().evaluate((e) => getComputedStyle(e).fontWeight);
+  const plain = await deeper.getByRole('button', { name: 'Lebensmittel', exact: true }).evaluate((e) => getComputedStyle(e).fontWeight);
+  expect(Number(weight)).toBeGreaterThan(Number(plain));
+  await expect(deeper.getByRole('button', { name: 'Wohnen ›' })).toContainText('2');
+  await expect(deeper.locator('svg')).toHaveCount(0);
 });
 
 test('the Auswertung tree marks Knoten the same way', async ({ page }) => {
@@ -53,4 +55,36 @@ test('the Auswertung tree marks Knoten the same way', async ({ page }) => {
   await expect(page.locator('[data-key="Ausgaben · Wohnen"] [data-node]')).toHaveText('Wohnen');
   await expect(page.locator('[data-key="Ausgaben · Wohnen · Miete"] [data-node]')).toHaveCount(0);
   await expect(page.locator('[data-key="Ausgaben · Urlaub"] [data-node]')).toHaveCount(0);
+});
+
+test('on the PC the levels stand side by side; an earlier column opens and chooses too, its head goes to its level (Vincent, 2026-12-16)', async ({ page }) => {
+  test.skip(test.info().project.name === 'phone', 'the phone keeps one level at a time');
+  await mark(page.getByTestId('tx').first().getByRole('button'));
+  await (await barAction(page, 'Manuell')).click();
+  const pick = picker(page);
+  const columns = pick.getByTestId('category-columns');
+  const level = pick.getByRole('group', { name: 'Ebene' });
+  await expect(columns).toBeVisible();
+  await expect(pick.getByTestId('category-path')).toHaveCount(0);
+  await level.getByRole('button', { name: 'Ausgaben ›' }).click();
+  await level.getByRole('button', { name: 'Wohnen ›' }).click();
+  await expect(pick.getByTestId('level-head')).toHaveText(['Alle', 'Ausgaben', 'Wohnen']);
+  // The open path is marked in its columns; nothing is repeated above the field.
+  await expect(pick.getByRole('group', { name: 'Alle' }).getByRole('button', { name: 'Ausgaben ›' })).toHaveClass(/\bon\b/);
+  await expect(pick.getByRole('group', { name: 'Ausgaben' }).getByRole('button', { name: 'Wohnen ›' })).toHaveClass(/\bon\b/);
+  await expect(level.getByRole('button', { name: 'Miete', exact: true })).toBeVisible();
+  // A column's head goes to its level.
+  await pick.getByTestId('level-head').getByText('Alle', { exact: true }).click();
+  await expect(pick.getByTestId('level-head')).toHaveText(['Alle']);
+  // Typed, the matches take the columns' place.
+  await level.getByRole('button', { name: 'Ausgaben ›' }).click();
+  await pick.getByLabel('Suche').fill('Leb');
+  await expect(columns).toHaveCount(0);
+  await expect(level.getByRole('button', { name: 'Lebensmittel', exact: true })).toBeVisible();
+  await pick.getByLabel('Suche').fill('');
+  // A leaf in an earlier column is chosen there.
+  await level.getByRole('button', { name: 'Wohnen ›' }).click();
+  await pick.getByRole('group', { name: 'Ausgaben' }).getByRole('button', { name: 'Lebensmittel', exact: true }).click();
+  await expect(pick).toBeHidden();
+  await expect(categoryDialog(page).getByTestId('category-value')).toHaveText('Ausgaben · Lebensmittel');
 });
