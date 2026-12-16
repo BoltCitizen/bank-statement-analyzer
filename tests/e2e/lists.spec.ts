@@ -18,7 +18,10 @@ async function sameTable(list: Locator) {
   for (const key of keys) await expect(list.getByTestId(`resize-${key}`)).toHaveCount(1);
   // No funnel in the headers (Vincent, 2026-12-11): the header itself opens sorting and filter.
   await expect(list.getByRole('button', { name: /^Filter / })).toHaveCount(0);
-  await expect(list.getByTestId('th-amount').getByRole('button', { name: 'Betrag' })).toHaveAttribute('aria-haspopup', wide ? 'menu' : 'dialog');
+  // On the PC a click sorts and Alt+↓ (or a double click) opens the column's screen (Vincent, 2026-12-16), a tap on the phone.
+  const amount = list.getByTestId('th-amount').getByRole('button', { name: 'Betrag' });
+  if (wide) await expect(amount).toHaveAttribute('aria-keyshortcuts', 'Alt+ArrowDown');
+  else await expect(amount).toHaveAttribute('aria-haspopup', 'dialog');
 }
 
 /** Scrolls to the end of the list "Umsätze": its own box on the PC (Vincent, 2026-12-11), the page on the phone. */
