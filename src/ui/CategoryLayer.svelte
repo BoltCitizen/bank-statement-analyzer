@@ -54,7 +54,7 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
-    max-width: 720px;
+    max-width: 1040px;
     width: 100%;
     margin: 0 auto;
   }
@@ -62,7 +62,8 @@
     .layer {
       inset: 5vh 50%;
       transform: translateX(-50%);
-      width: min(720px, 90vw);
+      /* Wide enough for four levels side by side (CategorySearch's columns, Vincent 2026-12-16). */
+      width: min(1040px, 90vw);
       border-radius: var(--md-shape-dialog);
       background: var(--md-surface-container-high);
       box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.32);

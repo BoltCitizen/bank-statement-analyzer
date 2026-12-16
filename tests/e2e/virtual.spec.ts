@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { barAction, choosePeriod, deviceLine, openWith, picker, storeFiles } from './helpers';
+import { barAction, choosePeriod, deviceLine, expectLevel, openWith, picker, storeFiles } from './helpers';
 
 // "+ Virtuell" on a category's screen and the field "Kategorie" in the form (Vincent, 2026-12-11: "Im View einer
 // Kategorie will ich virtuelle Transaktionen hinzufügen können"; the field changeable, also on Start and when changing
@@ -92,7 +92,7 @@ test('on an Oberkategorie the field starts empty and "Kategorie wählen" opens a
   await expect(box(page, 'Miete')).toHaveCount(0);
   // The back gesture (Escape) goes up a level at a time, as always, then closes "Kategorie wählen", not the form below.
   await page.keyboard.press('Escape');
-  await expect(picker(page).getByRole('navigation', { name: 'Pfad' })).not.toContainText('Freizeit');
+  await expectLevel(picker(page), ['Ausgaben']);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await expect(picker(page)).toBeHidden();
