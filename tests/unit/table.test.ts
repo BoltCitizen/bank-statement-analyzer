@@ -96,15 +96,37 @@ describe('sorting', () => {
 });
 
 describe('filters', () => {
-  it('only positive amounts', () => {
-    const v = setFilter(DEFAULT_VIEW, 'amount', { kind: 'amount', sign: 'pos', min: null, max: null });
+  it('"Normal" compares the amount with its sign (Vincent, 2026-12-16)', () => {
+    const v = setFilter(DEFAULT_VIEW, 'amount', { kind: 'amount', abs: false, min: 1, max: null });
     expect(ids(applyView(rows, v, ctx))).toEqual(['b']);
-    expect(filterLabel(COLUMN.get('amount')!, v.filters.amount!)).toBe('Betrag: positiv');
+    expect(filterLabel(COLUMN.get('amount')!, v.filters.amount!).replace(/\s/g, ' ')).toBe('Betrag: ab 0,01 €');
+    const neg = setFilter(DEFAULT_VIEW, 'amount', { kind: 'amount', abs: false, min: null, max: -1 });
+    expect(ids(applyView(rows, neg, ctx))).not.toContain('b');
   });
 
-  it('amount range works on the absolute value', () => {
-    const v = setFilter(DEFAULT_VIEW, 'amount', { kind: 'amount', sign: 'all', min: 250, max: 1000 });
+  it('"Absolut" compares the amount without its sign', () => {
+    const v = setFilter(DEFAULT_VIEW, 'amount', { kind: 'amount', abs: true, min: 250, max: 1000 });
     expect(ids(applyView(rows, v, ctx)).sort()).toEqual(['a', 'd']);
+    expect(filterLabel(COLUMN.get('amount')!, v.filters.amount!).replace(/\s/g, ' ')).toBe('Betrag: absolut, ab 2,50 €, bis 10,00 €');
+  });
+
+  it('reads amount filters written with "sign" before 2026-12-16 as the same filter', () => {
+    const read = (f: object) => normalizeView({ ...DEFAULT_VIEW, filters: { amount: { kind: 'amount', ...f } as never } }).filters.amount;
+    expect(read({ sign: 'all', min: 250, max: 1000 })).toEqual({ kind: 'amount', abs: true, min: 250, max: 1000 });
+    expect(read({ sign: 'pos', min: null, max: null })).toEqual({ kind: 'amount', abs: false, min: 1, max: null });
+    expect(read({ sign: 'pos', min: 250, max: 1000 })).toEqual({ kind: 'amount', abs: false, min: 250, max: 1000 });
+    expect(read({ sign: 'neg', min: null, max: null })).toEqual({ kind: 'amount', abs: false, min: null, max: -1 });
+    expect(read({ sign: 'neg', min: 250, max: 1000 })).toEqual({ kind: 'amount', abs: false, min: -1000, max: -250 });
+    for (const f of [{ sign: 'pos', min: null, max: null }, { sign: 'neg', min: 250, max: 1000 }, { sign: 'all', min: 250, max: 1000 }]) {
+      const old = (t: (typeof rows)[number]) => {
+        const n = t.amountCents;
+        if (f.sign === 'pos' && !(n > 0)) return false;
+        if (f.sign === 'neg' && !(n < 0)) return false;
+        return (f.min === null || Math.abs(n) >= f.min) && (f.max === null || Math.abs(n) <= f.max);
+      };
+      const v = { ...DEFAULT_VIEW, filters: { amount: read(f)! } };
+      expect(ids(applyView(rows, v, ctx)).sort()).toEqual(ids(rows.filter(old)).sort());
+    }
   });
 
   it('a category matches its sub-categories; "Ohne" adds uncategorized', () => {
@@ -294,7 +316,7 @@ describe('"Geprüft" (Vincent, 2026-12-08)', () => {
   it('filters by Ja / Nein, together with the other filters', () => {
     const v = setFilter(DEFAULT_VIEW, 'checked', { kind: 'choice', values: ['Nein'], none: false });
     expect(ids(applyView(rows, v, ctx))).toEqual(['c', 'b', 'd']);
-    const both = setFilter(v, 'amount', { kind: 'amount', sign: 'pos', min: null, max: null });
+    const both = setFilter(v, 'amount', { kind: 'amount', abs: false, min: 1, max: null });
     expect(ids(applyView(rows, both, ctx))).toEqual(['b']);
   });
 

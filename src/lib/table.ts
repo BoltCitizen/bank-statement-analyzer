@@ -36,7 +36,12 @@ export type Kind = 'date' | 'text' | 'amount' | 'choice';
 export type Filter =
   /** Text contains every word. The Kommentar column also narrows by source and by exact notes (Vincent, 2026-12-08). */
   | { kind: 'text'; text: string; sources?: NoteSource[]; values?: string[] }
-  | { kind: 'amount'; sign: 'all' | 'pos' | 'neg'; min: number | null; max: number | null }
+  /**
+   * `abs`: Ab/Bis compare the amount without its sign ("Absolut"), else with it ("Normal", Vincent 2026-12-16: "Ich will nur
+   * Absolut und Normal"); in cents. Written before 2026-12-16 as `sign` ('all' | 'pos' | 'neg') with Ab/Bis absolute:
+   * `normalizeView` reads those (`legacyAmount`).
+   */
+  | { kind: 'amount'; abs: boolean; min: number | null; max: number | null }
   | { kind: 'date'; from: string | null; to: string | null }
   | { kind: 'choice'; values: string[]; none: boolean };
 
@@ -226,6 +231,7 @@ export function normalizeView(raw: unknown): TableView {
     const ff = f as Filter;
     if (def.key === 'rule' && ff.kind === 'choice') filters[def.key] = { ...ff, values: ff.values.map((x) => (x === 'manuell' ? MANUAL : x)) };
     else if (def.key === 'source' && ff.kind === 'choice') filters[def.key] = { ...ff, values: [...new Set(ff.values.map((x) => OLD_SOURCE[x] ?? x))] };
+    else if (ff.kind === 'amount') filters[def.key] = legacyAmount(ff);
     else filters[def.key] = ff;
   }
   const readWidths = (raw: unknown): TableView['widths'] => {
@@ -362,7 +368,7 @@ export function resetWidths(view: TableView, compact = false): TableView {
 
 export function emptyFilter(kind: Kind): Filter {
   if (kind === 'text') return { kind, text: '' };
-  if (kind === 'amount') return { kind, sign: 'all', min: null, max: null };
+  if (kind === 'amount') return { kind, abs: false, min: null, max: null };
   if (kind === 'date') return { kind, from: null, to: null };
   return { kind, values: [], none: false };
 }
@@ -370,7 +376,7 @@ export function emptyFilter(kind: Kind): Filter {
 export function isActive(f: Filter | undefined): f is Filter {
   if (!f) return false;
   if (f.kind === 'text') return f.text.trim() !== '' || !!f.sources?.length || !!f.values?.length;
-  if (f.kind === 'amount') return f.sign !== 'all' || f.min !== null || f.max !== null;
+  if (f.kind === 'amount') return f.min !== null || f.max !== null;
   if (f.kind === 'date') return !!f.from || !!f.to;
   return f.values.length > 0 || f.none;
 }
@@ -394,11 +400,9 @@ export function passes(def: ColumnDef, f: Filter, t: Transaction, ctx: RowContex
       .every((w) => text.includes(w));
   }
   if (f.kind === 'amount') {
-    const n = Number(v);
-    if (f.sign === 'pos' && !(n > 0)) return false;
-    if (f.sign === 'neg' && !(n < 0)) return false;
-    if (f.min !== null && Math.abs(n) < f.min) return false;
-    if (f.max !== null && Math.abs(n) > f.max) return false;
+    const n = f.abs ? Math.abs(Number(v)) : Number(v);
+    if (f.min !== null && n < f.min) return false;
+    if (f.max !== null && n > f.max) return false;
     return true;
   }
   if (f.kind === 'date') {
@@ -418,7 +422,7 @@ export function activeFilters(view: TableView, filters: TableView['filters'] = v
 
 const isoToDe = (iso: string) => formatDate(iso);
 
-/** Short text for a filter chip, e.g. "Betrag: positiv". */
+/** Short text for a filter chip, e.g. "Betrag: absolut, ab 100,00 €". */
 export function filterLabel(def: ColumnDef, f: Filter): string {
   let what = '';
   if (f.kind === 'text') {
@@ -432,8 +436,7 @@ export function filterLabel(def: ColumnDef, f: Filter): string {
   }
   else if (f.kind === 'amount') {
     const parts: string[] = [];
-    if (f.sign === 'pos') parts.push('positiv');
-    if (f.sign === 'neg') parts.push('negativ');
+    if (f.abs) parts.push('absolut');
     if (f.min !== null) parts.push(`ab ${formatCents(f.min)}`);
     if (f.max !== null) parts.push(`bis ${formatCents(f.max)}`);
     what = parts.join(', ');
@@ -682,4 +685,16 @@ export function noteValues(rows: Transaction[], ctx: RowContext, sources: NoteSo
       else count.set(k, { text: n.text, n: 1 });
     }
   return [...count.values()].sort((a, b) => b.n - a.n || a.text.localeCompare(b.text, 'de'));
+}
+
+/**
+ * An amount filter as stored: one with `abs` as it is; one written before 2026-12-16 with `sign` and Ab/Bis absolute
+ * becomes the same filter in the new form ("positiv" = Normal from 0,01 €, "negativ" = Normal up to −0,01 €).
+ */
+export function legacyAmount(f: Filter & { kind: 'amount' }): Filter {
+  const old = f as unknown as { sign?: string; abs?: unknown; min: number | null; max: number | null };
+  if (typeof old.abs === 'boolean') return { kind: 'amount', abs: old.abs, min: old.min, max: old.max };
+  if (old.sign === 'pos') return { kind: 'amount', abs: false, min: Math.max(old.min ?? 1, 1), max: old.max };
+  if (old.sign === 'neg') return { kind: 'amount', abs: false, min: old.max === null ? null : -old.max, max: old.min === null ? -1 : -Math.max(old.min, 1) };
+  return { kind: 'amount', abs: true, min: old.min, max: old.max };
 }

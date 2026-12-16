@@ -25,11 +25,13 @@ test('filters per column, several sort levels, kept in the data folder and not u
   const table = page.getByRole('dialog', { name: 'Tabelle' });
   await table.getByRole('button', { name: 'Filter Betrag' }).click();
   const filter = page.getByRole('dialog', { name: 'Filter · Betrag' });
+  // "Normal" compares the amount with its sign, "Absolut" without (Vincent, 2026-12-16).
+  const how = filter.getByRole('radiogroup', { name: 'Betrag vergleichen' });
+  await expect(how.getByRole('radio', { name: 'Normal' })).toHaveAttribute('aria-checked', 'true');
   await filter.getByLabel('Betrag ab in €').fill('2000');
-  await expect(rows).toHaveCount(4);
-  await filter.getByRole('radio', { name: 'Positiv' }).click();
   await expect(page.getByText('Kein Umsatz passt zu den Filtern.')).toBeVisible();
-  await filter.getByRole('radio', { name: 'Alle' }).click();
+  await how.getByRole('radio', { name: 'Absolut' }).click();
+  await expect(rows).toHaveCount(4);
   await filter.getByRole('button', { name: 'Schließen' }).click();
 
   // Sort by purpose only.
@@ -45,7 +47,7 @@ test('filters per column, several sort levels, kept in the data folder and not u
   await table.getByRole('button', { name: 'Schließen' }).click();
   await expect(table).toBeHidden();
 
-  await expect(await openFilters(page, page)).toHaveText('Betrag: ab 2.000,00 €');
+  await expect(await openFilters(page, page)).toHaveText('Betrag: absolut, ab 2.000,00 €');
   await closeFilters(page);
   await expect(page.getByTestId('shown-count')).toHaveText('4 von 5');
   await expect(rows.first()).toContainText('Apr 26');
@@ -195,6 +197,7 @@ test('phone: a header opens the column\'s own screen, its sorting above its filt
   await expect(screen.getByLabel('Betrag ab in €')).not.toBeFocused(); // no keyboard: opened to sort as often as to filter
   await sort.getByRole('radio', { name: 'Absolut aufsteigend' }).click();
   await expect(sort.getByRole('radio', { name: 'Absolut aufsteigend' })).toHaveAttribute('aria-checked', 'true');
+  await screen.getByRole('radiogroup', { name: 'Betrag vergleichen' }).getByRole('radio', { name: 'Absolut' }).click();
   await screen.getByLabel('Betrag ab in €').fill('2000');
   await screen.getByRole('button', { name: 'Schließen' }).click();
   await expect(screen).toHaveCount(0);
@@ -203,7 +206,7 @@ test('phone: a header opens the column\'s own screen, its sorting above its filt
   await expect(page.getByTestId('tx').first()).toContainText('2.000,00');
   // "Filter · 1" lists it (Vincent, 2026-12-16); a tap on it opens the filter alone, as the chip did.
   const active = await openFilters(page, page);
-  await expect(active).toHaveText('Betrag: ab 2.000,00 €');
+  await expect(active).toHaveText('Betrag: absolut, ab 2.000,00 €');
   await active.getByRole('button').first().click();
   await expect(page.getByRole('dialog', { name: 'Filter · Betrag' })).toBeVisible();
   // Back to "Aktive Filter"; "Alle löschen" takes every filter away and closes it.
