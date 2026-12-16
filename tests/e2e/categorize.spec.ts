@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { barAction, categoryDialog, deviceLine, longPress, mark, openWith, picker } from './helpers';
+import { barAction, categoryDialog, deviceLine, expectLevel, longPress, mark, openWith, picker, toLevel } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 
@@ -36,7 +36,7 @@ test('"Neue Kategorie" creates what is typed, then it is offered for the next on
   await bar(page).getByRole('button', { name: 'Manuell' }).click();
   // Levels: a node opens its level, a leaf is chosen at once (Vincent, 2026-12-07: no second tap at the bottom).
   await pick.getByRole('group', { name: 'Ebene' }).getByRole('button', { name: 'Ausgaben ›' }).click();
-  await expect(pick.getByTestId('category-path')).toHaveText(/Alle\s*›\s*Ausgaben/);
+  await expectLevel(pick, ['Ausgaben']);
   await expect(pick.getByLabel('Suche')).not.toBeFocused(); // a tap on a level puts the keyboard away
   await pick.getByRole('group', { name: 'Ebene' }).getByRole('button', { name: 'Wohnen', exact: true }).click();
   await expect(pick).toBeHidden();
@@ -77,21 +77,20 @@ test('the path and the back arrow go up one level; "Neue Kategorie" creates unde
   const level = pick.getByRole('group', { name: 'Ebene' });
   await level.getByRole('button', { name: 'Ausgaben ›' }).click();
   await level.getByRole('button', { name: 'Wohnen ›' }).click(); // has a level below: opens it
-  const path = pick.getByTestId('category-path');
-  await expect(path).toHaveText(/Alle\s*›\s*Ausgaben\s*›\s*Wohnen/);
+  await expectLevel(pick, ['Ausgaben', 'Wohnen']);
   // The back arrow and the back gesture go up one level; at the top they close the screen.
   await pick.getByRole('button', { name: 'Zurück' }).click();
-  await expect(path).toHaveText(/Alle\s*›\s*Ausgaben$/);
+  await expectLevel(pick, ['Ausgaben']);
   await page.goBack();
-  await expect(path).toBeHidden();
+  await expectLevel(pick, []);
   await expect(pick).toBeVisible();
-  // A tap on the path goes to that level.
+  // A tap on the path (on the PC a column's head) goes to that level.
   await level.getByRole('button', { name: 'Ausgaben ›' }).click();
   await level.getByRole('button', { name: 'Wohnen ›' }).click();
-  await path.getByRole('button', { name: 'Ausgaben' }).click();
-  await expect(path).toHaveText(/Alle\s*›\s*Ausgaben$/);
-  await path.getByRole('button', { name: 'Alle' }).click();
-  await expect(path).toBeHidden();
+  await toLevel(pick, 'Ausgaben');
+  await expectLevel(pick, ['Ausgaben']);
+  await toLevel(pick, 'Alle');
+  await expectLevel(pick, []);
   // "Neue Kategorie" under the open level.
   await level.getByRole('button', { name: 'Ausgaben ›' }).click();
   await level.getByRole('button', { name: 'Wohnen ›' }).click();
@@ -410,7 +409,7 @@ test('a leaf box chooses by its name and opens by its "›"; after choosing, bac
   await dialog.getByLabel('Kommentar', { exact: true }).fill('Juli');
   // Back: "Kategorie wählen" where it was left; its "›" opens the leaf, so a new one goes below it.
   await page.goBack();
-  await expect(pick.getByTestId('category-path')).toHaveText(/Alle\s*›\s*Ausgaben\s*›\s*Wohnen$/);
+  await expectLevel(pick, ['Ausgaben', 'Wohnen']);
   await expect(level.getByRole('button', { name: 'Miete', exact: true }).locator('..')).toHaveClass(/selected/);
   await level.getByRole('button', { name: 'Ebene öffnen: Miete' }).click();
   await search.fill('Nebenkosten');
@@ -421,7 +420,7 @@ test('a leaf box chooses by its name and opens by its "›"; after choosing, bac
   // Back again: the picker with its text; left without choosing, the next back closes the dialog.
   await page.goBack();
   await expect(search).toHaveValue('Nebenkosten');
-  await pick.getByTestId('category-path').getByRole('button', { name: 'Alle' }).click();
+  await toLevel(pick, 'Alle');
   await pick.getByRole('button', { name: 'Zurück' }).click();
   await expect(pick).toBeHidden();
   await expect(dialog.getByTestId('category-value')).toHaveText('Ausgaben · Wohnen · Miete · Nebenkosten');
@@ -506,11 +505,11 @@ test('names keep case and spaces; no numbers: the boxes keep the order, a name m
   const list = pick.getByRole('list', { name: 'Kategorien' });
   await expect(list).toHaveCount(0);
   await expect(search).toHaveAttribute('placeholder', 'Suche oder neu, Ebenen mit >');
-  await expect(pick.getByRole('group', { name: 'Ebene' }).getByRole('button')).toHaveText(['Freizeit ›', 'Ausgaben ›']);
+  await expect(pick.getByRole('group', { name: 'Ebene' }).getByRole('button')).toHaveText([/^Freizeit\s*1\s*›$/, /^Ausgaben\s*1\s*›$/]); // a Knoten shows its number of sub-categories
   // With the first character the list comes, without what the boxes show.
   await search.fill('Aus');
   await expect(list.getByTestId('category-option')).toHaveText(['Ausgaben · BVE']);
-  await expect(pick.getByRole('group', { name: 'Ebene' }).getByRole('button')).toHaveText(['Ausgaben ›']);
+  await expect(pick.getByRole('group', { name: 'Ebene' }).getByRole('button')).toHaveText([/^Ausgaben\s*1\s*›$/]);
   // The old hyphenated spelling is the same category, not a new one.
   await search.fill('freizeit > sport-&-gesundheit');
   await expect(pick.getByRole('button', { name: 'Neue Kategorie' })).toBeDisabled();
@@ -555,10 +554,10 @@ test('"›" opens a found category as the level, so a new one or a Vorgang goes 
   await expect(pick.getByTestId('new-vorgang-why')).toHaveText('Vorgang nur unter einer Oberkategorie: › öffnet sie.');
   // "›" opens the found one as the level, a leaf too; the path shows it, nothing below repeats it (Vincent, 2026-12-10).
   await found.getByRole('button', { name: 'Ebene öffnen: Nats' }).click();
-  await expect(pick.getByTestId('category-path')).toHaveText(/Alle\s*›\s*Ausgaben\s*›\s*Falsches Konto\s*›\s*Nats/);
+  await expectLevel(pick, ['Ausgaben', 'Falsches Konto', 'Nats']);
   await expect(search).toHaveValue('');
   await expect(pick.locator('#cs-options')).toHaveCount(0);
-  await expect(pick.getByRole('group', { name: 'Ebene' })).toHaveCount(0);
+  await expect(pick.getByRole('group', { name: 'Ebene' }).getByRole('button')).toHaveCount(0);
   await search.fill('Ikea Dezember');
   await expect(pick.getByTestId('new-category')).toHaveText('Ausgaben · Falsches Konto · Nats · Ikea Dezember');
   await expect(pick.getByTestId('new-vorgang-why')).toHaveCount(0);
@@ -576,7 +575,7 @@ test('"›" opens a found category as the level, so a new one or a Vorgang goes 
   await search.fill('nats');
   await search.press('ArrowDown');
   await search.press('ArrowRight');
-  await expect(pick.getByTestId('category-path')).toHaveText(/Nats$/);
+  await expectLevel(pick, ['Ausgaben', 'Falsches Konto', 'Nats']);
   await search.fill('Ikea Dezember');
   await pick.getByRole('button', { name: 'Neue Kategorie' }).click();
   await expect(dialog.getByTestId('category-value')).toHaveText('Ausgaben · Falsches Konto · Nats · Ikea Dezember');

@@ -21,6 +21,7 @@
   import CategoryMerge from './ui/CategoryMerge.svelte';
   import TableSettings from './ui/TableSettings.svelte';
   import ColumnFilter from './ui/ColumnFilter.svelte';
+  import ActiveFilters from './ui/ActiveFilters.svelte';
   import SelectionList from './ui/SelectionList.svelte';
   import Cleanup from './ui/Cleanup.svelte';
   import RuleTransactions from './ui/RuleTransactions.svelte';
@@ -39,7 +40,7 @@
 
   // Every full-screen layer; sub-screens (Umsatz details, Kategorie for a form, a column's filter) sit above the one they came from.
   const isOpen = () =>
-    !!app.pendingImport || !!app.picking || !!app.pickingMany || !!app.pickCategory || app.editingChip || !!app.followingUp || !!app.pendingMigration || app.editingRule !== null || !!app.listing || app.cleaning || !!app.ruleTxOpen || !!app.selection || app.editingVirtual !== null || !!app.tableOpen || !!app.filtering || !!app.statOpen || !!app.renamingCategory || !!app.movingCategory || !!app.mergingCategory || !!app.confirmingClose || app.periodOpen || !!app.sorting || !!datePick.req || !!info.req;
+    !!app.pendingImport || !!app.picking || !!app.pickingMany || !!app.pickCategory || app.editingChip || !!app.followingUp || !!app.pendingMigration || app.editingRule !== null || !!app.listing || app.cleaning || !!app.ruleTxOpen || !!app.selection || app.editingVirtual !== null || !!app.tableOpen || !!app.filtersOpen || !!app.filtering || !!app.statOpen || !!app.renamingCategory || !!app.movingCategory || !!app.mergingCategory || !!app.confirmingClose || app.periodOpen || !!app.sorting || !!datePick.req || !!info.req;
 
   $effect(() => {
     // The back gesture closes the topmost layer instead of leaving the app.
@@ -55,6 +56,7 @@
       }
       else if (app.editingVirtual !== null) app.editingVirtual = null; // below "Kategorie wählen", which opens from it
       else if (app.filtering) app.filtering = null;
+      else if (app.filtersOpen) app.filtersOpen = null; // below a column's filter, which opens from it
       else if (app.sorting === 'columns') app.sorting = null; // the mode "Reihenfolge" inside "Tabelle" first
       else if (app.tableOpen) app.tableOpen = null;
       else if (app.ruleTxOpen) app.ruleTxOpen = null; // a rule's transactions, back to its table
@@ -158,7 +160,7 @@
 
   // Focus: a layer takes it when it opens; when it closes, it goes back where it was (else to a row), so the keys go on.
   const depth = () =>
-    [app.pendingImport, app.cleaning, app.listing, app.ruleTxOpen, app.pickingMany, app.followingUp, app.editingVirtual !== null, app.editingRule !== null, app.pendingMigration, app.tableOpen, app.filtering, app.pickCategory, app.editingChip, app.picking, app.statOpen, app.renamingCategory, app.movingCategory, app.mergingCategory, app.confirmingClose, app.periodOpen, datePick.req, info.req].filter(Boolean).length;
+    [app.pendingImport, app.cleaning, app.listing, app.ruleTxOpen, app.pickingMany, app.followingUp, app.editingVirtual !== null, app.editingRule !== null, app.pendingMigration, app.tableOpen, app.filtersOpen, app.filtering, app.pickCategory, app.editingChip, app.picking, app.statOpen, app.renamingCategory, app.movingCategory, app.mergingCategory, app.confirmingClose, app.periodOpen, datePick.req, info.req].filter(Boolean).length;
   let shownDepth = 0;
   const focusStack: (Element | null)[] = [];
   $effect(() => {
@@ -278,6 +280,9 @@
   {/if}
   {#if app.tableOpen}
     <TableSettings {app} />
+  {/if}
+  {#if app.filtersOpen}
+    <ActiveFilters {app} />
   {/if}
   {#if app.filtering}
     {#key app.filtering}<ColumnFilter {app} />{/key}

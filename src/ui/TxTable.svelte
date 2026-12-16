@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * The transactions table, the same everywhere ("Alle Listen gleich", Vincent, 2026-12-07): one head row
-   * with "Alle", "Nachverfolgen", the filter chips, the count and "Tabelle"; headers with sort, drag, width
+   * with "Alle", the filter chips, the count and "Tabelle"; headers with sort, drag, width
    * and filter. Every list shares the stored layout; each list filters its own rows. The phone shows the
    * same table with its own columns and widths and scrolls sideways when they don't fit.
    *
@@ -78,15 +78,10 @@
   const scoped = $derived(scope ? all.filter((t) => scope.ids.has(t.id)) : all);
   const scopeChip = $derived(!!scope && scoped.length !== all.length);
   const base = $derived(scopeChip && scope!.on ? scoped : all);
-  // "Nachverfolgen": only the list's transactions with a follow-up.
-  let onlyFollowUp = $state(false);
-  const followUps = $derived(base.filter((t) => app.followUps.has(t.id)));
-  $effect(() => {
-    if (!followUps.length) onlyFollowUp = false;
-  });
+  // No chip "Nachverfolgen" (Vincent, 2026-12-16: the column Kommentar filters by its source Nachverfolgen already).
   // A row checked or taken back while "Geprüft" filters goes at once (Vincent, 2026-12-11, his choice over keeping it
   // until the row is scrolled out or the view is left, knowing the rows below move up).
-  const rows = $derived(applyView(onlyFollowUp ? followUps : base, view, ctx, filters));
+  const rows = $derived(applyView(base, view, ctx, filters));
   // Long lists build their rows in steps (Vincent, 2026-12-08: 5300 transactions took 10 to 15 s to show): STEP at
   // once, the next STEP when a marker LOOKAHEAD rows before the end comes near the screen, and as many as a key needs.
   const STEP = 200;
@@ -217,6 +212,7 @@
   let scrollEl = $state<HTMLElement | null>(null);
   let barEl = $state<HTMLElement | null>(null);
   let overflowW = $state(0);
+  let hmax = $state(0); // how far the rows scroll sideways
   let inDialog = $state(false);
   let barH = $state(0); // the list's own scroll bars (PC), which "Nach oben" keeps clear of
   let barW = $state(0);
@@ -224,6 +220,7 @@
     inDialog = !!node.closest('[role="dialog"]');
     const measure = () => {
       overflowW = node.scrollWidth > node.clientWidth + 1 ? node.scrollWidth : 0;
+      hmax = Math.max(node.scrollWidth - node.clientWidth, 0);
       barH = node.offsetHeight - node.clientHeight;
       barW = node.offsetWidth - node.clientWidth;
     };
@@ -233,9 +230,67 @@
     measure();
     return { destroy: () => ro.disconnect() };
   }
+  // The column heads follow the rows sideways in the same frame (Vincent, 2026-12-16: on the phone heads and rows moved
+  // apart for a moment while swiping): the browser moves them by the rows' scroll position itself (a scroll-driven
+  // animation, `--rows`), not a script one frame later. Browsers without it fall back to copying scrollLeft.
+  const cssSync = typeof CSS !== 'undefined' && CSS.supports('animation-timeline: scroll()') && CSS.supports('timeline-scope: --a');
   const fromTable = () => {
     if (barEl && scrollEl && barEl.scrollLeft !== scrollEl.scrollLeft) barEl.scrollLeft = scrollEl.scrollLeft;
+    if (!cssSync && headEl && scrollEl && headEl.scrollLeft !== scrollEl.scrollLeft) headEl.scrollLeft = scrollEl.scrollLeft;
   };
+  // A finger swiping the heads sideways moves the rows (the heads then follow them). A swipe is no tap on a head.
+  function headSwipe(node: HTMLElement) {
+    if (!cssSync) return;
+    let start: { x: number; y: number; left: number; id: number } | null = null;
+    let swiping = false;
+    const down = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch' || !scrollEl || resizing) return;
+      start = { x: e.clientX, y: e.clientY, left: scrollEl.scrollLeft, id: e.pointerId };
+      swiping = false;
+    };
+    const move = (e: PointerEvent) => {
+      if (!start || e.pointerId !== start.id || !scrollEl || resizing) return;
+      const dx = e.clientX - start.x;
+      if (!swiping && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(e.clientY - start.y)) swiping = true;
+      if (swiping) scrollEl.scrollLeft = start.left - dx;
+    };
+    const up = () => {
+      start = null;
+      if (swiping) setTimeout(() => (swiping = false));
+    };
+    const click = (e: MouseEvent) => {
+      if (!swiping) return;
+      e.stopPropagation();
+      e.preventDefault();
+    };
+    node.addEventListener('pointerdown', down);
+    node.addEventListener('pointermove', move);
+    node.addEventListener('pointerup', up);
+    node.addEventListener('pointercancel', up);
+    node.addEventListener('click', click, true);
+    return {
+      destroy() {
+        node.removeEventListener('pointerdown', down);
+        node.removeEventListener('pointermove', move);
+        node.removeEventListener('pointerup', up);
+        node.removeEventListener('pointercancel', up);
+        node.removeEventListener('click', click, true);
+      },
+    };
+  }
+  const fromHead = () => {
+    if (!headEl || !scrollEl) return;
+    // The heads move by the rows' scroll; a scroll of their own box (focus bringing a head into view) goes to the rows.
+    if (cssSync) {
+      if (headEl.scrollLeft) {
+        scrollEl.scrollLeft += headEl.scrollLeft;
+        headEl.scrollLeft = 0;
+      }
+    } else if (scrollEl.scrollLeft !== headEl.scrollLeft) scrollEl.scrollLeft = headEl.scrollLeft;
+  };
+  $effect(() => {
+    if (headEl) fromTable(); // column heads that just appeared start where the rows are
+  });
   const fromBar = () => {
     if (barEl && scrollEl && scrollEl.scrollLeft !== barEl.scrollLeft) scrollEl.scrollLeft = barEl.scrollLeft;
   };
@@ -253,6 +308,24 @@
   // rows scroll in the table's own box: the button lies in that box's corner, over the room kept after the last row,
   // and shows once the rows are scrolled more than the box's height.
   let toolsEl = $state<HTMLElement | null>(null);
+  let rootEl = $state<HTMLElement | null>(null);
+  let bodyEl = $state<HTMLElement | null>(null);
+  let headEl = $state<HTMLElement | null>(null);
+  let toolsH = $state(0);
+  let headH = $state(0);
+  // Where the head row sticks (Vincent, 2026-12-14: on the phone, too, "Datum, Name, etc." must not scroll away): under
+  // the app's header when the page scrolls, at the top of a screen's or dialog's own scrolling content otherwise.
+  let stickTop = $state(0);
+  function stick(node: HTMLElement) {
+    const measure = () => {
+      if (scrollerOf(node)) return void (stickTop = 0);
+      const bar = document.querySelector<HTMLElement>('header');
+      stickTop = bar && getComputedStyle(bar).position === 'sticky' ? bar.offsetHeight : 0;
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return { destroy: () => window.removeEventListener('resize', measure) };
+  }
   let hbarH = $state(0);
   let up = $state(false);
   let scroller: HTMLElement | null = null; // the box that scrolls the list; null: the page
@@ -273,7 +346,7 @@
       frame = 0;
       if (own) return void (up = !!scroller && scroller.scrollTop > scroller.clientHeight);
       pad = scroller ? parseFloat(getComputedStyle(scroller).paddingBottom) || 0 : 0;
-      const head = toolsEl?.getClientRects()[0]; // none while the list is hidden
+      const head = bodyEl?.getClientRects()[0]; // none while the list is hidden; the head row itself sticks
       if (!head) return void (up = false);
       const top = scroller ? scroller.getBoundingClientRect().top : 0;
       const height = scroller ? scroller.clientHeight : window.innerHeight;
@@ -341,7 +414,7 @@
   let tableEl = $state<HTMLElement | null>(null);
   function frozen(v: TableView): TableView {
     const now: Partial<Record<ColumnKey, number>> = {};
-    for (const el of tableEl?.querySelectorAll<HTMLElement>('.th[data-col]') ?? []) now[el.dataset.col as ColumnKey] = el.getBoundingClientRect().width / remPx();
+    for (const el of rootEl?.querySelectorAll<HTMLElement>('.th[data-col]') ?? []) now[el.dataset.col as ColumnKey] = el.getBoundingClientRect().width / remPx();
     return freezeWidths(v, now, !wide);
   }
   function startResize(e: PointerEvent, key: ColumnKey) {
@@ -371,7 +444,7 @@
     handle.addEventListener('pointercancel', up);
   }
   function autoWidth(key: ColumnKey) {
-    if (!tableEl) return;
+    if (!rootEl) return;
     let px = 0;
     // Width the content needs, measured on its text (cells cut it off with "…").
     const range = document.createRange();
@@ -382,7 +455,7 @@
       for (const part of el.querySelectorAll<HTMLElement>('[data-fit] > *')) hidden += part.scrollWidth - part.clientWidth;
       return range.getBoundingClientRect().width + hidden;
     };
-    for (const el of tableEl.querySelectorAll<HTMLElement>(`[data-col="${key}"]`)) {
+    for (const el of rootEl.querySelectorAll<HTMLElement>(`[data-col="${key}"]`)) {
       const sort = el.querySelector('.sort');
       px = Math.max(px, contentWidth(sort ?? el));
     }
@@ -401,7 +474,7 @@
     const need: Partial<Record<ColumnKey, number>> = {};
     for (const c of cols) {
       let px = 0;
-      const th = tableEl.querySelector<HTMLElement>(`.th[data-col="${c.key}"]`);
+      const th = rootEl?.querySelector<HTMLElement>(`.th[data-col="${c.key}"]`);
       const sort = th?.querySelector('.sort');
       if (sort) {
         range.selectNodeContents(sort);
@@ -455,101 +528,115 @@
   }
 </script>
 
+{#snippet thead()}
+  <div class="thead" role="row" style:grid-template-columns={grid.template}>
+    {#each layout as x (x.c.key)}
+      {#if x.own}
+        <div class="th" role="columnheader" data-testid="th-{x.c.key}" data-col={x.c.key}><span class="sort"><span class="label">{x.c.label}</span></span></div>
+      {:else}
+      {@const c = x.c}
+      {@const lvl = sortLevel(c.key)}
+      <div
+        class="th"
+        class:end={c.kind === 'amount'}
+        class:over={dragOver === c.key && dragging !== c.key}
+        role="columnheader"
+        tabindex="-1"
+        aria-sort={lvl?.n === 1 ? (lvl.desc ? 'descending' : 'ascending') : undefined}
+        draggable="true"
+        data-testid="th-{c.key}"
+        data-col={c.key}
+        ondragstart={(e) => {
+          if (resizing) return void e.preventDefault();
+          dragging = c.key;
+          e.dataTransfer?.setData('text/plain', c.key);
+        }}
+        ondragover={(e) => {
+          e.preventDefault();
+          dragOver = c.key;
+        }}
+        ondragleave={() => dragOver === c.key && (dragOver = null)}
+        ondrop={(e) => {
+          e.preventDefault();
+          drop(c.key);
+        }}
+        ondragend={() => (dragging = dragOver = null)}
+      >
+        <button
+          class="sort"
+          class:filtered={isActive(filters[c.key])}
+          title={c.key === 'checked' ? `${c.label} · sortieren und filtern` : 'Sortieren und filtern'}
+          aria-haspopup={wide ? 'menu' : 'dialog'}
+          aria-expanded={wide ? menu?.key === c.key : undefined}
+          onclick={(e) => headClick(e.currentTarget, c.key)}
+        >
+          <!-- "Geprüft" as its symbol only, the rows' check without its circle (Vincent, 2026-12-11). -->
+          {#if c.key === 'checked'}<span class="label icon"><Icon name="check" /><span class="vh">{c.label}</span></span>{:else}<span class="label">{c.label}</span>{/if}
+          {#if lvl}<span class="mark" data-testid="sort-{c.key}">{#if lvl.abs}<span>|</span>{/if}<Icon name={lvl.desc ? 'down' : 'up'} />{#if lvl.abs}<span>|</span>{/if}{#if view.sort.length > 1}<span class="num">{lvl.n}</span>{/if}</span>{/if}
+        </button>
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <span
+          class="resize"
+          draggable="false"
+          title="Breite ziehen · Doppelklick: passend"
+          data-testid="resize-{c.key}"
+          onpointerdown={(e) => startResize(e, c.key)}
+          ondblclick={() => autoWidth(c.key)}
+        ></span>
+      </div>
+      {/if}
+    {/each}
+  </div>
+{/snippet}
+
 <!-- No box of its own (display: contents): the head row and the table sit in the page's layout. -->
-<div class="txtable" class:fixed data-testid="{testid}-list">
+<div class="txtable" class:fixed data-testid="{testid}-list" bind:this={rootEl} style:--stick-m={fixed ? null : `${stickTop + toolsH + headH + 8}px`}>
 <!-- One head row, the same in every list (Vincent, 2026-12-07: nothing stacks); the phone puts the chips on a line below. -->
-<div class="tools" bind:this={toolsEl}>
-  {#if setSel && rows.length}
-    <SelectAll ids={rows.map((t) => t.id)} {sel} {setSel} />
-  {/if}
-  {#if scopeChip || followUps.length || active.length}
+<div class="tools" bind:this={toolsEl} bind:offsetHeight={toolsH} use:stick style:top={fixed ? null : `${stickTop}px`}>
+  <!-- "Alle" with the count of a filtered list under it on the phone; on the PC the count stands before "Tabelle". -->
+  <span class="lead">
+    {#if setSel && rows.length}
+      <SelectAll ids={rows.map((t) => t.id)} {sel} {setSel} />
+    {/if}
+    {#if rows.length !== all.length}<span class="muted num count" data-testid="shown-count">{rows.length} von {all.length}</span>{/if}
+  </span>
+  {#if scopeChip || active.length}
     <div class="chips">
       {#if scopeChip}
         <button class="chip" class:selected={scope!.on} aria-pressed={scope!.on} data-testid="scope-chip" onclick={() => scope!.set(!scope!.on)}>
           {scope!.label} · <span class="num">{scoped.length}</span>
         </button>
       {/if}
-      {#if followUps.length}
-        <button class="chip" class:selected={onlyFollowUp} aria-pressed={onlyFollowUp} onclick={() => (onlyFollowUp = !onlyFollowUp)}>
-          Nachverfolgen · <span class="num">{followUps.length}</span>
-        </button>
-      {/if}
+      {#if !wide && active.length}
+        <!-- The phone (Vincent, 2026-12-16: "Keine separate Filterzeile"): one button for the active filters; their own
+             screen lists them, opens each and deletes them. The PC keeps a chip per filter, which costs no height there. -->
+        <button class="chip fbtn" data-testid="filters-button" onclick={() => (app.filtersOpen = { list, rows: all })}><Icon name="filter" />Filter · <span class="num">{active.length}</span></button>
+      {:else}
       {#each active as f (f.def.key)}
         <span class="chip fchip" data-testid="filter-chip">
           <button class="flabel" onclick={() => openFilter(f.def.key)}>{filterLabel(f.def, f.filter)}</button>
           <button class="ficon" aria-label="Filter entfernen: {f.def.label}" onclick={() => app.setListFilter(list, f.def.key, null)}><Icon name="delete" /></button>
         </span>
       {/each}
+      {/if}
     </div>
   {/if}
   <span class="right">
-    {#if rows.length !== all.length}<span class="muted num" data-testid="shown-count">{rows.length} von {all.length}</span>{/if}
     <button class="icon-btn" aria-label="Tabelle" title="Spalten und Sortierung" onclick={() => (app.tableOpen = { list, rows: all })}><Icon name="columns" /></button>
   </span>
 </div>
 
 <!-- The table, its sideways bar and "Nach oben" in one box, so the bar and the button stick to the list's scroll area. -->
-<div class="body">
+<div class="body" bind:this={bodyEl}>
+{#if !fixed}
+  <!-- The column heads outside the sideways scroller, so they can stick under the head row; they follow it sideways. -->
+  <div class="headclip" class:css-sync={cssSync} bind:this={headEl} bind:offsetHeight={headH} onscroll={fromHead} use:headSwipe style:top="{stickTop + toolsH}px" style:--hmax="{hmax}px">
+    <div class="table" style:min-width="calc({grid.minRem}rem + var(--trail))">{@render thead()}</div>
+  </div>
+{/if}
 <div class="scroll" bind:this={scrollEl} use:hscroll onscroll={fromTable}>
-    <div class="table" style:min-width="{grid.minRem}rem" bind:this={tableEl}>
-      <div class="thead" role="row" style:grid-template-columns={grid.template}>
-        {#each layout as x (x.c.key)}
-          {#if x.own}
-            <div class="th" role="columnheader" data-testid="th-{x.c.key}" data-col={x.c.key}><span class="sort"><span class="label">{x.c.label}</span></span></div>
-          {:else}
-          {@const c = x.c}
-          {@const lvl = sortLevel(c.key)}
-          <div
-            class="th"
-            class:end={c.kind === 'amount'}
-            class:over={dragOver === c.key && dragging !== c.key}
-            role="columnheader"
-            tabindex="-1"
-            aria-sort={lvl?.n === 1 ? (lvl.desc ? 'descending' : 'ascending') : undefined}
-            draggable="true"
-            data-testid="th-{c.key}"
-            data-col={c.key}
-            ondragstart={(e) => {
-              if (resizing) return void e.preventDefault();
-              dragging = c.key;
-              e.dataTransfer?.setData('text/plain', c.key);
-            }}
-            ondragover={(e) => {
-              e.preventDefault();
-              dragOver = c.key;
-            }}
-            ondragleave={() => dragOver === c.key && (dragOver = null)}
-            ondrop={(e) => {
-              e.preventDefault();
-              drop(c.key);
-            }}
-            ondragend={() => (dragging = dragOver = null)}
-          >
-            <button
-              class="sort"
-              class:filtered={isActive(filters[c.key])}
-              title={c.key === 'checked' ? `${c.label} · sortieren und filtern` : 'Sortieren und filtern'}
-              aria-haspopup={wide ? 'menu' : 'dialog'}
-              aria-expanded={wide ? menu?.key === c.key : undefined}
-              onclick={(e) => headClick(e.currentTarget, c.key)}
-            >
-              <!-- "Geprüft" as its symbol only, the rows' check without its circle (Vincent, 2026-12-11). -->
-              {#if c.key === 'checked'}<span class="label icon"><Icon name="check" /><span class="vh">{c.label}</span></span>{:else}<span class="label">{c.label}</span>{/if}
-              {#if lvl}<span class="mark" data-testid="sort-{c.key}">{#if lvl.abs}<span>|</span>{/if}<Icon name={lvl.desc ? 'down' : 'up'} />{#if lvl.abs}<span>|</span>{/if}{#if view.sort.length > 1}<span class="num">{lvl.n}</span>{/if}</span>{/if}
-            </button>
-            <!-- svelte-ignore a11y_no_static_element_interactions -->
-            <span
-              class="resize"
-              draggable="false"
-              title="Breite ziehen · Doppelklick: passend"
-              data-testid="resize-{c.key}"
-              onpointerdown={(e) => startResize(e, c.key)}
-              ondblclick={() => autoWidth(c.key)}
-            ></span>
-          </div>
-          {/if}
-        {/each}
-      </div>
+    <div class="table" style:min-width="calc({grid.minRem}rem + var(--trail))" bind:this={tableEl}>
+      {#if fixed}{@render thead()}{/if}
       <ul>
         {#each visible as t, i (t.id)}
           {@const cat = app.categories.get(t.id)}
@@ -653,6 +740,38 @@
 <style>
   .txtable {
     display: contents;
+    --trail: 0px;
+  }
+  /* A finger (Vincent, 2026-12-16: the last column's line "kann man nicht gut greifen"): room after the last column, so
+     its line stays clear of the screen's edge (and of the back gesture there) when the rows are scrolled to the end, and
+     every line takes a 32 px wide touch. */
+  @media (pointer: coarse) {
+    .txtable {
+      --trail: 24px;
+    }
+  }
+  /* The column heads follow the rows' sideways scroll in the browser itself (see cssSync). */
+  .body {
+    timeline-scope: --rows;
+  }
+  .txtable:not(.fixed) .scroll {
+    scroll-timeline: --rows x;
+  }
+  .headclip.css-sync {
+    overflow-x: hidden;
+    touch-action: pan-y;
+  }
+  .headclip.css-sync > .table {
+    animation: rows-x linear both;
+    animation-timeline: --rows;
+  }
+  @keyframes rows-x {
+    from {
+      transform: none;
+    }
+    to {
+      transform: translateX(calc(-1 * var(--hmax, 0px)));
+    }
   }
   ul {
     list-style: none;
@@ -666,7 +785,7 @@
     text-align: left;
     cursor: pointer;
     /* The arrows keep the row clear of the header and of the bar at the bottom. */
-    scroll-margin: 72px 0 120px;
+    scroll-margin: var(--stick-m, 72px) 0 120px;
   }
   .tx:focus-visible {
     outline: 2px solid var(--md-primary);
@@ -701,6 +820,16 @@
     cursor: pointer;
     min-height: 30px;
   }
+  .fbtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .fbtn :global(svg) {
+    width: 18px;
+    height: 18px;
+    fill: currentColor;
+  }
   .flabel {
     padding: 0 4px 0 12px;
   }
@@ -730,16 +859,56 @@
     flex: none;
     white-space: nowrap;
   }
-  /* The phone (compact window, as WIDE_QUERY): the chips get their own line under "Alle", the count and "Tabelle", so an
-     active filter stays in sight; the line is there whether or not rows are marked, so nothing moves (2026-12-09). */
+  /* The PC: "Alle", the chips, the count (pushed right), "Tabelle". */
+  .lead {
+    display: contents;
+  }
+  .count {
+    order: 2;
+    margin-left: auto;
+    white-space: nowrap;
+  }
+  .chips {
+    order: 1;
+  }
+  .right {
+    order: 3;
+  }
+  .tools:has(.count) .right {
+    margin-left: 0;
+  }
+  /* The phone (compact window, as WIDE_QUERY; Vincent, 2026-12-16: no line of its own for the chips, vertical room
+     comes first): one row. "Alle" keeps the width of "999 ausgewählt" and the count of a filtered list stands small
+     under it, both always in the same place, so marking rows or filtering moves nothing; the chips scroll sideways in
+     the room between it and "Tabelle". */
   @media not all and (min-width: 600px) and (min-height: 480px) {
     .tools {
-      flex-wrap: wrap;
-      row-gap: 0;
+      gap: 8px;
+      padding-left: 12px;
+    }
+    .lead {
+      display: grid;
+      grid-template-rows: 22px 16px;
+      align-content: center;
+      flex: none;
+      width: 8.25rem;
+      min-height: var(--md-touch);
+    }
+    .lead > :global(.all) {
+      min-height: 22px;
+    }
+    .count {
+      grid-row: 2;
+      margin: 0 0 0 28px;
+      font: var(--md-label-medium);
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .chips {
-      order: 1;
-      flex: 1 0 100%;
+      flex: 1 1 0;
+    }
+    .right {
+      margin-left: 0;
     }
   }
   /* Rows off the screen skip layout and paint until they come near it (estimated at one row's height). */
@@ -752,12 +921,12 @@
   li.row {
     display: grid;
     gap: 0 1rem;
-    padding: 0 16px;
+    padding: 0 calc(16px + var(--trail)) 0 16px;
   }
   li.row > .tx {
     grid-row: 1;
     grid-column: 1 / -1;
-    margin: 0 -16px;
+    margin: 0 calc(-16px - var(--trail)) 0 -16px;
     width: auto;
   }
   .check {
@@ -819,6 +988,21 @@
   }
   .scroll {
     overflow-x: auto;
+  }
+  /* Where the page (or a screen's content) scrolls, the head row and the column heads stick at its top while the list
+     is in view (Vincent, 2026-12-14), over the rows, in the colour of the list's surface. */
+  .txtable:not(.fixed) .tools,
+  .headclip {
+    position: sticky;
+    z-index: 2;
+    background: var(--list-bg);
+  }
+  .headclip {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .headclip::-webkit-scrollbar {
+    display: none;
   }
   .hbar {
     display: none;
@@ -945,7 +1129,7 @@
   .tx.grid {
     display: grid;
     gap: 0 1rem;
-    padding: 0 16px;
+    padding: 0 calc(16px + var(--trail)) 0 16px;
     align-items: center;
   }
   .thead {
@@ -986,6 +1170,15 @@
   }
   .resize:hover::after {
     background: var(--md-primary);
+  }
+  @media (pointer: coarse) {
+    .resize {
+      width: 32px;
+      margin-right: -16px;
+    }
+    .resize::after {
+      left: 15px;
+    }
   }
   .th.end {
     justify-content: flex-end;

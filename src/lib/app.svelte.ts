@@ -11,6 +11,7 @@ import { CATEGORY_SEP, canonicalCategory, categoryKey, joinCategory, normalizeNa
 import { dropNumbers, knownCategoriesOf, levelOf, newCategoryNumbers, numbersOf, type Place } from './categorynumbers';
 import { vorgangLevel, type Vorgang } from './vorgang';
 import { mergePlan, within } from './catmerge';
+import { lockedNodes } from './catsearch';
 import { CHECKED_NO, CHECKED_YES, barTurnsOn, canCheck, checkLines, checkStateOf, movedChecks, type CheckState } from './checked';
 import { planMigration, type MigrationPlan } from './migration';
 import { followUpEdits } from './followups';
@@ -238,6 +239,8 @@ export class App {
    * 2026-12-11), its sorting above its filter.
    */
   filtering = $state.raw<(TableList & { key: ColumnKey; sort?: boolean }) | null>(null);
+  /** The phone's screen "Aktive Filter" of this list (Vincent, 2026-12-16), opened by "Filter · N" in its head row. */
+  filtersOpen = $state.raw<TableList | null>(null);
   /** Auswertung: the category whose bookings are shown on their own screen (its row key, see Stats.svelte). */
   statOpen = $state<string | null>(null);
   /**
@@ -508,6 +511,19 @@ export class App {
   /** Whether a category lies in a Vorgang, open or closed (its name then carries the Vorgang's symbol). */
   inVorgang(path: string | null | undefined): boolean {
     return !!path && !!vorgangLevel(path, this.vorgaenge, () => true);
+  }
+
+  private nodeCache: { numbers: Map<string, string>; vorgaenge: Map<string, Vorgang>; keys: Set<string> } | null = null;
+  /**
+   * Keys of the categories shown as a Knoten (Vincent, 2026-12-14): those with sub-categories other than Vorgänge. A
+   * category with only Vorgänge below can be chosen and looks like a leaf (his answer to Frage 3: B).
+   */
+  get categoryNodes(): Set<string> {
+    const numbers = this.categoryNumbers;
+    const vorgaenge = this.vorgaenge;
+    if (this.nodeCache?.numbers !== numbers || this.nodeCache.vorgaenge !== vorgaenge)
+      this.nodeCache = { numbers, vorgaenge, keys: lockedNodes(numbers.keys(), (p) => vorgaenge.has(categoryKey(p))) };
+    return this.nodeCache.keys;
   }
 
   /** Whether the category itself is a Vorgang, and which. */

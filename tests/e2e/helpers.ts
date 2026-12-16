@@ -184,3 +184,45 @@ export async function farPairs(page: Page, limit: number): Promise<string[]> {
     return out;
   }, limit);
 }
+
+/**
+ * A list's active filters: on the PC its chips; on the phone the rows of the screen "Aktive Filter", which this opens
+ * with "Filter · N" in the list's head row (Vincent, 2026-12-16: no line of their own). Each holds the filter's text and
+ * its button "Filter entfernen: …"; a tap on the text opens the column's filter.
+ */
+export async function openFilters(page: Page, scope: Locator | Page): Promise<Locator> {
+  if (!onPhone()) return scope.getByTestId('filter-chip');
+  const screen = page.getByRole('dialog', { name: 'Aktive Filter' });
+  if (!(await screen.isVisible())) await scope.getByTestId('filters-button').click();
+  return screen.getByTestId('active-filter');
+}
+
+/** Closes "Aktive Filter" on the phone, if it is open (it closes by itself once no filter is left). */
+export async function closeFilters(page: Page): Promise<void> {
+  const screen = page.getByRole('dialog', { name: 'Aktive Filter' });
+  if (await screen.isVisible()) await screen.getByRole('button', { name: 'Schließen' }).click();
+  await expect(screen).toHaveCount(0);
+}
+
+/** What shows in a list's head row that filters are active: chips on the PC, "Filter · N" on the phone. */
+export const filterMarks = (scope: Locator | Page): Locator => scope.getByTestId(onPhone() ? 'filters-button' : 'filter-chip');
+
+/**
+ * The open level of "Kategorie wählen": on the phone, and on the PC once something is typed, its path above the field; on
+ * the PC with nothing typed (Vincent, 2026-12-16) the heads of its columns, one per level. names: the open level's path,
+ * empty at the top.
+ */
+const byPath = async (pick: Locator) => onPhone() || !!(await pick.getByLabel('Suche').inputValue()).trim();
+export async function expectLevel(pick: Locator, names: string[]): Promise<void> {
+  if (await byPath(pick)) {
+    const path = pick.getByTestId('category-path');
+    if (!names.length) await expect(path).toBeHidden();
+    else await expect(path).toHaveText(new RegExp(`^Alle${names.map((n) => `\\s*›\\s*${n}`).join('')}$`));
+  } else await expect(pick.getByTestId('level-head')).toHaveText(['Alle', ...names]);
+}
+
+/** Goes to a level of the open path ("Alle" for the top): its part of the path, or its column's head on the PC. */
+export async function toLevel(pick: Locator, name: string): Promise<void> {
+  if (await byPath(pick)) await pick.getByTestId('category-path').getByRole('button', { name, exact: true }).click();
+  else await pick.getByTestId('level-head').getByText(name, { exact: true }).click();
+}

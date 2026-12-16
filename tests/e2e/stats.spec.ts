@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { categoryDialog, choosePeriod, deviceLine, longPress, narrowLaptop, openWith, picker, storeFiles } from './helpers';
+import { categoryDialog, choosePeriod, deviceLine, longPress, expectLevel, narrowLaptop, openWith, picker, storeFiles, toLevel } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 const rule = JSON.stringify({ id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r_a', when: 'verwendungszweck contains "Contract"', category: 'Ausgaben · Wohnen', comment: '', pos: 0 }) + '\n';
@@ -673,9 +673,9 @@ test('"Verschieben" offers an Oberkategorie that has sub-categories: typed, or b
   await move.getByTestId('move-parent').click();
   await levels.getByRole('button', { name: 'Ebene öffnen: Ausgaben' }).click();
   await levels.getByRole('button', { name: 'Ebene öffnen: Medien' }).click();
-  await expect(picker.getByTestId('category-path')).toHaveText(/Medien$/);
+  await expectLevel(picker, ['Ausgaben', 'Medien']);
   await expect(levels.getByRole('button', { name: /Medien/ })).toHaveCount(0);
-  await picker.getByTestId('category-path').getByRole('button', { name: 'Ausgaben' }).click();
+  await toLevel(picker, 'Ausgaben');
   await levels.getByRole('button', { name: 'Medien', exact: true }).click();
   await expect(move.getByTestId('move-next')).toHaveText('Ausgaben · Medien · Kino');
   await move.getByRole('button', { name: 'Speichern' }).click();

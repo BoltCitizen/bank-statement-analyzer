@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { barAction, deviceLine, longPress, mark, openWith, picker } from './helpers';
+import { barAction, columnFilter, deviceLine, longPress, mark, openWith, picker, openFilters, closeFilters } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 
@@ -31,7 +31,11 @@ test('follow-up from the selection; the details only show it; the filter shows o
   await layer.getByRole('button', { name: 'Schließen' }).click();
   await row.getByRole('button').click(); // unmarked again, the selection ends
 
-  await page.getByRole('button', { name: /Nachverfolgen · 1/ }).click();
+  // No chip "Nachverfolgen" (Vincent, 2026-12-16): the column Kommentar filters by its source.
+  await expect(page.getByRole('button', { name: /Nachverfolgen ·/ })).toHaveCount(0);
+  const filter = await columnFilter(page, page, 'comment', 'Kommentar');
+  await filter.getByRole('group', { name: 'Quelle' }).getByRole('button', { name: 'Nachverfolgen' }).click();
+  await filter.getByRole('button', { name: 'Schließen' }).click();
   await expect(page.getByTestId('tx')).toHaveCount(1);
   await longPress(page, page.getByTestId('tx').getByRole('button'));
   await (await barAction(page, 'Nachverfolgen')).click();
@@ -43,8 +47,10 @@ test('follow-up from the selection; the details only show it; the filter shows o
   await expect(form.getByRole('contentinfo')).not.toContainText('Notiz fehlt.');
   await form.getByRole('button', { name: 'Speichern' }).click();
   await expect(form).toBeHidden();
+  await expect(page.getByTestId('tx')).toHaveCount(0); // closed, it no longer has a follow-up
+  await (await openFilters(page, page)).getByRole('button', { name: 'Filter entfernen: Kommentar' }).click();
+  await closeFilters(page);
   await expect(page.getByTestId('tx')).toHaveCount(5);
-  await expect(page.getByRole('button', { name: /Nachverfolgen ·/ })).toHaveCount(0);
 });
 
 test('a transaction entered by hand is marked "Virtuell", without ≈, and takes a category', async ({ page }) => {

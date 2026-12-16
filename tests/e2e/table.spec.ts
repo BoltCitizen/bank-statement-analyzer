@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { barAction, deviceLine, openWith, storeFiles } from './helpers';
+import { barAction, deviceLine, openWith, storeFiles, openFilters, closeFilters, filterMarks } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 const RULE = JSON.stringify({ id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r1', when: 'verwendungszweck contains "Contract"', category: 'Wohnen', comment: 'Miete', note: 'Kaution separat', pos: 0 }) + '\n';
@@ -45,12 +45,17 @@ test('filters per column, several sort levels, kept in the data folder and not u
   await table.getByRole('button', { name: 'Schließen' }).click();
   await expect(table).toBeHidden();
 
-  await expect(page.getByTestId('filter-chip')).toHaveText('Betrag: ab 2.000,00 €');
+  await expect(await openFilters(page, page)).toHaveText('Betrag: ab 2.000,00 €');
+  await closeFilters(page);
   await expect(page.getByTestId('shown-count')).toHaveText('4 von 5');
   await expect(rows.first()).toContainText('Apr 26');
+  // One head row (Vincent, 2026-12-16: no wasted height on the phone): the chip and the count stand beside "Alle".
+  const tools = (await page.getByTestId('tx-list').locator('.tools').boundingBox())!;
+  expect(tools.height).toBeLessThanOrEqual(49);
 
   // Category filter: a value, then only "Ohne".
-  await page.getByTestId('filter-chip').getByRole('button', { name: 'Filter entfernen: Betrag' }).click();
+  await (await openFilters(page, page)).getByRole('button', { name: 'Filter entfernen: Betrag' }).click();
+  await closeFilters(page);
   await expect(rows).toHaveCount(5);
   await page.getByRole('button', { name: 'Tabelle' }).click();
   await table.getByRole('button', { name: 'Filter Kategorie' }).click();
@@ -66,7 +71,8 @@ test('filters per column, several sort levels, kept in the data folder and not u
   await expect(cat).toBeHidden();
   await expect(table).toBeVisible();
   await table.getByRole('button', { name: 'Schließen' }).click();
-  await expect(page.getByTestId('filter-chip')).toHaveText('Kategorie: Ohne');
+  await expect(await openFilters(page, page)).toHaveText('Kategorie: Ohne');
+  await closeFilters(page);
 
   // Written to the data folder, not a step for "Rückgängig" (the import is still the last step).
   await expect.poll(async () => (await storeFiles(page))['log/handy.jsonl']).toContain('"type":"view"');
@@ -77,7 +83,7 @@ test('filters per column, several sort levels, kept in the data folder and not u
   // Another start of the app finds the same view.
   const again = await browser.newPage({ viewport: page.viewportSize()! });
   await openWith(again, files, 'handy');
-  await expect(again.getByTestId('filter-chip')).toHaveText('Kategorie: Ohne');
+  await expect(filterMarks(again)).toHaveCount(1);
   await expect(again.getByTestId('tx')).toHaveCount(1);
   await again.close();
 });
@@ -185,11 +191,18 @@ test('phone: a header opens the column\'s own screen, its sorting above its filt
   await expect(screen).toHaveCount(0);
   await expect(page.getByTestId('sort-amount')).toBeVisible();
   await expect(page.getByTestId('sort-date')).toHaveCount(0);
-  await expect(page.getByTestId('filter-chip')).toHaveText('Betrag: ab 2.000,00 €');
   await expect(page.getByTestId('tx').first()).toContainText('2.000,00');
-  // A filter chip opens the filter alone, as before.
-  await page.getByTestId('filter-chip').getByRole('button').first().click();
+  // "Filter · 1" lists it (Vincent, 2026-12-16); a tap on it opens the filter alone, as the chip did.
+  const active = await openFilters(page, page);
+  await expect(active).toHaveText('Betrag: ab 2.000,00 €');
+  await active.getByRole('button').first().click();
   await expect(page.getByRole('dialog', { name: 'Filter · Betrag' })).toBeVisible();
+  // Back to "Aktive Filter"; "Alle löschen" takes every filter away and closes it.
+  await page.getByRole('dialog', { name: 'Filter · Betrag' }).getByRole('button', { name: 'Schließen' }).click();
+  await page.getByRole('dialog', { name: 'Aktive Filter' }).getByRole('button', { name: 'Alle löschen' }).click();
+  await expect(page.getByRole('dialog', { name: 'Aktive Filter' })).toHaveCount(0);
+  await expect(page.getByTestId('filters-button')).toHaveCount(0);
+  await expect(page.getByTestId('tx')).toHaveCount(5);
 });
 
 test('Virtuell: the symbol marks transactions entered by hand, its filter "Ja" shows only them (was "Herkunft")', async ({ page }) => {

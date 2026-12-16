@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { barAction, choosePeriod, columnFilter, deviceLine, openWith, syntheticCsv, touchHold } from './helpers';
+import { barAction, choosePeriod, columnFilter, deviceLine, openWith, syntheticCsv, touchHold, openFilters, closeFilters, filterMarks } from './helpers';
 
 // "Alle Listen gleich" (Vincent, 2026-12-07): every transaction list is the same table with the same head row and functions.
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
@@ -43,16 +43,18 @@ test('every list has the same table; each list filters its own rows', async ({ p
   const filter = await columnFilter(page, group, 'amount', 'Betrag');
   await filter.getByLabel('Betrag ab in €').fill('100000');
   await filter.getByRole('button', { name: 'Schließen' }).click();
-  await expect(group.getByTestId('filter-chip')).toHaveText('Betrag: ab 100.000,00 €');
+  await expect(await openFilters(page, group)).toHaveText('Betrag: ab 100.000,00 €');
+  await closeFilters(page);
   await expect(group.getByTestId('shown-count')).toHaveText('0 von 4');
   await expect(group.getByText('Kein Umsatz passt zu den Filtern.')).toBeVisible();
   await nav(page, 'Umsätze').click();
   await expect(page.getByTestId('tx')).toHaveCount(5);
-  await expect(page.getByTestId('filter-chip')).toHaveCount(0);
+  await expect(filterMarks(page)).toHaveCount(0);
 
   // Regel-Editor: "Betroffene Umsätze".
   await nav(page, 'Kategorisieren').click();
-  await group.getByTestId('filter-chip').getByRole('button', { name: 'Filter entfernen: Betrag' }).click();
+  await (await openFilters(page, group)).getByRole('button', { name: 'Filter entfernen: Betrag' }).click();
+  await closeFilters(page);
   await page.getByRole('checkbox', { name: 'Alle markieren' }).click();
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Regel' }).click();
   const editor = page.getByRole('dialog', { name: 'Neue Regel' });
@@ -303,9 +305,9 @@ test('Kommentar: a symbol per source; its filter narrows by source and ticked no
   await expect(notes.filter({ hasText: 'V' })).toHaveAttribute('aria-pressed', 'true');
   await filter.getByRole('button', { name: 'Schließen' }).click();
   await expect(rows).toHaveCount(1); // only the follow-up "V", not "Vertrag" nor every v
-  await expect(page.getByTestId('filter-chip')).toHaveText('Kommentar: Nachverfolgen, V');
+  await expect(await openFilters(page, page)).toHaveText('Kommentar: Nachverfolgen, V');
   // The chip opens the filter alone (on the phone too, without the sorting).
-  await page.getByTestId('filter-chip').getByRole('button', { name: 'Kommentar: Nachverfolgen, V' }).click();
+  await (await openFilters(page, page)).getByRole('button', { name: 'Kommentar: Nachverfolgen, V' }).click();
   const again = page.getByRole('dialog', { name: 'Filter · Kommentar' });
   await again.getByRole('list', { name: 'Notizen' }).getByRole('button').filter({ hasText: 'V' }).click();
   await again.getByRole('list', { name: 'Notizen' }).getByRole('button').filter({ hasText: 'Nuts' }).click();
@@ -602,4 +604,37 @@ test('"Nach oben": shown after a screen of scrolling, above the bars, never over
   await statTop.click();
   await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBe(0);
   await expect(statTop).toBeHidden();
+});
+
+test('phone: the head row and the column heads stay under the header while the rows scroll, also sideways (Vincent, 2026-12-14)', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone', 'the PC scrolls the rows in their own box (test above)');
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: syntheticCsv(80) });
+  await expect(page.getByTestId('tx').first()).toBeVisible();
+  const header = (await page.locator('header').first().boundingBox())!;
+  const list = page.getByTestId('tx-list');
+  const head = list.locator('.thead');
+  await page.mouse.wheel(0, 2000);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(1000);
+  const tools = (await list.locator('.tools').boundingBox())!;
+  const h = (await head.boundingBox())!;
+  expect(Math.abs(tools.y - (header.y + header.height))).toBeLessThan(1);
+  expect(Math.abs(h.y - (tools.y + tools.height))).toBeLessThan(1);
+  await expect(page.getByTestId('th-date')).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Tabelle' })).toBeInViewport();
+  // The heads stand above the rows, not behind them.
+  const top = await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('.thead') !== null, [h.x + 40, h.y + h.height / 2]);
+  expect(top).toBe(true);
+  // Swiping the rows sideways takes the heads along, in the same frame (Vincent, 2026-12-16): each head stays over its cells.
+  await list.locator('.scroll').evaluate((el) => (el.scrollLeft = 150));
+  const apart = () =>
+    list.evaluate((root) => {
+      const row = root.querySelector('.scroll li.row .tx')!;
+      return Math.max(...[...root.querySelectorAll<HTMLElement>('.headclip .th')].map((th) => {
+        const td = row.querySelector(`.td[data-col="${th.dataset.col}"]`) ?? row.querySelector(`[data-col="${th.dataset.col}"]`);
+        return td ? Math.abs(th.getBoundingClientRect().x - td.getBoundingClientRect().x) : 0;
+      }));
+    });
+  await expect.poll(apart).toBeLessThan(1);
+  expect(await page.getByTestId('th-date').boundingBox().then((b) => b!.x)).toBeLessThan(0);
 });
