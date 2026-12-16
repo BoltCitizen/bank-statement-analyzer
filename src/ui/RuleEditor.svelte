@@ -304,6 +304,20 @@
     const c = e.changed.length;
     return `${n} ${n === 1 ? 'Umsatz' : 'Umsätze'}${c ? `, ${c} ${c === 1 ? 'ändert' : 'ändern'} die Kategorie` : ', keine Kategorie ändert sich'}`;
   }
+  // "Vorschlagen" in the condition's head (Vincent, 2026-12-16: "von diesen die Bedingung vorschlagen lassen"): the
+  // condition becomes what the marked ones of "Betroffene Umsätze" share, like a new rule from a selection; it only
+  // replaces the line, "Zurücksetzen" brings back the one the editor opened with. Greyed out while nothing is marked,
+  // they share nothing or it is the condition already.
+  const markedWhen = $derived(marked ? app.conditionFrom(marked) : null);
+  const markedTokens = $derived(markedWhen ? safeTokens(markedWhen) : null);
+  const canSuggest = $derived(!!markedTokens?.length && JSON.stringify(markedTokens) !== tokensKey);
+  function suggestFromMarked() {
+    if (!markedTokens) return;
+    openChip = null;
+    tokens = structuredClone(markedTokens);
+    cursor = tokens.length;
+    typed = '';
+  }
   function resetCondition() {
     tokens = structuredClone(start);
     cursor = start.length;
@@ -373,9 +387,12 @@
     {/if}
     <section class="box cond">
       <!-- "Zurücksetzen" in the head: the suggestions under the line never cover it. -->
-      <div class="row">
+      <div class="row head">
         <h2 id="cond-label">Bedingung</h2>
-        {#if start.length}<button class="btn" aria-label="Bedingung zurücksetzen" disabled={!changed} onclick={resetCondition}>Zurücksetzen</button>{/if}
+        <span class="btns">
+          <button class="btn" aria-label="Bedingung aus markierten Umsätzen vorschlagen" data-testid="cond-suggest" disabled={!canSuggest} onclick={suggestFromMarked}>Vorschlagen</button>
+          {#if start.length}<button class="btn" aria-label="Bedingung zurücksetzen" disabled={!changed} onclick={resetCondition}>Zurücksetzen</button>{/if}
+        </span>
       </div>
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <!-- One input element for the whole line, placed between the tokens with flex "order": moving the cursor or deleting a chip never recreates it, so the phone keyboard stays open. -->
@@ -763,6 +780,15 @@
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 8px;
+  }
+  /* Two buttons beside "Bedingung": on a narrow phone they go below it side by side, never stacked. */
+  .head {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .head .btns {
+    flex-wrap: nowrap;
+    margin-left: auto;
   }
   .places {
     display: flex;

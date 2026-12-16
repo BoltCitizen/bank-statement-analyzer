@@ -685,10 +685,15 @@ export class App {
    * the selection stays, so the list is still there afterwards.
    */
   newRuleFrom(ids: string[], fallback = '', name = '', endSelection = true): void {
-    const txs = this.transactions.filter((t) => ids.includes(t.id));
-    const when = suggestCondition(txs, this.folder?.state.exclusions ?? [], this.groupSettings) ?? fallback;
+    const when = this.conditionFrom(ids) ?? fallback;
     if (endSelection) this.selection = null;
     this.newRule(when, name, ids);
+  }
+
+  /** The condition a new rule from these transactions would start with (everything they share), or null if they share nothing. */
+  conditionFrom(ids: Iterable<string>): string | null {
+    const set = new Set(ids);
+    return suggestCondition(this.transactions.filter((t) => set.has(t.id)), this.folder?.state.exclusions ?? [], this.groupSettings);
   }
 
   /** A tap in selection mode: in or out of the selection. Taking the last one out ends the mode (Material; Vincent, 2026-12-07). */
