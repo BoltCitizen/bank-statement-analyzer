@@ -4,6 +4,7 @@
   import { deeperOptions, exactCategory, lockedNodes, pathParts, searchCategories, similarCategories, typedPath } from '../lib/catsearch';
   import Icon from './Icon.svelte';
   import CategoryName from './CategoryName.svelte';
+  import { WIDE_QUERY } from '../lib/table';
   import { onMount, untrack } from 'svelte';
   /**
    * Search or create a category, in one field (Vincent, 2026-12-07). Levels are typed with ">" or opened
@@ -33,6 +34,13 @@
    * only in the path above the field, never again below it (Vincent, 2026-12-10); it is chosen by its name one level up.
    * ↑/↓ go through the boxes, then the rows.
    * resume brings back the level and the text it was left with (the back gesture from "Manuell" after choosing).
+   * On the PC (wide windows) the levels stand side by side as columns, one list per level (Vincent, 2026-12-16, "B":
+   * finding a category in the chips was hard): the levels of the open path, each with its open category tinted, and
+   * the open level's own list last; that last one is the box "Ebene", with the same buttons and keys. A tap in an
+   * earlier column opens or chooses there, like in the last one; a column's head goes to its level, as the path does. The path above the field then doesn't show, nothing
+   * twice; once something is typed the list of matches takes the columns' place, as on the phone.
+   * Knoten (sub-categories other than Vorgänge) read bold with the number of their sub-categories, on the phone as a
+   * filled chip (Vincent, 2026-12-16, Frage 2 "B": violet with the tree symbol was hard to tell from grey).
    */
   let {
     app,
@@ -146,6 +154,50 @@
       return { path: d.path, name: d.name, pick: can, open: !can || canOpen(d.path) };
     }),
   );
+  // The number of sub-categories of each level (by key), for the Knoten.
+  const childCount = $derived.by(() => {
+    const kids = new Map<string, Set<string>>();
+    for (const c of known) {
+      const parts = c.split(CATEGORY_SEP);
+      for (let i = 1; i < parts.length; i++) {
+        const k = categoryKey(parts.slice(0, i).join(CATEGORY_SEP));
+        let set = kids.get(k);
+        if (!set) kids.set(k, (set = new Set()));
+        set.add(categoryKey(parts[i]!));
+      }
+    }
+    return kids;
+  });
+  const isNode = (path: string) => app.categoryNodes.has(categoryKey(path));
+  const countOf = (path: string) => childCount.get(categoryKey(path))?.size ?? 0;
+  // Wide windows (the PC): the levels as columns while nothing is typed.
+  const wideQuery = window.matchMedia(WIDE_QUERY);
+  let wide = $state(wideQuery.matches);
+  $effect(() => {
+    const on = () => (wide = wideQuery.matches);
+    wideQuery.addEventListener('change', on);
+    return () => wideQuery.removeEventListener('change', on);
+  });
+  const toOption = (d: { path: string; name: string }): Option => {
+    const can = pickable.includes(d.path);
+    return { path: d.path, name: d.name, pick: can, open: !can || canOpen(d.path) };
+  };
+  // The columns before the open level's own: one per level of the open path, with what lies open in it.
+  const columns = $derived(
+    wide && !text.trim()
+      ? node.map((_, d) => ({
+          head: d ? node[d - 1]! : 'Alle',
+          open: node.slice(0, d + 1).join(CATEGORY_SEP),
+          options: deeperOptions(d ? `${node.slice(0, d).join(' > ')} > ` : '', known, order).map(toOption),
+        }))
+      : null,
+  );
+  let colsEl = $state<HTMLElement>();
+  // A newly opened level comes into view at the right.
+  $effect(() => {
+    void node.length;
+    if (colsEl) colsEl.scrollLeft = colsEl.scrollWidth;
+  });
   // The list below never repeats a box, nor the open level the path above shows (Vincent, 2026-12-10: "Nicht dass es
   // zweimal exakt das gleiche steht"; "eine geöffnete Kategorie ganz oben gezeigt und nochmal da drunter").
   const inBox = $derived(new Set([...boxes.map((b) => b.path), here]));
@@ -226,7 +278,7 @@
   const noSel = (e: Event) => e.preventDefault();
 </script>
 
-{#if node.length}
+{#if node.length && !columns}
   <nav class="path" aria-label="Pfad" data-testid="category-path">
     <button class="crumb" onmousedown={noSel} onclick={() => open([])}>Alle</button>
     {#each node as name, i (i)}
@@ -279,18 +331,50 @@
     {/if}
   </div>
 {/if}
-{#if boxes.length || !blank}
+{#snippet row(b: Option, on: boolean, id: string | undefined, act: boolean)}
+  {@const nd = isNode(b.path)}
+  {#if b.pick && b.open}
+    <span class="crow split" class:on class:selected={current === b.path} class:active={act}>
+      <button {id} class="name" onmousedown={noSel} onclick={() => pick(b.path)}><span class="label"><CategoryName {app} path={b.path} name={b.name} bare />{#if nd}<span class="count" aria-hidden="true">{countOf(b.path)}</span>{/if}</span></button>
+      <button class="go" aria-label="Ebene öffnen: {b.name}" title="Ebene öffnen: {b.name}" data-testid="open-level" onmousedown={noSel} onclick={() => openRow(b.path)}>›</button>
+    </span>
+  {:else}
+    <button {id} class="crow" class:on class:selected={current === b.path} class:active={act} onmousedown={noSel} onclick={() => tapBox(b)}><span class="label"><CategoryName {app} path={b.path} name={b.name} bare />{#if nd}<span class="count" aria-hidden="true">{countOf(b.path)}</span>{/if}</span>{#if !b.pick}{' '}<span class="chev">›</span>{/if}</button>
+  {/if}
+{/snippet}
+{#if columns}
+  <div class="box cols" bind:this={colsEl} data-testid="category-columns">
+    {#each columns as col, d (col.open)}
+      <div class="col" role="group" aria-label={col.head}>
+        <!-- Its head goes to that level, like the path on the phone. -->
+        <h2><button class="colhead" data-testid="level-head" onmousedown={noSel} onclick={() => open(node.slice(0, d))}>{col.head}</button></h2>
+        {#each col.options as b (b.path)}
+          {@render row(b, b.path === col.open, undefined, false)}
+        {/each}
+      </div>
+    {/each}
+    <div class="col" role="group" aria-label="Ebene">
+      <h2><span class="colhead" data-testid="level-head">{node.at(-1) ?? 'Alle'}</span></h2>
+      {#each boxes as b, i (b.path)}
+        {@render row(b, false, `cs-opt-${i}`, active === i)}
+      {:else}
+        <p class="muted empty">Keine Unterkategorien.</p>
+      {/each}
+    </div>
+  </div>
+{:else if boxes.length || !blank}
   <div class="box list">
     {#if boxes.length}
       <div class="deeper" role="group" aria-label="Ebene">
         {#each boxes as b, i (b.path)}
+          {@const nd = isNode(b.path)}
           {#if b.pick && b.open}
-            <span class="lvl split" class:selected={current === b.path} class:active={active === i}>
-              <button id="cs-opt-{i}" class="name" onmousedown={noSel} onclick={() => pick(b.path)}><CategoryName {app} path={b.path} name={b.name} /></button>
+            <span class="lvl split" class:node={nd} class:selected={current === b.path} class:active={active === i}>
+              <button id="cs-opt-{i}" class="name" onmousedown={noSel} onclick={() => pick(b.path)}><CategoryName {app} path={b.path} name={b.name} bare />{#if nd}<span class="count" aria-hidden="true">{countOf(b.path)}</span>{/if}</button>
               <button class="go" aria-label="Ebene öffnen: {b.name}" title="Ebene öffnen: {b.name}" data-testid="open-level" onmousedown={noSel} onclick={() => openRow(b.path)}>›</button>
             </span>
           {:else}
-            <button id="cs-opt-{i}" class="lvl" class:selected={current === b.path} class:active={active === i} onmousedown={noSel} onclick={() => tapBox(b)}><CategoryName {app} path={b.path} name={b.pick ? b.name : `${b.name} ›`} /></button>
+            <button id="cs-opt-{i}" class="lvl" class:node={nd} class:selected={current === b.path} class:active={active === i} onmousedown={noSel} onclick={() => tapBox(b)}><CategoryName {app} path={b.path} name={b.name} bare />{#if nd}<span class="count" aria-hidden="true">{countOf(b.path)}</span>{/if}{#if !b.pick}{' ›'}{/if}</button>
           {/if}
         {/each}
       </div>
@@ -401,6 +485,130 @@
     flex-wrap: wrap;
     gap: 4px 8px;
     padding: 0 16px 8px;
+  }
+  /* A Knoten: filled, bold, with the number of its sub-categories (Vincent, 2026-12-16, Frage 2 "B"). */
+  .lvl.node {
+    background: var(--md-secondary-container);
+    color: var(--md-on-secondary-container);
+    border-color: transparent;
+  }
+  .count {
+    margin-left: 6px;
+    font: var(--md-label-medium);
+    font-weight: 400;
+    opacity: 0.8;
+  }
+  /* The PC: one list per level side by side (Vincent, 2026-12-16, "B"). */
+  .cols {
+    flex: 1 0 280px;
+    display: flex;
+    flex-direction: row;
+    gap: 0;
+    padding: 0;
+    overflow: auto hidden;
+  }
+  .col {
+    flex: 1 0 170px;
+    max-width: 260px;
+    display: flex;
+    flex-direction: column;
+    padding: 4px 0 8px;
+    overflow: hidden auto;
+    border-right: 1px solid var(--md-outline-variant);
+  }
+  .col:last-child {
+    border-right: none;
+  }
+  .col h2 {
+    margin: 0;
+    padding: 8px 16px 4px;
+    font: var(--md-label-large);
+    color: var(--md-on-surface-variant);
+  }
+  .colhead {
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+  }
+  button.colhead {
+    color: var(--md-primary);
+    cursor: pointer;
+  }
+  .crow {
+    display: flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 0 0 0 16px;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font: var(--md-body-large);
+    text-align: left;
+    cursor: pointer;
+  }
+  .crow.split {
+    padding: 0;
+  }
+  .crow.split .name {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    align-self: stretch;
+    padding: 0 4px 0 16px;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .crow.split .go {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    align-self: stretch;
+    border: none;
+    background: transparent;
+    color: var(--md-on-surface-variant);
+    cursor: pointer;
+  }
+  .crow .label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The "›" of a level and of a row's own button stand in the same place. */
+  .crow .chev {
+    flex: none;
+    width: 40px;
+    margin-left: auto;
+    text-align: center;
+    color: var(--md-on-surface-variant);
+  }
+
+  .crow:not(.split, .on, .selected):hover,
+  .crow.split:not(.on, .selected) .name:hover,
+  .crow.split:not(.on, .selected) .go:hover {
+    background: var(--md-surface-container-highest);
+  }
+  /* The open path and the category now set: in the primary colour. */
+  .crow.on,
+  .crow.selected {
+    background: var(--md-primary);
+    color: var(--md-on-primary);
+  }
+  .crow.on .chev,
+  .crow.on .go,
+  .crow.selected .chev,
+  .crow.selected .go {
+    color: inherit;
   }
   .lvl {
     min-height: var(--md-chip-height);
