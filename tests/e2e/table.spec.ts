@@ -123,6 +123,13 @@ test('a header opens its menu to sort or filter, drag and drop moves a column, c
   await expect(menu).toHaveCount(0);
   await expect(head('purpose')).toBeFocused();
   await expect(page.getByTestId('sort-purpose')).toContainText('1'); // Escape changed nothing
+  // A double click opens the column's filter at once (Vincent, 2026-12-16), the menu stays closed.
+  await head('party').dblclick();
+  await expect(page.getByRole('dialog', { name: 'Filter · Name' })).toBeVisible();
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Filter · Name' })).toHaveCount(0);
+  await head('purpose').focus();
   // Enter on a header opens it too; the amount also sorts by its absolute value; a click outside closes it.
   await page.keyboard.press('Enter');
   await expect(menu).toBeVisible();
