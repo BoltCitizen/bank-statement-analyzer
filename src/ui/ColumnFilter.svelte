@@ -34,7 +34,7 @@
     app.filtering = null;
   }
 
-  // Amount: fields in euros, the filter in cents of the absolute value.
+  // Amount: fields in euros, the filter in cents, with its sign ("Normal") or without ("Absolut").
   const euros = (c: number | null) => (c === null ? '' : (c / 100).toFixed(2).replace('.', ','));
   let minText = $state(f.kind === 'amount' ? euros(f.min) : '');
   let maxText = $state(f.kind === 'amount' ? euros(f.max) : '');
@@ -44,7 +44,7 @@
     if (f.kind !== 'amount') return;
     const cents = (s: string) => {
       const v = parseAmountInput(s);
-      return v === null ? null : Math.round(Math.abs(v) * 100);
+      return v === null || f.kind !== 'amount' ? null : Math.round((f.abs ? Math.abs(v) : v) * 100);
     };
     // What isn't a number stays in the field and is not applied.
     if (!badMin) f.min = cents(minText);
@@ -147,22 +147,23 @@
           </ul>
         {/if}
       {:else if f.kind === 'amount'}
-        <div class="btns" role="radiogroup" aria-label="Vorzeichen">
-          {#each [['all', 'Alle'], ['pos', 'Positiv'], ['neg', 'Negativ']] as [v, label] (v)}
+        <!-- How Ab/Bis read the amount (Vincent, 2026-12-16): "Normal" with its sign (expenses below 0), "Absolut" without. -->
+        <div class="btns" role="radiogroup" aria-label="Betrag vergleichen">
+          {#each [[false, 'Normal'], [true, 'Absolut']] as const as [v, label] (label)}
             <button
               class="btn"
-              class:filled={f.sign === v}
+              class:filled={f.abs === v}
               role="radio"
-              aria-checked={f.sign === v}
+              aria-checked={f.abs === v}
               onclick={() => {
-                if (f.kind === 'amount') f.sign = v as 'all' | 'pos' | 'neg';
-                apply();
+                if (f.kind === 'amount') f.abs = v;
+                setAmount();
               }}>{label}</button
             >
           {/each}
         </div>
         <div class="pair">
-          <label class="field"><span>Betrag ab in €</span><input class="num" inputmode="decimal" bind:value={minText} oninput={setAmount} aria-invalid={badMin} placeholder="0,00" autocomplete="off" /></label>
+          <label class="field"><span>Betrag ab in €</span><input class="num" inputmode="decimal" bind:value={minText} oninput={setAmount} aria-invalid={badMin} placeholder={f.abs ? '0,00' : 'unbegrenzt'} autocomplete="off" /></label>
           <label class="field"><span>Betrag bis in €</span><input class="num" inputmode="decimal" bind:value={maxText} oninput={setAmount} aria-invalid={badMax} placeholder="unbegrenzt" autocomplete="off" /></label>
         </div>
         <p class="problem" role="status">{badMin || badMax ? 'Kein Betrag, wird nicht angewendet.' : ''}</p>
