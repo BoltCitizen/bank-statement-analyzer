@@ -19,7 +19,7 @@
     <dd class="num" class:income={sum > 0}>{formatCents(sum)}</dd>
   </div>
   <div class="fact">
-    <dt>Summe ohne Vorzeichen</dt>
+    <dt>Summe absolut</dt>
     <dd class="num">{formatCents(abs)}</dd>
   </div>
   <div class="fact"><dt>Summe Einnahmen</dt><dd class="num" class:income={pos > 0}>{formatCents(pos)}</dd></div>
