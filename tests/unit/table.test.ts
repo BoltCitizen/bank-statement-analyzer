@@ -39,9 +39,9 @@ const ctx: RowContext = { category: (t) => (t as Transaction & { cat: string }).
 const ids = (list: Transaction[]) => list.map((t) => t.id);
 
 const rows = [
-  tx('a', '2026-05-01', -1000, 'Zeta', 'Ausgaben · Wohnen'),
+  tx('a', '2026-05-01', -1000, 'Zeta', 'Ausgaben › Wohnen'),
   tx('b', '2026-05-01', 5000, 'Alpha', 'Einnahmen'),
-  tx('c', '2026-05-03', -200, 'Beta', 'Ausgaben · Essen'),
+  tx('c', '2026-05-03', -200, 'Beta', 'Ausgaben › Essen'),
   tx('d', '2026-04-20', -300, 'Alpha'),
 ];
 

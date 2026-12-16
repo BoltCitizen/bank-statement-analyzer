@@ -460,11 +460,11 @@ test('PC: every list fills its view and only its rows scroll, under heads that s
   // Vincent, 2026-12-11: "Es sollen nur die TAs scrollen, alles bis Header bleibt immer sichtbar", for all lists, the rule
   // table and the Auswertung tree too.
   test.skip(info.project.name !== 'laptop', 'the phone scrolls the page');
-  const cats = ['Lebensmittel · Bäcker', 'Lebensmittel · Markt', 'Wohnen · Strom', 'Freizeit · Kino', 'Freizeit · Bücher', 'Gesundheit · Apotheke', 'Auto · Tanken'];
+  const cats = ['Lebensmittel › Bäcker', 'Lebensmittel › Markt', 'Wohnen › Strom', 'Freizeit › Kino', 'Freizeit › Bücher', 'Gesundheit › Apotheke', 'Auto › Tanken'];
   let log = deviceLine('handy', 'Handy');
   for (let i = 10; i < 30; i++) {
     const seq = i;
-    log += JSON.stringify({ id: `handy:${seq}`, device: 'handy', seq, ts: `2026-01-01T10:00:${seq}.000Z`, action: `handy:${seq}`, type: 'rule', rule: `r${i}`, when: `verwendungszweck contains "Einkauf ${i}"`, category: cats[i % 7], comment: '', pos: i - 10 }) + '\n';
+    log += JSON.stringify({ v: 4, id: `handy:${seq}`, device: 'handy', seq, ts: `2026-01-01T10:00:${seq}.000Z`, action: `handy:${seq}`, type: 'rule', rule: `r${i}`, when: `verwendungszweck contains "Einkauf ${i}"`, category: cats[i % 7], comment: '', pos: i - 10 }) + '\n';
   }
   await openWith(page, { 'log/handy.jsonl': log }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: syntheticCsv(600) });

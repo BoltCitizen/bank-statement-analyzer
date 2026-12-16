@@ -397,7 +397,7 @@ test('Auswertung: U merges a category into another one; its dialog has its lette
   await expect(page.getByRole('dialog', { name: 'Zielkategorie wählen' }).getByRole('combobox')).toBeFocused();
   await page.keyboard.type('Ausgaben > Beitrag');
   await page.keyboard.press('Enter');
-  await expect(merge.getByTestId('merge-target')).toContainText('Ausgaben · Beitrag');
+  await expect(merge.getByTestId('merge-target')).toContainText('Ausgaben › Beitrag');
   unique(await letters(page));
   await page.keyboard.press('Control+Enter');
   await expect(merge).toBeHidden();

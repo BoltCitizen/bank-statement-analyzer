@@ -1202,7 +1202,7 @@ export class App {
 
   /**
    * The line that makes a category chosen with "Neuer Vorgang" an open Vorgang, saved with it in one step (Vincent,
-   * 2026-12-09: a Vorgang below "Falsches Konto · Nats" straight from "Manuell"); none when it is one already or can't be.
+   * 2026-12-09: a Vorgang below "Falsches Konto › Nats" straight from "Manuell"); none when it is one already or can't be.
    */
   newVorgang(category: string): NewEntry[] {
     if (this.vorgangState(category) || this.vorgangProblem(category)) return [];
@@ -1237,14 +1237,14 @@ export class App {
   }
 
   /**
-   * Why a category can't get this Name, or null. A Name is one level (no "·" or ">") and not the Name of another
+   * Why a category can't get this Name, or null. A Name is one level (no "›" or ">"; "·" and "." are fine since 2026-12-16) and not the Name of another
    * category on the same level; only its spelling may change ("Bve" → "BVE"). It may start with a digit ("2026 Urlaub"):
    * categories have no numbers to type since 2026-12-11.
    */
   renameProblem(path: string, name: string): string | null {
     const clean = normalizeName(name);
     if (!clean) return 'Name fehlt.';
-    if (/[·>]/.test(clean)) return 'Nur der Name dieser Ebene, ohne „·“ und „>“.';
+    if (/[›>]/.test(clean)) return 'Nur der Name dieser Ebene, ohne „›“ und „>“.';
     return this.takenProblem(path, joinCategory(parentOf(path), clean));
   }
 

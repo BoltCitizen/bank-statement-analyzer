@@ -1,5 +1,5 @@
 import { LOG_FORMAT, type LogEntry } from './types';
-import { CATEGORY_SEP, legacyNormalizeCategory, normalizeCategory } from '../names';
+import { LEGACY_SEP, fromLegacy, legacyNormalizeCategory, normalizeLegacyCategory } from '../names';
 import { pythonCategories } from '../migration';
 
 /**
@@ -44,6 +44,30 @@ const UPGRADES: Record<number, (e: LogEntry, ctx: UpgradeContext) => LogEntry> =
    * named in lines older than format 3 (NUMBERS_FORMAT), which keep the automatic numbers they showed then.
    */
   2: (e) => e,
+  /**
+   * 3 → 4 (2026-12-16): levels are separated by "›" instead of "·" (Vincent: "·" looked like a dot, and he wants dots,
+   * also "·", in names). Every category a line names gets the new separator.
+   */
+  3: (e) => {
+    switch (e.type) {
+      case 'categorize':
+        return e.category === null ? e : { ...e, category: fromLegacy(e.category) };
+      case 'check':
+        return e.category ? { ...e, category: fromLegacy(e.category) } : e;
+      case 'rule':
+      case 'categoryNote':
+      case 'categoryNumber':
+      case 'categoryVorgang':
+        return { ...e, category: fromLegacy(e.category) };
+      case 'view': {
+        const f = e.table.filters?.category;
+        if (f?.kind !== 'choice') return e;
+        return { ...e, table: { ...e.table, filters: { ...e.table.filters, category: { ...f, values: f.values.map(fromLegacy) } } } };
+      }
+      default:
+        return e;
+    }
+  },
 };
 
 /** The line's format: its "v", or 1 for lines written before the field existed. */
@@ -62,9 +86,9 @@ export function upgradeContext(entries: readonly LogEntry[]): UpgradeContext {
     let originals = categoriesOf.get(e);
     if (!originals) categoriesOf.set(e, (originals = pythonCategories(e.files)));
     for (const original of originals) {
-      const levels = normalizeCategory(original).split(CATEGORY_SEP).filter(Boolean);
+      const levels = normalizeLegacyCategory(original).split(LEGACY_SEP).filter(Boolean);
       for (let i = 1; i <= levels.length; i++) {
-        const path = levels.slice(0, i).join(CATEGORY_SEP);
+        const path = levels.slice(0, i).join(LEGACY_SEP);
         const old = legacyNormalizeCategory(path);
         if (!spellings.has(old)) spellings.set(old, path);
       }
@@ -76,10 +100,10 @@ export function upgradeContext(entries: readonly LogEntry[]): UpgradeContext {
 /** A format-1 category with the longest known level path in its original spelling. */
 function respell(category: string, spellings: Map<string, string>): string {
   if (!spellings.size) return category;
-  const levels = category.split(CATEGORY_SEP);
+  const levels = category.split(LEGACY_SEP);
   for (let i = levels.length; i >= 1; i--) {
-    const hit = spellings.get(levels.slice(0, i).join(CATEGORY_SEP));
-    if (hit !== undefined) return [hit, ...levels.slice(i)].join(CATEGORY_SEP);
+    const hit = spellings.get(levels.slice(0, i).join(LEGACY_SEP));
+    if (hit !== undefined) return [hit, ...levels.slice(i)].join(LEGACY_SEP);
   }
   return category;
 }

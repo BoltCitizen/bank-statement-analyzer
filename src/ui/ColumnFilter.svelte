@@ -86,7 +86,7 @@
   const offered = $derived.by(() => {
     if (f.kind !== 'choice') return [];
     const chosen = f.values;
-    const words = query.toLocaleLowerCase('de-DE').split(/[\s·]+/).filter(Boolean);
+    const words = query.toLocaleLowerCase('de-DE').split(/[\s›]+/).filter(Boolean);
     return values.filter((v) => !chosen.includes(v) && words.every((w) => v.toLocaleLowerCase('de-DE').includes(w)));
   });
   function add(v: string) {

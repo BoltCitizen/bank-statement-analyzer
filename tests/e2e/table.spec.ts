@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { barAction, deviceLine, openWith, storeFiles, openFilters, closeFilters, filterMarks } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
-const RULE = JSON.stringify({ id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r1', when: 'verwendungszweck contains "Contract"', category: 'Wohnen', comment: 'Miete', note: 'Kaution separat', pos: 0 }) + '\n';
+const RULE = JSON.stringify({ v: 4, id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r1', when: 'verwendungszweck contains "Contract"', category: 'Wohnen', comment: 'Miete', note: 'Kaution separat', pos: 0 }) + '\n';
 
 async function start(page: Page, files: Record<string, string> = { 'log/handy.jsonl': deviceLine('handy', 'Handy') + RULE }) {
   await openWith(page, files, 'handy');

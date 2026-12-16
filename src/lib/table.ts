@@ -4,6 +4,7 @@ import { counterparty } from './transactions';
 import { parseDate } from './dkb/statement';
 import { formatCents, formatDate } from './format';
 import { readRuleColumns, type RuleColumns } from './ruletable';
+import { CATEGORY_SEP } from './names';
 
 /**
  * The "Umsätze" table: which columns show in which order, how rows are sorted
@@ -376,10 +377,10 @@ export function isActive(f: Filter | undefined): f is Filter {
 
 const fold = (s: string) => s.toLocaleLowerCase('de-DE');
 
-/** Category matches a chosen one itself or as a sub-category ("A · B" matches "A"). */
+/** Category matches a chosen one itself or as a sub-category ("A › B" matches "A"). */
 function choiceMatches(key: ColumnKey, value: string, f: Extract<Filter, { kind: 'choice' }>): boolean {
   if (!value) return f.none;
-  return f.values.some((v) => value === v || (key === 'category' && value.startsWith(`${v} · `)));
+  return f.values.some((v) => value === v || (key === 'category' && value.startsWith(v + CATEGORY_SEP)));
 }
 
 export function passes(def: ColumnDef, f: Filter, t: Transaction, ctx: RowContext): boolean {
@@ -453,8 +454,8 @@ export function choiceValues(def: ColumnDef, rows: Transaction[], ctx: RowContex
     if (!v) continue;
     out.add(v);
     if (def.key === 'category') {
-      const parts = v.split(' · ');
-      for (let i = 1; i < parts.length; i++) out.add(parts.slice(0, i).join(' · '));
+      const parts = v.split(CATEGORY_SEP);
+      for (let i = 1; i < parts.length; i++) out.add(parts.slice(0, i).join(CATEGORY_SEP));
     }
   }
   return [...out].sort((a, b) => a.localeCompare(b, 'de'));

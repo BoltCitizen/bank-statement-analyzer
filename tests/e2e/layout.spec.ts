@@ -4,12 +4,12 @@ import { barAction, deviceLine, farPairs, openWith } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 const rule =
-  JSON.stringify({ id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r_a', when: 'verwendungszweck contains "Contract"', category: 'Ausgaben · Wohnen', comment: '', pos: 0 }) +
+  JSON.stringify({ v: 4, id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r_a', when: 'verwendungszweck contains "Contract"', category: 'Ausgaben › Wohnen', comment: '', pos: 0 }) +
   '\n' +
   // One entry each for the pages "Nie gruppieren" and "Nie vorschlagen" under Einstellungen.
-  JSON.stringify({ id: 'handy:3', device: 'handy', seq: 3, ts: '2026-01-01T10:00:03.000Z', action: 'handy:3', v: 3, type: 'groupIgnore', column: 'Verwendungszweck', value: 'visa' }) +
+  JSON.stringify({ id: 'handy:3', device: 'handy', seq: 3, ts: '2026-01-01T10:00:03.000Z', action: 'handy:3', v: 4, type: 'groupIgnore', column: 'Verwendungszweck', value: 'visa' }) +
   '\n' +
-  JSON.stringify({ id: 'handy:4', device: 'handy', seq: 4, ts: '2026-01-01T10:00:04.000Z', action: 'handy:4', v: 3, type: 'exclusion', field: 'iban', value: 'de111' }) +
+  JSON.stringify({ id: 'handy:4', device: 'handy', seq: 4, ts: '2026-01-01T10:00:04.000Z', action: 'handy:4', v: 4, type: 'exclusion', field: 'iban', value: 'de111' }) +
   '\n';
 
 /*

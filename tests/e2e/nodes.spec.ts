@@ -3,18 +3,18 @@ import { barAction, categoryDialog, choosePeriod, deviceLine, mark, openWith, pi
 
 // Knoten and leaves look different wherever a category is shown (Vincent, 2026-12-14: "was ist Node, was ist Leaf"):
 // a Knoten carries the tree symbol in its own colour; a category with only Vorgänge below looks like a leaf.
-const CATS = ['Ausgaben · Wohnen · Miete', 'Ausgaben · Wohnen · Strom', 'Ausgaben · Lebensmittel', 'Ausgaben · Urlaub · Teneriffa 2026'];
+const CATS = ['Ausgaben › Wohnen › Miete', 'Ausgaben › Wohnen › Strom', 'Ausgaben › Lebensmittel', 'Ausgaben › Urlaub › Teneriffa 2026'];
 let seq = 1;
 const line = (o: object) => {
   seq++;
-  return JSON.stringify({ id: `handy:${seq}`, device: 'handy', seq, ts: `2026-01-01T10:00:${String(seq).padStart(2, '0')}.000Z`, action: `handy:${seq}`, ...o }) + '\n';
+  return JSON.stringify({ v: 4, id: `handy:${seq}`, device: 'handy', seq, ts: `2026-01-01T10:00:${String(seq).padStart(2, '0')}.000Z`, action: `handy:${seq}`, ...o }) + '\n';
 };
 const log = () => {
   seq = 1;
   return (
     deviceLine('handy', 'Handy') +
     CATS.map((c, i) => line({ type: 'rule', rule: `r_${i}`, when: `verwendungszweck contains "Xq${i}zz"`, category: c, comment: '', pos: i })).join('') +
-    line({ type: 'categoryVorgang', category: 'Ausgaben · Urlaub · Teneriffa 2026', state: 'open', v: 3 })
+    line({ type: 'categoryVorgang', category: 'Ausgaben › Urlaub › Teneriffa 2026', state: 'open', v: 4 })
   );
 };
 const HEAD =
@@ -52,9 +52,9 @@ test('the Auswertung tree marks Knoten the same way', async ({ page }) => {
   await expect(rows.filter({ hasText: 'Ausgaben' }).first().locator('[data-node]')).toHaveText('Ausgaben');
   const show = page.getByRole('button', { name: 'Alle aufklappen' });
   if (await show.isEnabled()) await show.click();
-  await expect(page.locator('[data-key="Ausgaben · Wohnen"] [data-node]')).toHaveText('Wohnen');
-  await expect(page.locator('[data-key="Ausgaben · Wohnen · Miete"] [data-node]')).toHaveCount(0);
-  await expect(page.locator('[data-key="Ausgaben · Urlaub"] [data-node]')).toHaveCount(0);
+  await expect(page.locator('[data-key="Ausgaben › Wohnen"] [data-node]')).toHaveText('Wohnen');
+  await expect(page.locator('[data-key="Ausgaben › Wohnen › Miete"] [data-node]')).toHaveCount(0);
+  await expect(page.locator('[data-key="Ausgaben › Urlaub"] [data-node]')).toHaveCount(0);
 });
 
 test('on the PC the levels stand side by side; an earlier column opens and chooses too, its head goes to its level (Vincent, 2026-12-16)', async ({ page }) => {
@@ -86,5 +86,5 @@ test('on the PC the levels stand side by side; an earlier column opens and choos
   await level.getByRole('button', { name: 'Wohnen ›' }).click();
   await pick.getByRole('group', { name: 'Ausgaben' }).getByRole('button', { name: 'Lebensmittel', exact: true }).click();
   await expect(pick).toBeHidden();
-  await expect(categoryDialog(page).getByTestId('category-value')).toHaveText('Ausgaben · Lebensmittel');
+  await expect(categoryDialog(page).getByTestId('category-value')).toHaveText('Ausgaben › Lebensmittel');
 });

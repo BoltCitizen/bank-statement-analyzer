@@ -1,6 +1,6 @@
 /**
  * Search or create a category (Vincent, 2026-12-07): one field for both. The query names a path, levels
- * separated by ">" (or "·"); each level is matched tolerantly (case, umlauts, small typos) against the
+ * separated by ">" (or "›"); each level is matched tolerantly (case, umlauts, small typos) against the
  * existing categories. A new category is offered only where nothing matches exactly, and a near miss is
  * shown as "Meintest du …?" first, so a typo never creates a second category.
  */
@@ -18,7 +18,7 @@ export function fold(s: string): string {
 
 /** The query's levels, trimmed; a trailing ">" leaves an empty last level ("one level deeper"). */
 export function splitQuery(query: string): string[] {
-  const parts = query.replace(/^\s*#/, '').split(/[>·]/).map((p) => p.trim());
+  const parts = query.replace(/^\s*#/, '').split(/[>›]/).map((p) => p.trim());
   while (parts.length > 1 && parts[parts.length - 1] === '' && parts[parts.length - 2] === '') parts.pop();
   return parts;
 }
@@ -93,7 +93,7 @@ export function searchCategories(query: string, known: readonly string[]): Match
     let score = 0;
     if (!typedLevels.length) score = 1;
     else if (parts.length === 1) {
-      // Words anywhere: "wohnen strom" finds "Ausgaben · Wohnen · Strom".
+      // Words anywhere: "wohnen strom" finds "Ausgaben › Wohnen › Strom".
       const whole = levelScore(typedLevels[0]!, levels.join(' '));
       const last = levelScore(typedLevels[0]!, levels[levels.length - 1]!);
       score = Math.max(whole, last * 1.5);
@@ -140,7 +140,7 @@ export function similarCategories(query: string, known: readonly string[]): stri
     const d = editDistance(ft, fc, 2);
     if (d <= 2) out.push({ c, d });
     else {
-      // Same path but the last level is a typo away ("Wohnen · Strom" vs "Wohnen · Strohm").
+      // Same path but the last level is a typo away ("Wohnen › Strom" vs "Wohnen › Strohm").
       const a = ft.split(CATEGORY_SEP);
       const b = fc.split(CATEGORY_SEP);
       if (a.length === b.length && a.slice(0, -1).join('|') === b.slice(0, -1).join('|')) {

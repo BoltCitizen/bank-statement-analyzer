@@ -8,10 +8,10 @@ import { barAction, columnFilter, deviceLine, mark, openWith, storeFiles, openFi
  */
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 const rule = (seq: number, id: string, when: string, category: string, pos: number) =>
-  JSON.stringify({ id: `handy:${seq}`, device: 'handy', seq, ts: `2026-01-01T10:00:0${seq}.000Z`, action: `handy:${seq}`, type: 'rule', rule: id, when, category, comment: '', pos }) + '\n';
+  JSON.stringify({ v: 4, id: `handy:${seq}`, device: 'handy', seq, ts: `2026-01-01T10:00:0${seq}.000Z`, action: `handy:${seq}`, type: 'rule', rule: id, when, category, comment: '', pos }) + '\n';
 const RENT = rule(2, 'r_rent', 'verwendungszweck contains "Contract"', 'Wohnen', 0);
 // Only a transaction with a category can be checked (Vincent, 2026-12-11): these two rules give all five one.
-const RULES = RENT + rule(3, 'r_card', 'verwendungszweck contains "VISA"', 'Ausgaben · Karte', 1);
+const RULES = RENT + rule(3, 'r_card', 'verwendungszweck contains "VISA"', 'Ausgaben › Karte', 1);
 
 async function start(page: Page, log = RULES) {
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + log }, 'handy');

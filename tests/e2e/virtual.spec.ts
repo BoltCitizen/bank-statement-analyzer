@@ -5,18 +5,18 @@ import { barAction, choosePeriod, deviceLine, expectLevel, openWith, picker, sto
 // Kategorie will ich virtuelle Transaktionen hinzufügen können"; the field changeable, also on Start and when changing
 // one; the date not filled in).
 const TREE: [string, string][] = [
-  ['Miete', 'Ausgaben · Wohnen · Miete'],
-  ['Sport', 'Ausgaben · Freizeit · Sport'],
-  ['Kino', 'Ausgaben · Freizeit · Kino'],
-  ['Gehalt', 'Einnahmen · Gehalt'],
+  ['Miete', 'Ausgaben › Wohnen › Miete'],
+  ['Sport', 'Ausgaben › Freizeit › Sport'],
+  ['Kino', 'Ausgaben › Freizeit › Kino'],
+  ['Gehalt', 'Einnahmen › Gehalt'],
 ];
 const NUMBERS: [string, number][] = [
-  ['Ausgaben', 1], ['Einnahmen', 2], ['Ausgaben · Wohnen', 1], ['Ausgaben · Freizeit', 2],
-  ['Ausgaben · Wohnen · Miete', 1], ['Ausgaben · Freizeit · Sport', 1], ['Ausgaben · Freizeit · Kino', 2], ['Einnahmen · Gehalt', 1],
+  ['Ausgaben', 1], ['Einnahmen', 2], ['Ausgaben › Wohnen', 1], ['Ausgaben › Freizeit', 2],
+  ['Ausgaben › Wohnen › Miete', 1], ['Ausgaben › Freizeit › Sport', 1], ['Ausgaben › Freizeit › Kino', 2], ['Einnahmen › Gehalt', 1],
 ];
 function files(): Record<string, string> {
   let seq = 2;
-  const line = (o: Record<string, unknown>) => JSON.stringify({ ...o, id: `handy:${seq}`, device: 'handy', seq, ts: `2026-01-01T10:00:${String(seq).padStart(2, '0')}.000Z`, action: `handy:${seq++}`, v: 3 }) + '\n';
+  const line = (o: Record<string, unknown>) => JSON.stringify({ ...o, id: `handy:${seq}`, device: 'handy', seq, ts: `2026-01-01T10:00:${String(seq).padStart(2, '0')}.000Z`, action: `handy:${seq++}`, v: 4 }) + '\n';
   let log = deviceLine('handy', 'Handy');
   TREE.forEach(([w, c], i) => (log += line({ type: 'rule', rule: `r${i}`, when: `verwendungszweck contains "${w}"`, category: c, comment: '', pos: i })));
   NUMBERS.forEach(([c, n]) => (log += line({ type: 'categoryNumber', category: c, n })));
@@ -57,7 +57,7 @@ test('"+ Virtuell" on a category\'s screen: the field holds that category, the d
   await expect(screen.getByTestId('stat-tx')).toHaveCount(1);
   await screen.getByTestId('stat-virtual').click();
   const form = page.getByRole('dialog', { name: 'Neuer virtueller Umsatz' });
-  await expect(form.getByTestId('category-value')).toHaveText('Ausgaben · Freizeit · Kino');
+  await expect(form.getByTestId('category-value')).toHaveText('Ausgaben › Freizeit › Kino');
   await expect(form.getByLabel('Datum')).toHaveValue(''); // not filled in (Vincent, 2026-12-11)
   await form.getByLabel('Betrag in €').fill('18');
   await form.getByLabel('An').fill('Kino am Markt');
@@ -73,7 +73,7 @@ test('"+ Virtuell" on a category\'s screen: the field holds that category, the d
   const added = (await lines(page)).slice(before);
   const virtual = added.find((l) => l.type === 'virtual')!;
   const categorize = added.find((l) => l.type === 'categorize')!;
-  expect(categorize).toMatchObject({ tx: virtual.vid, category: 'Ausgaben · Freizeit · Kino', action: virtual.action });
+  expect(categorize).toMatchObject({ tx: virtual.vid, category: 'Ausgaben › Freizeit › Kino', action: virtual.action });
   await screen.getByRole('button', { name: 'Zurück' }).click();
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Umsätze' }).click();
@@ -100,7 +100,7 @@ test('on an Oberkategorie the field starts empty and "Kategorie wählen" opens a
   await form.getByTestId('category-field').click();
   await box(page, 'Sport').click();
   await expect(picker(page)).toBeHidden();
-  await expect(form.getByTestId('category-value')).toHaveText('Ausgaben · Freizeit · Sport');
+  await expect(form.getByTestId('category-value')).toHaveText('Ausgaben › Freizeit › Sport');
 });
 
 test('Start: the field "Kategorie" sets the manual category; "Ändern" shows it, "Ohne" takes it away', async ({ page }) => {
@@ -115,7 +115,7 @@ test('Start: the field "Kategorie" sets the manual category; "Ändern" shows it,
   await form.getByTestId('category-field').click();
   await picker(page).getByLabel('Suche').fill('Kino');
   await picker(page).getByLabel('Suche').press('Enter');
-  await expect(form.getByTestId('category-value')).toHaveText('Ausgaben · Freizeit · Kino');
+  await expect(form.getByTestId('category-value')).toHaveText('Ausgaben › Freizeit › Kino');
   await form.getByRole('button', { name: 'Speichern' }).click();
   await expect(form).toBeHidden();
   const row = page.getByTestId('tx').filter({ hasText: 'Bargeld Kiosk' });
@@ -127,7 +127,7 @@ test('Start: the field "Kategorie" sets the manual category; "Ändern" shows it,
   await list.getByLabel('Alle markieren').check();
   await list.getByRole('contentinfo').getByRole('button', { name: 'Ändern' }).click();
   const edit = page.getByRole('dialog', { name: 'Virtuellen Umsatz ändern' });
-  await expect(edit.getByTestId('category-value')).toHaveText('Ausgaben · Freizeit · Kino');
+  await expect(edit.getByTestId('category-value')).toHaveText('Ausgaben › Freizeit › Kino');
   await expect(edit.getByLabel('Datum')).toHaveValue('10.01.2026');
   await edit.getByTestId('category-field').click();
   await picker(page).getByRole('button', { name: 'Ohne', exact: true }).click();

@@ -71,15 +71,15 @@
   const day = (iso: string | null) => (iso ? dmy(iso) : '–');
   // "Ohne Unterkategorie" stands for the bookings on its parent itself; "Ohne Kategorie" has nothing to delete.
   const only = $derived(!!row?.rest);
-  const target = $derived(only ? path.slice(0, path.lastIndexOf(' · ')) : path);
+  const target = $derived(only ? path.slice(0, path.lastIndexOf(CATEGORY_SEP)) : path);
   const kept = $derived(!!row?.hidden);
   // The title names the category; the box names only the Oberkategorie, so nothing shows twice (Vincent, 2026-12-10:
   // "eine geöffnete Kategorie ganz oben gezeigt und nochmal da drunter"). None on the top level.
-  const above = $derived(path.includes(' · ') ? path.slice(0, path.lastIndexOf(' · ')) : null);
+  const above = $derived(path.includes(CATEGORY_SEP) ? path.slice(0, path.lastIndexOf(CATEGORY_SEP)) : null);
   const use = $derived(kept ? { manual: [], rules: [] } : app.categoryUse(target, only));
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   // A Vorgang itself (open or closed), or closed only with an Oberkategorie (then that one opens it again).
-  const sub = $derived(!only && !kept && target.includes(' · '));
+  const sub = $derived(!only && !kept && target.includes(CATEGORY_SEP));
   const state = $derived(sub ? app.vorgangState(target) : null);
   const level = $derived(sub ? app.archivedLevel(target) : null);
   const closedHere = $derived(state === 'closed');
@@ -90,7 +90,7 @@
   // "Abschließen ist ausgegraut. Warum?").
   // Rules leading here don't block: closing asks and deletes them (Vincent, 2026-12-08, CloseVorgang).
   const blockers = $derived(state === 'open' ? app.closeBlockers(target) : []);
-  const below = (p: string) => p.slice(target.length + ' · '.length);
+  const below = (p: string) => p.slice(target.length + CATEGORY_SEP.length);
   // "+ Virtuell" (Vincent, 2026-12-11): a new virtual transaction with this category in its field "Kategorie". A level
   // that can't be chosen ("Manuell" can't either: sub-categories below, not only Vorgänge) leaves the field empty and
   // opens "Kategorie wählen" there; "Ohne Kategorie" and the hidden Vorgänge give none.
@@ -121,7 +121,7 @@
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="statcat-title">
   <header>
     <button class="icon-btn" aria-label="Zurück" onclick={() => app.closeStat()}><Icon name="back" /></button>
-    <h1 id="statcat-title"><CategoryName {app} path={path} name={row?.name ?? path.split(' · ').at(-1)} mark={row?.hidden} /></h1>
+    <h1 id="statcat-title"><CategoryName {app} path={path} name={row?.name ?? path.split(CATEGORY_SEP).at(-1)} mark={row?.hidden} /></h1>
   </header>
   <div class="content" class:selecting={!!app.selection}>
     <section class="box">
@@ -185,7 +185,7 @@
           >
         </div>
         {#if closedAbove}
-          <p class="why" id="statcat-why" data-testid="vorgang-why">Abgeschlossen mit „{level!.split(' · ').at(-1)}“.</p>
+          <p class="why" id="statcat-why" data-testid="vorgang-why">Abgeschlossen mit „{level!.split(CATEGORY_SEP).at(-1)}“.</p>
         {:else if blockers.length}
           {@const n = blockers.length}
           <p class="why" id="statcat-why" data-testid="vorgang-why">

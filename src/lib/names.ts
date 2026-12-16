@@ -29,10 +29,16 @@ export function canonicalName(input: string, existing: Iterable<string>): string
   return normalizeName(input);
 }
 
-/** Separator of category levels, as in the Python app ("Ausgaben · Wohnen"). */
-export const CATEGORY_SEP = ' · ';
+/**
+ * Separator of category levels: "Ausgaben › Wohnen" (Vincent, 2026-12-16: the "·" looked too much like a dot, and he
+ * wants dots in names; his choice "›", Material's breadcrumb). Since log format 4 it is stored too; "›" can't be in a Name.
+ */
+export const CATEGORY_SEP = ' › ';
 
-/** The category one level up, '' for a top-level one: "Ausgaben · Wohnen" → "Ausgaben". */
+/** The separator until log format 3 and in the Python app's files ("Ausgaben · Wohnen"). Only for reading those. */
+export const LEGACY_SEP = ' · ';
+
+/** The category one level up, '' for a top-level one: "Ausgaben › Wohnen" → "Ausgaben". */
 export function parentOf(path: string): string {
   const i = path.lastIndexOf(CATEGORY_SEP);
   return i < 0 ? '' : path.slice(0, i);
@@ -43,18 +49,44 @@ export function joinCategory(parent: string, name: string): string {
   return parent ? parent + CATEGORY_SEP + name : name;
 }
 
-/** Each level gets the spelling: "ausgaben ·  Sport  & Gesundheit" → "Ausgaben · Sport & Gesundheit". */
+/** Each level gets the spelling: "ausgaben ›  Sport  & Gesundheit" → "Ausgaben › Sport & Gesundheit". */
 export function normalizeCategory(input: string): string {
   return input
-    .split('·')
+    .split('›')
     .map((p) => normalizeName(p))
     .filter(Boolean)
     .join(CATEGORY_SEP);
 }
 
-export function categoryKey(input: string): string {
+/** A category as the Python app wrote it ("Ausgaben · Wohnen"), in this app's spelling ("Ausgaben › Wohnen"). */
+export function pythonCategory(input: string): string {
+  return normalizeCategory(fromLegacy(input));
+}
+
+/**
+ * A category of a line older than format 4: its levels were split by "·", which can't be in a Name until then;
+ * a "›" inside an old Name (possible, never blocked) becomes "-" so it can't split it.
+ */
+export function fromLegacy(category: string): string {
+  return category
+    .split('·')
+    .map((p) => p.replaceAll('›', '-').trim())
+    .filter(Boolean)
+    .join(CATEGORY_SEP);
+}
+
+/** Each level gets the spelling, levels split by "·" (formats 1 to 3; only the format upgrade uses it). */
+export function normalizeLegacyCategory(input: string): string {
   return input
     .split('·')
+    .map((p) => normalizeName(p))
+    .filter(Boolean)
+    .join(LEGACY_SEP);
+}
+
+export function categoryKey(input: string): string {
+  return input
+    .split('›')
     .map((p) => nameKey(p))
     .filter(Boolean)
     .join(CATEGORY_SEP);
@@ -84,5 +116,5 @@ export function legacyNormalizeCategory(input: string): string {
     .split('·')
     .map(name)
     .filter(Boolean)
-    .join(CATEGORY_SEP);
+    .join(LEGACY_SEP);
 }

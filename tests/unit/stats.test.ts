@@ -7,9 +7,9 @@ const tx = (id: string, date: string, cents: number): Transaction =>
   ({ id, date, amountCents: cents, keys: [], payer: '', payee: id, purpose: '', pending: false, row: {}, uids: [], files: [] }) as unknown as Transaction;
 const T = [tx('a', '2026-01-01', -200000), tx('b', '2026-02-01', -200000), tx('c', '2026-02-10', -2829), tx('d', '2026-02-15', 350000), tx('e', '2025-12-24', -5000)];
 const eff = new Map<string, Effective>([
-  ['a', { category: 'Ausgaben · Wohnen', rule: 'r1' }],
-  ['b', { category: 'Ausgaben · Wohnen', rule: 'r1' }],
-  ['c', { category: 'Ausgaben · Karte' }],
+  ['a', { category: 'Ausgaben › Wohnen', rule: 'r1' }],
+  ['b', { category: 'Ausgaben › Wohnen', rule: 'r1' }],
+  ['c', { category: 'Ausgaben › Karte' }],
 ]);
 
 describe('periods', () => {
@@ -29,15 +29,15 @@ describe('periods', () => {
 describe('order', () => {
   it('sorts siblings by their numbers, part by part, and puts rows without one last (Vincent, 2026-12-08)', () => {
     const e = new Map<string, Effective>([
-      ['a', { category: 'Ausgaben · Wohnen' }],
-      ['b', { category: 'Ausgaben · Bank' }],
+      ['a', { category: 'Ausgaben › Wohnen' }],
+      ['b', { category: 'Ausgaben › Bank' }],
       ['c', { category: 'Ausgaben' }],
       ['d', { category: 'Einnahmen' }],
     ]);
     const numbers = new Map([
       ['Ausgaben', '1'],
-      ['Ausgaben · Wohnen', '1.9'],
-      ['Ausgaben · Bank', '1.10'],
+      ['Ausgaben › Wohnen', '1.9'],
+      ['Ausgaben › Bank', '1.10'],
       ['Einnahmen', '2'],
     ]);
     const s = computeStats(T, e, period('all', '2026-01-01'), '2026-12-31', undefined, numbers);
@@ -48,11 +48,11 @@ describe('order', () => {
   });
 
   it('shows only categories with bookings in the period, also when they have a number (Vincent, 2026-12-11)', () => {
-    const e = new Map<string, Effective>([['a', { category: 'Ausgaben · Wohnen' }]]);
+    const e = new Map<string, Effective>([['a', { category: 'Ausgaben › Wohnen' }]]);
     const numbers = new Map([
       ['Ausgaben', '1'],
-      ['Ausgaben · Bank', '1.1'],
-      ['Ausgaben · Wohnen', '1.2'],
+      ['Ausgaben › Bank', '1.1'],
+      ['Ausgaben › Wohnen', '1.2'],
       ['Freizeit', '2'],
     ]);
     const s = computeStats(T, e, period('all', '2026-01-01'), '2026-12-31', undefined, numbers);
@@ -182,7 +182,7 @@ describe('statistics', () => {
       ['Wohnen', -400000, -33333],
       ['Karte', -2829, -236],
     ]);
-    expect(s.rows[1]!.children[0]).toMatchObject({ path: 'Ohne Kategorie · Einnahmen', depth: 1 });
+    expect(s.rows[1]!.children[0]).toMatchObject({ path: 'Ohne Kategorie › Einnahmen', depth: 1 });
     expect(s.rows[0]!.children[0]!.transactions.map((t) => t.id)).toEqual(['b', 'a']);
   });
 
@@ -193,9 +193,9 @@ describe('statistics', () => {
     const ausgaben = s.rows.find((r) => r.path === 'Ausgaben')!;
     expect(ausgaben).toMatchObject({ cents: -407829, count: 4, transactions: [] });
     expect(ausgaben.children.map((r) => [r.path, r.cents, r.count, !!r.rest])).toEqual([
-      ['Ausgaben · Wohnen', -400000, 2, false],
-      ['Ausgaben · Ohne Unterkategorie', -5000, 1, true],
-      ['Ausgaben · Karte', -2829, 1, false],
+      ['Ausgaben › Wohnen', -400000, 2, false],
+      ['Ausgaben › Ohne Unterkategorie', -5000, 1, true],
+      ['Ausgaben › Karte', -2829, 1, false],
     ]);
     expect(ausgaben.children.reduce((sum, r) => sum + r.cents, 0)).toBe(ausgaben.cents);
     expect(ausgaben.children[1]!.transactions.map((t) => t.id)).toEqual(['e']);

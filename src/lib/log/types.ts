@@ -11,8 +11,9 @@ import type { TableView } from '../table';
  * 2 (2026-12-08): category names keep case and spaces as typed; format 1 had them hyphen-joined and capitalized.
  * 3 (2026-12-08): category numbers are stored ("categoryNumber"); categories named in older lines keep the automatic
  * numbers those lines give (catsearch.ts legacyNumbers).
+ * 4 (2026-12-16): category levels are separated by " › " instead of " · ", so "·" can be part of a Name.
  */
-export const LOG_FORMAT = 3;
+export const LOG_FORMAT = 4;
 
 /** The first format that stores category numbers: categories of older lines keep their automatic numbers. */
 export const NUMBERS_FORMAT = 3;
