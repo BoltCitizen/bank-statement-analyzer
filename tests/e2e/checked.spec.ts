@@ -70,15 +70,15 @@ test('the filter "Nein" takes a row checked in it away at once; Rückgängig bri
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(rows(page)).toHaveCount(4);
 
-  // On the PC F checks the focused row; the focus goes on to the row now in its place.
+  // On the PC G checks the focused row; the focus goes on to the row now in its place.
   if (test.info().project.name !== 'laptop') return;
   const third = await rows(page).nth(1).textContent();
   await rows(page).nth(0).getByRole('button').focus();
-  await page.keyboard.press('f');
+  await page.keyboard.press('g');
   await expect(rows(page)).toHaveCount(3);
   await expect(rows(page).nth(0).getByRole('button')).toBeFocused();
   await expect(rows(page).nth(0)).toHaveText(third!);
-  await page.keyboard.press('f');
+  await page.keyboard.press('g');
   await expect(rows(page)).toHaveCount(2);
   await expect(rows(page).nth(0).getByRole('button')).toBeFocused();
 });
@@ -170,7 +170,7 @@ test('once its category changes it is gone, also when the category comes back; R
   await expect(check(page, 4)).toHaveAttribute('aria-checked', 'true');
 });
 
-test('a row without a category can\'t be checked: greyed out, the bar and F leave it out', async ({ page }) => {
+test('a row without a category can\'t be checked: greyed out, the bar and G leave it out', async ({ page }) => {
   // Vincent, 2026-12-11: "Unkategorisierte dürfen nicht validiert werden können". The card payment (first) has none.
   await start(page, RENT);
   await expect(check(page, 0)).toHaveAttribute('aria-label', 'Geprüft, gesperrt: ohne Kategorie');
@@ -189,23 +189,23 @@ test('a row without a category can\'t be checked: greyed out, the bar and F leav
   expect(await checkLines(page)).toHaveLength(1);
   if (test.info().project.name !== 'laptop') return;
   await rows(page).nth(0).getByRole('button').focus();
-  await page.keyboard.press('f');
+  await page.keyboard.press('g');
   await expect(check(page, 0)).toHaveAttribute('aria-checked', 'false');
   expect(await checkLines(page)).toHaveLength(1);
 });
 
-test('F checks the focused row on the PC', async ({ page }) => {
+test('G checks the focused row on the PC', async ({ page }) => {
   test.skip(test.info().project.name === 'phone', 'keys are for the PC');
   await start(page);
   await rows(page).nth(2).getByRole('button').focus();
-  await page.keyboard.press('f');
+  await page.keyboard.press('g');
   await expect(check(page, 2)).toHaveAttribute('aria-checked', 'true');
   await expect(rows(page).nth(2).getByRole('button')).toHaveAttribute('aria-pressed', 'false');
-  // With a selection, F is the bar's "Geprüft".
+  // With a selection, G is the bar's "Geprüft".
   await page.keyboard.press('Space');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Space');
-  await page.keyboard.press('f');
+  await page.keyboard.press('g');
   await expect(check(page, 2)).toHaveAttribute('aria-checked', 'true');
   await expect(check(page, 3)).toHaveAttribute('aria-checked', 'true');
 });
