@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { barAction, columnFilter, deviceLine, longPress, mark, openWith, picker } from './helpers';
+import { barAction, columnFilter, deviceLine, longPress, mark, openWith, picker, openFilters, closeFilters } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 
@@ -48,7 +48,8 @@ test('follow-up from the selection; the details only show it; the filter shows o
   await form.getByRole('button', { name: 'Speichern' }).click();
   await expect(form).toBeHidden();
   await expect(page.getByTestId('tx')).toHaveCount(0); // closed, it no longer has a follow-up
-  await page.getByRole('button', { name: 'Filter entfernen: Kommentar' }).click();
+  await (await openFilters(page, page)).getByRole('button', { name: 'Filter entfernen: Kommentar' }).click();
+  await closeFilters(page);
   await expect(page.getByTestId('tx')).toHaveCount(5);
 });
 

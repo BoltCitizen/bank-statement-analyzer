@@ -279,7 +279,14 @@
     };
   }
   const fromHead = () => {
-    if (headEl && scrollEl && scrollEl.scrollLeft !== headEl.scrollLeft) scrollEl.scrollLeft = headEl.scrollLeft;
+    if (!headEl || !scrollEl) return;
+    // The heads move by the rows' scroll; a scroll of their own box (focus bringing a head into view) goes to the rows.
+    if (cssSync) {
+      if (headEl.scrollLeft) {
+        scrollEl.scrollLeft += headEl.scrollLeft;
+        headEl.scrollLeft = 0;
+      }
+    } else if (scrollEl.scrollLeft !== headEl.scrollLeft) scrollEl.scrollLeft = headEl.scrollLeft;
   };
   $effect(() => {
     if (headEl) fromTable(); // column heads that just appeared start where the rows are
@@ -600,12 +607,18 @@
           {scope!.label} · <span class="num">{scoped.length}</span>
         </button>
       {/if}
+      {#if !wide && active.length}
+        <!-- The phone (Vincent, 2026-12-16: "Keine separate Filterzeile"): one button for the active filters; their own
+             screen lists them, opens each and deletes them. The PC keeps a chip per filter, which costs no height there. -->
+        <button class="chip fbtn" data-testid="filters-button" onclick={() => (app.filtersOpen = { list, rows: all })}><Icon name="filter" />Filter · <span class="num">{active.length}</span></button>
+      {:else}
       {#each active as f (f.def.key)}
         <span class="chip fchip" data-testid="filter-chip">
           <button class="flabel" onclick={() => openFilter(f.def.key)}>{filterLabel(f.def, f.filter)}</button>
           <button class="ficon" aria-label="Filter entfernen: {f.def.label}" onclick={() => app.setListFilter(list, f.def.key, null)}><Icon name="delete" /></button>
         </span>
       {/each}
+      {/if}
     </div>
   {/if}
   <span class="right">
@@ -806,6 +819,16 @@
     color: inherit;
     cursor: pointer;
     min-height: 30px;
+  }
+  .fbtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .fbtn :global(svg) {
+    width: 18px;
+    height: 18px;
+    fill: currentColor;
   }
   .flabel {
     padding: 0 4px 0 12px;

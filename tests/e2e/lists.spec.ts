@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { barAction, choosePeriod, columnFilter, deviceLine, openWith, syntheticCsv, touchHold } from './helpers';
+import { barAction, choosePeriod, columnFilter, deviceLine, openWith, syntheticCsv, touchHold, openFilters, closeFilters, filterMarks } from './helpers';
 
 // "Alle Listen gleich" (Vincent, 2026-12-07): every transaction list is the same table with the same head row and functions.
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
@@ -43,16 +43,18 @@ test('every list has the same table; each list filters its own rows', async ({ p
   const filter = await columnFilter(page, group, 'amount', 'Betrag');
   await filter.getByLabel('Betrag ab in €').fill('100000');
   await filter.getByRole('button', { name: 'Schließen' }).click();
-  await expect(group.getByTestId('filter-chip')).toHaveText('Betrag: ab 100.000,00 €');
+  await expect(await openFilters(page, group)).toHaveText('Betrag: ab 100.000,00 €');
+  await closeFilters(page);
   await expect(group.getByTestId('shown-count')).toHaveText('0 von 4');
   await expect(group.getByText('Kein Umsatz passt zu den Filtern.')).toBeVisible();
   await nav(page, 'Umsätze').click();
   await expect(page.getByTestId('tx')).toHaveCount(5);
-  await expect(page.getByTestId('filter-chip')).toHaveCount(0);
+  await expect(filterMarks(page)).toHaveCount(0);
 
   // Regel-Editor: "Betroffene Umsätze".
   await nav(page, 'Kategorisieren').click();
-  await group.getByTestId('filter-chip').getByRole('button', { name: 'Filter entfernen: Betrag' }).click();
+  await (await openFilters(page, group)).getByRole('button', { name: 'Filter entfernen: Betrag' }).click();
+  await closeFilters(page);
   await page.getByRole('checkbox', { name: 'Alle markieren' }).click();
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Regel' }).click();
   const editor = page.getByRole('dialog', { name: 'Neue Regel' });
@@ -303,9 +305,9 @@ test('Kommentar: a symbol per source; its filter narrows by source and ticked no
   await expect(notes.filter({ hasText: 'V' })).toHaveAttribute('aria-pressed', 'true');
   await filter.getByRole('button', { name: 'Schließen' }).click();
   await expect(rows).toHaveCount(1); // only the follow-up "V", not "Vertrag" nor every v
-  await expect(page.getByTestId('filter-chip')).toHaveText('Kommentar: Nachverfolgen, V');
+  await expect(await openFilters(page, page)).toHaveText('Kommentar: Nachverfolgen, V');
   // The chip opens the filter alone (on the phone too, without the sorting).
-  await page.getByTestId('filter-chip').getByRole('button', { name: 'Kommentar: Nachverfolgen, V' }).click();
+  await (await openFilters(page, page)).getByRole('button', { name: 'Kommentar: Nachverfolgen, V' }).click();
   const again = page.getByRole('dialog', { name: 'Filter · Kommentar' });
   await again.getByRole('list', { name: 'Notizen' }).getByRole('button').filter({ hasText: 'V' }).click();
   await again.getByRole('list', { name: 'Notizen' }).getByRole('button').filter({ hasText: 'Nuts' }).click();

@@ -184,3 +184,25 @@ export async function farPairs(page: Page, limit: number): Promise<string[]> {
     return out;
   }, limit);
 }
+
+/**
+ * A list's active filters: on the PC its chips; on the phone the rows of the screen "Aktive Filter", which this opens
+ * with "Filter · N" in the list's head row (Vincent, 2026-12-16: no line of their own). Each holds the filter's text and
+ * its button "Filter entfernen: …"; a tap on the text opens the column's filter.
+ */
+export async function openFilters(page: Page, scope: Locator | Page): Promise<Locator> {
+  if (!onPhone()) return scope.getByTestId('filter-chip');
+  const screen = page.getByRole('dialog', { name: 'Aktive Filter' });
+  if (!(await screen.isVisible())) await scope.getByTestId('filters-button').click();
+  return screen.getByTestId('active-filter');
+}
+
+/** Closes "Aktive Filter" on the phone, if it is open (it closes by itself once no filter is left). */
+export async function closeFilters(page: Page): Promise<void> {
+  const screen = page.getByRole('dialog', { name: 'Aktive Filter' });
+  if (await screen.isVisible()) await screen.getByRole('button', { name: 'Schließen' }).click();
+  await expect(screen).toHaveCount(0);
+}
+
+/** What shows in a list's head row that filters are active: chips on the PC, "Filter · N" on the phone. */
+export const filterMarks = (scope: Locator | Page): Locator => scope.getByTestId(onPhone() ? 'filters-button' : 'filter-chip');
