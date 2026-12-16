@@ -20,7 +20,7 @@ import { effectiveOf } from './rules/followup';
  */
 export type CheckState = 'yes' | 'no' | 'locked' | 'uncategorized';
 
-/** Whether a tap, F or the bar can check it (or take its check back). */
+/** Whether a tap, G or the bar can check it (or take its check back). */
 export const canCheck = (s: CheckState): boolean => s !== 'locked' && s !== 'uncategorized';
 
 /** The values of the column "Geprüft". */

@@ -238,9 +238,9 @@ test('1 to 4 switch the view; in Kategorisieren Ü skips the group and R makes a
 
 test('"Nie gruppieren" under Einstellungen: its letters, / searches, A marks all, L deletes them, back to Einstellungen', async ({ page }) => {
   await page.keyboard.press('2');
-  await page.keyboard.press('g'); // "Nie gruppieren": twice, two criteria
+  await page.keyboard.press('e'); // "Nie gruppieren": twice, two criteria
   await expect(page.getByTestId('group-label')).toHaveText(/landlord/);
-  await page.keyboard.press('g');
+  await page.keyboard.press('e');
   await page.getByRole('button', { name: 'Einstellungen' }).click();
   await page.getByTestId('neverGroup-link').click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Nie gruppieren');

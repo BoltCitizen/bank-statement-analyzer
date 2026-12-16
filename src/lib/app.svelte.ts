@@ -459,7 +459,7 @@ export class App {
   }
 
   /**
-   * A tap on a row's "Geprüft" symbol (or P on the focused row): checks it, or takes the check back (Vincent,
+   * A tap on a row's "Geprüft" symbol (or G on the focused row): checks it, or takes the check back (Vincent,
    * 2026-12-08). Locked while a follow-up is open, and without a category. One step; the selection stays as it is.
    */
   toggleCheck(tx: string): void {
