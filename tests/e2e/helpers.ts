@@ -84,15 +84,13 @@ export async function barAction(page: Page, name: string): Promise<Locator> {
 }
 
 /**
- * A column's filter from its header (Vincent, 2026-12-11): on the PC the header's menu and its "Filter …", on the phone
- * the column's own screen, its sorting above its filter. Returns that dialog.
+ * A column's filter from its header: its own screen, its sorting above its filter; on the PC a double click opens it
+ * (Vincent, 2026-12-16), on the phone a tap (Vincent, 2026-12-11). Returns that dialog.
  */
 export async function columnFilter(page: Page, scope: Locator | Page, key: string, label: string): Promise<Locator> {
-  await scope.getByTestId(`th-${key}`).getByRole('button').first().click();
-  if ((page.viewportSize()?.width ?? 0) >= 600) {
-    await page.getByRole('menu', { name: label }).getByRole('menuitem', { name: 'Filter …' }).click();
-    return page.getByRole('dialog', { name: `Filter · ${label}` });
-  }
+  const head = scope.getByTestId(`th-${key}`).getByRole('button').first();
+  if ((page.viewportSize()?.width ?? 0) >= 600) await head.dblclick();
+  else await head.click();
   return page.getByRole('dialog', { name: label, exact: true });
 }
 
