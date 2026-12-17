@@ -15,9 +15,9 @@ test('follow-up from the selection; the details only show it; the filter shows o
   const row = page.getByTestId('tx').filter({ hasText: 'Firma/Ausland' });
   await longPress(page, row.getByRole('button'));
   await (await barAction(page, 'Nachverfolgen')).click();
-  const form = page.getByRole('dialog', { name: /Nachverfolgen · 1/ });
-  await expect(form.getByLabel('Notiz', { exact: true })).toBeFocused(); // ready to type (Vincent, 2026-12-08)
-  await form.getByLabel('Notiz', { exact: true }).fill('Beleg suchen');
+  const form = page.getByRole('dialog', { name: /Bearbeiten · 1/ });
+  await expect(form.getByLabel('Nachverfolgen', { exact: true })).toBeFocused(); // ready to type (Vincent, 2026-12-08)
+  await form.getByLabel('Nachverfolgen', { exact: true }).fill('Beleg suchen');
   await form.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByTestId('tx').filter({ has: page.getByRole('img', { name: 'Nachverfolgen' }) })).toContainText('Beleg suchen');
 
@@ -41,10 +41,10 @@ test('follow-up from the selection; the details only show it; the filter shows o
   await (await barAction(page, 'Nachverfolgen')).click();
   // No "Erledigt" (Vincent, 2026-12-11: "der Mülleimer tut das gleiche"): the trash icon empties the Notiz, Speichern closes it.
   await expect(form.getByRole('button', { name: 'Erledigt' })).toHaveCount(0);
-  await expect(form.getByLabel('Notiz', { exact: true })).toHaveValue('Beleg suchen');
-  await form.getByRole('button', { name: 'Notiz löschen' }).click();
-  await expect(form.getByLabel('Notiz', { exact: true })).toHaveValue('');
-  await expect(form.getByRole('contentinfo')).not.toContainText('Notiz fehlt.');
+  await expect(form.getByLabel('Nachverfolgen', { exact: true })).toHaveValue('Beleg suchen');
+  await form.getByRole('button', { name: 'Nachverfolgen löschen' }).click();
+  await expect(form.getByLabel('Nachverfolgen', { exact: true })).toHaveValue('');
+  await expect(form.getByRole('contentinfo')).not.toContainText('Nichts geändert.');
   await form.getByRole('button', { name: 'Speichern' }).click();
   await expect(form).toBeHidden();
   await expect(page.getByTestId('tx')).toHaveCount(0); // closed, it no longer has a follow-up
@@ -76,24 +76,27 @@ test('a transaction entered by hand is marked "Virtuell", without ≈, and takes
   const v = page.getByTestId('tx').filter({ hasText: 'Online-Shop' });
   await expect(v).toContainText('−28,29 €');
   await expect(v).not.toContainText('≈');
-  await expect(v.locator('[data-col="comment"]').getByRole('img', { name: 'Virtuell' })).toHaveCount(1); // its symbol, no word
+  // The Kommentar column has no Virtuell source any more (Vincent, 2026-12-17: one Kommentar per transaction).
+  await expect(v.locator('[data-col="comment"]').getByRole('img', { name: 'Virtuell' })).toHaveCount(0);
 
   await v.getByRole('button').click(); // marks it (Vincent, 2026-12-08)
   await (await barAction(page, 'Details')).click();
   const layer = page.getByRole('dialog', { name: 'Umsatz' });
   await expect(layer.getByRole('button', { name: 'Ändern' })).toHaveCount(0); // details only
   await layer.getByRole('button', { name: 'Schließen' }).click();
-  // "Ändern" is in the selection's list "Virtuell" (Vincent, 2026-12-08), for one transaction entered by hand.
-  await (await barAction(page, 'Virtuell')).click();
-  const list = page.getByRole('dialog', { name: /^Virtuell · / });
-  await list.getByLabel('Alle markieren').check();
-  await list.getByRole('contentinfo').getByRole('button', { name: 'Ändern' }).click();
-  const edit = page.getByRole('dialog', { name: 'Virtuellen Umsatz ändern' });
+  // Its own fields are in "Bearbeiten" (Vincent, 2026-12-17: no list "Virtuell" in between); the bar has no "Virtuell".
+  await expect(page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Virtuell' })).toHaveCount(0);
+  await (await barAction(page, 'Kommentar')).click();
+  const edit = page.getByRole('dialog', { name: /Bearbeiten · 1/ });
+  await expect(edit.getByLabel('Kommentar', { exact: true })).toBeFocused();
   await expect(edit.getByLabel('An')).toHaveValue('Online-Shop');
+  await expect(edit.getByLabel('Betrag in €')).toHaveValue('28,29');
+  await edit.getByLabel('Betrag in €').press('End');
+  await edit.getByLabel('Betrag in €').pressSequentially('-1');
+  await expect(edit.getByLabel('Betrag in €')).toHaveValue('28,291'); // no minus (Vincent, 2026-12-17)
   await edit.getByRole('button', { name: 'Schließen' }).click();
-  await list.getByRole('button', { name: 'Zurück' }).click();
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Manuell' }).click();
-  const dialog = page.getByRole('dialog', { name: /Manuell · 1/ });
+  const dialog = page.getByRole('dialog', { name: /Bearbeiten · 1/ });
   await picker(page).getByLabel('Suche').fill('#Einkauf');
   await picker(page).getByLabel('Suche').press('Enter');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
@@ -101,7 +104,7 @@ test('a transaction entered by hand is marked "Virtuell", without ≈, and takes
   await expect(v).toContainText('Einkauf');
 });
 
-test('a tap selects hand-entered transactions to delete them in the list "Virtuell"; "Details" there shows one', async ({ page }) => {
+test('hand-entered transactions are deleted with "Löschen" in "Bearbeiten" when only they are marked', async ({ page }) => {
   await start(page);
   await page.getByRole('button', { name: 'Virtuell', exact: true }).click();
   const form = page.getByRole('dialog', { name: 'Neuer virtueller Umsatz' });
@@ -112,17 +115,11 @@ test('a tap selects hand-entered transactions to delete them in the list "Virtue
   await expect(page.getByTestId('tx')).toHaveCount(6);
   await page.getByTestId('tx').filter({ hasText: 'Bargeld Kiosk' }).getByRole('button').click();
   await expect(page.getByTestId('selected-count')).toHaveText('1');
-  await (await barAction(page, 'Virtuell')).click();
-  const list = page.getByRole('dialog', { name: /^Virtuell · / });
-  const details = list.getByRole('contentinfo').getByRole('button', { name: 'Details' });
-  await expect(details).toBeDisabled();
-  await list.getByTestId('listing-tx').getByRole('button').click();
-  await details.click();
-  await expect(page.getByRole('dialog', { name: 'Umsatz', exact: true })).toContainText('Bargeld Kiosk');
-  await page.getByRole('dialog', { name: 'Umsatz', exact: true }).getByRole('button', { name: 'Schließen' }).click();
-  await expect(list.getByTestId('listing-tx').getByRole('button')).toHaveAttribute('aria-pressed', 'true'); // still marked
-  await list.getByRole('contentinfo').getByRole('button', { name: 'Löschen', exact: true }).click();
-  await list.getByRole('button', { name: 'Zurück' }).click();
+  await (await barAction(page, 'Nachverfolgen')).click();
+  const edit = page.getByRole('dialog', { name: /Bearbeiten · 1/ });
+  await expect(edit.getByRole('contentinfo')).toContainText('Löschen: 1 virtueller Umsatz.');
+  await edit.getByRole('contentinfo').getByRole('button', { name: 'Löschen', exact: true }).click();
+  await expect(edit).toBeHidden();
   await expect(page.getByTestId('tx')).toHaveCount(5);
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(page.getByTestId('tx')).toHaveCount(6);
@@ -134,8 +131,8 @@ test('"Nachverfolgen" in the selection bar sets one note for all selected; empti
   await longPress(page, rows.nth(1).getByRole('button'));
   await mark(rows.nth(2).getByRole('button'));
   await (await barAction(page, 'Nachverfolgen')).click();
-  const layer = page.getByRole('dialog', { name: /Nachverfolgen · 2/ });
-  await layer.getByLabel('Notiz', { exact: true }).fill('Beleg prüfen');
+  const layer = page.getByRole('dialog', { name: /Bearbeiten · 2/ });
+  await layer.getByLabel('Nachverfolgen', { exact: true }).fill('Beleg prüfen');
   await layer.getByRole('button', { name: 'Speichern' }).click();
   await expect(layer).toBeHidden();
   await expect(rows.filter({ has: page.getByRole('img', { name: 'Nachverfolgen' }) })).toHaveCount(2);
@@ -144,13 +141,13 @@ test('"Nachverfolgen" in the selection bar sets one note for all selected; empti
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(rows.filter({ has: page.getByRole('img', { name: 'Nachverfolgen' }) })).toHaveCount(0);
 
-  // Empty with none open: nothing to close, "Notiz fehlt.".
+  // Empty with none open: nothing changes, "Nichts geändert.".
   await longPress(page, rows.nth(3).getByRole('button'));
   await (await barAction(page, 'Nachverfolgen')).click();
-  const one = page.getByRole('dialog', { name: /Nachverfolgen · 1/ });
-  await expect(one.getByRole('contentinfo')).toContainText('Notiz fehlt.');
+  const one = page.getByRole('dialog', { name: /Bearbeiten · 1/ });
+  await expect(one.getByRole('contentinfo')).toContainText('Nichts geändert.');
   await expect(one.getByRole('button', { name: 'Speichern' })).toBeDisabled();
-  await one.getByLabel('Notiz', { exact: true }).fill('Quittung');
+  await one.getByLabel('Nachverfolgen', { exact: true }).fill('Quittung');
   await one.getByRole('button', { name: 'Speichern' }).click();
   await expect(one).toBeHidden();
 
@@ -159,9 +156,9 @@ test('"Nachverfolgen" in the selection bar sets one note for all selected; empti
   await longPress(page, rows.nth(3).getByRole('button'));
   await mark(rows.nth(4).getByRole('button'));
   await (await barAction(page, 'Nachverfolgen')).click();
-  await expect(layer.getByLabel('Notiz', { exact: true })).toHaveAttribute('placeholder', 'Verschiedene');
+  await expect(layer.getByLabel('Nachverfolgen', { exact: true })).toHaveAttribute('placeholder', 'Verschiedene');
   await expect(layer.getByRole('button', { name: 'Speichern' })).toBeDisabled();
-  await layer.getByRole('button', { name: 'Notiz löschen' }).click();
+  await layer.getByRole('button', { name: 'Nachverfolgen löschen' }).click();
   await expect(layer.getByRole('button', { name: 'Speichern' })).toBeEnabled();
   await layer.getByRole('button', { name: 'Speichern' }).click();
   await expect(layer).toBeHidden();

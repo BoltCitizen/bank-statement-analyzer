@@ -7,29 +7,26 @@
   import Icon from './Icon.svelte';
   import Mn from './Mn.svelte';
   import RuleTable from './RuleTable.svelte';
-  import TxTable from './TxTable.svelte';
   import { untrack } from 'svelte';
   /**
    * A list for the selected transactions, opened from the selection bar (Vincent, 2026-12-08): "Regel" lists the
-   * rules that decide them, under "Neue Regel" for a rule from all of them; "Virtuell" the ones entered by hand. Each
-   * list selects like every other one ("Alle", the count at its head); a tap opens a rule in the editor (a long press
-   * selects it) and marks a transaction ("Details" shows one). "Löschen" deletes what is selected in one step and says before what it does; no
+   * rules that decide them, under "Neue Regel" for a rule from all of them (the list "Virtuell" went on 2026-12-17: the
+   * virtual ones are changed and deleted in "Bearbeiten"). It selects like every other list ("Alle", the count at its
+   * head); a tap opens a rule in the editor (a long press selects it). "Löschen" deletes what is selected in one step and says before what it does; no
    * question (Vincent, 2026-12-08: "Rückgängig" is enough). The list stays open afterwards, also under a rule's
    * editor, so the next one can be changed; the back arrow, the back gesture and Escape close it.
    */
   let { app }: { app: App } = $props();
 
-  const kind = untrack(() => app.listing!.kind);
   const ids = untrack(() => new Set(app.listing!.ids));
   // From Bereinigen: the rules covering marked manual categorizations (those decide them once the manual ones go).
   const given = untrack(() => (app.listing!.rules ? new Set(app.listing!.rules) : null));
 
-  const rules = $derived(kind !== 'rules' ? [] : given ? app.rules.filter((r) => given.has(r.entry.rule)) : rulesDeciding(ids, app.effective, app.rules));
-  const rows = $derived(kind === 'virtual' ? app.transactions.filter((t) => ids.has(t.id) && t.virtual) : []);
-  // "Regel" counts the selected ones, as "Manuell" does (a new rule is made from all of them); "Virtuell" the ones it holds.
-  const count = $derived(kind === 'rules' ? ids.size : rows.length);
-  const title = { rules: 'Regel', virtual: 'Virtuell' }[kind];
-  const empty = { rules: 'Keine Regel entscheidet diese Umsätze.', virtual: 'Keiner dieser Umsätze ist virtuell.' }[kind];
+  const rules = $derived(given ? app.rules.filter((r) => given.has(r.entry.rule)) : rulesDeciding(ids, app.effective, app.rules));
+  // "Regel" counts the selected ones (a new rule is made from all of them).
+  const count = ids.size;
+  const title = 'Regel';
+  const empty = 'Keine Regel entscheidet diese Umsätze.';
 
   // The list's own selection (like every list's); it ends with the last one taken out.
   let chosen = $state<Set<string> | null>(null);
@@ -41,29 +38,24 @@
   }
   // What left the list (deleted, or no longer decided by a rule) leaves the selection too.
   $effect(() => {
-    const keys = new Set(kind === 'rules' ? rules.map((r) => r.entry.rule) : rows.map((t) => t.id));
+    const keys = new Set(rules.map((r) => r.entry.rule));
     const cur = untrack(() => chosen);
     if (!cur || [...cur].every((id) => keys.has(id))) return;
     const rest = [...cur].filter((id) => keys.has(id));
     chosen = rest.length ? new Set(rest) : null;
   });
 
-  const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
   // What "Löschen" does, before it is pressed (Vincent, 2026-12-08: no question, the footer says it).
   const status = $derived.by(() => {
-    if (!chosen) return kind === 'rules' ? 'Regeln auswählen.' : 'Umsätze auswählen.';
-    if (kind === 'rules') {
-      return ruleDeleteText(chosen.size, deleteEffect(app.cleanupInput(), chosen));
-    }
-    return `Löschen entfernt ${n(chosen.size, 'virtuellen Umsatz', 'virtuelle Umsätze')}.`;
+    if (!chosen) return 'Regeln auswählen.';
+    return ruleDeleteText(chosen.size, deleteEffect(app.cleanupInput(), chosen));
   });
 
   async function remove() {
     const sel = chosen;
     if (!sel) return;
     chosen = null;
-    if (kind === 'rules') await app.deleteRules(sel, false);
-    else await app.deleteVirtual(sel);
+    await app.deleteRules(sel, false);
   }
 </script>
 
@@ -73,8 +65,7 @@
     <h1 id="listing-title">{title} · <span class="num">{count}</span> {count === 1 ? 'Umsatz' : 'Umsätze'}</h1>
   </header>
   <div class="content">
-    {#if kind === 'rules'}
-      <!-- A new rule from all selected ones, the same button as in Regeln; it goes before the rules below by default. -->
+    <!-- A new rule from all selected ones, the same button as in Regeln; it goes before the rules below by default. -->
       <section class="box">
         <div class="row">
           <button class="btn" disabled={app.busy || !!chosen} aria-keyshortcuts={KEY.rule} onclick={() => app.newRuleFrom([...ids], '', '', false)}><Icon name="add" /><Mn text="Neue Regel" k={KEY.rule} /></button>
@@ -87,20 +78,8 @@
           <p class="muted">{empty}</p>
         {/if}
       </section>
-    {:else if rows.length}
-      <div class="txs fill">
-        <TxTable {app} {rows} ctx={app.rowContext} sel={chosen} {toggle} setSel={(next) => (chosen = next)} testid="listing-tx" />
-      </div>
-    {:else}
-      <p class="muted">{empty}</p>
-    {/if}
   </div>
   <DialogFooter full {status} testid="listing-status">
-    {#if kind === 'virtual'}
-      <!-- A tap only marks (Vincent, 2026-12-08), so the details open from here, as from the selection bar. -->
-      <button class="btn" aria-keyshortcuts={KEY.details} disabled={chosen?.size !== 1} onclick={() => chosen && (app.picking = [...chosen][0]!)}><Mn text="Details" k={KEY.details} /></button>
-      <button class="btn" aria-keyshortcuts={KEY.edit} disabled={app.busy || chosen?.size !== 1} onclick={() => chosen && (app.editingVirtual = [...chosen][0]!)}><Mn text="Ändern" k={KEY.edit} /></button>
-    {/if}
     <button class="btn" aria-keyshortcuts={KEY.delete} disabled={app.busy || !chosen} onclick={remove}><Mn text="Löschen" k={KEY.delete} /></button>
   </DialogFooter>
 </div>
@@ -143,8 +122,5 @@
   }
   p {
     margin: 0;
-  }
-  .txs {
-    margin: 0 -16px;
   }
 </style>
