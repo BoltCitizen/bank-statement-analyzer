@@ -578,3 +578,19 @@ test('"›" opens a found category as the level, so a new one or a Vorgang goes 
   await expect(rows.nth(3)).toContainText('Nats › Ikea Dezember');
   await expect(rows.nth(3).locator('[data-vorgang]')).toHaveCount(0);
 });
+
+test('Bearbeiten: the empty Kategorie field names the rule by its Name, else its number, never its condition (Vincent, 2026-12-17)', async ({ page }) => {
+  const rule = (comment: string) =>
+    JSON.stringify({ v: 4, id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r_a', when: 'verwendungszweck contains "Contract"', category: 'Ausgaben › Wohnen', comment, pos: 0 }) + '\n';
+  for (const [comment, shown] of [
+    ['', 'Wohnen · Regel 1'],
+    ['Miete', 'Wohnen · Regel „Miete“'],
+  ] as const) {
+    await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + rule(comment) }, 'handy');
+    await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
+    const row = page.getByTestId('tx').filter({ hasText: 'Wohnen' }).first();
+    await mark(row.getByRole('button'));
+    await (await barAction(page, 'Kommentar')).click();
+    await expect(categoryDialog(page).getByTestId('category-value')).toHaveText(shown);
+  }
+});
