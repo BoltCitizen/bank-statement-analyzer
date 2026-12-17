@@ -467,7 +467,7 @@
       range.selectNodeContents(el);
       // A Vorgang's category shortens its parts inside the cell (CategoryName fit): add what they hide.
       let hidden = 0;
-      for (const part of el.querySelectorAll<HTMLElement>('[data-fit] > *')) hidden += part.scrollWidth - part.clientWidth;
+      for (const part of el.querySelectorAll<HTMLElement>('[data-fit] [data-clip]')) hidden += part.scrollWidth - part.clientWidth;
       return range.getBoundingClientRect().width + hidden;
     };
     for (const el of rootEl.querySelectorAll<HTMLElement>(`[data-col="${key}"]`)) {
@@ -705,8 +705,11 @@
                   <span class="td manual" data-col={c.key}><Icon name="label" />{MANUAL}</span>
                 {:else if c.kind === 'amount'}
                   <span class="td num end" data-col={c.key} class:income={t.amountCents > 0}>{text(c, t)}</span>
+                {:else if c.kind === 'date'}
+                  <!-- Cut on the left, the year stays (Vincent, 2026-12-16: the right end stays longest, as in Kategorie). -->
+                  <span class="td num keep-end" data-col={c.key}><span dir="ltr">{text(c, t)}</span></span>
                 {:else}
-                  <span class="td" data-col={c.key} class:num={c.kind === 'date' || c.key === 'iban'} title={c.kind === 'text' ? text(c, t) : undefined}>{text(c, t)}</span>
+                  <span class="td" data-col={c.key} class:num={c.key === 'iban'} title={c.kind === 'text' ? text(c, t) : undefined}>{text(c, t)}</span>
                 {/if}
                 {/if}
               {/each}
@@ -1266,6 +1269,11 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  /* The left end goes first ("…12.2026"); the text inside stays left to right. */
+  .td.keep-end {
+    direction: rtl;
+    text-align: left;
   }
   .td.manual {
     display: flex;

@@ -128,6 +128,45 @@ describe('numbers in the log', () => {
   });
 });
 
+describe('a new Vorgang goes above the older ones (Vincent, 2026-12-16)', () => {
+  async function open() {
+    const store = new MemoryStore();
+    let t = Date.parse('2026-12-16T10:00:00.000Z');
+    const f = new DataFolder(store, 'pc', () => new Date((t += 1000)), async () => {});
+    await f.load();
+    await f.categorize('t1', 'Ausgaben › Urlaub › Hotel');
+    await f.record([
+      { type: 'categorize', tx: 't2', category: 'Ausgaben › Urlaub › Teneriffa 2025', prev: null },
+      { type: 'categoryVorgang', category: 'Ausgaben › Urlaub › Teneriffa 2025', state: 'closed' },
+    ]);
+    await f.record([
+      { type: 'categorize', tx: 't3', category: 'Ausgaben › Urlaub › Rom 2026', prev: null },
+      { type: 'categoryVorgang', category: 'Ausgaben › Urlaub › Rom 2026', state: 'open' },
+    ]);
+    return f;
+  }
+  const level = (f: DataFolder) => levelOf(numbersOf(f.state), 'Ausgaben › Urlaub');
+
+  it('right before the first older Vorgang on its level, the plain categories above stay; undo restores the order', async () => {
+    const f = await open();
+    expect(level(f)).toEqual(['Ausgaben › Urlaub › Hotel', 'Ausgaben › Urlaub › Rom 2026', 'Ausgaben › Urlaub › Teneriffa 2025']);
+    await f.record([
+      { type: 'categorize', tx: 't4', category: 'Ausgaben › Urlaub › Mallorca 2026', prev: null },
+      { type: 'categoryVorgang', category: 'Ausgaben › Urlaub › Mallorca 2026', state: 'open' },
+    ]);
+    expect(level(f)).toEqual(['Ausgaben › Urlaub › Hotel', 'Ausgaben › Urlaub › Mallorca 2026', 'Ausgaben › Urlaub › Rom 2026', 'Ausgaben › Urlaub › Teneriffa 2025']);
+    await f.undo();
+    expect(level(f)).toEqual(['Ausgaben › Urlaub › Hotel', 'Ausgaben › Urlaub › Rom 2026', 'Ausgaben › Urlaub › Teneriffa 2025']);
+  });
+
+  it('a new plain category still comes last; marking an existing one as Vorgang keeps its place', async () => {
+    const f = await open();
+    await f.categorize('t4', 'Ausgaben › Urlaub › Flug');
+    await f.record([{ type: 'categoryVorgang', category: 'Ausgaben › Urlaub › Hotel', state: 'open' }]);
+    expect(level(f)).toEqual(['Ausgaben › Urlaub › Hotel', 'Ausgaben › Urlaub › Rom 2026', 'Ausgaben › Urlaub › Teneriffa 2025', 'Ausgaben › Urlaub › Flug']);
+  });
+});
+
 describe('a category that is gone leaves no gap (Vincent, 2026-12-08: "6 hätte zur 5 werden sollen")', () => {
   const base = { device: 'pc', ts: '2026-12-08T09:00:00.000Z', v: 4 };
   // Ausgaben (1) with A, B, C, D (1.1 to 1.4) and C › X (1.3.1); Einnahmen (2) with Gehalt (2.1). Rule r1 gives D.
