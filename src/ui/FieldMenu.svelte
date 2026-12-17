@@ -99,6 +99,13 @@
     background: color-mix(in srgb, var(--md-on-surface) 8%, transparent);
     outline: none;
   }
+  .menu :global(svg) {
+    width: 24px;
+    height: 24px;
+    fill: currentColor;
+    flex: none;
+    color: var(--md-on-surface-variant);
+  }
   .menu button:disabled {
     opacity: 0.38;
   }
