@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { LOG_FORMAT } from '../../src/lib/log/types';
 import { categoryNumbers } from '../../src/lib/catsearch';
 import { dropNumbers, levelOf, numberRepairs, numbersOf } from '../../src/lib/categorynumbers';
 import { DataFolder } from '../../src/lib/folder';
@@ -85,7 +86,7 @@ describe('numbers in the log', () => {
     const written = (await lines(store)).slice(3);
     expect(written).toMatchObject([
       { type: 'categorize', tx: 't3', category: 'Ausgaben › Arzt', action: 'pc:4' },
-      { type: 'categoryNumber', category: 'Ausgaben › Arzt', n: 3, action: 'pc:4', v: 4 },
+      { type: 'categoryNumber', category: 'Ausgaben › Arzt', n: 3, action: 'pc:4', v: LOG_FORMAT },
     ]);
     // A known category brings no number line.
     await f.categorize('t4', 'Ausgaben › Arzt');

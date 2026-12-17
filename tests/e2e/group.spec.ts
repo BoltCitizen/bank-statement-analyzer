@@ -21,7 +21,7 @@ test('Kategorisieren shows the largest group; "Manuell kategorisieren" sets one 
   await page.getByRole('checkbox', { name: 'Alle markieren' }).click();
   await expect(page.getByTestId('selected-count')).toHaveText('4');
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Manuell' }).click();
-  const dialog = page.getByRole('dialog', { name: /Manuell · 4 Umsätze/ });
+  const dialog = page.getByRole('dialog', { name: /Bearbeiten · 4 Umsätze/ });
   await picker(page).getByLabel('Suche').fill('#Wohnen');
   await picker(page).getByLabel('Suche').press('Enter');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
@@ -209,7 +209,7 @@ test('long press picks some transactions of the group for a category', async ({ 
   await mark(page.getByTestId('group-tx').nth(1).getByRole('button'));
   await expect(page.getByTestId('selected-count')).toHaveText('2');
   await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Manuell' }).click();
-  const dialog = page.getByRole('dialog', { name: /Manuell · 2 Umsätze/ });
+  const dialog = page.getByRole('dialog', { name: /Bearbeiten · 2 Umsätze/ });
   await picker(page).getByLabel('Suche').fill('#Wohnen');
   await picker(page).getByLabel('Suche').press('Enter');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
@@ -223,10 +223,8 @@ test('Umsätze: long press selects any transactions for one category', async ({ 
   await mark(rows.nth(2).getByRole('button'));
   await expect(page.getByTestId('selected-count')).toHaveText('2');
   const bar = page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' });
-  await expect(await barAction(page, 'Virtuell')).toBeDisabled(); // statement bookings only
-  if (await page.getByRole('menu').count()) await page.getByRole('button', { name: 'Menü schließen' }).click();
   await bar.getByRole('button', { name: 'Manuell' }).click();
-  const dialog = page.getByRole('dialog', { name: /Manuell · 2 Umsätze/ });
+  const dialog = page.getByRole('dialog', { name: /Bearbeiten · 2 Umsätze/ });
   await picker(page).getByLabel('Suche').fill('#Wohnen');
   await picker(page).getByLabel('Suche').press('Enter');
   await expect(dialog.getByRole('button', { name: 'Löschen', exact: true })).toBeDisabled(); // nothing set by hand yet
@@ -236,7 +234,7 @@ test('Umsätze: long press selects any transactions for one category', async ({ 
   await longPress(page, rows.nth(1).getByRole('button'));
   await bar.getByRole('button', { name: 'Manuell' }).click();
   await expect(picker(page)).toHaveCount(0); // it has one already, so the search doesn't open by itself
-  const one = page.getByRole('dialog', { name: /Manuell · 1 Umsatz/ });
+  const one = page.getByRole('dialog', { name: /Bearbeiten · 1 Umsatz/ });
   await expect(one.getByTestId('bulk-chosen')).toHaveText('Löschen: 1 manuell, danach 1 ohne Kategorie.');
   await one.getByRole('button', { name: 'Löschen', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);

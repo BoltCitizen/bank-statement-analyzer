@@ -30,6 +30,41 @@ import { DEFAULT_GROUP_SETTINGS, suggestCondition, type GroupColumn, type GroupM
 import { CpiFormatError, mergeCpi, parseCpiCsv, type Cpi } from './cpi';
 import { DEFAULT_VIEW, MAIN_LIST, MANUAL, noteParts, noteText, normalizeView, setFilter, type NotePart, type ColumnKey, type Filter, type RowContext, type TableList, type TableView } from './table';
 
+/** The field "Bearbeiten" opens with the focus in: the bar's action that opened it, or the virtual one's own fields. */
+export type EditFocus = 'category' | 'comment' | 'followUp' | 'virtual';
+
+/** The touched own fields of virtual transactions in "Bearbeiten" (all of them for a new one); cents without sign. */
+export interface VirtualEdit {
+  income?: boolean;
+  cents?: number;
+  /** ISO date. */
+  date?: string;
+  party?: string;
+  purpose?: string;
+}
+
+/** What "Speichern" in "Bearbeiten" changes (App.editMany); undefined leaves each its own. */
+export interface EditInput {
+  ids: string[];
+  category?: string | null;
+  vorgang?: boolean;
+  comment?: string;
+  followUp?: string;
+  checked?: boolean;
+  virtual?: VirtualEdit;
+}
+
+/** The cells of a virtual transaction, as a statement row has them. */
+function virtualCells(date: string, cents: number, party: string, purpose: string): Record<string, string> {
+  const [y, m, d] = date.split('-');
+  return {
+    Buchungsdatum: `${d}.${m}.${y}`,
+    Verwendungszweck: purpose.trim(),
+    'Betrag (€)': (cents / 100).toFixed(2).replace('.', ','),
+    [cents < 0 ? 'Zahlungsempfänger*in' : 'Zahlungspflichtige*r']: party.trim(),
+  };
+}
+
 /** Result line of the last import, shown in the import box. */
 export interface ImportResult {
   name: string;
@@ -101,8 +136,12 @@ export class App {
   lastImport = $state.raw<ImportResult | null>(null);
   /** Transaction whose category is being chosen. */
   picking = $state<string | null>(null);
-  /** Several transactions whose category is being chosen at once. */
-  pickingMany = $state.raw<string[] | null>(null);
+  /**
+   * "Bearbeiten" (Vincent, 2026-12-17): the one window for the marked ones (Kategorie, Kommentar, Nachverfolgen, Geprüft,
+   * and the own fields of virtual ones). The bar's "Manuell", "Kommentar" and "Nachverfolgen" open it with the focus in
+   * their field; ids [] is a new virtual one ("+ Virtuell", virtualFrom).
+   */
+  editing = $state.raw<{ ids: string[]; focus: EditFocus } | null>(null);
   /**
    * The category search as its own screen for a form (rule editor): what is set now and who takes the pick. With vorgang
    * it offers "Neuer Vorgang", and onpick learns that the new category is to be an open Vorgang. resume opens it where it
@@ -118,8 +157,6 @@ export class App {
   manualBack: (() => boolean) | null = null;
   /** The rule editor's "Bedingung ändern" is open as its own screen (for the back gesture). */
   editingChip = $state(false);
-  /** Transactions a follow-up is being set for (the "Nachverfolgen" layer from the selection). */
-  followingUp = $state.raw<string[] | null>(null);
   /** "Kategorisieren": transactions skipped for this session (never stored, no effect on statistics). */
   skipped = $state.raw<Set<string>>(new Set());
   /** "Kategorisieren": which group comes first. */
@@ -150,8 +187,6 @@ export class App {
   editingRule = $state<string | null>(null);
   /** Prefill for a new rule (from a suggestion). */
   ruleDraft = $state.raw<{ when: string; category: string; comment?: string; ids?: string[] } | null>(null);
-  /** Virtual transaction in the form: an id, or "" for a new one. */
-  editingVirtual = $state<string | null>(null);
   /**
    * Where a new virtual transaction comes from (newVirtual): the category screen gives its category, or, for a level
    * that can't be chosen itself, the level "Kategorie wählen" opens at (Vincent, 2026-12-11).
@@ -178,7 +213,7 @@ export class App {
    * The selection's list "Regel" or "Virtuell" for these transactions. "Regel" lists the rules deciding them, or the
    * rules given (Bereinigen: the rules covering marked manual categorizations, Vincent 2026-12-09).
    */
-  listing = $state.raw<{ kind: 'rules' | 'virtual'; ids: string[]; rules?: string[] } | null>(null);
+  listing = $state.raw<{ kind: 'rules'; ids: string[]; rules?: string[] } | null>(null);
   /** Transactions each rule decides (manual choices and earlier rules win). */
   ruleCounts = $state.raw<Map<string, number>>(new Map());
   /** All notes per transaction, each with its source (column "Kommentar"). */
@@ -437,9 +472,7 @@ export class App {
     for (const t of this.transactions) {
       const eff = this.effective.get(t.id);
       const parts = noteParts({
-        virtual: t.virtual,
-        virtualComment: t.virtual ? st?.virtual.get(t.id)?.comment : undefined,
-        categoryComment: eff && !eff.rule ? st?.comments.get(t.id) : undefined,
+        comment: st?.comments.get(t.id),
         ruleComment: eff?.rule ? ruleComment.get(eff.rule) : undefined,
         followUp: st?.followUps.get(t.id),
         followUpDue: st?.followUpDue.get(t.id),
@@ -577,13 +610,13 @@ export class App {
   }
 
   /**
-   * "Löschen" in the dialog "Manuell": these lose their manual category in one step and a rule or none applies again.
-   * Closes the dialog and ends the selection, like "Speichern".
+   * "Löschen" in "Bearbeiten": these lose their manual category in one step and a rule or none applies again; their
+   * Kommentar stays (format 5). Closes the window and ends the selection, like "Speichern".
    */
   async deleteManual(ids: Iterable<string>): Promise<void> {
     await this.guard(async () => {
       const f = this.folder!;
-      this.pickingMany = null;
+      this.editing = null;
       this.selection = null;
       const entries: NewEntry[] = [];
       for (const tx of ids) {
@@ -597,31 +630,76 @@ export class App {
   }
 
   /**
-   * One category (null = none) for several transactions, with an optional Kommentar on the categorization and an optional
-   * Nachverfolgen note (Vincent, 2026-12-07: both must be possible before the transactions leave Kategorisieren).
-   * The Kommentar goes to all of them, an empty one takes theirs away (Vincent, 2026-12-09); undefined leaves each its
-   * own (the "Manuell" dialog when theirs differ and the field wasn't edited). "Ohne" takes it away with the category.
-   * The Nachverfolgen likewise: a text goes to all, empty closes theirs (Vincent, 2026-12-09: "dann kann
-   * das Follow-up weg"), undefined leaves each its own (followUpEdits). One undoable step; closes the picker and ends the selection. With vorgang the category, new from "Neuer Vorgang" in
-   * "Kategorie wählen", becomes an open Vorgang in the same step (Vincent, 2026-12-09).
+   * "Speichern" in "Bearbeiten" (Vincent, 2026-12-17): everything the window changed, for all marked ones, as one
+   * undoable step. Each field left undefined leaves each its own (it read "Verschiedene" and wasn't edited, or wasn't
+   * touched): category (null: "Ohne"; with vorgang it becomes an open Vorgang), comment ("" takes it away, Vincent
+   * 2026-12-09), followUp (a text goes to all, "" closes the open ones, followUpEdits), checked (Geprüft on or off for all
+   * that can be, worked out on the state after the step, so a new category or follow-up counts) and virtual (the touched
+   * own fields of the virtual ones). With no ids it makes a new virtual one first. Closes the window, ends the selection.
    */
-  async categorizeMany(ids: string[], category: string | null, extra: { comment?: string; followUp?: string; vorgang?: boolean } = {}): Promise<void> {
+  async editMany(e: EditInput): Promise<void> {
     await this.guard(async () => {
-      const name = category === null ? null : canonicalCategory(category, this.knownCategories);
-      if (name === '') return;
       const f = this.folder!;
-      const comment = name === null ? undefined : extra.comment?.trim();
-      this.pickingMany = null;
-      this.selection = null;
+      const st = f.state;
+      const name = e.category === undefined || e.category === null ? e.category : canonicalCategory(e.category, this.knownCategories) || undefined;
       const entries: NewEntry[] = [];
-      for (const tx of ids) {
-        const cur = f.state.tx.get(tx);
-        if ((cur?.category ?? null) === name && !cur?.conflict && (comment === undefined || (f.state.comments.get(tx) ?? '') === comment)) continue;
-        // Always written when it applies, also empty: the line says the Kommentar the user saw (merge.ts).
-        entries.push({ type: 'categorize', tx, category: name, prev: cur?.by ?? null, ...(comment === undefined ? {} : { comment }) });
+      let ids = e.ids;
+      const comment = e.comment?.trim();
+      // Virtual ones first: a new one's id is the seq its line is written with.
+      if (e.virtual) {
+        if (!ids.length) {
+          const v = e.virtual;
+          if (v.date === undefined || v.cents === undefined || v.income === undefined) return;
+          const vid = `v_${f.device}_${f.ownSeq + 1}`;
+          entries.push({ type: 'virtual', vid, cells: virtualCells(v.date, v.income ? v.cents : -v.cents, v.party ?? '', v.purpose ?? ''), comment: '' });
+          ids = [vid];
+        } else
+          for (const id of ids) {
+            const cur = st.virtual.get(id);
+            const tx = this.transactions.find((t) => t.id === id);
+            if (!cur || !tx) continue;
+            const v = e.virtual;
+            const income = v.income ?? tx.amountCents > 0;
+            const cents = (v.cents ?? Math.abs(tx.amountCents)) * (income ? 1 : -1);
+            const cells = virtualCells(v.date ?? tx.date, cents, v.party ?? (tx.amountCents < 0 ? tx.payee : tx.payer), v.purpose ?? tx.purpose);
+            // The Kommentar of its own line moves to the transaction's own when the field was edited (merge.ts).
+            const moved = comment !== undefined && !!cur.comment?.trim();
+            if (JSON.stringify(cur.cells) !== JSON.stringify(cells) || moved || cur.expected) {
+              const { id: _i, device: _d, seq: _s, ts: _t, action: _a, v: _v, expected: _e, ...rest } = cur;
+              entries.push({ ...rest, cells, comment: moved ? '' : cur.comment });
+            }
+          }
       }
-      entries.push(...followUpEdits(f.state, ids, extra.followUp));
-      if (extra.vorgang && name) entries.push(...this.newVorgang(name));
+      if (name !== undefined)
+        for (const tx of ids) {
+          const cur = st.tx.get(tx);
+          if ((cur?.category ?? null) === name && !cur?.conflict) continue;
+          if (name === null && !cur?.category) continue;
+          entries.push({ type: 'categorize', tx, category: name, prev: cur?.by ?? null });
+        }
+      if (comment !== undefined)
+        for (const tx of ids) {
+          const own = st.virtual.get(tx);
+          if (own?.comment?.trim()) {
+            // Its own line still holds one: it moves to the transaction's own Kommentar (merge.ts), in this step.
+            if (!entries.some((x) => x.type === 'virtual' && x.vid === tx)) {
+              const { id: _i, device: _d, seq: _s, ts: _t, action: _a, v: _v, ...rest } = own;
+              entries.push({ ...rest, comment: '' });
+            }
+            entries.push({ type: 'comment', tx, comment });
+          } else if ((st.comments.get(tx) ?? '') !== comment) entries.push({ type: 'comment', tx, comment });
+        }
+      entries.push(...followUpEdits(st, ids, e.followUp));
+      if (e.vorgang && name) entries.push(...this.newVorgang(name));
+      if (e.checked !== undefined) {
+        const after = f.preview(entries);
+        const eff = effectiveOf(after);
+        const cat = (tx: string) => eff.get(tx)?.category ?? null;
+        entries.push(...checkLines(ids, e.checked, (tx) => checkStateOf(after.checks.get(tx), cat(tx), after.followUps.has(tx)), cat));
+      }
+      this.editing = null;
+      this.virtualFrom = null;
+      this.selection = null;
       if (!entries.length) return;
       await f.record(entries);
       await this.saved();
@@ -803,64 +881,10 @@ export class App {
     });
   }
 
-  /**
-   * The "Nachverfolgen" dialog's Speichern: one note for several transactions (a date already set is kept); an empty
-   * note closes the open ones among them, as an emptied Nachverfolgen field does in "Manuell" (followUpEdits). One
-   * undoable step; closes the layer and ends the selection.
-   */
-  async setFollowUpMany(ids: string[], note: string): Promise<void> {
-    await this.guard(async () => {
-      const st = this.folder!.state;
-      this.followingUp = null;
-      this.selection = null;
-      const entries = followUpEdits(st, ids, note);
-      if (!entries.length) return;
-      await this.folder!.record(entries);
-      await this.saved();
-    });
-  }
-
-  /** Saves a transaction entered by hand (vid "" = new). */
-  /** "+ Virtuell": the form for a new virtual transaction, from Start or from a category's screen (virtualFrom). */
+  /** "+ Virtuell": "Bearbeiten" for a new virtual transaction, from Start or from a category's screen (virtualFrom). */
   newVirtual(from: { category?: string; level?: string[] } | null = null): void {
     this.virtualFrom = from;
-    this.editingVirtual = '';
-  }
-
-  /**
-   * Saves the form "Virtuell": the transaction and, in the same step, its manual category (Vincent, 2026-12-11: the
-   * field "Kategorie" in the form, also when changing one). category undefined or null: none (an existing manual one
-   * goes, with its Kommentar, as with "Löschen" in "Manuell"); with vorgang it is new from "Neuer Vorgang".
-   */
-  async saveVirtual(v: { vid: string; date: string; cents: number; party: string; purpose: string; comment: string; category?: string | null; vorgang?: boolean }): Promise<void> {
-    await this.guard(async () => {
-      const f = this.folder!;
-      const [y, m, d] = v.date.split('-');
-      const amount = (v.cents / 100).toFixed(2).replace('.', ',');
-      const cells: Record<string, string> = {
-        Buchungsdatum: `${d}.${m}.${y}`,
-        Verwendungszweck: v.purpose.trim(),
-        'Betrag (€)': amount,
-        [v.cents < 0 ? 'Zahlungsempfänger*in' : 'Zahlungspflichtige*r']: v.party.trim(),
-      };
-      const name = v.category ? canonicalCategory(v.category, this.knownCategories) || null : null;
-      const cur = v.vid ? f.state.virtual.get(v.vid) : undefined;
-      this.editingVirtual = null;
-      this.virtualFrom = null;
-      // The virtual line comes first: a new one's id is the seq it is written with.
-      const vid = cur ? cur.vid : `v_${f.device}_${f.ownSeq + 1}`;
-      const next = { type: 'virtual' as const, vid, cells, comment: v.comment.trim() };
-      const entries: NewEntry[] = [];
-      if (!cur || JSON.stringify(cur.cells) !== JSON.stringify(cells) || cur.comment !== next.comment || cur.expected) entries.push(next);
-      const was = cur ? f.state.tx.get(vid) : undefined;
-      if ((was?.category ?? null) !== name || was?.conflict) {
-        if (name || was?.category) entries.push({ type: 'categorize', tx: vid, category: name, prev: was?.by ?? null });
-      }
-      if (v.vorgang && name) entries.push(...this.newVorgang(name));
-      if (!entries.length) return; // no change, no step
-      await f.record(entries);
-      await this.saved();
-    });
+    this.editing = { ids: [], focus: 'virtual' };
   }
 
   /** Deletes transactions entered by hand (statement bookings can't be deleted). */
@@ -874,9 +898,9 @@ export class App {
         const { id: _i, device: _d, seq: _s, ts: _t, action: _a, ...rest } = v;
         entries.push({ ...rest, deleted: true });
       }
-      // The deleted ones leave the selection; the others stay selected (the list "Virtuell" stays open).
-      const rest = this.selection ? [...this.selection].filter((id) => !ids.has(id)) : [];
-      this.selection = rest.length ? new Set(rest) : null;
+      // "Löschen" in "Bearbeiten" when only virtual ones are marked: closes it and ends the selection.
+      this.editing = null;
+      this.selection = null;
       if (!entries.length) return;
       await f.record(entries);
       await this.saved();

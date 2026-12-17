@@ -46,7 +46,10 @@ async function letters(page: Page): Promise<string[]> {
           continue;
         }
         // A check box is labelled by its label: the letter is underlined there ("Alle").
-        const mn = (el.matches('input') ? (el.closest('label') ?? el) : el).querySelector('.mn');
+        // A switch is labelled by the text beside it ("Geprüft" in "Bearbeiten"): the letter is underlined there.
+        const by = el.getAttribute('aria-labelledby');
+        const labelled = by ? document.getElementById(by) : null;
+        const mn = (labelled ?? (el.matches('input') ? (el.closest('label') ?? el) : el)).querySelector('.mn');
         if (mn?.textContent?.toLowerCase() !== k.toLowerCase()) throw new Error(`"${k}" is not underlined in "${el.textContent}"`);
         if (getComputedStyle(mn).textDecorationLine !== 'underline') throw new Error(`"${k}" has no underline`);
         out.push(k.toLowerCase());
@@ -93,7 +96,7 @@ test('arrows, Space and A select; K, a typed category, ↓ and Ctrl+Enter catego
   await expect(count).toHaveText('1');
   unique(await letters(page));
   await page.keyboard.press('m');
-  const dialog = page.getByRole('dialog', { name: /Manuell · 1/ });
+  const dialog = page.getByRole('dialog', { name: /Bearbeiten · 1/ });
   await expect(picker(page).getByLabel('Suche')).toBeFocused();
   await page.keyboard.type('#Wohnen');
   await page.keyboard.press('Enter');
@@ -141,8 +144,8 @@ test('Enter that saves or closes from a field opens nothing behind it; fields ha
   await page.keyboard.press('Space');
   await page.keyboard.press('Shift+ArrowDown');
   await page.keyboard.press('n');
-  const form = page.getByRole('dialog', { name: /Nachverfolgen · 2/ });
-  await expect(form.getByLabel('Notiz', { exact: true })).toBeFocused();
+  const form = page.getByRole('dialog', { name: /Bearbeiten · 2/ });
+  await expect(form.getByLabel('Nachverfolgen', { exact: true })).toBeFocused();
   await page.keyboard.type('Beleg suchen');
   await page.keyboard.press('Enter');
   await expect(form).toBeHidden();
@@ -194,8 +197,8 @@ test('H opens "Mehr", Escape closes the menu first, then ends the selection; N w
   // Nachverfolgen lies under "Mehr" on a narrow window (Details is among the first three, Vincent 2026-12-08): H, then N.
   await page.keyboard.press('h');
   await page.keyboard.press('n');
-  const form = page.getByRole('dialog', { name: /Nachverfolgen · 1/ });
-  await form.getByLabel('Notiz', { exact: true }).fill('Beleg suchen');
+  const form = page.getByRole('dialog', { name: /Bearbeiten · 1/ });
+  await form.getByLabel('Nachverfolgen', { exact: true }).fill('Beleg suchen');
   await page.keyboard.press('Control+Enter');
   await expect(form).toBeHidden();
   await expect(page.getByTestId('tx').filter({ has: page.getByRole('img', { name: 'Nachverfolgen' }) })).toHaveCount(1);
@@ -209,7 +212,7 @@ test('N, then Alt+L empties the note and Enter takes the follow-up away (Vincent
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Space');
   await page.keyboard.press('n');
-  const form = page.getByRole('dialog', { name: /Nachverfolgen · 1/ });
+  const form = page.getByRole('dialog', { name: /Bearbeiten · 1/ });
   await page.keyboard.type('Beleg suchen');
   await page.keyboard.press('Enter');
   await expect(form).toBeHidden();
@@ -217,7 +220,7 @@ test('N, then Alt+L empties the note and Enter takes the follow-up away (Vincent
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowUp'); // the same row again
   await page.keyboard.press('n');
-  const note = form.getByLabel('Notiz', { exact: true });
+  const note = form.getByLabel('Nachverfolgen', { exact: true });
   await expect(note).toHaveValue('Beleg suchen');
   unique(await letters(page));
   await page.keyboard.press('Alt+l');
@@ -314,7 +317,7 @@ test('Auswertung: the screen "Zeitraum" has its letters; Ctrl+Enter applies, Esc
   await expect(page.getByTestId('period')).toHaveText('Alles');
 });
 
-test('M opens "Manuell": Ctrl+Enter saves the category, L deletes it again and ends the selection', async ({ page }) => {
+test('M opens "Bearbeiten": Ctrl+Enter saves the category, Alt+L deletes it again and ends the selection', async ({ page }) => {
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Space');
   await page.keyboard.press('m');
@@ -326,10 +329,11 @@ test('M opens "Manuell": Ctrl+Enter saves the category, L deletes it again and e
   await expect(page.getByTestId('selected-count')).toHaveText('1');
   unique(await letters(page));
   await page.keyboard.press('m');
-  const dialog = page.getByRole('dialog', { name: /^Manuell · / });
+  const dialog = page.getByRole('dialog', { name: /^Bearbeiten · / });
   await expect(dialog).toBeVisible();
   unique(await letters(page));
-  await page.keyboard.press('l');
+  // The focus sits in the Kategorie field, where a plain letter starts the search: Alt+L deletes.
+  await page.keyboard.press('Alt+l');
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId('selected-count')).toHaveCount(0);
   await expect(page.getByTestId('tx').filter({ hasText: 'Wohnen' })).toHaveCount(0);
@@ -339,7 +343,7 @@ test('Manuell: after choosing, plain Enter saves; a focused button keeps its own
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Space');
   await page.keyboard.press('m');
-  const dialog = page.getByRole('dialog', { name: /^Manuell · / });
+  const dialog = page.getByRole('dialog', { name: /^Bearbeiten · / });
   await picker(page).getByLabel('Suche').fill('#Wohnen');
   await picker(page).getByLabel('Suche').press('Enter');
   await expect(picker(page)).toBeHidden();
@@ -360,7 +364,7 @@ test('Manuell: Enter in Kommentar saves the dialog with the typed text (Vincent,
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Space');
   await page.keyboard.press('m');
-  const dialog = page.getByRole('dialog', { name: /^Manuell · / });
+  const dialog = page.getByRole('dialog', { name: /^Bearbeiten · / });
   await picker(page).getByLabel('Suche').fill('#Wohnen');
   await picker(page).getByLabel('Suche').press('Enter');
   await expect(picker(page)).toBeHidden();

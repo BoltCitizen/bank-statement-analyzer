@@ -3,6 +3,7 @@ import type { Transaction } from '../../src/lib/transactions';
 import { mergeLogs } from '../../src/lib/log/merge';
 import type { LogEntry } from '../../src/lib/log/types';
 import {
+  isActive,
   DEFAULT_VIEW,
   applyView,
   sortBy,
@@ -220,14 +221,14 @@ describe('widths', () => {
 });
 
 describe('comment column', () => {
-  it('lists the notes like the Python app, each with its source: hand-entered, manual or rule, follow-up', () => {
-    expect(noteParts({ virtual: true, virtualComment: 'Bar', categoryComment: 'Miete Mai', ruleComment: 'nie', followUp: 'Beleg', followUpDue: '2026-12-15' })).toEqual([
-      { source: 'virtual', text: 'Bar' },
-      { source: 'manual', text: 'Miete Mai' },
+  it('lists the notes, each with its source: its own, its rule’s (own symbol, Vincent 2026-12-17), follow-up', () => {
+    expect(noteParts({ comment: 'Miete Mai', ruleComment: 'nie', followUp: 'Beleg', followUpDue: '2026-12-15' })).toEqual([
+      { source: 'own', text: 'Miete Mai' },
+      { source: 'rule', text: 'nie' },
       { source: 'followUp', text: 'Beleg', due: '2026-12-15' },
     ]);
     expect(noteParts({ ruleComment: 'Abo' })).toEqual([{ source: 'rule', text: 'Abo' }]);
-    expect(noteParts({ virtual: true })).toEqual([{ source: 'virtual', text: '' }]);
+    expect(noteParts({ comment: '  ' })).toEqual([]);
     expect(noteParts({ ruleComment: '' })).toEqual([]); // a rule without Kommentar adds nothing (its Name is in "Regel")
     expect(noteParts({})).toEqual([]);
   });
@@ -240,7 +241,7 @@ describe('comment column', () => {
   it('the Kommentar filter narrows by source, ticked notes (exact) and words, only within the chosen sources', () => {
     const fu = { ...base, sources: ['followUp' as const] };
     expect(notePasses(fu, nuts)).toBe(true);
-    expect(notePasses(fu, [{ source: 'manual', text: 'Nuts' }])).toBe(false);
+    expect(notePasses(fu, [{ source: 'own', text: 'Nuts' }])).toBe(false);
     expect(notePasses({ ...fu, values: ['nuts'] }, nuts)).toBe(true);
     expect(notePasses({ ...fu, values: ['V'] }, nuts)).toBe(false);
     expect(notePasses({ ...fu, values: ['V'] }, v)).toBe(true);
@@ -251,6 +252,20 @@ describe('comment column', () => {
     const t = tx('n', '2026-01-01', -100, 'X');
     expect(passes(def, fu, t, { ...ctx, notes: () => nuts })).toBe(true);
     expect(passes(def, fu, t, ctx)).toBe(false);
+  });
+
+  it('"Ohne" adds the rows without a note of the chosen sources (none chosen: without any), alone only those', () => {
+    const none = { ...base, none: true };
+    expect(isActive(none)).toBe(true);
+    expect(notePasses(none, [])).toBe(true);
+    expect(notePasses(none, nuts)).toBe(false);
+    const ownNone = { ...none, sources: ['own' as const] };
+    expect(notePasses(ownNone, nuts)).toBe(true); // only a follow-up, no own comment
+    expect(notePasses(ownNone, [{ source: 'own', text: 'Miete' }])).toBe(false);
+    expect(notePasses({ ...none, values: ['Nuts'] }, nuts)).toBe(true); // or a ticked note
+    expect(notePasses({ ...none, values: ['Nuts'] }, ruleNuts)).toBe(false);
+    expect(notePasses({ ...none, text: 'abo' }, ruleNuts)).toBe(true);
+    expect(filterLabel(COLUMN.get('comment')!, { ...ownNone })).toBe('Kommentar: Kommentar, Ohne');
   });
 
   it('offers the notes of the chosen sources, most used first; the chip names sources, notes and words', () => {
