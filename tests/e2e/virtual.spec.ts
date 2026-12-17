@@ -122,11 +122,8 @@ test('Start: the field "Kategorie" sets the manual category; "Ändern" shows it,
   await expect(row.locator('[data-col="category"]')).toContainText('Kino');
 
   await row.getByRole('button').first().click();
-  await (await barAction(page, 'Virtuell')).click();
-  const list = page.getByRole('dialog', { name: /^Virtuell · / });
-  await list.getByLabel('Alle markieren').check();
-  await list.getByRole('contentinfo').getByRole('button', { name: 'Ändern' }).click();
-  const edit = page.getByRole('dialog', { name: 'Virtuellen Umsatz ändern' });
+  await (await barAction(page, 'Kommentar')).click();
+  const edit = page.getByRole('dialog', { name: /^Bearbeiten · 1/ });
   await expect(edit.getByTestId('category-value')).toHaveText('Ausgaben › Freizeit › Kino');
   await expect(edit.getByLabel('Datum')).toHaveValue('10.01.2026');
   await edit.getByTestId('category-field').click();
@@ -138,6 +135,5 @@ test('Start: the field "Kategorie" sets the manual category; "Ändern" shows it,
   // Only the category changed: one categorize line, no new virtual line.
   const added = (await lines(page)).slice(before).filter((l) => l.type === 'virtual' || l.type === 'categorize');
   expect(added).toEqual([expect.objectContaining({ type: 'categorize', category: null })]);
-  await list.getByRole('button', { name: 'Zurück' }).click();
   await expect(row.locator('[data-col="category"]')).not.toContainText('Kino'); // no rule decides it
 });
