@@ -9,7 +9,8 @@
    * empty box in red that stands out, closed the box with its check in a muted green ("Abgeschlossen irgendwas
    * Unscheinbareres, offen etwas, was man schneller erkennt"), so one sees where it starts and whether it is open.
    * fit: one line in a narrow cell; the path above is shortened first, so the Vorgang stays readable (TxTable's widths
-   * add what the parts hide, see data-fit).
+   * add what the parts hide, see data-clip). Each part that is cut keeps its right end, "…" on the left (Vincent,
+   * 2026-12-16: "das rechte Ende soll am längsten stehen bleiben").
    * With name, only that is shown (a row of the tree), marked like the Vorgang path lies in, or as mark says (a row
    * that holds the Vorgänge "Vorgänge" does not show; "both" without a symbol).
    */
@@ -27,7 +28,7 @@
   const nodeAt = $derived(node && name === undefined && path.includes(CATEGORY_SEP) ? path.lastIndexOf(CATEGORY_SEP) + CATEGORY_SEP.length : 0);
 </script>
 
-{#if node && name !== undefined}<span class="node" class:bare title="Hat Unterkategorien" data-node>{name}</span>{:else if node}<span class:fit data-fit={fit || undefined} title={path}>{#if nodeAt}<span class="head">{path.slice(0, nodeAt)}</span>{/if}<span class="node" class:bare title="Hat Unterkategorien" data-node>{path.slice(nodeAt)}</span></span>{:else if name !== undefined}{#if kind}<span class="vorgang" title={label} data-vorgang={kind}>{#if icon}<Icon name={icon} />{/if}{name}</span>{:else}{name}{/if}{:else if split}<span class:fit data-fit={fit || undefined} title={path}>{#if split.head}<span class="head">{split.head}</span>{/if}<span class="vorgang" title={label} data-vorgang={kind}><Icon name={icon!} />{split.tail}</span></span>{:else}{path}{/if}
+{#if node && name !== undefined}<span class="node" class:bare title="Hat Unterkategorien" data-node>{name}</span>{:else if node}<span class:fit data-fit={fit || undefined} title={path}>{#if nodeAt}<span class="head" data-clip><span dir="ltr">{path.slice(0, nodeAt)}</span></span>{/if}<span class="node" class:bare title="Hat Unterkategorien" data-node data-clip><span dir="ltr">{path.slice(nodeAt)}</span></span></span>{:else if name !== undefined}{#if kind}<span class="vorgang" title={label} data-vorgang={kind}>{#if icon}<Icon name={icon} />{/if}{name}</span>{:else}{name}{/if}{:else if split}<span class:fit data-fit={fit || undefined} title={path}>{#if split.head}<span class="head" data-clip><span dir="ltr">{split.head}</span></span>{/if}<span class="vorgang" title={label} data-vorgang={kind}><Icon name={icon!} /><span class="tail" data-clip><span dir="ltr">{split.tail}</span></span></span></span>{:else if fit}<span class="fit" data-fit title={path}><span class="plain" data-clip><span dir="ltr">{path}</span></span></span>{:else}{path}{/if}
 
 <style>
   .vorgang[data-vorgang='open'] {
@@ -56,19 +57,33 @@
     display: inline-flex;
     max-width: 100%;
   }
-  .fit > span {
+  /* A part that may be cut loses its left end first: right-to-left box, its text inside kept left-to-right. */
+  .fit [data-clip] {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+    direction: rtl;
+    text-align: left;
   }
   .fit .head {
     flex: 0 1 auto;
-    min-width: 0;
     white-space: pre;
+  }
+  .fit .plain {
+    white-space: nowrap;
   }
   .fit .vorgang,
   .fit .node {
     flex: none;
     max-width: 100%;
     white-space: nowrap;
+  }
+  .fit .vorgang {
+    display: inline-flex;
+    align-items: baseline;
+  }
+  .fit .vorgang :global(svg) {
+    flex: none;
+    align-self: center;
   }
 </style>
