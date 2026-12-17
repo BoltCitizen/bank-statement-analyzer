@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { LOG_FORMAT as LOG } from '../../src/lib/log/types';
 import { categoryDialog, choosePeriod, deviceLine, longPress, expectLevel, narrowLaptop, openWith, picker, storeFiles, toLevel } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
@@ -537,7 +538,7 @@ test('a category that is gone leaves no gap in the stored order: the ones after 
   const lines = (await storeFiles(page))['log/handy.jsonl']!.trim().split('\n').slice(before).map((l) => JSON.parse(l) as { type: string; action: string; category?: string; n?: number; v: number });
   expect(new Set(lines.map((l) => l.action)).size).toBe(1);
   expect(lines.filter((l) => l.type === 'categoryNumber').map((l) => [l.category, l.n])).toEqual([['Ausgaben › Freizeit › Streaming', 2]]);
-  expect(lines.every((l) => l.v === 4)).toBe(true);
+  expect(lines.every((l) => l.v === LOG)).toBe(true);
   await page.getByRole('button', { name: 'Reihenfolge', exact: true }).click();
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await page.getByRole('button', { name: 'Reihenfolge', exact: true }).click();
@@ -632,7 +633,7 @@ test('"Zusammenführen" of a node: a sub-category of the same Name meets its nam
   const lines = (await storeFiles(page))['log/handy.jsonl']!.trim().split('\n').slice(before).map((l) => JSON.parse(l) as { type: string; action: string; v: number });
   expect(new Set(lines.map((l) => l.action)).size).toBe(1);
   expect([...new Set(lines.map((l) => l.type))].sort()).toEqual(['categoryNumber', 'rule']);
-  expect(lines.every((l) => l.v === 4)).toBe(true);
+  expect(lines.every((l) => l.v === LOG)).toBe(true);
   await page.getByRole('button', { name: 'Reihenfolge' }).click();
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await page.getByRole('button', { name: 'Reihenfolge' }).click();

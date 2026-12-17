@@ -23,7 +23,7 @@ async function setup() {
   return { f, id, set };
 }
 
-describe('The manual Kommentar goes with its category (Vincent, 2026-12-09)', () => {
+describe('The Kommentar is the transaction\'s own (Vincent, 2026-12-17)', () => {
   it('an empty Kommentar takes it away; a line without one keeps it, as before', async () => {
     const { f, id, set } = await setup();
     const tx = id('Miete März');
@@ -34,14 +34,40 @@ describe('The manual Kommentar goes with its category (Vincent, 2026-12-09)', ()
     expect(f.state.comments.has(tx)).toBe(false);
   });
 
-  it('deleting the manual category deletes its Kommentar: setting one again by hand brings none back', async () => {
+  it('deleting the manual category keeps the Kommentar; a "comment" line sets it on any transaction', async () => {
     const { f, id, set } = await setup();
     const tx = id('Miete März');
     await set(tx, 'Wohnen', 'Kaution');
     await set(tx, null);
-    expect(f.state.comments.has(tx)).toBe(false);
-    await set(tx, 'Wohnen');
-    expect(f.state.comments.has(tx)).toBe(false);
+    expect(f.state.comments.get(tx)).toBe('Kaution');
+    const other = id('Einkauf');
+    await f.record([{ type: 'comment', tx: other, comment: 'Vorrat' }]);
+    expect(f.state.comments.get(other)).toBe('Vorrat');
+    await f.record([{ type: 'comment', tx: other, comment: '' }]);
+    expect(f.state.comments.has(other)).toBe(false);
+  });
+
+  it('lines before format 5 keep their meaning: deleting the manual category deleted its Kommentar', async () => {
+    const { f, id } = await setup();
+    const tx = id('Miete März');
+    const base = { device: 'laptop', ts: '2026-03-02T10:00:00.000Z', v: 4 };
+    const old = [
+      { id: 'laptop:1', seq: 1, action: 'laptop:1', type: 'device', name: 'Laptop', ...base },
+      { id: 'laptop:2', seq: 2, action: 'laptop:2', type: 'categorize', tx, category: 'Wohnen', prev: null, comment: 'Kaution', ...base },
+      { id: 'laptop:3', seq: 3, action: 'laptop:3', type: 'categorize', tx, category: null, prev: 'laptop:2', ...base, ts: '2026-03-02T10:00:01.000Z' },
+    ];
+    const g = new DataFolder(new MemoryStore({ ...Object.fromEntries((f as unknown as { store: MemoryStore }).store.files), 'log/laptop.jsonl': old.map((l) => JSON.stringify(l) + '\n').join('') }), 'handy');
+    await g.load();
+    expect(g.state.tx.get(tx)?.category ?? null).toBe(null);
+    expect(g.state.comments.has(tx)).toBe(false);
+  });
+
+  it('a virtual one\'s Kommentar of its own line and one from "Manuell" show joined (Vincent, 2026-12-17, Frage 10 A)', async () => {
+    const { f } = await setup();
+    await f.record([{ type: 'virtual', vid: 'v_1', cells: { Buchungsdatum: '02.03.2026', Verwendungszweck: 'Bar', 'Betrag (€)': '-5,00', 'Zahlungsempfänger*in': 'Kiosk' }, comment: 'Zeitung' }]);
+    expect(f.state.comments.get('v_1')).toBe('Zeitung');
+    await f.record([{ type: 'categorize', tx: 'v_1', category: 'Freizeit', prev: null, comment: 'Wochenende' }]);
+    expect(f.state.comments.get('v_1')).toBe('Zeitung · Wochenende');
   });
 
   it('"Rückgängig" brings the Kommentar back with the category', async () => {
@@ -57,7 +83,7 @@ describe('The manual Kommentar goes with its category (Vincent, 2026-12-09)', ()
     expect(f.state.comments.get(tx)).toBe('Kaution');
   });
 
-  it('rules on the Kommentar no longer see a deleted one', async () => {
+  it('rules on the Kommentar see it after the manual category goes, as it stays', async () => {
     const { f, id, set } = await setup();
     const tx = id('Miete März');
     await f.record([{ type: 'rule', rule: 'r_1', when: normalizeCondition('cm Kaution'), category: 'Rücklagen', comment: '', pos: 0 }]);
@@ -65,10 +91,10 @@ describe('The manual Kommentar goes with its category (Vincent, 2026-12-09)', ()
     const rules = compileRules(f.state.rules);
     const t = f.state.transactions.get(tx)!;
     const notes = { comments: f.state.comments, followUps: f.state.followUps };
-    // "Löschen" says before what follows: no rule decides it then, since its Kommentar goes too.
-    expect(manualDeleteEffect([t], rules, notes)).toEqual({ rule: 0, none: 1 });
+    // "Löschen" says before what follows: the rule decides it then, as its Kommentar stays.
+    expect(manualDeleteEffect([t], rules, notes)).toEqual({ rule: 1, none: 0 });
     await set(tx, null);
-    expect(manualDeleteEffect([t], rules, { comments: f.state.comments, followUps: f.state.followUps })).toEqual({ rule: 0, none: 1 });
+    expect(f.state.comments.get(tx)).toBe('Kaution');
   });
 
   it('Bereinigen judges the rule that decides afterwards without the manual Kommentar', async () => {

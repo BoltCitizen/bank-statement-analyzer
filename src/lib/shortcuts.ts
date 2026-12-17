@@ -8,15 +8,19 @@
  * field; Ctrl+Enter is the dialog's primary button; 1 to 4 switch the view; "/" goes to the search.
  */
 export const KEY = {
-  /** Kategorie: the Kategorie field in the dialogs (the selection bar's action is "Manuell", 2026-12-08). */
-  category: 'K',
+  /**
+   * Kategorie: the Kategorie field in the dialogs, M since 2026-12-17 (Vincent: "M öffnet dann in dem Feld die Kategorien");
+   * the selection bar's "Manuell" opens "Bearbeiten" there, so it is the same function and the same key.
+   */
+  category: 'M',
+  /** Kommentar: the selection bar's action and the Kommentar field in "Bearbeiten" (Vincent, 2026-12-17). */
+  comment: 'K',
   /** Regel: the selection bar's action (the rules deciding the selected ones, or a new one), and "Neue Regel". */
   rule: 'R',
+  /** Nachverfolgen: the selection bar's action and the Nachverfolgen field in "Bearbeiten". */
   followUp: 'N',
   /** Mehr: the selection bar's overflow menu (only on narrow windows; M went to "Manuell", 2026-12-08). */
   more: 'H',
-  /** Manuell: the selection bar's action, a category set by hand for the selected ones (Speichern or Löschen). */
-  manual: 'M',
   /** Alle: the "Alle" box of the list with the focus (Vincent, 2026-12-08: "einfach nur A, nicht Strg A"). */
   selectAll: 'A',
   details: 'D',

@@ -232,6 +232,8 @@ export function normalizeView(raw: unknown): TableView {
     if (def.key === 'rule' && ff.kind === 'choice') filters[def.key] = { ...ff, values: ff.values.map((x) => (x === 'manuell' ? MANUAL : x)) };
     else if (def.key === 'source' && ff.kind === 'choice') filters[def.key] = { ...ff, values: [...new Set(ff.values.map((x) => OLD_SOURCE[x] ?? x))] };
     else if (ff.kind === 'amount') filters[def.key] = legacyAmount(ff);
+    // Until 2026-12-17 the Kommentar had the sources "Virtuell" and "Manuell"; both are now the transaction's own.
+    else if (def.key === 'comment' && ff.kind === 'text' && ff.sources) filters[def.key] = { ...ff, sources: [...new Set(ff.sources.map((x) => ((x as string) === 'virtual' || (x as string) === 'manual' ? 'own' : x)))] };
     else filters[def.key] = ff;
   }
   const readWidths = (raw: unknown): TableView['widths'] => {
@@ -578,25 +580,28 @@ export function setFilter(view: TableView, key: ColumnKey, f: Filter | null): Ta
 
 // ---------- Comment ----------
 
-/** Where a note comes from. */
-export type NoteSource = 'virtual' | 'manual' | 'rule' | 'followUp';
+/** Where a note comes from: the transaction's own Kommentar, its rule's Kommentar, its follow-up. */
+export type NoteSource = 'own' | 'rule' | 'followUp';
 
 /**
  * Each source's name and icon (Vincent, 2026-12-08: a symbol in front instead of "Regel:"), the same as the action that
- * sets it: "Virtuell", "Manuell", "Regel", "Nachverfolgen". In this order in the column and in the filter.
+ * sets it: "Kommentar", "Regel", "Nachverfolgen". In this order in the column and in the filter. The rule's Kommentar
+ * keeps its own symbol (Vincent, 2026-12-17).
  */
-export const NOTE_SOURCE: Record<NoteSource, { label: string; icon: 'note' | 'label' | 'rule' | 'flag' }> = {
-  virtual: { label: 'Virtuell', icon: 'note' },
-  manual: { label: 'Manuell', icon: 'label' },
+export const NOTE_SOURCE: Record<NoteSource, { label: string; icon: 'comment' | 'rule' | 'flag' }> = {
+  own: { label: 'Kommentar', icon: 'comment' },
   rule: { label: 'Regel', icon: 'rule' },
   followUp: { label: 'Nachverfolgen', icon: 'flag' },
 };
 export const NOTE_SOURCES = Object.keys(NOTE_SOURCE) as NoteSource[];
 
+/** The column "Virtuell": a hand-entered transaction's symbol. */
+export const VIRTUAL_MARK = { label: 'Virtuell', icon: 'note' } as const;
+
 /** One line of a list's own column: a symbol (where it comes from, NOTE_SOURCE's icons) and its text. */
 export interface OwnLine {
   /** None: a plain line (the rule's Name, as the column "Regel" shows it). */
-  icon?: 'note' | 'label' | 'rule' | 'flag';
+  icon?: 'comment' | 'label' | 'rule' | 'flag';
   /** Read out for the symbol. */
   label: string;
   text: string;
@@ -626,28 +631,24 @@ export interface NotePart {
 }
 
 export interface CommentParts {
-  /** Virtual transaction ("Virtuell"), with the comment given there. */
-  virtual?: boolean;
-  virtualComment?: string;
-  /** Note of the manual categorization. */
-  categoryComment?: string;
-  /** Kommentar of the rule that gave the category (only without a manual note); never its Name. */
+  /** The transaction's own Kommentar (ownComment). */
+  comment?: string;
+  /** Kommentar of the rule that gave the category; never its Name. */
   ruleComment?: string;
   followUp?: string;
   followUpDue?: string;
 }
 
 /**
- * All notes on a transaction for the column "Kommentar", one per source, as the Python app merged them: hand-entered,
- * then categorization (or else the rule), then follow-up. A virtual transaction and a follow-up show even without text.
+ * All notes on a transaction for the column "Kommentar", one per source: its own, its rule's, its follow-up. A follow-up
+ * shows even without text.
  */
 export function noteParts(p: CommentParts): NotePart[] {
   const out: NotePart[] = [];
-  if (p.virtual) out.push({ source: 'virtual', text: p.virtualComment?.trim() ?? '' });
-  const mc = p.categoryComment?.trim();
+  const own = p.comment?.trim();
   const rc = p.ruleComment?.trim();
-  if (mc) out.push({ source: 'manual', text: mc });
-  else if (rc) out.push({ source: 'rule', text: rc });
+  if (own) out.push({ source: 'own', text: own });
+  if (rc) out.push({ source: 'rule', text: rc });
   if (p.followUp !== undefined) out.push({ source: 'followUp', text: p.followUp.trim(), ...(p.followUpDue ? { due: p.followUpDue } : {}) });
   return out;
 }

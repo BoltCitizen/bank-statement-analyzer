@@ -68,6 +68,11 @@ const UPGRADES: Record<number, (e: LogEntry, ctx: UpgradeContext) => LogEntry> =
         return e;
     }
   },
+  /**
+   * 4 → 5 (2026-12-17): the Kommentar is the transaction's own and stays when the manual category goes. Before, a line
+   * without a category took it away: it now says so with comment "".
+   */
+  4: (e) => (e.type === 'categorize' && e.category === null && e.comment === undefined ? { ...e, comment: '' } : e),
 };
 
 /** The line's format: its "v", or 1 for lines written before the field existed. */

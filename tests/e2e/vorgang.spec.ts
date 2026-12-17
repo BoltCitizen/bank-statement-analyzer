@@ -97,7 +97,7 @@ test('a Vorgang is closed with the switch "Abgeschlossen": hidden in Auswertung,
   await expect(urlaub.getByTestId('stat-value')).toHaveText(before!);
   await expect(urlaub.getByRole('button', { name: /^(Auf|Zu)klappen: Urlaub$/ })).toHaveCount(0);
   const log = (await storeFiles(page))['log/handy.jsonl']!.trim().split('\n').map((l) => JSON.parse(l));
-  expect(log.at(-1)).toMatchObject({ type: 'categoryVorgang', category: TRIP, state: 'closed', v: 4 });
+  expect(log.at(-1)).toMatchObject({ type: 'categoryVorgang', category: TRIP, state: 'closed', v: 5 });
 
   // "Vorgänge: Alle" puts it back into the tree, marked; its screen opens it again.
   await page.getByTestId('stats-vorgaenge').selectOption('all');

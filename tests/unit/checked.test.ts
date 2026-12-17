@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { LOG_FORMAT } from '../../src/lib/log/types';
 import { DataFolder } from '../../src/lib/folder';
 import { MemoryStore } from '../../src/lib/store/memory';
 import { barTurnsOn, changesCategories, checkLines, checkStateOf, movedChecks, type CheckState } from '../../src/lib/checked';
@@ -81,8 +82,8 @@ describe('"Geprüft" (Vincent, 2026-12-08)', () => {
     await f.record([{ type: 'check', tx: 'k1f3a9', checked: false }]);
     const lines = ((await store.read('log/handy.jsonl')) ?? '').trim().split('\n').slice(1).map((l) => JSON.parse(l));
     expect(lines.map(({ type, tx, checked, category, v }) => ({ type, tx, checked, category, v }))).toEqual([
-      { type: 'check', tx: 'k1f3a9', checked: true, category: 'Ausgaben › Lebensmittel', v: 4 },
-      { type: 'check', tx: 'k1f3a9', checked: false, category: undefined, v: 4 },
+      { type: 'check', tx: 'k1f3a9', checked: true, category: 'Ausgaben › Lebensmittel', v: LOG_FORMAT },
+      { type: 'check', tx: 'k1f3a9', checked: false, category: undefined, v: LOG_FORMAT },
     ]);
   });
 
