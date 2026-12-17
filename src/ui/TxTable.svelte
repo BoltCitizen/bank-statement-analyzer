@@ -176,6 +176,17 @@
   let pointer = '';
   const click = (e: MouseEvent, id: string) => (pointer === 'mouse' ? pick(id, modsOf(e)) : tap(id));
   const dblclick = (id: string) => selectable && pointer === 'mouse' && onopen(id);
+  // A cell's menu (Vincent, 2026-12-17: right-click, a context menu as on the desktop); the Geprüft circle is its column.
+  function cellMenu(e: MouseEvent, id: string) {
+    const kind = (e as PointerEvent).pointerType || pointer;
+    e.preventDefault();
+    if (kind && kind !== 'mouse') return;
+    const el = e.target instanceof Element ? e.target : null;
+    const key = (el?.closest('[data-testid="check"]') ? 'checked' : el?.closest<HTMLElement>('[data-col]')?.dataset.col) as ColumnKey | undefined;
+    if (!key) return;
+    app.activeList = { list, rows: all };
+    app.openFieldMenu({ x: e.clientX, y: e.clientY, key, tx: id, list: { list, rows: all } });
+  }
 
   // Keys (Vincent, 2026-12-07; like a file explorer since 2026-12-13): ↑/↓, Home and End go to a row and select only it,
   // with Shift the range from the anchor, with Ctrl they only move; Space selects the row, Ctrl+Space takes it in or out;
@@ -660,7 +671,8 @@
           {@const cat = app.categories.get(t.id)}
           {@const eff = app.effective.get(t.id)}
           {@const check = checkAt >= 0 ? app.checkState(t.id) : null}
-          <li data-testid={testid} class="row" style:grid-template-columns={grid.template}>
+          <!-- Right-click on a cell (mouse only; a finger's long press marks a range): its menu "Filtern nach …" (Vincent, 2026-12-17). -->
+          <li data-testid={testid} class="row" style:grid-template-columns={grid.template} onpointerdown={() => (app.activeList = { list, rows: all })} oncontextmenu={(e) => cellMenu(e, t.id)}>
             <button
               class="tx grid"
               style:grid-template-columns={grid.template}

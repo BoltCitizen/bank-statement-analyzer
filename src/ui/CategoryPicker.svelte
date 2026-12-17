@@ -2,8 +2,9 @@
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
   import { formatCents, formatDate } from '../lib/format';
-  import { COLUMN } from '../lib/table';
-  import type { ColumnKey } from '../lib/table';
+  import { COLUMN, MAIN_LIST } from '../lib/table';
+  import type { ColumnKey, NoteSource } from '../lib/table';
+  import { longpress } from '../lib/longpress';
   import CondText from './CondText.svelte';
   import CategoryName from './CategoryName.svelte';
   let { app }: { app: App } = $props();
@@ -25,6 +26,10 @@
     warn?: boolean;
     /** A category: its value shown with its Vorgang marked (CategoryName). */
     category?: string;
+    /** The list column its menu filters ("Filtern nach …", Vincent 2026-12-17); none: no menu. */
+    key?: ColumnKey;
+    /** Kommentar and Nachverfolgen: which notes of the column "Kommentar". */
+    sources?: NoteSource[];
   }
 
   // One plain list, field name left and value right, no exceptions; empty fields are left out (Vincent, 2026-12-07).
@@ -37,21 +42,21 @@
     for (const key of BANK) {
       const c = COLUMN.get(key)!;
       const v = c.get(tx, app.rowContext);
-      if (key === 'amount') out.push({ label: c.label, value: `${tx.pending ? '≈ ' : ''}${formatCents(tx.amountCents)}`, num: true, income: tx.amountCents > 0 });
-      else if (c.kind === 'date') out.push({ label: c.label, value: v ? formatDate(String(v)) : '', num: true });
+      if (key === 'amount') out.push({ label: c.label, value: `${tx.pending ? '≈ ' : ''}${formatCents(tx.amountCents)}`, num: true, income: tx.amountCents > 0, key });
+      else if (c.kind === 'date') out.push({ label: c.label, value: v ? formatDate(String(v)) : '', num: true, key });
       // "Virtuell" (Vincent, 2026-12-11): "ja" for a hand-entered one, left out for a statement booking, like "Geprüft".
-      else if (key === 'source') out.push({ label: c.label, value: tx.virtual ? 'ja' : '', testid: 'virtual' });
-      else out.push({ label: c.label, value: String(v ?? ''), num: key === 'iban' });
+      else if (key === 'source') out.push({ label: c.label, value: tx.virtual ? 'ja' : '', testid: 'virtual', key });
+      else out.push({ label: c.label, value: String(v ?? ''), num: key === 'iban', key });
     }
-    out.push({ label: 'Kategorie', value: eff ? `${eff.category}${eff.rule ? '' : ' (manuell)'}` : 'ohne', category: eff?.category, testid: 'tx-category' });
-    if (eff?.rule) out.push({ label: 'Regel', value: ruleOf?.comment || (ruleOf ? '' : eff.rule), when: ruleOf && !ruleOf.comment ? ruleOf.when : undefined });
+    out.push({ label: 'Kategorie', value: eff ? `${eff.category}${eff.rule ? '' : ' (manuell)'}` : 'ohne', category: eff?.category, testid: 'tx-category', key: 'category' });
+    if (eff?.rule) out.push({ label: 'Regel', value: ruleOf?.comment || (ruleOf ? '' : eff.rule), when: ruleOf && !ruleOf.comment ? ruleOf.when : undefined, key: 'rule' });
     const comment = [tx.virtual ? st?.virtual.get(tx.id)?.comment?.trim() : '', eff && !eff.rule ? st?.comments.get(tx.id)?.trim() : ruleOf?.note?.trim()].filter(Boolean).join('\n');
-    out.push({ label: 'Kommentar', value: comment });
+    out.push({ label: 'Kommentar', value: comment, key: 'comment', sources: ['own', 'rule'] });
     const fu = app.followUps.get(tx.id);
     const due = app.followUpDue.get(tx.id);
-    if (fu !== undefined) out.push({ label: 'Nachverfolgen', value: `${due ? `${formatDate(due)} · ` : ''}${fu}`, testid: 'followup' });
+    if (fu !== undefined) out.push({ label: 'Nachverfolgen', value: `${due ? `${formatDate(due)} · ` : ''}${fu}`, testid: 'followup', key: 'comment', sources: ['followUp'] });
     // "Geprüft" (Vincent, 2026-12-08): left out when not checked.
-    if (app.checkState(tx.id) === 'yes') out.push({ label: 'Geprüft', value: 'ja', testid: 'checked' });
+    if (app.checkState(tx.id) === 'yes') out.push({ label: 'Geprüft', value: 'ja', testid: 'checked', key: 'checked' });
     if (cur?.conflict)
       out.push({
         label: 'Konflikt',
@@ -60,6 +65,20 @@
       });
     return out.filter((f) => f.value || f.when);
   });
+
+  // A long press on a field (Vincent, 2026-12-17; a right-click with the mouse) opens its menu "Filtern nach …" for the
+  // list the details came from; the menu opens where the finger was.
+  let at = { x: 0, y: 0 };
+  const down = (e: PointerEvent) => (at = { x: e.clientX, y: e.clientY });
+  function menu(f: Field, x = at.x, y = at.y) {
+    if (!f.key || !tx) return;
+    const list = app.activeList ?? { list: MAIN_LIST, rows: app.transactions };
+    app.openFieldMenu({ x, y, key: f.key, tx: tx.id, list, sources: f.sources, fromDetails: true });
+  }
+  function rightClick(e: MouseEvent, f: Field) {
+    e.preventDefault();
+    if (((e as PointerEvent).pointerType || 'mouse') === 'mouse') menu(f, e.clientX, e.clientY);
+  }
 
   function deviceName(entryId: string) {
     const dev = entryId.slice(0, entryId.lastIndexOf(':'));
@@ -77,8 +96,8 @@
       <section class="box">
         <dl class="fields" data-testid="tx-fields">
           {#each fields as f (f.label)}
-            <dt>{f.label}</dt>
-            <dd class:num={f.num} class:income={f.income} class:warn={f.warn} data-testid={f.testid}>{#if f.when}<CondText when={f.when} />{:else if f.category}<CategoryName {app} path={f.category} />{f.value.slice(f.category.length)}{:else}{f.value}{/if}</dd>
+            <dt use:longpress={() => menu(f)} onpointerdown={down} oncontextmenu={(e) => rightClick(e, f)}>{f.label}</dt>
+            <dd use:longpress={() => menu(f)} onpointerdown={down} oncontextmenu={(e) => rightClick(e, f)} class:num={f.num} class:income={f.income} class:warn={f.warn} data-testid={f.testid}>{#if f.when}<CondText when={f.when} />{:else if f.category}<CategoryName {app} path={f.category} />{f.value.slice(f.category.length)}{:else}{f.value}{/if}</dd>
           {/each}
         </dl>
       </section>
@@ -133,6 +152,15 @@
   }
   .warn {
     color: var(--md-error);
+  }
+  /* A long press opens the field's menu, so the finger selects no text there (the mouse still can). */
+  @media (pointer: coarse) {
+    .fields dt,
+    .fields dd {
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
   }
   @media (min-width: 600px) and (min-height: 480px) {
     .layer {
