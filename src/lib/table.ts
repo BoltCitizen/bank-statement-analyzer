@@ -380,6 +380,27 @@ export function emptyFilter(kind: Kind): Filter {
   return { kind, values: [], none: false };
 }
 
+/**
+ * The filter of a column filled in from one transaction's value (Vincent, 2026-12-17: "Filtern nach …" from a cell or a
+ * field of the details): text the whole value, Betrag and Datum exactly that value as Ab and Bis, a choice that value
+ * (an empty one "Ohne"), Kommentar its notes ticked (none: "ohne" for every source). `sources`: only these notes (the details' "Kommentar" and
+ * "Nachverfolgen" are one column). Null where there is nothing to filter by (an empty text, amount or date).
+ */
+export function fieldFilter(def: ColumnDef, t: Transaction, ctx: RowContext, sources?: NoteSource[]): Filter | null {
+  if (def.key === 'comment') {
+    const parts = ctx.notes(t).filter((n) => !sources?.length || sources.includes(n.source));
+    const values = [...new Set(parts.map((n) => n.text).filter(Boolean))];
+    if (!parts.length) return sources?.length ? null : { kind: 'text', text: '', without: [...NOTE_SOURCES] };
+    return { kind: 'text', text: '', ...(sources?.length ? { sources: [...sources] } : {}), ...(values.length ? { values } : {}) };
+  }
+  const v = def.get(t, ctx);
+  if (def.kind === 'amount') return typeof v === 'number' ? { kind: 'amount', abs: false, min: v, max: v } : null;
+  const s = String(v ?? '').trim();
+  if (def.kind === 'date') return s ? { kind: 'date', from: s, to: s } : null;
+  if (def.kind === 'choice') return s ? { kind: 'choice', values: [s], none: false } : { kind: 'choice', values: [], none: true };
+  return s ? { kind: 'text', text: s } : null;
+}
+
 export function isActive(f: Filter | undefined): f is Filter {
   if (!f) return false;
   if (f.kind === 'text') return f.text.trim() !== '' || !!f.sources?.length || !!f.without?.length || !!f.values?.length;

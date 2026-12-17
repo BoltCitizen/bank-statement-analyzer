@@ -28,7 +28,7 @@ import { evaluate } from './rules/evaluate';
 import type { Node } from './rules/ast';
 import { DEFAULT_GROUP_SETTINGS, suggestCondition, type GroupColumn, type GroupMode, type GroupSettings } from './group';
 import { CpiFormatError, mergeCpi, parseCpiCsv, type Cpi } from './cpi';
-import { DEFAULT_VIEW, MAIN_LIST, MANUAL, noteParts, noteText, normalizeView, setFilter, type NotePart, type ColumnKey, type Filter, type RowContext, type TableList, type TableView } from './table';
+import { COLUMN, DEFAULT_VIEW, MAIN_LIST, MANUAL, fieldFilter, noteParts, noteText, normalizeView, setFilter, type NotePart, type NoteSource, type ColumnKey, type Filter, type RowContext, type TableList, type TableView } from './table';
 
 /** The field "Bearbeiten" opens with the focus in: the bar's action that opened it, or the virtual one's own fields. */
 export type EditFocus = 'category' | 'comment' | 'followUp' | 'virtual';
@@ -274,6 +274,15 @@ export class App {
    * 2026-12-11), its sorting above its filter.
    */
   filtering = $state.raw<(TableList & { key: ColumnKey; sort?: boolean }) | null>(null);
+  /**
+   * The list the user last worked in (a row pressed or opened, TxTable): where "Filtern nach …" from the details filters.
+   */
+  activeList: TableList | null = null;
+  /**
+   * The menu of a cell or a details field (Vincent, 2026-12-17: right-click on the PC, a long press on a details field):
+   * "Filtern nach …" opens that column's filter in that list, filled in from the field (fieldFilter).
+   */
+  fieldMenu = $state.raw<{ x: number; y: number; key: ColumnKey; tx: string; list: TableList; sources?: NoteSource[]; fromDetails?: boolean } | null>(null);
   /** The phone's screen "Aktive Filter" of this list (Vincent, 2026-12-16), opened by "Filter · N" in its head row. */
   filtersOpen = $state.raw<TableList | null>(null);
   /** Auswertung: the category whose bookings are shown on their own screen (its row key, see Stats.svelte). */
@@ -916,6 +925,29 @@ export class App {
   setListFilter(list: string, key: ColumnKey, f: Filter | null): void {
     if (list === MAIN_LIST) return this.setTableView(setFilter(this.tableView, key, f));
     this.listFilters = { ...this.listFilters, [list]: setFilter({ ...this.tableView, filters: this.filtersOf(list) }, key, f).filters };
+  }
+
+  /**
+   * "Filtern nach …" (Vincent, 2026-12-17): replaces the column's filter in that list with the field's value and opens the
+   * filter, which applies at once like every filter; from the details they close, so the list shows behind it.
+   */
+  /** Opens the menu of a field, unless it is empty and there is nothing to filter by (an empty text, amount or date). */
+  openFieldMenu(m: NonNullable<App['fieldMenu']>): void {
+    const t = this.transactions.find((x) => x.id === m.tx);
+    const def = COLUMN.get(m.key);
+    this.fieldMenu = t && def && fieldFilter(def, t, this.rowContext, m.sources) ? m : null;
+  }
+
+  filterFrom(m: NonNullable<App['fieldMenu']>): void {
+    const t = this.transactions.find((x) => x.id === m.tx);
+    const def = COLUMN.get(m.key);
+    this.fieldMenu = null;
+    if (!t || !def) return;
+    const f = fieldFilter(def, t, this.rowContext, m.sources);
+    if (!f) return;
+    this.setListFilter(m.list.list, m.key, f);
+    if (m.fromDetails) this.picking = null;
+    this.filtering = { list: m.list.list, rows: m.list.rows, key: m.key };
   }
 
   /** Removes every filter of a list. */

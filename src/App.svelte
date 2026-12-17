@@ -19,6 +19,7 @@
   import CategoryMerge from './ui/CategoryMerge.svelte';
   import TableSettings from './ui/TableSettings.svelte';
   import ColumnFilter from './ui/ColumnFilter.svelte';
+  import FieldMenu from './ui/FieldMenu.svelte';
   import ActiveFilters from './ui/ActiveFilters.svelte';
   import SelectionList from './ui/SelectionList.svelte';
   import Cleanup from './ui/Cleanup.svelte';
@@ -38,13 +39,14 @@
 
   // Every full-screen layer; sub-screens (Umsatz details, Kategorie for a form, a column's filter) sit above the one they came from.
   const isOpen = () =>
-    !!app.pendingImport || !!app.picking || !!app.editing || !!app.pickCategory || app.editingChip || !!app.pendingMigration || app.editingRule !== null || !!app.listing || app.cleaning || !!app.ruleTxOpen || !!app.selection || !!app.tableOpen || !!app.filtersOpen || !!app.filtering || !!app.statOpen || !!app.renamingCategory || !!app.movingCategory || !!app.mergingCategory || !!app.confirmingClose || app.periodOpen || !!app.sorting || !!datePick.req || !!info.req;
+    !!app.fieldMenu || !!app.pendingImport || !!app.picking || !!app.editing || !!app.pickCategory || app.editingChip || !!app.pendingMigration || app.editingRule !== null || !!app.listing || app.cleaning || !!app.ruleTxOpen || !!app.selection || !!app.tableOpen || !!app.filtersOpen || !!app.filtering || !!app.statOpen || !!app.renamingCategory || !!app.movingCategory || !!app.mergingCategory || !!app.confirmingClose || app.periodOpen || !!app.sorting || !!datePick.req || !!info.req;
 
   $effect(() => {
     // The back gesture closes the topmost layer instead of leaving the app.
     const onPop = () => {
       if (closingLayer) return void (closingLayer = false); // our own history.back() after a layer closed
-      if (info.req) info.req = null; // an explanation or the calendar lies above every other layer
+      if (app.fieldMenu) app.fieldMenu = null; // a cell's menu lies above everything
+      else if (info.req) info.req = null; // an explanation or the calendar lies above every other layer
       else if (datePick.req) datePick.req = null;
       else if (app.confirmingClose) app.confirmingClose = null; // the question before closing a Vorgang changes nothing
       else if (app.picking) app.picking = null;
@@ -304,6 +306,9 @@
   {/if}
   {#if info.req}
     <InfoLayer req={info.req} />
+  {/if}
+  {#if app.fieldMenu}
+    {#key app.fieldMenu}<FieldMenu {app} />{/key}
   {/if}
 {:else}
   <Setup {app} />

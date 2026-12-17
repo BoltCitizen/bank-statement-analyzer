@@ -69,7 +69,7 @@ describe('consistency', () => {
 
   it('one icon, one meaning: the funnel filters columns, "rule" is the rules, "label" Manuell, "list" the Umsätze view', () => {
     const users = (icon: string) => files.filter((f) => new RegExp(`(name="|icon: ')${icon}['"]`).test(f.src)).map((f) => f.name).sort();
-    expect(users('filter')).toEqual(['TableSettings.svelte', 'TxTable.svelte']);
+    expect(users('filter')).toEqual(['FieldMenu.svelte', 'TableSettings.svelte', 'TxTable.svelte']); // "Filtern nach …" opens the column filter (2026-12-17)
     expect(users('rule')).toEqual(['Nav.svelte', 'SelectionBar.svelte']);
     expect(users('label')).toEqual(['SelectionBar.svelte', 'TxTable.svelte']); // "Manuell" in the column Regel (2026-12-08)
     expect(users('list')).toEqual(['Nav.svelte', 'RuleTable.svelte']); // a rule's Umsätze (2026-12-09)

@@ -57,6 +57,8 @@ export const KEY = {
   cleanup: 'I',
   /** Namen vorschlagen: in Regeln for the selected rules, in the rule editor for its Name (Vincent, 2026-12-08). */
   suggestName: 'O',
+  /** Filtern nach …: the menu of a cell or a details field (Vincent, 2026-12-17). */
+  filterFrom: 'F',
   save: 'S',
   /** Fertig: closes "Bedingung ändern". */
   finish: 'T',
