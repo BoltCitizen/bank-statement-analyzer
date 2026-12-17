@@ -110,7 +110,7 @@ test('Kommentar and Nachverfolgen go with the category, as one step', async ({ p
   await longPress(page, rows.nth(1).getByRole('button'));
   await mark(rows.nth(2).getByRole('button'));
   await bar(page).getByRole('button', { name: 'Manuell' }).click();
-  const dialog = page.getByRole('dialog', { name: /Manuell · 2/ });
+  const dialog = page.getByRole('dialog', { name: /Bearbeiten · 2/ });
   await picker(page).getByLabel('Suche').fill('#Wohnen');
   await picker(page).getByLabel('Suche').press('Enter');
   // Kategorie, Kommentar, Nachverfolgen: the same order as in the rule editor (Vincent, 2026-12-07).
@@ -177,21 +177,17 @@ test('a manual Kommentar can be emptied, "Verschiedene" keep their own, and Lös
   await expect(dialog).toBeHidden();
   await expect(rows.nth(1)).toContainText('Miete');
   await expect(rows.nth(1)).not.toContainText('Kaution');
-  // Löschen takes the Kommentar with the category: set again by hand, the old one doesn't come back.
+  // Löschen keeps the Kommentar since 2026-12-17 (Vincent: it is the transaction's own, for every transaction).
   await manuell(2);
   await dialog.getByRole('button', { name: 'Löschen', exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(rows.nth(2)).not.toContainText('Nebenkosten');
-  await manuell(2);
-  await expect(field).toHaveValue('');
-  await expect(field).toHaveAttribute('placeholder', 'optional');
-  await wohnen('');
-  await expect(rows.nth(2)).toContainText('Wohnen');
-  await expect(rows.nth(2)).not.toContainText('Nebenkosten');
-  // "Rückgängig" goes back step by step: the category set again, then Löschen, which brings the Kommentar back.
-  await page.getByRole('button', { name: 'Rückgängig' }).click();
-  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(rows.nth(2)).not.toContainText('Wohnen');
   await expect(rows.nth(2)).toContainText('Nebenkosten');
+  await manuell(2);
+  await expect(field).toHaveValue('Nebenkosten');
+  await page.keyboard.press('Escape'); // "Kategorie wählen"
+  await page.keyboard.press('Escape'); // "Bearbeiten"
+  await expect(dialog).toBeHidden();
 });
 
 // Vincent, 2026-12-09: "Man guckt sich Transaktionen mit Follow-up an, … weiß dann, wie man sie einkategorisiert. Mit
@@ -201,8 +197,8 @@ async function followUpOn(page: Page, note: string, ...n: number[]) {
   await longPress(page, rows.nth(n[0]!).getByRole('button'));
   for (const i of n.slice(1)) await mark(rows.nth(i).getByRole('button'));
   await (await barAction(page, 'Nachverfolgen')).click();
-  const form = page.getByRole('dialog', { name: /^Nachverfolgen · / });
-  await form.getByLabel('Notiz', { exact: true }).fill(note);
+  const form = page.getByRole('dialog', { name: /^Bearbeiten · / });
+  await form.getByLabel('Nachverfolgen', { exact: true }).fill(note);
   await form.getByRole('button', { name: 'Speichern' }).click();
   await expect(form).toBeHidden();
 }
@@ -288,8 +284,8 @@ test('Nachverfolgen in Manuell shows theirs; emptied, it closes theirs; "Verschi
   await longPress(page, rows.nth(1).getByRole('button'));
   await mark(rows.nth(2).getByRole('button'));
   await (await barAction(page, 'Nachverfolgen')).click();
-  const form = page.getByRole('dialog', { name: /^Nachverfolgen · / });
-  await expect(form.getByLabel('Notiz', { exact: true })).toHaveAttribute('placeholder', 'Verschiedene');
+  const form = page.getByRole('dialog', { name: /^Bearbeiten · / });
+  await expect(form.getByLabel('Nachverfolgen', { exact: true })).toHaveAttribute('placeholder', 'Verschiedene');
 });
 
 test('a new rule from transactions with Nachverfolgen: "Nachverfolgen der Ausgewählten", emptied it goes with the rule', async ({ page }) => {
@@ -366,15 +362,13 @@ test('a typo never creates a category: "Meintest du …?" comes first; "Ohne" cl
   await expect(karte).toHaveCount(1);
   await expect(pick.getByTestId('meintest-du')).toHaveCount(0);
   await karte.click();
-  await dialog.getByRole('button', { name: 'Speichern' }).click();
-  await expect(dialog).toBeHidden();
-  await expect(row).toContainText('Karte');
-  await longPress(page, row.getByRole('button'));
-  await bar(page).getByRole('button', { name: 'Manuell' }).click();
+  // The same category again changes nothing: Speichern stays off.
+  await expect(dialog.getByRole('button', { name: 'Speichern' })).toBeDisabled();
   await dialog.getByTestId('category-field').click();
   await pick.getByLabel('Suche').fill('Kaarte');
   await pick.getByLabel('Suche').press('Enter'); // Enter takes the near miss, it never creates "Kaarte"
-  await dialog.getByRole('button', { name: 'Speichern' }).click();
+  await expect(dialog.getByTestId('category-value')).toHaveText('Karte');
+  await dialog.getByRole('button', { name: 'Schließen' }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId('tx').filter({ hasText: 'Kaarte' })).toHaveCount(0);
   await expect(row).toContainText('Karte');

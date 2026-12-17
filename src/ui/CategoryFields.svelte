@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { App } from '../lib/app.svelte';
+  import type { App, SearchState } from '../lib/app.svelte';
+  import { KEY } from '../lib/shortcuts';
   import CategoryField from './CategoryField.svelte';
   import NoteField from './NoteField.svelte';
   import type { Snippet } from 'svelte';
@@ -24,8 +25,17 @@
     autoOpen = false,
     backToPicker = false,
     followUpHint = '',
+    keep = '',
+    level,
+    focus,
     children,
   }: {
+    /** Grey in the empty Kategorie field: what applies now ("Bearbeiten"). */
+    keep?: string;
+    /** Where "Kategorie wählen" opens while nothing is chosen (a new virtual one from a level). */
+    level?: SearchState;
+    /** The field with the focus when it opens ("Bearbeiten": the bar's action that opened it). */
+    focus?: string;
     app: App;
     /** undefined: not chosen yet; null: "Ohne". */
     category?: string | null;
@@ -56,8 +66,8 @@
 </script>
 
 <section class="box" aria-label="Kategorie">
-  <CategoryField {app} bind:category bind:newVorgang {allowNone} {archived} {autoOpen} {backToPicker} />
-  <NoteField label="Kommentar" bind:value={comment} bind:mixed={commentMixed} />
-  <NoteField label="Nachverfolgen" bind:value={followUp} bind:mixed={followUpMixed} hint={followUpHint} hintTestid="followup-hint" />
+  <CategoryField {app} bind:category bind:newVorgang {allowNone} {archived} {autoOpen} {backToPicker} {keep} {level} focus={focus === 'category' && !autoOpen} />
+  <NoteField label="Kommentar" bind:value={comment} bind:mixed={commentMixed} focus={focus === 'comment'} key={KEY.comment} />
+  <NoteField label="Nachverfolgen" bind:value={followUp} bind:mixed={followUpMixed} hint={followUpHint} hintTestid="followup-hint" focus={focus === 'followUp'} key={KEY.followUp} />
   {@render children?.()}
 </section>

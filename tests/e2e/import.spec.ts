@@ -70,8 +70,8 @@ test('a rule\'s Nachverfolgen comes with the import for each transaction it newl
   // Closed (trash, Speichern), then a later statement with the same booking: the note does not come back.
   await longPress(page, rows.filter({ hasText: 'Kiosk Nord' }).getByRole('button'));
   await (await barAction(page, 'Nachverfolgen')).click();
-  const form = page.getByRole('dialog', { name: /Nachverfolgen · 1/ });
-  await form.getByRole('button', { name: 'Notiz löschen' }).click();
+  const form = page.getByRole('dialog', { name: /Bearbeiten · 1/ });
+  await form.getByRole('button', { name: 'Nachverfolgen löschen' }).click();
   await form.getByRole('button', { name: 'Speichern' }).click();
   await expect(rows.filter({ has: page.getByRole('img', { name: 'Nachverfolgen' }) })).toHaveCount(0);
   await page.getByTestId('csv-input').setInputFiles(file('b.csv', HEAD + line('01.03.26', 'Kiosk Nord', 'a', '-5', 'DE1') + line('02.03.26', 'Bäcker', 'b', '-3', 'DE2') + line('03.03.26', 'Kiosk Süd', 'c', '-4', 'DE3')));

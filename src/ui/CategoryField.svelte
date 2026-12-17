@@ -20,7 +20,13 @@
     autoOpen = false,
     backToPicker = false,
     level,
+    focus = false,
+    keep = '',
   }: {
+    /** Takes the keyboard when it opens (Vincent, 2026-12-17: "der Cursor ist gleich im Kategorienfeld"). */
+    focus?: boolean;
+    /** Grey in the empty field: what applies while nothing is chosen ("Bearbeiten": the category now, and from where). */
+    keep?: string;
     app: App;
     /** undefined: not chosen yet; null: "Ohne". */
     category?: string | null;
@@ -40,8 +46,27 @@
   // Where "Kategorie wählen" was left when a category was chosen: the back gesture returns there once.
   let left: SearchState | null = null;
   // "Neuer Vorgang" is offered in every form.
-  const choose = (resume?: SearchState) =>
-    (app.pickCategory = {
+  let el = $state<HTMLButtonElement>();
+  // Typing on the field starts the search with what was typed (Vincent, 2026-12-17: "ich könnte gleich tippen").
+  function onkeydown(e: KeyboardEvent) {
+    if (e.key.length !== 1 || e.key === ' ' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    e.preventDefault();
+    e.stopPropagation();
+    choose({ node: category === undefined && level ? level.node : [], text: e.key });
+  }
+  // Left without choosing, "Kategorie wählen" gives the keyboard back to the field (Vincent, 2026-12-17: Tab goes on
+  // from it to Kommentar). After a choice the focus stays off the fields, so plain Enter saves (2026-12-16).
+  let picking = false;
+  $effect(() => {
+    if (app.pickCategory || !picking) return;
+    picking = false;
+    if (!chose) el?.focus();
+  });
+  let chose = false;
+  const choose = (resume?: SearchState) => {
+    picking = true;
+    chose = false;
+    return (app.pickCategory = {
       current: category,
       allowNone,
       archived,
@@ -51,9 +76,12 @@
         category = c;
         newVorgang = !!v;
         left = state ?? null;
+        chose = true;
       },
     });
+  };
   onMount(() => {
+    if (focus) el?.focus();
     if (autoOpen) choose();
     if (!backToPicker) return;
     // Vincent, 2026-12-10: back from "Manuell" left it for the screen below instead of going back to the choice.
@@ -68,9 +96,9 @@
   });
 </script>
 
-<button class="pick" aria-keyshortcuts={KEY.category} data-testid="category-field" onclick={() => choose()}>
+<button class="pick" bind:this={el} aria-keyshortcuts={KEY.category} data-testid="category-field" onclick={() => choose()} {onkeydown}>
   <span class="label"><Mn text="Kategorie" k={KEY.category} /></span>
-  <span class="value" class:none={category === undefined} data-testid="category-value"><span>{#if category === undefined}Kategorie wählen{:else if category === null}Ohne{:else}<CategoryName {app} path={category} newVorgang={newVorgang} />{/if}</span><Icon name="right" /></span>
+  <span class="value" class:none={category === undefined} data-testid="category-value"><span>{#if category === undefined}{keep || 'Kategorie wählen'}{:else if category === null}Ohne{:else}<CategoryName {app} path={category} newVorgang={newVorgang} />{/if}</span><Icon name="right" /></span>
 </button>
 
 <style>

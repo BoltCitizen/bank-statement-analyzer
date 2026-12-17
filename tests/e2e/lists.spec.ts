@@ -276,8 +276,8 @@ test('Kommentar: a symbol per source; its filter narrows by source and ticked no
   const follow = async (i: number, text: string) => {
     await rows.nth(i).getByRole('button').click();
     await (await barAction(page, 'Nachverfolgen')).click();
-    const form = page.getByRole('dialog', { name: /Nachverfolgen · 1/ });
-    await form.getByLabel('Notiz', { exact: true }).fill(text);
+    const form = page.getByRole('dialog', { name: /Bearbeiten · 1/ });
+    await form.getByLabel('Nachverfolgen', { exact: true }).fill(text);
     await form.getByRole('button', { name: 'Speichern' }).click();
     await expect(form).toBeHidden();
   };
@@ -289,13 +289,13 @@ test('Kommentar: a symbol per source; its filter narrows by source and ticked no
   await (await barAction(page, 'Manuell')).click();
   await page.getByRole('dialog', { name: 'Kategorie wählen' }).getByLabel('Suche').fill('#Wohnen');
   await page.getByRole('dialog', { name: 'Kategorie wählen' }).getByLabel('Suche').press('Enter');
-  const manual = page.getByRole('dialog', { name: /^Manuell · / });
+  const manual = page.getByRole('dialog', { name: /^Bearbeiten · / });
   await manual.getByLabel('Kommentar', { exact: true }).fill('Vertrag');
   await manual.getByRole('button', { name: 'Speichern' }).click();
   await expect(manual).toBeHidden();
   const note = rows.nth(4).locator('[data-col="comment"]');
   await expect(note).toHaveText('Vertrag');
-  await expect(note.getByRole('img', { name: 'Manuell' })).toHaveCount(1);
+  await expect(note.getByRole('img', { name: 'Kommentar' })).toHaveCount(1); // the transaction's own (Vincent, 2026-12-17)
   await expect(rows.nth(1).locator('[data-col="comment"]').getByRole('img', { name: 'Nachverfolgen' })).toHaveCount(1);
   if (info.project.name === 'laptop') await expect(rows.nth(4).locator('[data-col="rule"]')).toHaveText('Manuell'); // symbol and word
 

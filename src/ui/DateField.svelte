@@ -18,7 +18,10 @@
     max,
     first,
     last,
+    placeholder = 'TT.MM.JJJJ',
   }: {
+    /** Grey in the empty field ("Verschiedene" when several differ). */
+    placeholder?: string;
     label: string;
     value?: string;
     /** Called with each committed date: while typing once the year has four digits, else when the field is left. */
@@ -90,7 +93,7 @@
       bind:value={text}
       inputmode="decimal"
       autocomplete="off"
-      placeholder="TT.MM.JJJJ"
+      {placeholder}
       aria-invalid={bad}
       aria-describedby={bad ? `${uid}-error` : undefined}
       onfocus={() => (editing = true)}
