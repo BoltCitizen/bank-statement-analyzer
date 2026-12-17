@@ -65,16 +65,25 @@
   const isTicked = (text: string) => f.kind === 'text' && !!f.values?.some((v) => low(v) === low(text));
   const noteList = $derived.by(() => {
     if (!isNote || f.kind !== 'text') return [];
-    const all = noteValues(rows, app.rowContext, f.sources ?? []);
+    const all = noteValues(rows, app.rowContext, f.sources?.length ? f.sources : NOTE_SOURCES.filter((x) => !f.without?.includes(x)));
     const words = low(f.text).split(/\s+/).filter(Boolean);
     const shown = all.filter((n) => isTicked(n.text) || words.every((w) => low(n.text).includes(w)));
     const gone = (f.values ?? []).filter((v) => !all.some((n) => low(n.text) === low(v))).map((text) => ({ text, n: 0 }));
     return [...gone, ...shown];
   });
+  // Each source has three states (Vincent, 2026-12-17): egal, mit, ohne; a tap goes on to the next.
+  type SourceState = 'any' | 'with' | 'without';
+  const sourceState = (src: NoteSource): SourceState => (f.kind !== 'text' ? 'any' : f.sources?.includes(src) ? 'with' : f.without?.includes(src) ? 'without' : 'any');
+  const SOURCE_NEXT: Record<SourceState, SourceState> = { any: 'with', with: 'without', without: 'any' };
   function toggleSource(src: NoteSource) {
     if (f.kind !== 'text') return;
-    const cur = f.sources ?? [];
-    f.sources = cur.includes(src) ? cur.filter((x) => x !== src) : NOTE_SOURCES.filter((x) => x === src || cur.includes(x));
+    const next = SOURCE_NEXT[sourceState(src)];
+    const put = (list: NoteSource[] | undefined, on: boolean) => {
+      const out = NOTE_SOURCES.filter((x) => (x === src ? on : !!list?.includes(x)));
+      return out.length ? out : undefined;
+    };
+    f.sources = put(f.sources, next === 'with');
+    f.without = put(f.without, next === 'without');
     apply();
   }
   function toggleNote(text: string) {
@@ -133,13 +142,25 @@
       {#if sort}<h2 id="filter-head">Filter</h2>{/if}
       {#if f.kind === 'text'}
         {#if isNote}
-          <div class="sources" role="group" aria-label="Quelle">
-            {#each NOTE_SOURCES as src (src)}
-              {@const on = !!f.sources?.includes(src)}
-              <button class="chip src" class:selected={on} aria-pressed={on} onclick={() => toggleSource(src)}><Icon name={NOTE_SOURCE[src].icon} />{NOTE_SOURCE[src].label}</button>
-            {/each}
-            <!-- "Ohne" (Vincent, 2026-12-17): rows without a note of the chosen sources (none chosen: without any). -->
-            <button class="chip src no-icon" class:selected={!!f.none} aria-pressed={!!f.none} onclick={() => { if (f.kind === 'text') f.none = !f.none; apply(); }}>Ohne</button>
+          <!-- "Quelle" (Vincent, 2026-12-17): every source egal / mit / ohne; "ohne" stands in the chip's text, not only its
+               colour, and the chip keeps the width of its longest text, so nothing moves. -->
+          <div class="field">
+            <span id="source-head">Quelle</span>
+            <div class="sources" role="group" aria-labelledby="source-head">
+              {#each NOTE_SOURCES as src (src)}
+                {@const st = sourceState(src)}
+                <button
+                  class="chip src"
+                  class:selected={st === 'with'}
+                  class:without={st === 'without'}
+                  aria-label={st === 'without' ? `ohne ${NOTE_SOURCE[src].label}` : NOTE_SOURCE[src].label}
+                  aria-pressed={st === 'any' ? 'false' : 'true'}
+                  data-state={st}
+                  onclick={() => toggleSource(src)}
+                  ><Icon name={NOTE_SOURCE[src].icon} /><span class="stack"><span class:hide={st === 'without'}>{NOTE_SOURCE[src].label}</span><span class:hide={st !== 'without'} aria-hidden="true">ohne {NOTE_SOURCE[src].label}</span></span></button
+                >
+              {/each}
+            </div>
           </div>
         {/if}
         <label class="field">
@@ -316,8 +337,21 @@
     min-height: 32px;
     padding: 0 12px 0 8px;
   }
-  .chip.src.no-icon {
-    padding: 0 12px;
+  /* "ohne": the secondary container, and the word in the chip. */
+  .chip.src.without {
+    background: var(--md-secondary-container);
+    color: var(--md-on-secondary-container);
+    border-color: transparent;
+  }
+  .chip.src .stack {
+    display: grid;
+    text-align: left;
+  }
+  .chip.src .stack > span {
+    grid-area: 1 / 1;
+  }
+  .chip.src .hide {
+    visibility: hidden;
   }
   .chip.src :global(svg) {
     width: 18px;

@@ -22,7 +22,7 @@
     if (f.kind === 'date') return formatDate(f.from ?? '');
     if (f.kind === 'choice') return f.values[0] ?? 'Ohne';
     if (f.values?.length) return f.values.join(', ');
-    return f.none ? 'Ohne' : f.text;
+    return f.without?.length ? 'Ohne' : f.text;
   });
 
   let menuEl = $state<HTMLElement>();

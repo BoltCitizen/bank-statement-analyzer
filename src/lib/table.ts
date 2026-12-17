@@ -35,10 +35,11 @@ export type Kind = 'date' | 'text' | 'amount' | 'choice';
 
 export type Filter =
   /**
-   * Text contains every word. The Kommentar column also narrows by source and by exact notes (Vincent, 2026-12-08), and
-   * `none` ("Ohne", Vincent 2026-12-17) adds the rows without a note of the chosen sources (none chosen: without any).
+   * Text contains every word. The Kommentar column also narrows by source and by exact notes (Vincent, 2026-12-08):
+   * `sources` "mit" (a note of one of them), `without` "ohne" (no note of any of them; Vincent, 2026-12-17: "ohne
+   * Nachverfolgen, aber mit Regel"). Stored for one evening as `none` ("Ohne"), read by `normalizeView`.
    */
-  | { kind: 'text'; text: string; sources?: NoteSource[]; values?: string[]; none?: boolean }
+  | { kind: 'text'; text: string; sources?: NoteSource[]; without?: NoteSource[]; values?: string[] }
   /**
    * `abs`: Ab/Bis compare the amount without its sign ("Absolut"), else with it ("Normal", Vincent 2026-12-16: "Ich will nur
    * Absolut und Normal"); in cents. Written before 2026-12-16 as `sign` ('all' | 'pos' | 'neg') with Ab/Bis absolute:
@@ -236,7 +237,8 @@ export function normalizeView(raw: unknown): TableView {
     else if (def.key === 'source' && ff.kind === 'choice') filters[def.key] = { ...ff, values: [...new Set(ff.values.map((x) => OLD_SOURCE[x] ?? x))] };
     else if (ff.kind === 'amount') filters[def.key] = legacyAmount(ff);
     // Until 2026-12-17 the Kommentar had the sources "Virtuell" and "Manuell"; both are now the transaction's own.
-    else if (def.key === 'comment' && ff.kind === 'text' && ff.sources) filters[def.key] = { ...ff, sources: [...new Set(ff.sources.map((x) => ((x as string) === 'virtual' || (x as string) === 'manual' ? 'own' : x)))] };
+    // On 2026-12-17 for one evening "Ohne" (`none`) meant "without a note of the chosen sources (none chosen: any)".
+    else if (def.key === 'comment' && ff.kind === 'text') filters[def.key] = commentFilter(ff);
     else filters[def.key] = ff;
   }
   const readWidths = (raw: unknown): TableView['widths'] => {
@@ -381,14 +383,14 @@ export function emptyFilter(kind: Kind): Filter {
 /**
  * The filter of a column filled in from one transaction's value (Vincent, 2026-12-17: "Filtern nach …" from a cell or a
  * field of the details): text the whole value, Betrag and Datum exactly that value as Ab and Bis, a choice that value
- * (an empty one "Ohne"), Kommentar its notes ticked. `sources`: only these notes (the details' "Kommentar" and
+ * (an empty one "Ohne"), Kommentar its notes ticked (none: "ohne" for every source). `sources`: only these notes (the details' "Kommentar" and
  * "Nachverfolgen" are one column). Null where there is nothing to filter by (an empty text, amount or date).
  */
 export function fieldFilter(def: ColumnDef, t: Transaction, ctx: RowContext, sources?: NoteSource[]): Filter | null {
   if (def.key === 'comment') {
     const parts = ctx.notes(t).filter((n) => !sources?.length || sources.includes(n.source));
     const values = [...new Set(parts.map((n) => n.text).filter(Boolean))];
-    if (!parts.length) return sources?.length ? null : { kind: 'text', text: '', none: true };
+    if (!parts.length) return sources?.length ? null : { kind: 'text', text: '', without: [...NOTE_SOURCES] };
     return { kind: 'text', text: '', ...(sources?.length ? { sources: [...sources] } : {}), ...(values.length ? { values } : {}) };
   }
   const v = def.get(t, ctx);
@@ -401,7 +403,7 @@ export function fieldFilter(def: ColumnDef, t: Transaction, ctx: RowContext, sou
 
 export function isActive(f: Filter | undefined): f is Filter {
   if (!f) return false;
-  if (f.kind === 'text') return f.text.trim() !== '' || !!f.sources?.length || !!f.values?.length || !!f.none;
+  if (f.kind === 'text') return f.text.trim() !== '' || !!f.sources?.length || !!f.without?.length || !!f.values?.length;
   if (f.kind === 'amount') return f.min !== null || f.max !== null;
   if (f.kind === 'date') return !!f.from || !!f.to;
   return f.values.length > 0 || f.none;
@@ -455,7 +457,7 @@ export function filterLabel(def: ColumnDef, f: Filter): string {
     const vals = f.values ?? [];
     const parts = [
       ...(f.sources ?? []).map((src) => NOTE_SOURCE[src].label),
-      ...(f.none ? ['Ohne'] : []),
+      ...(f.without ?? []).map((src) => `ohne ${NOTE_SOURCE[src].label}`),
       ...(vals.length > 2 ? [...vals.slice(0, 2), `+${vals.length - 2}`] : vals),
       ...(f.text.trim() ? [`„${f.text.trim()}“`] : []),
     ];
@@ -676,21 +678,37 @@ export function noteParts(p: CommentParts): NotePart[] {
   return out;
 }
 
+/** A stored Kommentar filter in today's form (see `normalizeView`). */
+function commentFilter(ff: Extract<Filter, { kind: 'text' }>): Filter {
+  const own = (xs: NoteSource[] | undefined) => [...new Set((xs ?? []).map((x) => ((x as string) === 'virtual' || (x as string) === 'manual' ? 'own' : x)))];
+  const { none, ...rest } = ff as typeof ff & { none?: boolean };
+  let sources = own(rest.sources);
+  let without = own(rest.without);
+  if (none) {
+    without = [...new Set([...without, ...(sources.length ? sources : NOTE_SOURCES)])];
+    sources = [];
+  }
+  const out: Extract<Filter, { kind: 'text' }> = { ...rest };
+  delete out.sources;
+  delete out.without;
+  if (sources.length) out.sources = NOTE_SOURCES.filter((x) => sources.includes(x));
+  if (without.length) out.without = NOTE_SOURCES.filter((x) => without.includes(x));
+  return out;
+}
+
 /** The notes as one text: for sorting, and the words "Enthält" looks for. */
 export const noteText = (parts: NotePart[]): string => parts.map((n) => n.text).filter(Boolean).join('\n');
 
 /**
  * The Kommentar filter (Vincent, 2026-12-08: only the follow-ups noted "Nuts"): the chosen sources (none = all), then the
  * notes ticked (exact, case ignored), then the words of "Enthält", each only among the notes of the chosen sources.
- * "Ohne" (Vincent, 2026-12-17: "ohne Kommentare") adds the rows without a note of the chosen sources, like "Ohne" of
- * every other column: with nothing else asked for, only those.
+ * A source set to "ohne" (Vincent, 2026-12-17: "ohne Nachverfolgen, aber mit Regel") drops every row with a note of it;
+ * the rest looks only at the other sources.
  */
 export function notePasses(f: Extract<Filter, { kind: 'text' }>, all: NotePart[]): boolean {
+  if (f.without?.length && all.some((n) => f.without!.includes(n.source))) return false;
+  if (f.without?.length) all = all.filter((n) => !f.without!.includes(n.source));
   const parts = f.sources?.length ? all.filter((n) => f.sources!.includes(n.source)) : all;
-  if (f.none) {
-    if (!parts.length) return true;
-    if (!f.values?.length && !f.text.trim()) return false;
-  }
   if (f.sources?.length && !parts.length) return false;
   if (f.values?.length) {
     const want = new Set(f.values.map(fold));

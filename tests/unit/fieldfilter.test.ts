@@ -22,6 +22,6 @@ describe('fieldFilter', () => {
     const notes: NotePart[] = [{ source: 'own', text: 'Mit Anna' }, { source: 'followUp', text: 'Beleg fehlt' }];
     expect(fieldFilter(def('comment'), tx, ctx('', notes))).toEqual({ kind: 'text', text: '', values: ['Mit Anna', 'Beleg fehlt'] });
     expect(fieldFilter(def('comment'), tx, ctx('', notes), ['followUp'])).toEqual({ kind: 'text', text: '', sources: ['followUp'], values: ['Beleg fehlt'] });
-    expect(fieldFilter(def('comment'), tx, ctx())).toEqual({ kind: 'text', text: '', none: true });
+    expect(fieldFilter(def('comment'), tx, ctx())).toEqual({ kind: 'text', text: '', without: ['own', 'rule', 'followUp'] });
   });
 });
