@@ -54,10 +54,10 @@ export function hiddenLevel(path: string, vorgaenge: VorgangMap, show: VorgangSh
   return vorgangLevel(path, vorgaenge, (v) => show === 'none' || (show === 'open' ? v.closed : !v.closed));
 }
 
-/** The choices of "Vorgänge" in Auswertung, the default first (Vincent, 2026-12-08). */
+/** The choices of "Vorgänge" in Auswertung; "Alle" on top (Vincent, 2026-12-17), the default stays "Nur offene". */
 export const VORGANG_SHOWS: [VorgangShow, string][] = [
+  ['all', 'Alle'],
   ['open', 'Nur offene'],
-  ['all', 'Offene und abgeschlossene'],
   ['closed', 'Nur abgeschlossene'],
   ['none', 'Keine'],
 ];

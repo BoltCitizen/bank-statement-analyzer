@@ -99,7 +99,7 @@ test('a Vorgang is closed with the switch "Abgeschlossen": hidden in Auswertung,
   const log = (await storeFiles(page))['log/handy.jsonl']!.trim().split('\n').map((l) => JSON.parse(l));
   expect(log.at(-1)).toMatchObject({ type: 'categoryVorgang', category: TRIP, state: 'closed', v: 5 });
 
-  // "Vorgänge: Offene und abgeschlossene" puts it back into the tree, marked; its screen opens it again.
+  // "Vorgänge: Alle" puts it back into the tree, marked; its screen opens it again.
   await page.getByTestId('stats-vorgaenge').selectOption('all');
   const trip = rows.filter({ hasText: 'Teneriffa 2026' });
   await expect(trip.locator('[data-vorgang="closed"]')).toHaveText('Teneriffa 2026');
