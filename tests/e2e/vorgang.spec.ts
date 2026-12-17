@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { barAction, categoryDialog, deviceLine, longPress, openWith, picker, choosePeriod, storeFiles } from './helpers';
+import { barAction, categoryDialog, deviceLine, longPress, mark, openWith, picker, choosePeriod, storeFiles } from './helpers';
 
 // Vorgänge (Vincent, 2026-12-08): "Ausgaben › Urlaub › Teneriffa 2026" is marked as one, then closed when complete.
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
@@ -277,4 +277,17 @@ test('the rule editor makes a new Vorgang too: "Neuer Vorgang" in "Kategorie wä
   expect(mark?.state).toBe('open');
   // One step with the rule.
   expect(lines.find((l) => l.type === 'rule' && l.category === 'Ausgaben › Urlaub › Mallorca 2027')?.action).toBe(mark?.action);
+});
+
+test('the switches work during a selection and end it (Vincent, 2026-12-16: "die TAs sind dann automatisch abgewählt")', async ({ page }) => {
+  const screen = await openTrip(page);
+  await mark(screen.getByTestId('stat-tx').first().getByRole('button').first());
+  await expect(screen.getByText('1 ausgewählt')).toBeVisible();
+  const vorgang = screen.getByTestId('vorgang-switch');
+  await expect(vorgang).toBeEnabled();
+  await vorgang.click();
+  await expect(vorgang).toHaveAttribute('aria-checked', 'true');
+  await expect(screen.getByText('1 ausgewählt')).toHaveCount(0);
+  await mark(screen.getByTestId('stat-tx').first().getByRole('button').first());
+  await expect(screen.getByTestId('closed-switch')).toBeEnabled();
 });
