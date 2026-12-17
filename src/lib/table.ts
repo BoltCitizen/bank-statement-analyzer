@@ -34,8 +34,11 @@ export type ColumnKey =
 export type Kind = 'date' | 'text' | 'amount' | 'choice';
 
 export type Filter =
-  /** Text contains every word. The Kommentar column also narrows by source and by exact notes (Vincent, 2026-12-08). */
-  | { kind: 'text'; text: string; sources?: NoteSource[]; values?: string[] }
+  /**
+   * Text contains every word. The Kommentar column also narrows by source and by exact notes (Vincent, 2026-12-08), and
+   * `none` ("Ohne", Vincent 2026-12-17) adds the rows without a note of the chosen sources (none chosen: without any).
+   */
+  | { kind: 'text'; text: string; sources?: NoteSource[]; values?: string[]; none?: boolean }
   /**
    * `abs`: Ab/Bis compare the amount without its sign ("Absolut"), else with it ("Normal", Vincent 2026-12-16: "Ich will nur
    * Absolut und Normal"); in cents. Written before 2026-12-16 as `sign` ('all' | 'pos' | 'neg') with Ab/Bis absolute:
@@ -377,7 +380,7 @@ export function emptyFilter(kind: Kind): Filter {
 
 export function isActive(f: Filter | undefined): f is Filter {
   if (!f) return false;
-  if (f.kind === 'text') return f.text.trim() !== '' || !!f.sources?.length || !!f.values?.length;
+  if (f.kind === 'text') return f.text.trim() !== '' || !!f.sources?.length || !!f.values?.length || !!f.none;
   if (f.kind === 'amount') return f.min !== null || f.max !== null;
   if (f.kind === 'date') return !!f.from || !!f.to;
   return f.values.length > 0 || f.none;
@@ -431,6 +434,7 @@ export function filterLabel(def: ColumnDef, f: Filter): string {
     const vals = f.values ?? [];
     const parts = [
       ...(f.sources ?? []).map((src) => NOTE_SOURCE[src].label),
+      ...(f.none ? ['Ohne'] : []),
       ...(vals.length > 2 ? [...vals.slice(0, 2), `+${vals.length - 2}`] : vals),
       ...(f.text.trim() ? [`„${f.text.trim()}“`] : []),
     ];
@@ -595,8 +599,6 @@ export const NOTE_SOURCE: Record<NoteSource, { label: string; icon: 'comment' | 
 };
 export const NOTE_SOURCES = Object.keys(NOTE_SOURCE) as NoteSource[];
 
-/** The column "Virtuell": a hand-entered transaction's symbol. */
-export const VIRTUAL_MARK = { label: 'Virtuell', icon: 'note' } as const;
 
 /** One line of a list's own column: a symbol (where it comes from, NOTE_SOURCE's icons) and its text. */
 export interface OwnLine {
@@ -659,9 +661,15 @@ export const noteText = (parts: NotePart[]): string => parts.map((n) => n.text).
 /**
  * The Kommentar filter (Vincent, 2026-12-08: only the follow-ups noted "Nuts"): the chosen sources (none = all), then the
  * notes ticked (exact, case ignored), then the words of "Enthält", each only among the notes of the chosen sources.
+ * "Ohne" (Vincent, 2026-12-17: "ohne Kommentare") adds the rows without a note of the chosen sources, like "Ohne" of
+ * every other column: with nothing else asked for, only those.
  */
 export function notePasses(f: Extract<Filter, { kind: 'text' }>, all: NotePart[]): boolean {
   const parts = f.sources?.length ? all.filter((n) => f.sources!.includes(n.source)) : all;
+  if (f.none) {
+    if (!parts.length) return true;
+    if (!f.values?.length && !f.text.trim()) return false;
+  }
   if (f.sources?.length && !parts.length) return false;
   if (f.values?.length) {
     const want = new Set(f.values.map(fold));

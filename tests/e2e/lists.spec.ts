@@ -316,6 +316,17 @@ test('Kommentar: a symbol per source; its filter narrows by source and ticked no
   await again.getByRole('list', { name: 'Notizen' }).getByRole('button').filter({ hasText: 'Nuts' }).click();
   await again.getByRole('button', { name: 'Schließen' }).click();
   await expect(rows).toHaveCount(2);
+  // "Ohne" (Vincent, 2026-12-17): only the rows without any note.
+  await (await openFilters(page, page)).getByRole('button', { name: 'Kommentar: Nachverfolgen, Nuts' }).click();
+  const without = page.getByRole('dialog', { name: 'Filter · Kommentar' });
+  await without.getByRole('group', { name: 'Quelle' }).getByRole('button', { name: 'Nachverfolgen' }).click();
+  await without.getByRole('list', { name: 'Notizen' }).getByRole('button').filter({ hasText: 'Nuts' }).click();
+  await without.getByRole('group', { name: 'Quelle' }).getByRole('button', { name: 'Ohne' }).click();
+  await without.getByRole('button', { name: 'Schließen' }).click();
+  await expect(await openFilters(page, page)).toHaveText('Kommentar: Ohne');
+  await closeFilters(page);
+  await expect(rows.first()).toBeVisible();
+  for (const r of await rows.all()) await expect(r.locator('[data-col="comment"]')).toHaveText('');
 });
 
 test('PC: a table wider than its box scrolls sideways in that box, its bar at the box\'s bottom; ←/→ move it too', async ({ page }, info) => {
