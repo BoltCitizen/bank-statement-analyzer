@@ -12,10 +12,8 @@
   import Stats from './ui/Stats.svelte';
   import RuleEditor from './ui/RuleEditor.svelte';
   import Nav from './ui/Nav.svelte';
-  import VirtualForm from './ui/VirtualForm.svelte';
   import Categorize from './ui/Categorize.svelte';
-  import BulkCategory from './ui/BulkCategory.svelte';
-  import FollowUpForm from './ui/FollowUpForm.svelte';
+  import EditDialog from './ui/EditDialog.svelte';
   import CategoryRename from './ui/CategoryRename.svelte';
   import CategoryMove from './ui/CategoryMove.svelte';
   import CategoryMerge from './ui/CategoryMerge.svelte';
@@ -40,7 +38,7 @@
 
   // Every full-screen layer; sub-screens (Umsatz details, Kategorie for a form, a column's filter) sit above the one they came from.
   const isOpen = () =>
-    !!app.pendingImport || !!app.picking || !!app.pickingMany || !!app.pickCategory || app.editingChip || !!app.followingUp || !!app.pendingMigration || app.editingRule !== null || !!app.listing || app.cleaning || !!app.ruleTxOpen || !!app.selection || app.editingVirtual !== null || !!app.tableOpen || !!app.filtersOpen || !!app.filtering || !!app.statOpen || !!app.renamingCategory || !!app.movingCategory || !!app.mergingCategory || !!app.confirmingClose || app.periodOpen || !!app.sorting || !!datePick.req || !!info.req;
+    !!app.pendingImport || !!app.picking || !!app.editing || !!app.pickCategory || app.editingChip || !!app.pendingMigration || app.editingRule !== null || !!app.listing || app.cleaning || !!app.ruleTxOpen || !!app.selection || !!app.tableOpen || !!app.filtersOpen || !!app.filtering || !!app.statOpen || !!app.renamingCategory || !!app.movingCategory || !!app.mergingCategory || !!app.confirmingClose || app.periodOpen || !!app.sorting || !!datePick.req || !!info.req;
 
   $effect(() => {
     // The back gesture closes the topmost layer instead of leaving the app.
@@ -54,16 +52,15 @@
       else if (app.pickCategory) {
         if (!app.categoryUp?.()) app.pickCategory = null; // the back gesture goes up one level first
       }
-      else if (app.editingVirtual !== null) app.editingVirtual = null; // below "Kategorie wählen", which opens from it
+      else if (app.editing) {
+        // Below "Kategorie wählen", which opens from it; after choosing, back to "Kategorie wählen" first.
+        if (!app.manualBack?.()) (app.editing = null), (app.virtualFrom = null);
+      }
       else if (app.filtering) app.filtering = null;
       else if (app.filtersOpen) app.filtersOpen = null; // below a column's filter, which opens from it
       else if (app.sorting === 'columns') app.sorting = null; // the mode "Reihenfolge" inside "Tabelle" first
       else if (app.tableOpen) app.tableOpen = null;
       else if (app.ruleTxOpen) app.ruleTxOpen = null; // a rule's transactions, back to its table
-      else if (app.pickingMany) {
-        if (!app.manualBack?.()) app.pickingMany = null; // after choosing, back to "Kategorie wählen" first
-      }
-      else if (app.followingUp) app.followingUp = null;
       else if (app.editingRule !== null) app.closeRuleEditor();
       else if (app.listing) app.listing = null;
       else if (app.cleaning) app.cleaning = false;
@@ -163,7 +160,7 @@
 
   // Focus: a layer takes it when it opens; when it closes, it goes back where it was (else to a row), so the keys go on.
   const depth = () =>
-    [app.pendingImport, app.cleaning, app.listing, app.ruleTxOpen, app.pickingMany, app.followingUp, app.editingVirtual !== null, app.editingRule !== null, app.pendingMigration, app.tableOpen, app.filtersOpen, app.filtering, app.pickCategory, app.editingChip, app.picking, app.statOpen, app.renamingCategory, app.movingCategory, app.mergingCategory, app.confirmingClose, app.periodOpen, datePick.req, info.req].filter(Boolean).length;
+    [app.pendingImport, app.cleaning, app.listing, app.ruleTxOpen, app.editing, app.editingRule !== null, app.pendingMigration, app.tableOpen, app.filtersOpen, app.filtering, app.pickCategory, app.editingChip, app.picking, app.statOpen, app.renamingCategory, app.movingCategory, app.mergingCategory, app.confirmingClose, app.periodOpen, datePick.req, info.req].filter(Boolean).length;
   let shownDepth = 0;
   const focusStack: (Element | null)[] = [];
   $effect(() => {
@@ -258,7 +255,7 @@
   {#if app.cleaning}
     <Cleanup {app} />
   {/if}
-  <!-- The selection's lists ("Regeln", "Manuell", "Virtuell") lie below what opens from them: the rule editor, "Kategorie", "Virtuell", the details. -->
+  <!-- The selection's list "Regel" lies below what opens from it: the rule editor, "Kategorie", the details. -->
   {#if app.listing}
     {#key app.listing}<SelectionList {app} />{/key}
   {/if}
@@ -266,14 +263,8 @@
   {#if app.ruleTxOpen}
     {#key app.ruleTxOpen}<RuleTransactions {app} />{/key}
   {/if}
-  {#if app.pickingMany}
-    <BulkCategory {app} />
-  {/if}
-  {#if app.followingUp}
-    <FollowUpForm {app} />
-  {/if}
-  {#if app.editingVirtual !== null}
-    <VirtualForm {app} />
+  {#if app.editing}
+    <EditDialog {app} />
   {/if}
   {#if app.editingRule !== null}
     <RuleEditor {app} />

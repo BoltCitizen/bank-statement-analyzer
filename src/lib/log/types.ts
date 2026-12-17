@@ -12,13 +12,15 @@ import type { TableView } from '../table';
  * 3 (2026-12-08): category numbers are stored ("categoryNumber"); categories named in older lines keep the automatic
  * numbers those lines give (catsearch.ts legacyNumbers).
  * 4 (2026-12-16): category levels are separated by " › " instead of " · ", so "·" can be part of a Name.
+ * 5 (2026-12-17): the Kommentar is the transaction's own ("comment" lines), no longer part of the manual
+ * categorization: a "categorize" line without a category leaves it as it is.
  */
-export const LOG_FORMAT = 4;
+export const LOG_FORMAT = 5;
 
 /** The first format that stores category numbers: categories of older lines keep their automatic numbers. */
 export const NUMBERS_FORMAT = 3;
 
-export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CategoryNoteEntry | CategoryNumberEntry | CategoryVorgangEntry | ViewEntry | GroupIgnoreEntry | GroupColumnsEntry | RuleSettingsEntry | CpiEntry | CheckEntry;
+export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CategoryNoteEntry | CategoryNumberEntry | CategoryVorgangEntry | ViewEntry | GroupIgnoreEntry | GroupColumnsEntry | RuleSettingsEntry | CpiEntry | CheckEntry | CommentEntry;
 
 interface Base {
   /** Unique: "<device>:<seq>". */
@@ -40,7 +42,17 @@ export interface DeviceEntry extends Base {
   name: string;
 }
 
-/** Manual categorization of one transaction; category null clears it, with its Kommentar. */
+/**
+ * The transaction's own Kommentar (Vincent, 2026-12-17: "Das Kommentarfeld wird universell für alle TAs möglich"),
+ * whatever gives its category; "" takes it away. A rule's Kommentar is separate (RuleEntry.note).
+ */
+export interface CommentEntry extends Base {
+  type: 'comment';
+  tx: string;
+  comment: string;
+}
+
+/** Manual categorization of one transaction; category null clears it (before format 5 with its Kommentar). */
 export interface CategorizeEntry extends Base {
   type: 'categorize';
   tx: string;
@@ -48,8 +60,8 @@ export interface CategorizeEntry extends Base {
   /** Id of the categorization of this tx the writer saw as current, or null. Used to see conflicts. */
   prev: string | null;
   /**
-   * Kommentar with the categorization (the Python app's mc_comment). "" takes it away; missing keeps the one before
-   * (merge.ts), unless category is null.
+   * Kommentar with the categorization (the Python app's mc_comment), only in lines before format 5 and migrated ones;
+   * newer lines write a "comment" line. "" takes it away; missing keeps the one before (merge.ts).
    */
   comment?: string;
   migrated?: boolean;
@@ -282,4 +294,5 @@ export type NewEntry =
   | Omit<DeviceEntry, keyof Base>
   | Omit<CategorizeEntry, keyof Base>
   | Omit<UndoEntry, keyof Base>
-  | Omit<CheckEntry, keyof Base>;
+  | Omit<CheckEntry, keyof Base>
+  | Omit<CommentEntry, keyof Base>;

@@ -220,14 +220,14 @@ describe('widths', () => {
 });
 
 describe('comment column', () => {
-  it('lists the notes like the Python app, each with its source: hand-entered, manual or rule, follow-up', () => {
-    expect(noteParts({ virtual: true, virtualComment: 'Bar', categoryComment: 'Miete Mai', ruleComment: 'nie', followUp: 'Beleg', followUpDue: '2026-12-15' })).toEqual([
-      { source: 'virtual', text: 'Bar' },
-      { source: 'manual', text: 'Miete Mai' },
+  it('lists the notes, each with its source: its own, its rule’s (own symbol, Vincent 2026-12-17), follow-up', () => {
+    expect(noteParts({ comment: 'Miete Mai', ruleComment: 'nie', followUp: 'Beleg', followUpDue: '2026-12-15' })).toEqual([
+      { source: 'own', text: 'Miete Mai' },
+      { source: 'rule', text: 'nie' },
       { source: 'followUp', text: 'Beleg', due: '2026-12-15' },
     ]);
     expect(noteParts({ ruleComment: 'Abo' })).toEqual([{ source: 'rule', text: 'Abo' }]);
-    expect(noteParts({ virtual: true })).toEqual([{ source: 'virtual', text: '' }]);
+    expect(noteParts({ comment: '  ' })).toEqual([]);
     expect(noteParts({ ruleComment: '' })).toEqual([]); // a rule without Kommentar adds nothing (its Name is in "Regel")
     expect(noteParts({})).toEqual([]);
   });
@@ -240,7 +240,7 @@ describe('comment column', () => {
   it('the Kommentar filter narrows by source, ticked notes (exact) and words, only within the chosen sources', () => {
     const fu = { ...base, sources: ['followUp' as const] };
     expect(notePasses(fu, nuts)).toBe(true);
-    expect(notePasses(fu, [{ source: 'manual', text: 'Nuts' }])).toBe(false);
+    expect(notePasses(fu, [{ source: 'own', text: 'Nuts' }])).toBe(false);
     expect(notePasses({ ...fu, values: ['nuts'] }, nuts)).toBe(true);
     expect(notePasses({ ...fu, values: ['V'] }, nuts)).toBe(false);
     expect(notePasses({ ...fu, values: ['V'] }, v)).toBe(true);

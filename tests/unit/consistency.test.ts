@@ -17,19 +17,19 @@ describe('consistency', () => {
   });
 
   it('Kategorie with Kommentar and Nachverfolgen is one component, in both dialogs that set a category', () => {
-    expect(files.filter((f) => f.src.includes('<CategoryFields')).map((f) => f.name).sort()).toEqual(['BulkCategory.svelte', 'RuleEditor.svelte']);
+    expect(files.filter((f) => f.src.includes('<CategoryFields')).map((f) => f.name).sort()).toEqual(['EditDialog.svelte', 'RuleEditor.svelte']);
   });
 
-  it('the field "Kategorie" is one component: in those two and in "Virtuell" (Vincent, 2026-12-11)', () => {
-    expect(files.filter((f) => /<CategoryField\s/.test(f.src)).map((f) => f.name).sort()).toEqual(['CategoryFields.svelte', 'VirtualForm.svelte']);
+  it('the field "Kategorie" is one component, in "Bearbeiten" (also for virtual ones) and the rule editor', () => {
+    expect(files.filter((f) => /<CategoryField\s/.test(f.src)).map((f) => f.name).sort()).toEqual(['CategoryFields.svelte']);
   });
 
   it('a text field for several transactions is one component: what they share, emptied takes it away, "Verschiedene" (Vincent, 2026-12-09)', () => {
-    // Every Kommentar and Nachverfolgen field, with its trash icon (Vincent, 2026-12-10): Manuell, the rule editor, the
-    // bar's "Nachverfolgen" dialog and "Virtuell".
+    // Every Kommentar and Nachverfolgen field, with its trash icon (Vincent, 2026-12-10): "Bearbeiten" and the rule editor.
     const users = files.filter((f) => f.src.includes('<NoteField')).map((f) => f.name).sort();
-    expect(users).toEqual(['CategoryFields.svelte', 'FollowUpForm.svelte', 'RuleEditor.svelte', 'VirtualForm.svelte']);
-    expect(files.filter((f) => f.src.includes("'Verschiedene'")).map((f) => f.name).sort()).toEqual(['NoteField.svelte']);
+    expect(users).toEqual(['CategoryFields.svelte', 'RuleEditor.svelte']);
+    // "Verschiedene": the note fields, the own fields of virtual ones, and what applies in "Bearbeiten"'s Kategorie.
+    expect(files.filter((f) => f.src.includes("'Verschiedene'")).map((f) => f.name).sort()).toEqual(['EditDialog.svelte', 'NoteField.svelte', 'VirtualFields.svelte']);
     expect(files.filter((f) => /<span>(Kommentar|Nachverfolgen|Notiz)<\/span>\s*<input/.test(f.src)).map((f) => f.name)).toEqual([]);
   });
 

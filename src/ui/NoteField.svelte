@@ -1,8 +1,9 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import { onMount } from 'svelte';
-  import { keyScope, shortcutTarget } from '../lib/keys';
+  import { altLetter, keyScope, shortcutTarget } from '../lib/keys';
   import { KEY } from '../lib/shortcuts';
+  import Mn from './Mn.svelte';
   /**
    * A text field for several transactions at once: Kommentar and Nachverfolgen in "Manuell" and the rule editor, the
    * same everywhere (Vincent, 2026-12-09: Kommentar and Nachverfolgen behave alike). It shows what they share; emptied,
@@ -11,7 +12,7 @@
    * theirs away from all, as there is nothing in the field to delete.
    * The trash icon is always there and empties the whole field (Vincent, 2026-12-10: "ein Knopf löschen, der das ganze
    * Feld löscht"); greyed out while there is nothing to delete. Every Kommentar and Nachverfolgen field is this one: the
-   * "Nachverfolgen" dialog's Notiz and the Kommentar of "Virtuell" too.
+   * rule editor's "Nachverfolgen der Ausgewählten" too.
    */
   let {
     label,
@@ -22,8 +23,10 @@
     required = false,
     focus = false,
     onenter,
-    k,
+    key,
   }: {
+    /** The field's own key (Kommentar K, Nachverfolgen N; Vincent, 2026-12-17): it puts the cursor in the field. */
+    key?: string;
     label: string;
     value?: string;
     /** Theirs differ and the field wasn't edited: each keeps its own. */
@@ -37,12 +40,6 @@
     focus?: boolean;
     /** Enter in the field (the "Nachverfolgen" dialog saves). */
     onenter?: () => void;
-    /**
-     * The trash icon's key (KEY.delete), only where the dialog has no other "Löschen": the "Nachverfolgen" dialog
-     * (Vincent, 2026-12-16: "Wenn ich Nachverfolgen löschen will, gehe ich N, aber dann fehlt der Shortcut zum
-     * Löschen"). The icon has no label to underline, so its tooltip names the key; Alt+L in the field.
-     */
-    k?: string;
   } = $props();
   const id = $props.id();
   let input = $state<HTMLInputElement>();
@@ -57,7 +54,7 @@
 </script>
 
 <div class="field">
-  <label for="{id}-in">{label}</label>
+  <label for="{id}-in" aria-keyshortcuts={key}>{#if key}<Mn text={label} k={key} />{:else}{label}{/if}</label>
   <div class="wrap">
     <input
       bind:this={input}
@@ -69,6 +66,13 @@
       oninput={() => (mixed = false)}
       onkeydown={(e) => {
         if (mixed && value === '' && (e.key === 'Backspace' || e.key === 'Delete')) clearAll();
+        // Alt+L in the field empties it (Vincent, 2026-12-16: "Wenn ich Nachverfolgen löschen will, gehe ich N, aber
+        // dann fehlt der Shortcut zum Löschen"); outside a field L is the dialog's "Löschen".
+        if (e.altKey && !e.ctrlKey && !e.metaKey && altLetter(e.code) === KEY.delete.toLowerCase()) {
+          e.preventDefault();
+          clearAll();
+          return;
+        }
         if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing) return;
         // Enter after typing saves the dialog (Vincent, 2026-12-16: "Ich tippe einen Kommentar ein und will mit Enter
         // bestätigen"): its own handler, else the topmost dialog's primary button (the one with Ctrl+Enter).
@@ -80,7 +84,7 @@
         }
       }}
     />
-    <button type="button" class="icon-btn trail" aria-label="{label} löschen" title={k ? `Löschen (Alt+${k})` : 'Löschen'} aria-keyshortcuts={k} disabled={!mixed && value === ''} onclick={clearAll}><Icon name="delete" /></button>
+    <button type="button" class="icon-btn trail" aria-label="{label} löschen" title="Löschen (Alt+{KEY.delete} im Feld)" disabled={!mixed && value === ''} onclick={clearAll}><Icon name="delete" /></button>
   </div>
   {#if hint}<small id="{id}-hint" data-testid={hintTestid}>{hint}</small>{/if}
 </div>

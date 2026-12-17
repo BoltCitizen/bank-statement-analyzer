@@ -97,7 +97,7 @@ export async function columnFilter(page: Page, scope: Locator | Page, key: strin
 /** "Kategorie wählen", the category's own screen above the Kategorie dialog or the rule editor. */
 export const picker = (page: Page): Locator => page.getByRole('dialog', { name: 'Kategorie wählen' });
 /** The "Manuell" dialog for the selection (its category set by hand). */
-export const categoryDialog = (page: Page): Locator => page.getByRole('dialog', { name: /^Manuell · / });
+export const categoryDialog = (page: Page): Locator => page.getByRole('dialog', { name: /^Bearbeiten · / });
 
 /** A synthetic DKB statement with n made-up transactions (no real data), for long lists. */
 export function syntheticCsv(n: number): Buffer {

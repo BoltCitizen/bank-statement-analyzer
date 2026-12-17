@@ -1,6 +1,7 @@
 import type { TableView } from '../table';
 import { LOG_FORMAT, NUMBERS_FORMAT, type CategorizeEntry, type ImportEntry, type LogEntry, type RuleEntry, type VirtualEntry } from './types';
 import { formatOf, upgradeAll } from './format';
+import { unifySpellings } from './spelling';
 import { categoryKey } from '../names';
 import type { Vorgang } from '../vorgang';
 import { buildTransactions, type Transaction } from '../transactions';
@@ -125,9 +126,12 @@ export function mergeLogs(logs: LogEntry[][]): State {
   const upgraded = upgradeAll(raw);
   const older = new Set<LogEntry>();
   raw.forEach((e, i) => formatOf(e) < NUMBERS_FORMAT && older.add(upgraded[i]!));
-  const all = upgraded.sort(compareEntries);
+  const sorted = upgraded.sort(compareEntries);
   const undone = new Set<string>();
-  for (const e of all) if (e.type === 'undo') undone.add(e.undoes);
+  for (const e of sorted) if (e.type === 'undo') undone.add(e.undoes);
+  // One spelling per category level (spelling.ts); an older line stays older.
+  const all = unifySpellings(sorted, undone);
+  all.forEach((e, i) => older.has(sorted[i]!) && older.add(e));
 
   const devices = new Map<string, string>();
   const tx = new Map<string, TxState>();
@@ -162,7 +166,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
     if (e.type === 'import') imports.push(e);
     else if (e.type === 'categorize') {
       applyCategorize(tx, e);
-      applyComment(comments, e);
+      applyComment(comments, e.tx, e.comment);
       if (older.has(e)) olderTx.set(e.tx, e.category);
     } else if (e.type === 'rule') {
       rules.set(e.rule, e);
@@ -173,6 +177,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
       if (e.state) vorgaenge.set(categoryKey(e.category), { category: e.category, closed: e.state === 'closed' });
       else vorgaenge.delete(categoryKey(e.category));
     }
+    else if (e.type === 'comment') applyComment(comments, e.tx, e.comment);
     else if (e.type === 'check') {
       if (e.checked) checks.set(e.tx, e.category ?? null);
       else checks.delete(e.tx);
@@ -214,6 +219,14 @@ export function mergeLogs(logs: LogEntry[][]): State {
   const ordered = [...rules.values()]
     .filter((r) => !r.deleted)
     .sort((a, b) => a.pos - b.pos || (a.rule < b.rule ? -1 : 1));
+  // A virtual transaction's Kommentar written in its own line (before 2026-12-17) is part of its own Kommentar; with one
+  // from "Manuell" both show, joined, until the next save makes them one (Vincent, 2026-12-17, Frage 10 A).
+  for (const [vid, v] of virtual) {
+    const vc = v.deleted ? "" : (v.comment ?? "").trim();
+    if (!vc) continue;
+    const mc = comments.get(vid)?.trim();
+    comments.set(vid, mc && mc !== vc ? `${vc} · ${mc}` : vc);
+  }
   return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), imported: imports.map((i) => ({ day: localDay(i.ts), to: i.to })), rules: ordered, ruleCreated, followUps, followUpDue, ruleNotes, comments, checks, virtual, migrated, exclusions, groupIgnored, groupSettings, categoryNotes, numbers, vorgaenge, legacyCategories: [...legacy], view, cpi };
 }
 
@@ -234,14 +247,13 @@ function applyCategorize(tx: Map<string, TxState>, e: CategorizeEntry): void {
 }
 
 /**
- * The Kommentar belongs to the manual categorization (the Python app's mc_comment, a field of its row): a line without a
- * category takes it away with the category, so it never comes back when a category is set by hand again; `comment: ""`
- * takes it away (Vincent, 2026-12-09: it could not be emptied). A line without the field keeps the one before, as lines
- * of every format did.
+ * The transaction's own Kommentar (format 5: "comment" lines; before, the manual categorization's, whose lines without a
+ * category read as `comment: ""` since format.ts). `comment: ""` takes it away (Vincent, 2026-12-09: it could not be
+ * emptied); a categorize line without the field keeps the one before, as lines of every format did.
  */
-function applyComment(comments: Map<string, string>, e: CategorizeEntry): void {
-  if (e.category === null || e.comment === '') comments.delete(e.tx);
-  else if (e.comment) comments.set(e.tx, e.comment);
+function applyComment(comments: Map<string, string>, tx: string, comment: string | undefined): void {
+  if (comment === '') comments.delete(tx);
+  else if (comment) comments.set(tx, comment);
 }
 
 function deviceOf(id: string): string {

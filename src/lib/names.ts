@@ -92,11 +92,24 @@ export function categoryKey(input: string): string {
     .join(CATEGORY_SEP);
 }
 
-/** Takes the spelling of an existing equal category if there is one. */
+/**
+ * Takes the spelling of an existing equal category if there is one, level by level: a new sub-category below an
+ * existing level keeps that level's spelling ("ausgaben › kfz › Tanken" beside "Ausgaben › KFZ" → "Ausgaben › KFZ ›
+ * Tanken"), so one level never stands in two spellings (log/spelling.ts).
+ */
 export function canonicalCategory(input: string, existing: Iterable<string>): string {
   const key = categoryKey(input);
-  for (const c of existing) if (categoryKey(c) === key) return c;
-  return normalizeCategory(input);
+  const spelled = new Map<string, string>();
+  for (const c of existing) {
+    if (categoryKey(c) === key) return c;
+    const parts = c.split(CATEGORY_SEP);
+    for (let i = 1; i <= parts.length; i++) {
+      const k = categoryKey(parts.slice(0, i).join(CATEGORY_SEP));
+      if (!spelled.has(k)) spelled.set(k, parts[i - 1]!);
+    }
+  }
+  const parts = normalizeCategory(input).split(CATEGORY_SEP);
+  return parts.map((p, i) => spelled.get(categoryKey(parts.slice(0, i + 1).join(CATEGORY_SEP))) ?? p).join(CATEGORY_SEP);
 }
 
 /**

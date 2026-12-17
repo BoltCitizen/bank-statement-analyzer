@@ -21,7 +21,7 @@
   import { ROW, rememberRow } from '../lib/keys';
   import { KEY } from '../lib/shortcuts';
   import { canCheck, type CheckState } from '../lib/checked';
-  import { COLUMN, MANUAL, NOTE_SOURCE, WIDE_QUERY, activeFilters, applyView, filterLabel, sortBy, sortChoices, fitWidths, freezeWidths, gridTemplate, withSomeWidths, isActive, moveColumn, setWidth, shownColumns, widthsOf, type ColumnDef, type ColumnKey, type OwnColumn, type RowContext, type TableView } from '../lib/table';
+  import { COLUMN, MANUAL, NOTE_SOURCE, VIRTUAL_MARK, WIDE_QUERY, activeFilters, applyView, filterLabel, sortBy, sortChoices, fitWidths, freezeWidths, gridTemplate, withSomeWidths, isActive, moveColumn, setWidth, shownColumns, widthsOf, type ColumnDef, type ColumnKey, type OwnColumn, type RowContext, type TableView } from '../lib/table';
   import type { Transaction } from '../lib/transactions';
   let {
     app,
@@ -698,7 +698,7 @@
                   </span>
                 {:else if c.key === 'source'}
                   <!-- "Virtuell" (Vincent, 2026-12-11): the Virtuell symbol, as in Kommentar, or nothing; only shows, never a button. -->
-                  <span class="td mark" data-col={c.key}>{#if t.virtual}<span class="src" role="img" aria-label={NOTE_SOURCE.virtual.label} title={NOTE_SOURCE.virtual.label} data-testid="virtual-mark"><Icon name={NOTE_SOURCE.virtual.icon} /></span>{/if}</span>
+                  <span class="td mark" data-col={c.key}>{#if t.virtual}<span class="src" role="img" aria-label={VIRTUAL_MARK.label} title={VIRTUAL_MARK.label} data-testid="virtual-mark"><Icon name={VIRTUAL_MARK.icon} /></span>{/if}</span>
                 {:else if c.key === 'rule' && eff && !eff.rule}
                   <!-- Set by hand: the bar's "Manuell" symbol and word, in the primary colour, not a chip (Vincent, 2026-12-08: a chip looks clickable). -->
                   <span class="td manual" data-col={c.key}><Icon name="label" />{MANUAL}</span>
