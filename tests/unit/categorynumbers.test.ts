@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { LOG_FORMAT } from '../../src/lib/log/types';
 import { categoryNumbers } from '../../src/lib/catsearch';
 import { dropNumbers, levelOf, numberRepairs, numbersOf } from '../../src/lib/categorynumbers';
 import { DataFolder } from '../../src/lib/folder';
@@ -85,7 +86,7 @@ describe('numbers in the log', () => {
     const written = (await lines(store)).slice(3);
     expect(written).toMatchObject([
       { type: 'categorize', tx: 't3', category: 'Ausgaben › Arzt', action: 'pc:4' },
-      { type: 'categoryNumber', category: 'Ausgaben › Arzt', n: 3, action: 'pc:4', v: 4 },
+      { type: 'categoryNumber', category: 'Ausgaben › Arzt', n: 3, action: 'pc:4', v: LOG_FORMAT },
     ]);
     // A known category brings no number line.
     await f.categorize('t4', 'Ausgaben › Arzt');
@@ -124,6 +125,45 @@ describe('numbers in the log', () => {
     expect(f.state.numbers.get(categoryKey('Arbeit'))).toBe(2);
     await f.undo();
     expect(f.state.numbers.has(categoryKey('Arbeit'))).toBe(false);
+  });
+});
+
+describe('a new Vorgang goes above the older ones (Vincent, 2026-12-16)', () => {
+  async function open() {
+    const store = new MemoryStore();
+    let t = Date.parse('2026-12-16T10:00:00.000Z');
+    const f = new DataFolder(store, 'pc', () => new Date((t += 1000)), async () => {});
+    await f.load();
+    await f.categorize('t1', 'Ausgaben › Urlaub › Hotel');
+    await f.record([
+      { type: 'categorize', tx: 't2', category: 'Ausgaben › Urlaub › Teneriffa 2025', prev: null },
+      { type: 'categoryVorgang', category: 'Ausgaben › Urlaub › Teneriffa 2025', state: 'closed' },
+    ]);
+    await f.record([
+      { type: 'categorize', tx: 't3', category: 'Ausgaben › Urlaub › Rom 2026', prev: null },
+      { type: 'categoryVorgang', category: 'Ausgaben › Urlaub › Rom 2026', state: 'open' },
+    ]);
+    return f;
+  }
+  const level = (f: DataFolder) => levelOf(numbersOf(f.state), 'Ausgaben › Urlaub');
+
+  it('right before the first older Vorgang on its level, the plain categories above stay; undo restores the order', async () => {
+    const f = await open();
+    expect(level(f)).toEqual(['Ausgaben › Urlaub › Hotel', 'Ausgaben › Urlaub › Rom 2026', 'Ausgaben › Urlaub › Teneriffa 2025']);
+    await f.record([
+      { type: 'categorize', tx: 't4', category: 'Ausgaben › Urlaub › Mallorca 2026', prev: null },
+      { type: 'categoryVorgang', category: 'Ausgaben › Urlaub › Mallorca 2026', state: 'open' },
+    ]);
+    expect(level(f)).toEqual(['Ausgaben › Urlaub › Hotel', 'Ausgaben › Urlaub › Mallorca 2026', 'Ausgaben › Urlaub › Rom 2026', 'Ausgaben › Urlaub › Teneriffa 2025']);
+    await f.undo();
+    expect(level(f)).toEqual(['Ausgaben › Urlaub › Hotel', 'Ausgaben › Urlaub › Rom 2026', 'Ausgaben › Urlaub › Teneriffa 2025']);
+  });
+
+  it('a new plain category still comes last; marking an existing one as Vorgang keeps its place', async () => {
+    const f = await open();
+    await f.categorize('t4', 'Ausgaben › Urlaub › Flug');
+    await f.record([{ type: 'categoryVorgang', category: 'Ausgaben › Urlaub › Hotel', state: 'open' }]);
+    expect(level(f)).toEqual(['Ausgaben › Urlaub › Hotel', 'Ausgaben › Urlaub › Rom 2026', 'Ausgaben › Urlaub › Teneriffa 2025', 'Ausgaben › Urlaub › Flug']);
   });
 });
 

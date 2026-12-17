@@ -45,8 +45,10 @@ for (const width of [1920, 900]) {
     await check(page, 'Umsatz');
     await closeTop(page, 'Umsatz');
     await (await barAction(page, 'Manuell')).click();
-    await check(page, 'Manuell');
-    await closeTop(page, /^(Manuell|Kategorie wählen)/);
+    await check(page, 'Kategorie wählen');
+    await closeTop(page, 'Kategorie wählen');
+    await check(page, 'Bearbeiten');
+    await closeTop(page, /^Bearbeiten/);
     await page.keyboard.press('Escape');
 
     await nav('Kategorisieren');

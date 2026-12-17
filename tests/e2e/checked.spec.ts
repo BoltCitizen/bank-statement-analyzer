@@ -108,8 +108,8 @@ test('an open follow-up locks it and takes it back; closing it leaves it open', 
   await check(page, 0).click();
   await rows(page).nth(0).getByRole('button').click();
   await (await barAction(page, 'Nachverfolgen')).click();
-  const form = page.getByRole('dialog', { name: /Nachverfolgen · 1/ });
-  await form.getByLabel('Notiz', { exact: true }).fill('Beleg suchen');
+  const form = page.getByRole('dialog', { name: /Bearbeiten · 1/ });
+  await form.getByLabel('Nachverfolgen', { exact: true }).fill('Beleg suchen');
   await form.getByRole('button', { name: 'Speichern' }).click();
   await expect(check(page, 0)).toHaveAttribute('aria-label', 'Geprüft, gesperrt: Nachverfolgen offen');
   await expect(check(page, 0)).toHaveAttribute('aria-checked', 'false');
@@ -121,7 +121,7 @@ test('an open follow-up locks it and takes it back; closing it leaves it open', 
   if (await page.getByRole('menu').count()) await page.keyboard.press('Escape'); // the phone's "Mehr"
 
   await (await barAction(page, 'Nachverfolgen')).click();
-  await form.getByRole('button', { name: 'Notiz löschen' }).click();
+  await form.getByRole('button', { name: 'Nachverfolgen löschen' }).click();
   await form.getByRole('button', { name: 'Speichern' }).click();
   await expect(check(page, 0)).toHaveAttribute('aria-label', 'Geprüft');
   await expect(check(page, 0)).toHaveAttribute('aria-checked', 'false'); // to be checked again
@@ -134,7 +134,7 @@ test('once its category changes it is gone, also when the category comes back; R
   const manual = async () => {
     await rows(page).nth(4).getByRole('button').click();
     await (await barAction(page, 'Manuell')).click();
-    return page.getByRole('dialog', { name: /^Manuell · / });
+    return page.getByRole('dialog', { name: /^Bearbeiten · / });
   };
   let dialog = await manual();
   const picker = page.getByRole('dialog', { name: 'Kategorie wählen' });

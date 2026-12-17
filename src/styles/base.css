@@ -22,6 +22,10 @@ input {
 .income {
   color: var(--amount-income);
 }
+/* An expense where the direction must stand out (the amount in "Bearbeiten", Vincent 2026-12-17). */
+.expense {
+  color: var(--amount-expense);
+}
 .num {
   font-family: var(--md-font-number);
   font-variant-numeric: tabular-nums;
@@ -204,7 +208,13 @@ button.chip::after {
 }
 
 /* Shortcut letters (Vincent, 2026-12-07): underlined in the label, only where there is a mouse and a keyboard. */
+.mnx {
+  display: none;
+}
 @media (hover: hover) and (pointer: fine) {
+  .mnx {
+    display: inline;
+  }
   .mn {
     text-decoration: underline;
     text-decoration-thickness: 1px;

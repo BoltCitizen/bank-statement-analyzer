@@ -36,10 +36,9 @@
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   });
-  // "Regel" lists the rules deciding some of them, else it starts a new rule at once; "Virtuell" is greyed out
-  // without a hand-entered one.
+  // "Regel" lists the rules deciding some of them, else it starts a new rule at once. The virtual ones are changed and
+  // deleted in "Bearbeiten" (Vincent, 2026-12-17: no list of them in between).
   const someRule = $derived(ids.some((id) => !!app.effective.get(id)?.rule));
-  const someVirtual = $derived(!!sel && app.transactions.some((t) => t.virtual && sel.has(t.id)));
 
   interface Action {
     icon: IconName;
@@ -63,15 +62,16 @@
     // confused, rules set categories too): "Manuell" sets or deletes the category set by hand, "Regel" changes,
     // deletes or adds the rules. "Löschen" is only inside them, never in this bar.
     const out: Action[] = [
-      { icon: 'label', text: 'Manuell', k: KEY.manual, disabled: none, run: () => (app.pickingMany = ids) },
+      // "Manuell", "Kommentar" and "Nachverfolgen" open the one window "Bearbeiten" with the focus in their field
+      // (Vincent, 2026-12-17: the keys stay, "aktivieren aber nur ein anderes Feld in der gleichen Sicht").
+      { icon: 'label', text: 'Manuell', k: KEY.category, disabled: none, run: () => (app.editing = { ids, focus: 'category' }) },
       { icon: 'rule', text: 'Regel', k: KEY.rule, disabled: none, run: () => (someRule ? (app.listing = { kind: 'rules', ids }) : onrule(ids)) },
       { icon: 'receipt', text: 'Details', k: KEY.details, disabled: app.busy || !one, run: () => (app.picking = ids[0] ?? null) },
-      { icon: 'flag', text: 'Nachverfolgen', k: KEY.followUp, disabled: none, run: () => (app.followingUp = ids) },
+      { icon: 'comment', text: 'Kommentar', k: KEY.comment, disabled: none, run: () => (app.editing = { ids, focus: 'comment' }) },
+      { icon: 'flag', text: 'Nachverfolgen', k: KEY.followUp, disabled: none, run: () => (app.editing = { ids, focus: 'followUp' }) },
       { icon: turnsOn === false ? 'checkOn' : 'checkOff', text: 'Geprüft', k: KEY.checked, disabled: none || turnsOn === null, pressed: turnsOn === false, run: () => app.checkSelected(ids) },
     ];
     if (skip) out.push({ icon: 'skip', text: 'Überspringen', k: KEY.skip, disabled: !ids.length, run: () => app.skip(ids) });
-    // The ones entered by hand, to change or delete them (Vincent, 2026-12-08).
-    out.push({ icon: 'note', text: 'Virtuell', k: KEY.virtual, disabled: app.busy || !someVirtual, run: () => (app.listing = { kind: 'virtual', ids }) });
     return out;
   });
   // Material: as many actions in the bar as fit its width, the rest under "Mehr" (Vincent, 2026-12-07: "am PC
