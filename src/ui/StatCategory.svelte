@@ -158,7 +158,8 @@
       {/if}
       {#if sub}
         <!-- Two switches, one under the other (Vincent, 2026-12-08: "einen Toggle für ist Vorgang, einen Toggle darunter
-             für abgeschlossen"); what keeps it from closing stands right under them. -->
+             für abgeschlossen"); what keeps it from closing stands right under them. They work during a selection too and
+             end it (Vincent, 2026-12-16: "die TAs sind dann automatisch abgewählt"). -->
         <div class="row pair">
           <span id="statcat-vorgang">Vorgang</span>
           <button
@@ -167,8 +168,8 @@
             aria-checked={!!state}
             aria-labelledby="statcat-vorgang"
             data-testid="vorgang-switch"
-            disabled={app.busy || !!app.selection || !app.categoryNumbers.has(target) || !!app.vorgangProblem(target)}
-            onclick={() => app.setVorgang(target, state ? null : 'open')}><span class="handle"></span></button
+            disabled={app.busy || !app.categoryNumbers.has(target) || !!app.vorgangProblem(target)}
+            onclick={() => ((app.selection = null), app.setVorgang(target, state ? null : 'open'))}><span class="handle"></span></button
           >
         </div>
         <div class="row pair">
@@ -180,8 +181,8 @@
             aria-labelledby="statcat-closed"
             aria-describedby={closedAbove || closeProblem ? 'statcat-why' : undefined}
             data-testid="closed-switch"
-            disabled={app.busy || !!app.selection || !state || (state === 'open' && !!closeProblem)}
-            onclick={() => app.setVorgang(target, closedHere ? 'open' : 'closed')}><span class="handle"></span></button
+            disabled={app.busy || !state || (state === 'open' && !!closeProblem)}
+            onclick={() => ((app.selection = null), app.setVorgang(target, closedHere ? 'open' : 'closed'))}><span class="handle"></span></button
           >
         </div>
         {#if closedAbove}
