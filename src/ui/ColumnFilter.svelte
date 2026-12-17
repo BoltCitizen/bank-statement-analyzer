@@ -138,6 +138,8 @@
               {@const on = !!f.sources?.includes(src)}
               <button class="chip src" class:selected={on} aria-pressed={on} onclick={() => toggleSource(src)}><Icon name={NOTE_SOURCE[src].icon} />{NOTE_SOURCE[src].label}</button>
             {/each}
+            <!-- "Ohne" (Vincent, 2026-12-17): rows without a note of the chosen sources (none chosen: without any). -->
+            <button class="chip src no-icon" class:selected={!!f.none} aria-pressed={!!f.none} onclick={() => { if (f.kind === 'text') f.none = !f.none; apply(); }}>Ohne</button>
           </div>
         {/if}
         <label class="field">
@@ -313,6 +315,9 @@
     gap: 4px;
     min-height: 32px;
     padding: 0 12px 0 8px;
+  }
+  .chip.src.no-icon {
+    padding: 0 12px;
   }
   .chip.src :global(svg) {
     width: 18px;

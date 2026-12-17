@@ -3,6 +3,7 @@ import type { Transaction } from '../../src/lib/transactions';
 import { mergeLogs } from '../../src/lib/log/merge';
 import type { LogEntry } from '../../src/lib/log/types';
 import {
+  isActive,
   DEFAULT_VIEW,
   applyView,
   sortBy,
@@ -251,6 +252,20 @@ describe('comment column', () => {
     const t = tx('n', '2026-01-01', -100, 'X');
     expect(passes(def, fu, t, { ...ctx, notes: () => nuts })).toBe(true);
     expect(passes(def, fu, t, ctx)).toBe(false);
+  });
+
+  it('"Ohne" adds the rows without a note of the chosen sources (none chosen: without any), alone only those', () => {
+    const none = { ...base, none: true };
+    expect(isActive(none)).toBe(true);
+    expect(notePasses(none, [])).toBe(true);
+    expect(notePasses(none, nuts)).toBe(false);
+    const ownNone = { ...none, sources: ['own' as const] };
+    expect(notePasses(ownNone, nuts)).toBe(true); // only a follow-up, no own comment
+    expect(notePasses(ownNone, [{ source: 'own', text: 'Miete' }])).toBe(false);
+    expect(notePasses({ ...none, values: ['Nuts'] }, nuts)).toBe(true); // or a ticked note
+    expect(notePasses({ ...none, values: ['Nuts'] }, ruleNuts)).toBe(false);
+    expect(notePasses({ ...none, text: 'abo' }, ruleNuts)).toBe(true);
+    expect(filterLabel(COLUMN.get('comment')!, { ...ownNone })).toBe('Kommentar: Kommentar, Ohne');
   });
 
   it('offers the notes of the chosen sources, most used first; the chip names sources, notes and words', () => {
