@@ -55,8 +55,10 @@
     const leaf = e.category.split(CATEGORY_SEP).at(-1)!;
     if (!e.rule) return leaf;
     const rules = new Set(eff.map((x) => x?.rule));
-    const name = rules.size === 1 ? app.ruleNames.get(e.rule) : undefined;
-    return `${leaf} · Regel${name ? ` „${name}“` : ''}`;
+    if (rules.size > 1) return `${leaf} · Regeln`;
+    // Its own Name, else its number: never the condition, which is no category (Vincent, 2026-12-17).
+    const name = app.rules.find((r) => r.entry.rule === e.rule)?.entry.comment;
+    return `${leaf} · Regel ${name ? `„${name}“` : app.ruleNumbers.get(e.rule)}`;
   });
   // "Manuell" opens "Kategorie wählen" at once, unless they share a category set by hand: then "Löschen" may be the aim
   // (as since 2026-12-08); the field has the focus then.
