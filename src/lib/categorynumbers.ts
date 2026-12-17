@@ -101,7 +101,40 @@ export function newCategoryNumbers(st: State, entries: readonly NewEntry[]): New
     done.add(k);
     out.push({ type: 'categoryNumber', category: path, n: Number(nr.split('.').at(-1)) });
   }
-  return out;
+  return [...out, ...newVorgangFirst(st, entries, numbers, done)];
+}
+
+/**
+ * A new Vorgang goes above the older ones (Vincent, 2026-12-16: "ein neuer Vorgang wird über alten Vorgängen
+ * einsortiert"): a category the step both starts to use (fresh, keys in fresh) and marks as an open Vorgang moves right
+ * before the first older Vorgang on its level; the ones from there on move down one. With no Vorgang on its level it
+ * stays last, like every new category. Returns the number lines of every category on those levels whose place changes.
+ */
+function newVorgangFirst(st: State, entries: readonly NewEntry[], numbers: ReadonlyMap<string, string>, fresh: ReadonlySet<string>): NewEntry[] {
+  const made = entries.filter((e) => e.type === 'categoryVorgang' && e.state === 'open' && fresh.has(categoryKey(e.category)));
+  if (!made.length) return [];
+  const levels = new Map<string, string[]>();
+  const out = new Map<string, number>();
+  for (const e of made) {
+    if (e.type !== 'categoryVorgang') continue;
+    const path = [...numbers.keys()].find((c) => categoryKey(c) === categoryKey(e.category));
+    if (!path || !path.includes(CATEGORY_SEP)) continue;
+    const parent = parentOf(path);
+    const level = levels.get(parent) ?? levelOf(numbers, parent);
+    levels.set(parent, level);
+    const rest = level.filter((c) => c !== path);
+    const at = rest.findIndex((c) => st.vorgaenge.has(categoryKey(c)) && !fresh.has(categoryKey(c)));
+    if (at < 0) continue;
+    rest.splice(at, 0, path);
+    levels.set(parent, rest);
+  }
+  for (const [parent, level] of levels) {
+    const before = levelOf(numbers, parent);
+    level.forEach((c, i) => {
+      if (before[i] !== c) out.set(c, i + 1);
+    });
+  }
+  return [...out].map(([category, n]): NewEntry => ({ type: 'categoryNumber', category, n }));
 }
 
 /** A place in the category tree: below parent ('' = the top level), right after the category after (null = first). */
