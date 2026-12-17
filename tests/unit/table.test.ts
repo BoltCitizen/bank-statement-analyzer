@@ -254,18 +254,23 @@ describe('comment column', () => {
     expect(passes(def, fu, t, ctx)).toBe(false);
   });
 
-  it('"Ohne" adds the rows without a note of the chosen sources (none chosen: without any), alone only those', () => {
-    const none = { ...base, none: true };
-    expect(isActive(none)).toBe(true);
-    expect(notePasses(none, [])).toBe(true);
-    expect(notePasses(none, nuts)).toBe(false);
-    const ownNone = { ...none, sources: ['own' as const] };
-    expect(notePasses(ownNone, nuts)).toBe(true); // only a follow-up, no own comment
-    expect(notePasses(ownNone, [{ source: 'own', text: 'Miete' }])).toBe(false);
-    expect(notePasses({ ...none, values: ['Nuts'] }, nuts)).toBe(true); // or a ticked note
-    expect(notePasses({ ...none, values: ['Nuts'] }, ruleNuts)).toBe(false);
-    expect(notePasses({ ...none, text: 'abo' }, ruleNuts)).toBe(true);
-    expect(filterLabel(COLUMN.get('comment')!, { ...ownNone })).toBe('Kommentar: Kommentar, Ohne');
+  it('a source set to "ohne" drops every row with a note of it; the rest looks at the other sources', () => {
+    const noFu = { ...base, without: ['followUp' as const] };
+    expect(isActive(noFu)).toBe(true);
+    expect(notePasses(noFu, [])).toBe(true);
+    expect(notePasses(noFu, nuts)).toBe(false);
+    expect(notePasses(noFu, [{ source: 'own', text: 'Miete' }])).toBe(true);
+    const ruleNoFu = { ...noFu, sources: ['rule' as const] }; // "ohne Nachverfolgen, aber mit Regel" (Vincent, 2026-12-17)
+    expect(notePasses(ruleNoFu, [{ source: 'rule', text: 'Abo' }])).toBe(true);
+    expect(notePasses(ruleNoFu, ruleNuts)).toBe(false);
+    expect(notePasses(ruleNoFu, [{ source: 'own', text: 'Miete' }])).toBe(false);
+    expect(notePasses({ ...noFu, text: 'v' }, ruleNuts)).toBe(false);
+    expect(filterLabel(COLUMN.get('comment')!, ruleNoFu)).toBe('Kommentar: Regel, ohne Nachverfolgen');
+    // The evening's "Ohne" becomes "ohne" for its sources, or for all.
+    const read = (f: object) => normalizeView({ ...DEFAULT_VIEW, filters: { comment: f } } as never).filters.comment;
+    expect(read({ kind: 'text', text: '', none: true })).toEqual({ kind: 'text', text: '', without: ['own', 'rule', 'followUp'] });
+    expect(read({ kind: 'text', text: '', sources: ['followUp'], none: true })).toEqual({ kind: 'text', text: '', without: ['followUp'] });
+    expect(read({ kind: 'text', text: '', sources: ['manual', 'rule'] })).toEqual({ kind: 'text', text: '', sources: ['own', 'rule'] });
   });
 
   it('offers the notes of the chosen sources, most used first; the chip names sources, notes and words', () => {

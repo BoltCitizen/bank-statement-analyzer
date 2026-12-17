@@ -316,17 +316,19 @@ test('Kommentar: a symbol per source; its filter narrows by source and ticked no
   await again.getByRole('list', { name: 'Notizen' }).getByRole('button').filter({ hasText: 'Nuts' }).click();
   await again.getByRole('button', { name: 'Schließen' }).click();
   await expect(rows).toHaveCount(2);
-  // "Ohne" (Vincent, 2026-12-17): only the rows without any note.
+  // A source tapped twice is "ohne" (Vincent, 2026-12-17): only rows without a follow-up, whatever else they hold.
   await (await openFilters(page, page)).getByRole('button', { name: 'Kommentar: Nachverfolgen, Nuts' }).click();
   const without = page.getByRole('dialog', { name: 'Filter · Kommentar' });
-  await without.getByRole('group', { name: 'Quelle' }).getByRole('button', { name: 'Nachverfolgen' }).click();
   await without.getByRole('list', { name: 'Notizen' }).getByRole('button').filter({ hasText: 'Nuts' }).click();
-  await without.getByRole('group', { name: 'Quelle' }).getByRole('button', { name: 'Ohne' }).click();
+  const fu = without.getByRole('group', { name: 'Quelle' }).getByRole('button', { name: 'Nachverfolgen' });
+  await fu.click();
+  await expect(without.getByRole('group', { name: 'Quelle' }).getByRole('button', { name: 'ohne Nachverfolgen' })).toHaveAttribute('data-state', 'without');
   await without.getByRole('button', { name: 'Schließen' }).click();
-  await expect(await openFilters(page, page)).toHaveText('Kommentar: Ohne');
+  await expect(await openFilters(page, page)).toHaveText('Kommentar: ohne Nachverfolgen');
   await closeFilters(page);
   await expect(rows.first()).toBeVisible();
-  for (const r of await rows.all()) await expect(r.locator('[data-col="comment"]')).toHaveText('');
+  await expect(rows.filter({ hasText: 'Vertrag' })).toHaveCount(1); // its own comment doesn't matter
+  for (const r of await rows.all()) await expect(r.locator('[data-col="comment"]').getByRole('img', { name: 'Nachverfolgen' })).toHaveCount(0);
 });
 
 test('PC: a table wider than its box scrolls sideways in that box, its bar at the box\'s bottom; ←/→ move it too', async ({ page }, info) => {
