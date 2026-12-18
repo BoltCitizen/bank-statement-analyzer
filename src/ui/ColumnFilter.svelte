@@ -3,7 +3,7 @@
   import DialogFooter from './DialogFooter.svelte';
   import { onMount, untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
-  import { COLUMN, NOTE_SOURCE, WIDE_QUERY, NOTE_SOURCES, choiceValues, emptyFilter, isActive, noteValues, sortBy, sortChoices, sortsBy, type Filter, type NoteSource } from '../lib/table';
+  import { COLUMN, NOTE_SOURCE, WIDE_QUERY, NOTE_SOURCES, choiceCounts, choiceValues, emptyFilter, isActive, noteValues, textValues, sortBy, sortChoices, sortsBy, type Filter, type NoteSource } from '../lib/table';
   import { parseAmountInput } from '../lib/rules/chips';
   import { KEY } from '../lib/shortcuts';
   import Icon from './Icon.svelte';
@@ -60,17 +60,25 @@
   }
 
   // Kommentar (Vincent, 2026-12-08: only the follow-ups noted "Nuts"): its sources as chips (none = all), then the notes
-  // of those sources to tick, most used first, narrowed by "Enthält"; a ticked note stays listed to untick it.
+  // of those sources to tick, most used first, each with its sources' symbols (Vincent, 2026-12-18), narrowed by
+  // "Enthält"; a ticked note stays listed to untick it. Every text column lists its values the same way, with their
+  // count (Vincent, 2026-12-18: "Name" like Kommentar).
   const low = (v: string) => v.toLocaleLowerCase('de-DE');
   const isTicked = (text: string) => f.kind === 'text' && !!f.values?.some((v) => low(v) === low(text));
-  const noteList = $derived.by(() => {
-    if (!isNote || f.kind !== 'text') return [];
-    const all = noteValues(rows, app.rowContext, f.sources?.length ? f.sources : NOTE_SOURCES.filter((x) => !f.without?.includes(x)));
+  const plain = untrack(() => (def.kind === 'text' && !isNote ? textValues(def, rows, app.rowContext) : []));
+  type Entry = { text: string; n: number; sources?: NoteSource[] };
+  const noteList = $derived.by((): Entry[] => {
+    if (f.kind !== 'text') return [];
+    const all: Entry[] = isNote ? noteValues(rows, app.rowContext, f.sources?.length ? f.sources : NOTE_SOURCES.filter((x) => !f.without?.includes(x))) : plain;
     const words = low(f.text).split(/\s+/).filter(Boolean);
     const shown = all.filter((n) => isTicked(n.text) || words.every((w) => low(n.text).includes(w)));
     const gone = (f.values ?? []).filter((v) => !all.some((n) => low(n.text) === low(v))).map((text) => ({ text, n: 0 }));
     return [...gone, ...shown];
   });
+  // Thousands of values (Verwendungszweck): only the first are built; "Enthält" narrows the rest.
+  const LIST_MAX = 200;
+  // The symbols take the room of the most any note has, so every note's text starts at the same place.
+  const srcWidth = $derived(Math.max(0, ...noteList.map((n) => n.sources?.length ?? 0)) * 20 - 2);
   // Each source has three states (Vincent, 2026-12-17): egal, mit, ohne; a tap goes on to the next.
   type SourceState = 'any' | 'with' | 'without';
   const sourceState = (src: NoteSource): SourceState => (f.kind !== 'text' ? 'any' : f.sources?.includes(src) ? 'with' : f.without?.includes(src) ? 'without' : 'any');
@@ -100,6 +108,8 @@
   const first = dates[0];
   const last = dates.at(-1);
   const values = $derived(def.kind === 'choice' ? choiceValues(def, rows, app.rowContext) : []);
+  // How many rows each value keeps (Vincent, 2026-12-18).
+  const counts = untrack(() => (def.kind === 'choice' ? choiceCounts(def, rows, app.rowContext) : new Map<string, number>()));
   const offered = $derived.by(() => {
     if (f.kind !== 'choice') return [];
     const chosen = f.values;
@@ -167,16 +177,19 @@
           <span>Enthält</span>
           <input bind:this={textInput} bind:value={f.text} oninput={apply} autocomplete="off" placeholder="alle" />
         </label>
-        {#if isNote}
-          <ul class="list" aria-label="Notizen">
-            {#each noteList as n, i (i)}
-              {@const on = isTicked(n.text)}
-              <li><button class="item note" class:selected={on} aria-pressed={on} onclick={() => toggleNote(n.text)}><span class="grow">{n.text}</span><span class="num muted">{n.n}</span></button></li>
-            {:else}
-              <li class="muted empty">Keine Notizen.</li>
-            {/each}
-          </ul>
-        {/if}
+        <ul class="list" aria-label={isNote ? 'Notizen' : 'Werte'}>
+          {#each noteList.slice(0, LIST_MAX) as n, i (i)}
+            {@const on = isTicked(n.text)}
+            <li>
+              <button class="item note" class:selected={on} aria-pressed={on} onclick={() => toggleNote(n.text)}
+                >{#if n.sources?.length}<span class="srcs" style:width="{srcWidth}px">{#each n.sources as src (src)}<span class="src" role="img" aria-label={NOTE_SOURCE[src].label} title={NOTE_SOURCE[src].label}><Icon name={NOTE_SOURCE[src].icon} /></span>{/each}</span>{/if}<span class="grow">{n.text}</span><span class="num muted">{n.n}</span></button
+              >
+            </li>
+          {:else}
+            <li class="muted empty">{isNote ? 'Keine Notizen.' : 'Nichts passt.'}</li>
+          {/each}
+          {#if noteList.length > LIST_MAX}<li class="muted empty">{noteList.length - LIST_MAX} weitere</li>{/if}
+        </ul>
       {:else if f.kind === 'amount'}
         <!-- How Ab/Bis read the amount (Vincent, 2026-12-16): "Normal" with its sign (expenses below 0), "Absolut" without. -->
         <div class="btns" role="radiogroup" aria-label="Betrag vergleichen">
@@ -207,6 +220,7 @@
         {#each f.values as v (v)}
           <div class="vchip" data-testid="value-chip">
             <span class="grow">{#if def.key === 'category'}<CategoryName {app} path={v} />{:else}{v}{/if}</span>
+            <span class="num muted">{counts.get(v) ?? 0}</span>
             <button class="icon-btn" aria-label="Entfernen: {v}" onclick={() => remove(v)}><Icon name="delete" /></button>
           </div>
         {/each}
@@ -241,7 +255,7 @@
         </div>
         <ul class="list" aria-label="Werte">
           {#each offered as v (v)}
-            <li><button class="item" onclick={() => add(v)}>{#if def.key === 'category'}<CategoryName {app} path={v} />{:else}{v}{/if}</button></li>
+            <li><button class="item note" onclick={() => add(v)}><span class="grow">{#if def.key === 'category'}<CategoryName {app} path={v} />{:else}{v}{/if}</span><span class="num muted">{counts.get(v) ?? 0}</span></button></li>
           {:else}
             <li class="muted empty">Nichts passt.</li>
           {/each}
@@ -354,6 +368,21 @@
     visibility: hidden;
   }
   .chip.src :global(svg) {
+    width: 18px;
+    height: 18px;
+    fill: currentColor;
+  }
+  /* A note's sources: the column's symbols, 18 px, in its order. */
+  .srcs {
+    display: inline-flex;
+    flex: none;
+    gap: 2px;
+    color: var(--md-on-surface-variant);
+  }
+  .srcs .src {
+    display: inline-flex;
+  }
+  .srcs :global(svg) {
     width: 18px;
     height: 18px;
     fill: currentColor;

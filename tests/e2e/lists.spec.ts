@@ -304,6 +304,8 @@ test('Kommentar: a symbol per source; its filter narrows by source and ticked no
   await filter.getByRole('group', { name: 'Quelle' }).getByRole('button', { name: 'Nachverfolgen' }).click();
   const notes = filter.getByRole('list', { name: 'Notizen' }).getByRole('button');
   await expect(notes).toHaveText(['Nuts2', 'V1']); // most used first, with the count
+  // Each note shows its source's symbol, as in the column (Vincent, 2026-12-18).
+  await expect(notes.first().getByRole('img', { name: 'Nachverfolgen' })).toHaveCount(1);
   await notes.filter({ hasText: 'V' }).click();
   await expect(notes.filter({ hasText: 'V' })).toHaveAttribute('aria-pressed', 'true');
   await filter.getByRole('button', { name: 'Schließen' }).click();
@@ -329,6 +331,29 @@ test('Kommentar: a symbol per source; its filter narrows by source and ticked no
   await expect(rows.first()).toBeVisible();
   await expect(rows.filter({ hasText: 'Vertrag' })).toHaveCount(1); // its own comment doesn't matter
   for (const r of await rows.all()) await expect(r.locator('[data-col="comment"]').getByRole('img', { name: 'Nachverfolgen' })).toHaveCount(0);
+});
+
+test('Name and every text column list their values with a count to tick; choices show counts (Vincent, 2026-12-18)', async ({ page }) => {
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
+  const rows = page.getByTestId('tx');
+  await expect(rows).toHaveCount(5);
+  const filter = await columnFilter(page, page, 'party', 'Name');
+  const values = filter.getByRole('list', { name: 'Werte' }).getByRole('button');
+  await expect(values).toHaveText([/^landlord4$/i, 'Firma/Ausland1']); // case ignored, most used first
+  await filter.getByLabel('Enthält').fill('ausl');
+  await expect(values).toHaveText(['Firma/Ausland1']);
+  await filter.getByLabel('Enthält').fill('');
+  await values.filter({ hasText: 'Firma' }).click();
+  await expect(values.filter({ hasText: 'Firma' })).toHaveAttribute('aria-pressed', 'true');
+  await filter.getByRole('button', { name: 'Schließen' }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(await openFilters(page, page)).toHaveText('Name: Firma/Ausland');
+  await closeFilters(page);
+  // A choice column counts its values too.
+  const checked = await columnFilter(page, page, 'checked', 'Geprüft');
+  await expect(checked.getByRole('list', { name: 'Werte' }).getByRole('button')).toHaveText(['Nein5']); // counted over the whole list
+  await checked.getByRole('button', { name: 'Schließen' }).click();
 });
 
 test('PC: a table wider than its box scrolls sideways in that box, its bar at the box\'s bottom; ←/→ move it too', async ({ page }, info) => {
