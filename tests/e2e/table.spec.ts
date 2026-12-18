@@ -125,9 +125,9 @@ test('a header sorts with a click and opens its screen with a double click, drag
   await expect(page.getByTestId('th-amount')).toHaveAttribute('aria-sort', 'ascending');
   await head('purpose').click();
   await head('date').click({ modifiers: ['Shift'] });
-  // A double click opens the column's own screen, its sorting above its filter (Vincent, 2026-12-16: "Doppelklick hat
-  // unter Filter auch die Sortierung"), and leaves the sort as it was.
-  await head('purpose').dblclick();
+  // A right-click opens the column's own screen, its sorting above its filter (Vincent, 2026-12-18: "rechts Klick auf
+  // Spaltenkopf filtern, nicht Doppelklick"), and leaves the sort as it was.
+  await head('purpose').click({ button: 'right' });
   const purpose = page.getByRole('dialog', { name: 'Verwendungszweck', exact: true });
   await expect(purpose.getByRole('radio', { name: 'Aufsteigend' })).toHaveAttribute('aria-checked', 'true');
   await expect(purpose.getByRole('heading', { name: 'Filter' })).toBeVisible();

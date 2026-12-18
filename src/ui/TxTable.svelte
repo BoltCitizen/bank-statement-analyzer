@@ -110,28 +110,25 @@
   }
   const openFilter = (key: ColumnKey) => (app.filtering = { list, rows: all, key });
 
-  // A column header (Vincent, 2026-12-16: "Ein Click toggelt durch die Sortierung", "Doppelklick hat unter Filter auch
-  // die Sortierung"): on the PC a click sorts by the column alone, each further click takes its next way (aufsteigend,
-  // absteigend; the amount also absolut), with Shift as a further level; a double click (mouse) or Alt+↓ opens the
-  // column's own screen, its sorting above its filter, as a tap does on the phone (a sub-menu is a screen there). A
-  // double click leaves the sort as it was before its first click. The headers have no funnel ("nur das Symbol
+  // A column header (Vincent, 2026-12-16: "Ein Click toggelt durch die Sortierung"): on the PC a click sorts by the
+  // column alone, each further click takes its next way (aufsteigend, absteigend; the amount also absolut), with Shift
+  // as a further level; a right-click (mouse; Vincent, 2026-12-18: "rechts Klick auf Spaltenkopf filtern, nicht
+  // Doppelklick") or Alt+↓ opens the column's own screen, its sorting above its filter, as a tap does on the phone (a
+  // sub-menu is a screen there). A double click is just two clicks. The headers have no funnel ("nur das Symbol
   // stört"): a filtered column's name is in colour.
   const openColumn = (key: ColumnKey) => (app.filtering = { list, rows: all, key, sort: true });
   let headPointer = '';
-  let beforeClick: { key: ColumnKey; view: typeof app.tableView } | null = null;
   function headClick(e: MouseEvent, key: ColumnKey) {
     if (!wide) return void openColumn(key);
-    if (e.detail >= 2) return; // the second click of a double click
-    beforeClick = { key, view: app.tableView };
     const choices = sortChoices(COLUMN.get(key)!);
     const level = app.tableView.sort.find((s) => s.key === key);
     const i = level ? choices.findIndex((c) => c.desc === level.desc && c.abs === !!level.abs) : -1;
     app.setTableView(sortBy(app.tableView, key, choices[(i + 1) % choices.length]!, e.shiftKey));
   }
-  function headDblclick(key: ColumnKey) {
-    if (!wide || headPointer !== 'mouse') return;
-    if (beforeClick?.key === key) app.setTableView(beforeClick.view);
-    beforeClick = null;
+  function headMenu(e: MouseEvent, key: ColumnKey) {
+    e.preventDefault();
+    const kind = (e as PointerEvent).pointerType || headPointer;
+    if (!wide || (kind && kind !== 'mouse')) return;
     openColumn(key);
   }
   function headKey(e: KeyboardEvent, key: ColumnKey) {
@@ -591,12 +588,12 @@
         <button
           class="sort"
           class:filtered={isActive(filters[c.key])}
-          title={wide ? `${c.key === 'checked' ? `${c.label} · ` : ''}Klick: sortieren · Doppelklick: sortieren und filtern` : c.key === 'checked' ? `${c.label} · sortieren und filtern` : 'Sortieren und filtern'}
+          title={wide ? `${c.key === 'checked' ? `${c.label} · ` : ''}Klick: sortieren · Rechtsklick: sortieren und filtern` : c.key === 'checked' ? `${c.label} · sortieren und filtern` : 'Sortieren und filtern'}
           aria-haspopup={wide ? undefined : 'dialog'}
           aria-keyshortcuts={wide ? 'Alt+ArrowDown' : undefined}
           onpointerdown={(e) => (headPointer = e.pointerType)}
           onclick={(e) => headClick(e, c.key)}
-          ondblclick={() => headDblclick(c.key)}
+          oncontextmenu={(e) => headMenu(e, c.key)}
           onkeydown={(e) => headKey(e, c.key)}
         >
           <!-- "Geprüft" as its symbol only, the rows' check without its circle (Vincent, 2026-12-11). -->
