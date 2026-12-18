@@ -3,7 +3,7 @@
   import DialogFooter from './DialogFooter.svelte';
   import { onMount, untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
-  import { COLUMN, NOTE_SOURCE, WIDE_QUERY, NOTE_SOURCES, choiceCounts, choiceValues, emptyFilter, isActive, noteValues, textValues, sortBy, sortChoices, sortsBy, type Filter, type NoteSource } from '../lib/table';
+  import { COLUMN, NOTE_SOURCE, WIDE_QUERY, NOTE_SOURCES, choiceCounts, choiceValues, emptyFilter, isActive, noteValues, otherFiltersPass, textValues, sortBy, sortChoices, sortsBy, type Filter, type NoteSource } from '../lib/table';
   import { parseAmountInput } from '../lib/rules/chips';
   import { KEY } from '../lib/shortcuts';
   import Icon from './Icon.svelte';
@@ -18,6 +18,8 @@
   // 2026-12-11: a sub-menu is a screen of its own there); on the PC a double click on the header or Alt+↓ opens it (Vincent, 2026-12-16), a click there sorts.
   const choices = sort ? sortChoices(def) : [];
   const start = untrack(() => app.filtersOf(list)[key]);
+  // Value lists and counts show only what the other filters leave (Vincent, 2026-12-18: "wie in Excel").
+  const pool = untrack(() => otherFiltersPass(rows, app.tableView, app.rowContext, app.filtersOf(list), key));
   let f = $state<Filter>(start ? structuredClone(start) : emptyFilter(def.kind));
   function apply() {
     app.setListFilter(list, key, $state.snapshot(f) as Filter);
@@ -65,11 +67,11 @@
   // count (Vincent, 2026-12-18: "Name" like Kommentar).
   const low = (v: string) => v.toLocaleLowerCase('de-DE');
   const isTicked = (text: string) => f.kind === 'text' && !!f.values?.some((v) => low(v) === low(text));
-  const plain = untrack(() => (def.kind === 'text' && !isNote ? textValues(def, rows, app.rowContext) : []));
+  const plain = untrack(() => (def.kind === 'text' && !isNote ? textValues(def, pool, app.rowContext) : []));
   type Entry = { text: string; n: number; sources?: NoteSource[] };
   const noteList = $derived.by((): Entry[] => {
     if (f.kind !== 'text') return [];
-    const all: Entry[] = isNote ? noteValues(rows, app.rowContext, f.sources?.length ? f.sources : NOTE_SOURCES.filter((x) => !f.without?.includes(x))) : plain;
+    const all: Entry[] = isNote ? noteValues(pool, app.rowContext, f.sources?.length ? f.sources : NOTE_SOURCES.filter((x) => !f.without?.includes(x))) : plain;
     const words = low(f.text).split(/\s+/).filter(Boolean);
     const shown = all.filter((n) => isTicked(n.text) || words.every((w) => low(n.text).includes(w)));
     const gone = (f.values ?? []).filter((v) => !all.some((n) => low(n.text) === low(v))).map((text) => ({ text, n: 0 }));
@@ -107,9 +109,9 @@
   const dates = rows.map((t) => t.date).sort();
   const first = dates[0];
   const last = dates.at(-1);
-  const values = $derived(def.kind === 'choice' ? choiceValues(def, rows, app.rowContext) : []);
+  const values = $derived(def.kind === 'choice' ? choiceValues(def, pool, app.rowContext) : []);
   // How many rows each value keeps (Vincent, 2026-12-18).
-  const counts = untrack(() => (def.kind === 'choice' ? choiceCounts(def, rows, app.rowContext) : new Map<string, number>()));
+  const counts = untrack(() => (def.kind === 'choice' ? choiceCounts(def, pool, app.rowContext) : new Map<string, number>()));
   const offered = $derived.by(() => {
     if (f.kind !== 'choice') return [];
     const chosen = f.values;

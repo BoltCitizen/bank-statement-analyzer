@@ -23,6 +23,7 @@ import {
   fitWidths,
   FIT_FLOOR,
   noteValues,
+  otherFiltersPass,
   textValues,
   passes,
   moveColumn,
@@ -154,6 +155,13 @@ describe('filters', () => {
     expect(ids(applyView(list, v, ctx)).sort()).toEqual(['a', 'b', 'd', 'e']);
     const both = setFilter(DEFAULT_VIEW, 'party', { kind: 'text', text: 'z', values: ['Alpha', 'Zeta'] });
     expect(ids(applyView(list, both, ctx))).toEqual(['a']);
+  });
+
+  it('a column\'s value list holds only the rows the other filters keep, not its own (Excel, Vincent 2026-12-18)', () => {
+    let v = setFilter(DEFAULT_VIEW, 'party', { kind: 'text', text: '', values: ['Alpha'] });
+    v = setFilter(v, 'amount', { kind: 'amount', abs: false, min: null, max: -1 });
+    expect(ids(otherFiltersPass(rows, v, ctx, v.filters, 'party')).sort()).toEqual(['a', 'c', 'd']);
+    expect(ids(otherFiltersPass(rows, v, ctx, v.filters, 'amount')).sort()).toEqual(['b', 'd']);
   });
 
   it('choice values count the rows they keep, a category with its sub-categories', () => {

@@ -108,7 +108,8 @@
     onScroll();
     return { destroy: stop };
   }
-  const openFilter = (key: ColumnKey) => (app.filtering = { list, rows: all, key });
+  // A column's screen gets the rows "Nur diese Regel" leaves; its value lists drop what the other filters hide.
+  const openFilter = (key: ColumnKey) => (app.filtering = { list, rows: base, key });
 
   // A column header (Vincent, 2026-12-16: "Ein Click toggelt durch die Sortierung"): on the PC a click sorts by the
   // column alone, each further click takes its next way (aufsteigend, absteigend; the amount also absolut), with Shift
@@ -116,7 +117,7 @@
   // Doppelklick") or Alt+↓ opens the column's own screen, its sorting above its filter, as a tap does on the phone (a
   // sub-menu is a screen there). A double click is just two clicks. The headers have no funnel ("nur das Symbol
   // stört"): a filtered column's name is in colour.
-  const openColumn = (key: ColumnKey) => (app.filtering = { list, rows: all, key, sort: true });
+  const openColumn = (key: ColumnKey) => (app.filtering = { list, rows: base, key, sort: true });
   let headPointer = '';
   function headClick(e: MouseEvent, key: ColumnKey) {
     if (!wide) return void openColumn(key);
@@ -181,8 +182,8 @@
     const el = e.target instanceof Element ? e.target : null;
     const key = (el?.closest('[data-testid="check"]') ? 'checked' : el?.closest<HTMLElement>('[data-col]')?.dataset.col) as ColumnKey | undefined;
     if (!key) return;
-    app.activeList = { list, rows: all };
-    app.openFieldMenu({ x: e.clientX, y: e.clientY, key, tx: id, list: { list, rows: all } });
+    app.activeList = { list, rows: base };
+    app.openFieldMenu({ x: e.clientX, y: e.clientY, key, tx: id, list: { list, rows: base } });
   }
 
   // Keys (Vincent, 2026-12-07; like a file explorer since 2026-12-13): ↑/↓, Home and End go to a row and select only it,
@@ -636,7 +637,7 @@
       {#if !wide && active.length}
         <!-- The phone (Vincent, 2026-12-16: "Keine separate Filterzeile"): one button for the active filters; their own
              screen lists them, opens each and deletes them. The PC keeps a chip per filter, which costs no height there. -->
-        <button class="chip fbtn" data-testid="filters-button" onclick={() => (app.filtersOpen = { list, rows: all })}><Icon name="filter" />Filter · <span class="num">{active.length}</span></button>
+        <button class="chip fbtn" data-testid="filters-button" onclick={() => (app.filtersOpen = { list, rows: base })}><Icon name="filter" />Filter · <span class="num">{active.length}</span></button>
       {:else}
       {#each active as f (f.def.key)}
         <span class="chip fchip" data-testid="filter-chip">

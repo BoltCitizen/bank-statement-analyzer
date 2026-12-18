@@ -333,7 +333,7 @@ test('Kommentar: a symbol per source; its filter narrows by source and ticked no
   for (const r of await rows.all()) await expect(r.locator('[data-col="comment"]').getByRole('img', { name: 'Nachverfolgen' })).toHaveCount(0);
 });
 
-test('Name and every text column list their values with a count to tick; choices show counts (Vincent, 2026-12-18)', async ({ page }) => {
+test('Name and every text column list their values with a count to tick; choices show counts; lists hold only what the other filters leave (Vincent, 2026-12-18)', async ({ page }) => {
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
   const rows = page.getByTestId('tx');
@@ -352,8 +352,13 @@ test('Name and every text column list their values with a count to tick; choices
   await closeFilters(page);
   // A choice column counts its values too.
   const checked = await columnFilter(page, page, 'checked', 'Geprüft');
-  await expect(checked.getByRole('list', { name: 'Werte' }).getByRole('button')).toHaveText(['Nein5']); // counted over the whole list
+  // Only what the other filters leave, like Excel (Vincent, 2026-12-18): the Name filter keeps one row.
+  await expect(checked.getByRole('list', { name: 'Werte' }).getByRole('button')).toHaveText(['Nein1']);
   await checked.getByRole('button', { name: 'Schließen' }).click();
+  // Its own filter doesn't narrow its list: the other name can still be ticked.
+  const again = await columnFilter(page, page, 'party', 'Name');
+  await expect(again.getByRole('list', { name: 'Werte' }).getByRole('button')).toHaveText([/^landlord4$/i, 'Firma/Ausland1']);
+  await again.getByRole('button', { name: 'Schließen' }).click();
 });
 
 test('PC: a table wider than its box scrolls sideways in that box, its bar at the box\'s bottom; ←/→ move it too', async ({ page }, info) => {
