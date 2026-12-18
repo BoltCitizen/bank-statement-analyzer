@@ -572,6 +572,15 @@ export function applyView(rows: Transaction[], view: TableView, ctx: RowContext,
   return rows.filter((t) => active.every(({ def, filter }) => passes(def, filter, t, ctx))).sort(rowComparator(view, ctx));
 }
 
+/**
+ * The rows a column's value list counts (Vincent, 2026-12-18: "wie in Excel"): those every other active filter keeps;
+ * the column's own filter doesn't narrow its list, so a ticked value can be unticked and others added.
+ */
+export function otherFiltersPass(rows: Transaction[], view: TableView, ctx: RowContext, filters: TableView['filters'], key: ColumnKey): Transaction[] {
+  const others = activeFilters(view, filters).filter((x) => x.def.key !== key);
+  return others.length ? rows.filter((t) => others.every(({ def, filter }) => passes(def, filter, t, ctx))) : rows;
+}
+
 /** A sort choice of a column: its header's menu on the PC, its screen on the phone (Vincent, 2026-12-11). */
 export interface SortChoice {
   /** The menu's words; `short` under the screen's heading "Sortieren". */
