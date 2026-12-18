@@ -16,12 +16,14 @@ import {
   widthsOf,
   filterLabel,
   COLUMN,
+  choiceCounts,
   choiceValues,
   noteParts,
   notePasses,
   fitWidths,
   FIT_FLOOR,
   noteValues,
+  textValues,
   passes,
   moveColumn,
   normalizeView,
@@ -142,6 +144,21 @@ describe('filters', () => {
     expect(ids(applyView(rows, v, ctx)).sort()).toEqual(['b', 'd']);
     v = setFilter(v, 'date', { kind: 'date', from: '2026-05-01', to: null });
     expect(ids(applyView(rows, v, ctx))).toEqual(['b']);
+  });
+
+  it('text columns list their values with counts, most used first; ticked values keep only those (Vincent, 2026-12-18)', () => {
+    const def = COLUMN.get('party')!;
+    const list = [...rows, tx('e', '2026-05-04', -5, 'alpha')];
+    expect(textValues(def, list, ctx)).toEqual([{ text: 'Alpha', n: 3 }, { text: 'Beta', n: 1 }, { text: 'Zeta', n: 1 }]);
+    const v = setFilter(DEFAULT_VIEW, 'party', { kind: 'text', text: '', values: ['ALPHA', 'Zeta'] });
+    expect(ids(applyView(list, v, ctx)).sort()).toEqual(['a', 'b', 'd', 'e']);
+    const both = setFilter(DEFAULT_VIEW, 'party', { kind: 'text', text: 'z', values: ['Alpha', 'Zeta'] });
+    expect(ids(applyView(list, both, ctx))).toEqual(['a']);
+  });
+
+  it('choice values count the rows they keep, a category with its sub-categories', () => {
+    const counts = choiceCounts(COLUMN.get('category')!, rows, ctx);
+    expect(Object.fromEntries(counts)).toEqual({ Ausgaben: 2, 'Ausgaben › Wohnen': 1, 'Ausgaben › Essen': 1, Einnahmen: 1 });
   });
 
   it('Virtuell: "Ja" keeps the hand-entered ones, "Nein" the statement bookings (was "Herkunft")', () => {
@@ -277,8 +294,11 @@ describe('comment column', () => {
     const notes = new Map([['a', nuts], ['b', nuts], ['c', ruleNuts]]);
     const c = { ...ctx, notes: (t: Transaction) => notes.get(t.id) ?? [] };
     const list = ['a', 'b', 'c'].map((id) => tx(id, '2026-01-01', -1, 'X'));
-    expect(noteValues(list, c)).toEqual([{ text: 'Nuts', n: 2 }, { text: 'Nuts Abo', n: 1 }, { text: 'V', n: 1 }]);
-    expect(noteValues(list, c, ['followUp'])).toEqual([{ text: 'Nuts', n: 2 }, { text: 'V', n: 1 }]);
+    expect(noteValues(list, c)).toEqual([{ text: 'Nuts', n: 2, sources: ['followUp'] }, { text: 'Nuts Abo', n: 1, sources: ['rule'] }, { text: 'V', n: 1, sources: ['followUp'] }]);
+    expect(noteValues(list, c, ['followUp'])).toEqual([{ text: 'Nuts', n: 2, sources: ['followUp'] }, { text: 'V', n: 1, sources: ['followUp'] }]);
+    // One text from several sources: one entry with every source's symbol (Vincent, 2026-12-18).
+    const both = new Map<string, { source: 'own' | 'followUp'; text: string }[]>([['a', nuts], ['b', [{ source: 'own' as const, text: 'nuts' }]]]);
+    expect(noteValues(list, { ...ctx, notes: (t: Transaction) => both.get(t.id) ?? [] })).toEqual([{ text: 'Nuts', n: 2, sources: ['own', 'followUp'] }]);
     expect(filterLabel(COLUMN.get('comment')!, { kind: 'text', text: 'ab', sources: ['followUp'], values: ['Nuts'] })).toBe('Kommentar: Nachverfolgen, Nuts, „ab“');
   });
 });

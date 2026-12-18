@@ -422,6 +422,8 @@ export function passes(def: ColumnDef, f: Filter, t: Transaction, ctx: RowContex
   const v = def.get(t, ctx);
   if (f.kind === 'text') {
     const text = fold(String(v));
+    // Values ticked in its list (Vincent, 2026-12-18): the whole value, case ignored; any of them.
+    if (f.values?.length && !f.values.some((x) => fold(x) === text)) return false;
     return fold(f.text)
       .split(/\s+/)
       .filter(Boolean)
@@ -476,6 +478,42 @@ export function filterLabel(def: ColumnDef, f: Filter): string {
     what = vals.length > 2 ? `${vals.slice(0, 2).join(', ')} +${vals.length - 2}` : vals.join(', ');
   }
   return `${def.label}: ${what}`;
+}
+
+/**
+ * How many rows each value of a choice filter would keep (Vincent, 2026-12-18: the count beside every value, as in
+ * Kommentar): a category counts its sub-categories too, as its filter takes them.
+ */
+export function choiceCounts(def: ColumnDef, rows: Transaction[], ctx: RowContext): Map<string, number> {
+  const out = new Map<string, number>();
+  const add = (v: string) => out.set(v, (out.get(v) ?? 0) + 1);
+  for (const t of rows) {
+    const v = String(def.get(t, ctx));
+    if (!v) continue;
+    add(v);
+    if (def.key === 'category') {
+      const parts = v.split(CATEGORY_SEP);
+      for (let i = 1; i < parts.length; i++) add(parts.slice(0, i).join(CATEGORY_SEP));
+    }
+  }
+  return out;
+}
+
+/**
+ * The values to tick in a text column's filter (Vincent, 2026-12-18: "Name" lists its entries like Kommentar): every
+ * value in use, case ignored, most used first, with how often it occurs.
+ */
+export function textValues(def: ColumnDef, rows: Transaction[], ctx: RowContext): { text: string; n: number }[] {
+  const count = new Map<string, { text: string; n: number }>();
+  for (const t of rows) {
+    const text = String(def.get(t, ctx) ?? '').trim();
+    if (!text) continue;
+    const k = fold(text);
+    const c = count.get(k);
+    if (c) c.n++;
+    else count.set(k, { text, n: 1 });
+  }
+  return [...count.values()].sort((a, b) => b.n - a.n || a.text.localeCompare(b.text, 'de'));
 }
 
 /** Values to offer in a choice filter: every value in use, for categories also their parents. */
@@ -721,18 +759,25 @@ export function notePasses(f: Extract<Filter, { kind: 'text' }>, all: NotePart[]
     .every((w) => text.includes(w));
 }
 
-/** The notes to tick in the Kommentar filter: every text of the chosen sources (none = all), most used first. */
-export function noteValues(rows: Transaction[], ctx: RowContext, sources: NoteSource[] = []): { text: string; n: number }[] {
-  const count = new Map<string, { text: string; n: number }>();
+/**
+ * The notes to tick in the Kommentar filter: every text of the chosen sources (none = all), most used first, with the
+ * sources it comes from (Vincent, 2026-12-18: their symbols beside it), in NOTE_SOURCES order.
+ */
+export function noteValues(rows: Transaction[], ctx: RowContext, sources: NoteSource[] = []): { text: string; n: number; sources: NoteSource[] }[] {
+  const count = new Map<string, { text: string; n: number; from: Set<NoteSource> }>();
   for (const t of rows)
     for (const n of ctx.notes(t)) {
       if (!n.text || (sources.length && !sources.includes(n.source))) continue;
       const k = fold(n.text);
       const c = count.get(k);
-      if (c) c.n++;
-      else count.set(k, { text: n.text, n: 1 });
+      if (c) {
+        c.n++;
+        c.from.add(n.source);
+      } else count.set(k, { text: n.text, n: 1, from: new Set([n.source]) });
     }
-  return [...count.values()].sort((a, b) => b.n - a.n || a.text.localeCompare(b.text, 'de'));
+  return [...count.values()]
+    .map(({ text, n, from }) => ({ text, n, sources: NOTE_SOURCES.filter((x) => from.has(x)) }))
+    .sort((a, b) => b.n - a.n || a.text.localeCompare(b.text, 'de'));
 }
 
 /**
