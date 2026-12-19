@@ -493,7 +493,7 @@
     const rem = remPx();
     const g = document.createElement('canvas').getContext('2d')!;
     const range = document.createRange();
-    const SYMBOL = 20; // a note's, "Manuell"'s or a Vorgang's symbol with its gap, in px
+    const SYMBOL = 20; // a note's or "Manuell"'s symbol with its gap, in px
     const CHECK = 32; // the "Geprüft" symbol's button
     const need: Partial<Record<ColumnKey, number>> = {};
     for (const c of cols) {
@@ -513,7 +513,6 @@
           else if (c.key === 'source') px = Math.max(px, t.virtual ? SYMBOL : 0);
           else if (c.key === 'comment') for (const n of ctx.notes(t)) px = Math.max(px, SYMBOL + w(`${n.due ? `${formatDate(n.due)} · ` : ''}${n.text}`));
           else if (c.key === 'rule' && app.effective.get(t.id) && !app.effective.get(t.id)!.rule) px = Math.max(px, SYMBOL + w(MANUAL));
-          else if (c.key === 'category' && app.inVorgang(text(c, t))) px = Math.max(px, SYMBOL + w(text(c, t)));
           else px = Math.max(px, w(text(c, t)));
         }
       }

@@ -141,7 +141,7 @@ test('lists mark a Vorgang, open or closed; "Manuell" offers a closed one only a
   await expect(wohnen.getByTestId('vorgang-why')).toHaveCount(0);
   await wohnen.getByRole('button', { name: 'Zurück' }).click();
 
-  // An open Vorgang in the list: the path above as usual, the Vorgang with its symbol in its own colour (not the grey
+  // An open Vorgang in the list: the path above as usual, the Vorgang in its own colour, no symbol (not the grey
   // of a rule); in a narrow cell the path above gives way, the Vorgang stays whole.
   const nav = page.getByRole('navigation', { name: 'Ansichten' });
   await nav.getByRole('button', { name: 'Umsätze' }).click();
@@ -161,11 +161,24 @@ test('lists mark a Vorgang, open or closed; "Manuell" offers a closed one only a
   });
   expect(markColor).not.toBe(cellColor);
   expect(whole).toBe(true);
-  // Open and closed differ at a glance (Vincent, 2026-12-08): each has its own symbol and its own colour.
-  const icon = async (c: typeof cell) => c.locator('[data-vorgang] svg path').getAttribute('d');
+  // Open and closed differ at a glance by colour only (Vincent, 2026-12-19: no check box), in colours used for nothing
+  // else: not the expenses' red, the income's green, the app's blue or the text's.
+  await expect(cell.locator('[data-vorgang] svg')).toHaveCount(0);
+  await expect(wohnenCell.locator('[data-vorgang] svg')).toHaveCount(0);
   const color = async (c: typeof cell) => c.locator('[data-vorgang]').evaluate((el) => getComputedStyle(el).color);
-  expect(await icon(cell)).not.toBe(await icon(wohnenCell));
-  expect(await color(cell)).not.toBe(await color(wohnenCell));
+  const open = await color(wohnenCell);
+  const closed = await color(cell);
+  expect(closed).not.toBe(open);
+  const taken = await page.evaluate(() => {
+    const css = getComputedStyle(document.documentElement);
+    const probe = document.createElement('span');
+    document.body.append(probe);
+    const rgb = (v: string) => ((probe.style.color = css.getPropertyValue(v)), getComputedStyle(probe).color);
+    const out = ['--md-error', '--amount-income', '--md-primary', '--md-on-surface', '--md-on-surface-variant', '--md-outline'].map(rgb);
+    probe.remove();
+    return out;
+  });
+  for (const c of taken) expect([open, closed]).not.toContain(c);
   // A double-click on the column's edge fits it: then nothing of the path is cut (the symbol and hidden parts count).
   await page.getByTestId('resize-category').dblclick();
   await expect

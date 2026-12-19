@@ -317,7 +317,7 @@
     {#if allowNew}
       <button class="btn" disabled={!fresh} onmousedown={noSel} onclick={() => fresh && pick(fresh)}><Icon name="add" />Neue Kategorie</button>
       {#if vorgang}
-        <button class="btn new-vorgang" disabled={!fresh || !!vorgangWhy} data-testid="new-vorgang" onmousedown={noSel} onclick={() => fresh && !vorgangWhy && pick(fresh, true)}><Icon name="vorgangOpen" />Neuer Vorgang</button>
+        <button class="btn new-vorgang" disabled={!fresh || !!vorgangWhy} data-testid="new-vorgang" onmousedown={noSel} onclick={() => fresh && !vorgangWhy && pick(fresh, true)}><Icon name="add" />Neuer Vorgang</button>
       {/if}
     {/if}
     {#if fresh}

@@ -24,9 +24,11 @@
   /* Income amounts: a quiet green, readable at 4.5:1 on every surface. Expenses keep the text colour. */
   --amount-income: #2b6a46;
   --amount-expense: var(--md-error);
-  /* Vorgänge (Vincent, 2026-12-08): open stands out in a red, closed recedes in a muted green; both 4.5:1 on every surface. */
-  --vorgang-open: #ba1a1a;
-  --vorgang-closed: #4f6b55;
+  /* Vorgänge, by colour only (Vincent, 2026-12-19: no check box, colours used nowhere else): open stands out in an
+     orange, closed recedes in a muted teal; not the red of expenses, the green of income, the blue of the app or grey
+     (= from a rule); both 4.5:1 on every surface, the selected row's too. */
+  --vorgang-open: #8b5000;
+  --vorgang-closed: #3e6767;
 
   --md-font-text: 'Roboto Flex', system-ui, sans-serif;
   --md-font-number: 'Roboto Mono', ui-monospace, monospace;
@@ -80,8 +82,8 @@
     --md-surface-container: #1d2024;
     --md-surface-container-high: #272a2f;
     --amount-income: #8ed1a6;
-    --vorgang-open: #ffb4ab;
-    --vorgang-closed: #9fb8a5;
+    --vorgang-open: #ffb870;
+    --vorgang-closed: #9cc6c5;
     --md-surface-container-highest: #32353a;
     --md-error: #ffb4ab;
     --md-on-error: #690005;

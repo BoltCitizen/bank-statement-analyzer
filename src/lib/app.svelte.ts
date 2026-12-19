@@ -550,11 +550,6 @@ export class App {
     return path ? vorgangLevel(path, this.vorgaenge) : null;
   }
 
-  /** Whether a category lies in a Vorgang, open or closed (its name then carries the Vorgang's symbol). */
-  inVorgang(path: string | null | undefined): boolean {
-    return !!path && !!vorgangLevel(path, this.vorgaenge, () => true);
-  }
-
   private nodeCache: { numbers: Map<string, string>; vorgaenge: Map<string, Vorgang>; keys: Set<string> } | null = null;
   /**
    * Keys of the categories shown as a Knoten (Vincent, 2026-12-14): those with sub-categories other than Vorgänge. A
