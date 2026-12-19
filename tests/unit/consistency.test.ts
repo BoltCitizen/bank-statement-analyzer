@@ -73,8 +73,8 @@ describe('consistency', () => {
     expect(users('rule')).toEqual(['Nav.svelte', 'SelectionBar.svelte']);
     expect(users('label')).toEqual(['SelectionBar.svelte', 'TxTable.svelte']); // "Manuell" in the column Regel (2026-12-08)
     expect(users('list')).toEqual(['Nav.svelte', 'RuleTable.svelte']); // a rule's Umsätze (2026-12-09)
-    // A Vorgang, open or closed (2026-12-08): only CategoryName draws them.
-    for (const icon of ['vorgangOpen', 'vorgangClosed']) expect(files.filter((f) => f.src.includes(`'${icon}'`)).map((f) => f.name), icon).toEqual(['CategoryName.svelte']);
+    // A Vorgang, open or closed, by colour only (Vincent, 2026-12-19: no check box): no symbol for it anywhere.
+    for (const icon of ['vorgangOpen', 'vorgangClosed']) expect(files.filter((f) => f.src.includes(`'${icon}'`) || f.src.includes(`"${icon}"`)).map((f) => f.name), icon).toEqual([]);
   });
 
   it('a category reads the same everywhere: shown through CategoryName, so a Vorgang is marked in every place', () => {
