@@ -44,6 +44,15 @@ export interface VirtualEdit {
 }
 
 /** What "Speichern" in "Bearbeiten" changes (App.editMany); undefined leaves each its own. */
+/** One part as "Aufteilen" saves it; category and comment undefined: unchanged. */
+export interface SplitInput {
+  id?: string;
+  cents: number;
+  category?: string | null;
+  vorgang?: boolean;
+  comment?: string;
+}
+
 export interface EditInput {
   ids: string[];
   category?: string | null;
@@ -142,6 +151,11 @@ export class App {
    * their field; ids [] is a new virtual one ("+ Virtuell", virtualFrom).
    */
   editing = $state.raw<{ ids: string[]; focus: EditFocus } | null>(null);
+  /**
+   * "Aufteilen" (Vincent, 2026-12-20): the window that splits one transaction into parts, or changes or ends the split of
+   * the one a marked part belongs to; tx is the split one's id.
+   */
+  splitting = $state.raw<{ tx: string } | null>(null);
   /**
    * The category search as its own screen for a form (rule editor): what is set now and who takes the pick. With vorgang
    * it offers "Neuer Vorgang", and onpick learns that the new category is to be an open Vorgang. resume opens it where it
@@ -891,6 +905,60 @@ export class App {
     this.editing = { ids: [], focus: 'virtual' };
   }
 
+  /** "Aufteilen" for the one marked transaction: a part opens the split of the one it belongs to. */
+  openSplit(id: string): void {
+    const t = this.transactions.find((x) => x.id === id);
+    if (t) this.splitting = { tx: t.part?.of ?? t.id };
+  }
+
+  /**
+   * "Speichern" in "Aufteilen" (Vincent, 2026-12-20): the parts in their order, each with its amount and, where the
+   * window changed them, its manual category (null: none; vorgang: a new open Vorgang) and Kommentar ("" takes it away),
+   * as one step. A part without an id is new and gets one never used before; a part left out ends with the split line.
+   * The amounts must add up to the transaction's (the window refuses otherwise). Closes it and ends the selection.
+   */
+  async saveSplit(tx: string, parts: SplitInput[]): Promise<void> {
+    await this.guard(async () => {
+      const f = this.folder!;
+      const st = f.state;
+      const whole = transactionsOf({ ...st, splits: new Map() }).find((t) => t.id === tx);
+      if (!whole || parts.length < 2 || parts.some((p) => !p.cents) || parts.reduce((a, p) => a + p.cents, 0) !== whole.amountCents) return;
+      const seq = f.ownSeq + 1;
+      const withIds = parts.map((p, i) => ({ ...p, id: p.id ?? `s_${f.device}_${seq}_${i + 1}` }));
+      const entries: NewEntry[] = [];
+      const now = st.splits.get(tx);
+      const lines = withIds.map((p) => ({ id: p.id, cents: p.cents }));
+      if (JSON.stringify(now ?? null) !== JSON.stringify(lines)) entries.push({ type: 'split', tx, parts: lines });
+      for (const p of withIds) {
+        if (p.category !== undefined) {
+          const name = p.category === null ? null : canonicalCategory(p.category, this.knownCategories) || null;
+          const cur = st.tx.get(p.id);
+          if ((cur?.category ?? null) !== name || cur?.conflict) entries.push({ type: 'categorize', tx: p.id, category: name, prev: cur?.by ?? null });
+          if (p.vorgang && name) entries.push(...this.newVorgang(name));
+        }
+        const comment = p.comment?.trim();
+        if (comment !== undefined && (st.comments.get(p.id) ?? '') !== comment) entries.push({ type: 'comment', tx: p.id, comment });
+      }
+      this.splitting = null;
+      this.selection = null;
+      if (!entries.length) return;
+      await f.record(entries);
+      await this.saved();
+    });
+  }
+
+  /** "Löschen" in "Aufteilen": ends the split; the transaction lists again with what it had before (one step). */
+  async deleteSplit(tx: string): Promise<void> {
+    await this.guard(async () => {
+      const f = this.folder!;
+      this.splitting = null;
+      this.selection = null;
+      if (!f.state.splits.has(tx)) return;
+      await f.record([{ type: 'split', tx, parts: null }]);
+      await this.saved();
+    });
+  }
+
   /** Deletes transactions entered by hand (statement bookings can't be deleted). */
   async deleteVirtual(ids: Set<string>): Promise<void> {
     await this.guard(async () => {
@@ -1039,7 +1107,8 @@ export class App {
     const st = this.folder?.state;
     if (!st) return [];
     return suggestRules({
-      transactions: this.transactions,
+      // No rule decides a part (Vincent, 2026-12-20), so none is proposed from parts.
+      transactions: this.transactions.filter((t) => !t.part),
       manual: st.tx,
       rules: this.rules,
       effective: this.effective,

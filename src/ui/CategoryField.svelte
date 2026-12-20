@@ -22,7 +22,13 @@
     level,
     focus = false,
     keep = '',
+    key = KEY.category,
+    label = 'Kategorie',
   }: {
+    /** The field's key (M); '' where several stand in one window ("Aufteilen": one per part). */
+    key?: string;
+    /** Its label above the value. */
+    label?: string;
     /** Takes the keyboard when it opens (Vincent, 2026-12-17: "der Cursor ist gleich im Kategorienfeld"). */
     focus?: boolean;
     /** Grey in the empty field: what applies while nothing is chosen ("Bearbeiten": the category now, and from where). */
@@ -96,8 +102,8 @@
   });
 </script>
 
-<button class="pick" bind:this={el} aria-keyshortcuts={KEY.category} data-testid="category-field" onclick={() => choose()} {onkeydown}>
-  <span class="label"><Mn text="Kategorie" k={KEY.category} /></span>
+<button class="pick" bind:this={el} aria-keyshortcuts={key || undefined} data-testid="category-field" onclick={() => choose()} {onkeydown}>
+  <span class="label"><Mn text={label} k={key} /></span>
   <span class="value" class:none={category === undefined} data-testid="category-value"><span>{#if category === undefined}{keep || 'Kategorie wählen'}{:else if category === null}Ohne{:else}<CategoryName {app} path={category} newVorgang={newVorgang} />{/if}</span><Icon name="right" /></span>
 </button>
 

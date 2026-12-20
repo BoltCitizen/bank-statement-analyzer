@@ -301,7 +301,7 @@ test('a tap marks, "Details" shows the one marked; the "Alle markieren" box sele
   await expect(fields.locator('dt').first()).toHaveText('Datum');
   await expect(details.getByTestId('tx-category')).toHaveText('ohne');
   await expect(fields.locator('dt', { hasText: 'Kommentar' })).toHaveCount(0); // empty: left out
-  await expect(fields.locator('dt', { hasText: 'Virtuell' })).toHaveCount(0); // a statement booking: left out
+  await expect(details.getByTestId('kind')).toHaveText('Bank'); // "Art" (Vincent, 2026-12-20)
   await expect(fields.locator('dt', { hasText: 'Herkunft' })).toHaveCount(0);
   await expect(details.getByLabel('Suche')).toHaveCount(0); // no category from the details (Vincent, 2026-12-07)
   await details.getByRole('button', { name: 'Schließen' }).click();

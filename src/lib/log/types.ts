@@ -20,7 +20,7 @@ export const LOG_FORMAT = 5;
 /** The first format that stores category numbers: categories of older lines keep their automatic numbers. */
 export const NUMBERS_FORMAT = 3;
 
-export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CategoryNoteEntry | CategoryNumberEntry | CategoryVorgangEntry | ViewEntry | GroupIgnoreEntry | GroupColumnsEntry | RuleSettingsEntry | CpiEntry | CheckEntry | CommentEntry;
+export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CategoryNoteEntry | CategoryNumberEntry | CategoryVorgangEntry | ViewEntry | GroupIgnoreEntry | GroupColumnsEntry | RuleSettingsEntry | CpiEntry | CheckEntry | CommentEntry | SplitEntry;
 
 interface Base {
   /** Unique: "<device>:<seq>". */
@@ -113,6 +113,25 @@ export interface VirtualEntry extends Base {
   linked?: string | null;
   deleted?: boolean;
   migrated?: boolean;
+}
+
+/**
+ * "Aufteilen" (Vincent, 2026-12-20): a transaction (from a statement or virtual) split into parts, each listed in its
+ * place as a transaction of its own (transactions.ts splitParts) with its own id, so a part's category, Kommentar,
+ * Nachverfolgen and Geprüft are lines on that id like any transaction's. No rule decides a part (only "Manuell" does).
+ * The parts' amounts add up to the transaction's. The newest line per tx wins; parts null ends the split, and the
+ * transaction is listed again with what it had before. A part keeps its id while it stays; a new part gets a new one,
+ * never one used before.
+ */
+export interface SplitEntry extends Base {
+  type: 'split';
+  tx: string;
+  parts: SplitPart[] | null;
+}
+
+export interface SplitPart {
+  id: string;
+  cents: number;
 }
 
 /** The Python app's state files, kept unchanged with the migration so nothing is lost. */
@@ -295,4 +314,5 @@ export type NewEntry =
   | Omit<CategorizeEntry, keyof Base>
   | Omit<UndoEntry, keyof Base>
   | Omit<CheckEntry, keyof Base>
-  | Omit<CommentEntry, keyof Base>;
+  | Omit<CommentEntry, keyof Base>
+  | Omit<SplitEntry, keyof Base>;

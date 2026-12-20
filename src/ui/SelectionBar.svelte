@@ -39,6 +39,9 @@
   // "Regel" lists the rules deciding some of them, else it starts a new rule at once. The virtual ones are changed and
   // deleted in "Bearbeiten" (Vincent, 2026-12-17: no list of them in between).
   const someRule = $derived(ids.some((id) => !!app.effective.get(id)?.rule));
+  // No rule decides a part of a split one (Vincent, 2026-12-20): "Regel" is greyed while only parts are marked.
+  const parts = $derived(new Set(app.transactions.filter((t) => t.part).map((t) => t.id)));
+  const onlyParts = $derived(ids.length > 0 && ids.every((id) => parts.has(id)));
 
   interface Action {
     icon: IconName;
@@ -65,12 +68,14 @@
       // "Manuell", "Kommentar" and "Nachverfolgen" open the one window "Bearbeiten" with the focus in their field
       // (Vincent, 2026-12-17: the keys stay, "aktivieren aber nur ein anderes Feld in der gleichen Sicht").
       { icon: 'label', text: 'Manuell', k: KEY.category, disabled: none, run: () => (app.editing = { ids, focus: 'category' }) },
-      { icon: 'rule', text: 'Regel', k: KEY.rule, disabled: none, run: () => (someRule ? (app.listing = { kind: 'rules', ids }) : onrule(ids)) },
+      { icon: 'rule', text: 'Regel', k: KEY.rule, disabled: none || onlyParts, run: () => (someRule ? (app.listing = { kind: 'rules', ids }) : onrule(ids)) },
       { icon: 'receipt', text: 'Details', k: KEY.details, disabled: app.busy || !one, run: () => (app.picking = ids[0] ?? null) },
       { icon: 'comment', text: 'Kommentar', k: KEY.comment, disabled: none, run: () => (app.editing = { ids, focus: 'comment' }) },
       { icon: 'flag', text: 'Nachverfolgen', k: KEY.followUp, disabled: none, run: () => (app.editing = { ids, focus: 'followUp' }) },
       { icon: turnsOn === false ? 'checkOn' : 'checkOff', text: 'Geprüft', k: KEY.checked, disabled: none || turnsOn === null, pressed: turnsOn === false, run: () => app.checkSelected(ids) },
     ];
+    // "Aufteilen" (Vincent, 2026-12-20, seldom used, so last): one marked transaction; a part opens its split one's.
+    out.push({ icon: 'split', text: 'Aufteilen', k: KEY.split, disabled: app.busy || !one, run: () => app.openSplit(ids[0]!) });
     if (skip) out.push({ icon: 'skip', text: 'Überspringen', k: KEY.skip, disabled: !ids.length, run: () => app.skip(ids) });
     return out;
   });

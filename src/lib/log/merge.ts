@@ -1,5 +1,5 @@
 import type { TableView } from '../table';
-import { LOG_FORMAT, NUMBERS_FORMAT, type CategorizeEntry, type ImportEntry, type LogEntry, type RuleEntry, type VirtualEntry } from './types';
+import { LOG_FORMAT, NUMBERS_FORMAT, type SplitPart, type CategorizeEntry, type ImportEntry, type LogEntry, type RuleEntry, type VirtualEntry } from './types';
 import { formatOf, upgradeAll } from './format';
 import { unifySpellings } from './spelling';
 import { categoryKey } from '../names';
@@ -91,6 +91,8 @@ export interface State {
    */
   checks: Map<string, string | null>;
   virtual: Map<string, VirtualEntry>;
+  /** "Aufteilen": the parts of each split transaction (by its id). */
+  splits: Map<string, SplitPart[]>;
   migrated: boolean;
   /** Note per category. */
   categoryNotes: Map<string, string>;
@@ -144,6 +146,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
   const comments = new Map<string, string>();
   const checks = new Map<string, string | null>();
   const virtual = new Map<string, VirtualEntry>();
+  const splits = new Map<string, SplitPart[]>();
   let migrated = false;
   const exclusions = new Set<string>();
   const groupIgnored = new Map<string, { column: string; value: string }>();
@@ -192,6 +195,10 @@ export function mergeLogs(logs: LogEntry[][]): State {
         if (e.due) followUpDue.set(e.tx, e.due);
       }
     } else if (e.type === 'virtual') virtual.set(e.vid, e);
+    else if (e.type === 'split') {
+      if (e.parts?.length) splits.set(e.tx, e.parts);
+      else splits.delete(e.tx);
+    }
     else if (e.type === 'migration') {
       migrated = true;
       // The Python app's grouping state, also for migrations from before the app used it.
@@ -227,7 +234,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
     const mc = comments.get(vid)?.trim();
     comments.set(vid, mc && mc !== vc ? `${vc} · ${mc}` : vc);
   }
-  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), imported: imports.map((i) => ({ day: localDay(i.ts), to: i.to })), rules: ordered, ruleCreated, followUps, followUpDue, ruleNotes, comments, checks, virtual, migrated, exclusions, groupIgnored, groupSettings, categoryNotes, numbers, vorgaenge, legacyCategories: [...legacy], view, cpi };
+  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), imported: imports.map((i) => ({ day: localDay(i.ts), to: i.to })), rules: ordered, ruleCreated, followUps, followUpDue, ruleNotes, comments, checks, virtual, splits, migrated, exclusions, groupIgnored, groupSettings, categoryNotes, numbers, vorgaenge, legacyCategories: [...legacy], view, cpi };
 }
 
 /** Key of one rule's note on one transaction. */

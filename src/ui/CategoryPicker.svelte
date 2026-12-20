@@ -44,8 +44,11 @@
       const v = c.get(tx, app.rowContext);
       if (key === 'amount') out.push({ label: c.label, value: `${tx.pending ? '≈ ' : ''}${formatCents(tx.amountCents)}`, num: true, income: tx.amountCents > 0, key });
       else if (c.kind === 'date') out.push({ label: c.label, value: v ? formatDate(String(v)) : '', num: true, key });
-      // "Virtuell" (Vincent, 2026-12-11): "ja" for a hand-entered one, left out for a statement booking, like "Geprüft".
-      else if (key === 'source') out.push({ label: c.label, value: tx.virtual ? 'ja' : '', testid: 'virtual', key });
+      // "Art" (Vincent, 2026-12-20): Bank, Virtuell or Anteil; a part also says which one and the split one's amount.
+      else if (key === 'source') {
+        out.push({ label: c.label, value: `${v}${tx.part ? ` · ${tx.part.n} von ${tx.part.count}` : ''}`, testid: 'kind', key });
+        if (tx.part) out.push({ label: 'Gesamtbetrag', value: formatCents(tx.part.total), num: true, income: tx.part.total > 0, testid: 'part-total' });
+      }
       else out.push({ label: c.label, value: String(v ?? ''), num: key === 'iban', key });
     }
     out.push({ label: 'Kategorie', value: eff ? `${eff.category}${eff.rule ? '' : ' (manuell)'}` : 'ohne', category: eff?.category, testid: 'tx-category', key: 'category' });

@@ -1,0 +1,293 @@
+<script lang="ts">
+  import DialogFooter from './DialogFooter.svelte';
+  import { KEY, primary } from '../lib/shortcuts';
+  import Mn from './Mn.svelte';
+  import Icon from './Icon.svelte';
+  import CategoryField from './CategoryField.svelte';
+  import NoteField from './NoteField.svelte';
+  import type { App, SplitInput } from '../lib/app.svelte';
+  import { onMount, untrack } from 'svelte';
+  import { formatCents, formatDate } from '../lib/format';
+  import { parseAmountInput } from '../lib/rules/chips';
+  import { counterparty, virtualTransactions } from '../lib/transactions';
+  /**
+   * "Aufteilen" (Vincent, 2026-12-20): splits one transaction into parts, each listed as a transaction of its own, or
+   * changes the split of the one a marked part belongs to ("Aufteilung bearbeiten"). One row per part with Betrag, %
+   * (each typed one sets the other), Kategorie and Kommentar (both optional; no Geprüft, no Nachverfolgen). The last row
+   * always holds what is left to the transaction's amount, until something is typed into it; then the sum must match or
+   * "Speichern" stays greyed and the sum shows red. A Betrag without a sign has the transaction's (0 €: plus); a typed
+   * "+" or "−" wins, so parts can have either sign (Vincent: 200 € as −100, +100, +100, +100). At least two parts; each
+   * row's trash icon deletes it while there are more. "Löschen" ends the split: the transaction lists again as one.
+   */
+  let { app }: { app: App } = $props();
+
+  const tx = untrack(() => app.splitting!.tx);
+  const st = untrack(() => app.folder!.state);
+  const whole = untrack(() => st.transactions.get(tx) ?? virtualTransactions([st.virtual.get(tx)!].filter(Boolean))[0]);
+  const total = whole?.amountCents ?? 0;
+  const before = st.splits.get(tx);
+
+  // Every Betrag with its sign, so a part against the transaction's sign is plain to see.
+  const fmt = (c: number) => (c === 0 ? '0,00' : `${c < 0 ? '−' : '+'}${(Math.abs(c) / 100).toFixed(2).replace('.', ',')}`);
+  const centsOf = (s: string): number | null => {
+    const v = parseAmountInput(s);
+    if (v === null) return null;
+    const signed = /^\s*[-−+]/.test(s) ? v : total < 0 ? -Math.abs(v) : Math.abs(v);
+    return Math.round(signed * 100);
+  };
+  const pctText = (c: number) => (total ? String(Math.round((c / total) * 10000) / 100).replace('.', ',').replace('-', '−') : '');
+
+  interface Row {
+    n: number;
+    id?: string;
+    amount: string;
+    pct: string;
+    /** The last row follows what is left until something is typed into it. */
+    auto: boolean;
+    category: string | null | undefined;
+    category0: string | undefined;
+    vorgang: boolean;
+    comment: string;
+    comment0: string;
+  }
+  let made = 0;
+  const row = (r: Partial<Row>): Row => ({ n: ++made, amount: '', pct: '', auto: false, category: undefined, category0: undefined, vorgang: false, comment: '', comment0: '', ...r });
+  let rows = $state<Row[]>(
+    before
+      ? before.map((p, i) => {
+          const category = st.tx.get(p.id)?.category ?? undefined;
+          const comment = st.comments.get(p.id) ?? '';
+          return row({ id: p.id, amount: fmt(p.cents), pct: pctText(p.cents), auto: i === before.length - 1, category, category0: category, comment, comment0: comment });
+        })
+      : [row({}), row({ auto: true })],
+  );
+
+  const fixedCents = $derived(rows.map((r) => (r.auto ? 0 : (centsOf(r.amount) ?? 0))));
+  const rest = $derived(total - fixedCents.reduce((a, c) => a + c, 0));
+  const centsAt = (i: number) => (rows[i]!.auto ? rest : centsOf(rows[i]!.amount));
+  const sum = $derived(rows.reduce((a, _r, i) => a + (centsAt(i) ?? 0), 0));
+  const mismatch = $derived(sum !== total);
+
+  function typeAmount(r: Row, value: string) {
+    r.amount = value;
+    r.auto = false;
+    const c = centsOf(value);
+    r.pct = c === null ? '' : pctText(c);
+  }
+  function typePct(r: Row, value: string) {
+    r.pct = value;
+    r.auto = false;
+    const p = parseAmountInput(value);
+    r.amount = p === null ? '' : fmt(Math.round((total * p) / 100));
+  }
+  // "+ Anteil": a new row before the one holding the rest; after a row typed by hand, a new last one holds it.
+  function addPart() {
+    const last = rows.at(-1)!;
+    if (last.auto) rows.splice(rows.length - 1, 0, row({}));
+    else rows.push(row({ auto: true }));
+    queueMicrotask(() => document.querySelector<HTMLInputElement>(`[data-testid="split-amount-${rows.length - 1}"]`)?.focus());
+  }
+  function removePart(i: number) {
+    rows.splice(i, 1);
+    rows.at(-1)!.auto = true;
+  }
+
+  // What blocks "Speichern", the first one found, in the footer.
+  const problem = $derived.by(() => {
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i]!.auto) continue;
+      const c = centsOf(rows[i]!.amount);
+      if (c === null) return `Anteil ${i + 1}: Betrag fehlt oder ist keine Zahl.`;
+      if (c === 0) return `Anteil ${i + 1}: Betrag ist 0.`;
+    }
+    if (mismatch) return `Summe ${formatCents(sum)} statt ${formatCents(total)}.`;
+    if (parts.length < 2) return 'Mindestens zwei Anteile.';
+    return null;
+  });
+  // The parts as saved: the row holding the rest is left out while it is 0.
+  const parts = $derived.by((): SplitInput[] =>
+    rows.flatMap((r, i) => {
+      const cents = centsAt(i) ?? 0;
+      if (r.auto && cents === 0) return [];
+      const out: SplitInput = { cents };
+      if (r.id) out.id = r.id;
+      if (r.category !== r.category0) out.category = r.category ?? null;
+      if (r.vorgang) out.vorgang = true;
+      if (r.comment.trim() !== r.comment0) out.comment = r.comment.trim();
+      return [out];
+    }),
+  );
+  const changed = $derived(
+    !before || JSON.stringify(parts.map((p) => [p.id ?? '', p.cents])) !== JSON.stringify(before.map((p) => [p.id, p.cents])) || parts.some((p) => p.category !== undefined || p.comment !== undefined),
+  );
+  const status = $derived(problem ?? (before ? (changed ? '' : 'Löschen: Der Umsatz steht wieder als einer da.') : ''));
+
+  const close = () => (app.splitting = null);
+  const save = () => changed && !problem && app.saveSplit(tx, parts);
+  // Tab stays in the window and goes round its fields, like "Bearbeiten".
+  function ontab(e: KeyboardEvent) {
+    if (e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey) return;
+    const all = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('button, input, textarea, select, [tabindex]')].filter(
+      (x) => x.tabIndex >= 0 && !(x as HTMLButtonElement).disabled && x.getClientRects().length > 0,
+    );
+    if (!all.length) return;
+    const at = all.indexOf(document.activeElement as HTMLElement);
+    const next = e.shiftKey ? (at <= 0 ? all.at(-1) : null) : at === -1 || at === all.length - 1 ? all[0] : null;
+    if (!next) return;
+    e.preventDefault();
+    next.focus();
+  }
+  onMount(() => document.querySelector<HTMLInputElement>('[data-testid="split-amount-0"]')?.focus());
+</script>
+
+<div class="layer" role="dialog" aria-modal="true" aria-labelledby="split-title" tabindex="-1" onkeydown={ontab}>
+  <header>
+    <button class="icon-btn" aria-label="Schließen" tabindex="-1" onclick={close}><Icon name="close" /></button>
+    <h1 id="split-title">{before ? 'Aufteilung bearbeiten' : 'Aufteilen'}</h1>
+  </header>
+  <div class="content">
+    {#if whole}
+      <section class="box" aria-label="Umsatz">
+        <div class="row pair"><span>Datum</span><span class="num">{formatDate(whole.date)}</span></div>
+        <div class="row pair"><span>{whole.amountCents < 0 ? 'An' : 'Von'}</span><span class="text">{counterparty(whole)}</span></div>
+        <div class="row pair"><span>Betrag</span><span class="num" class:income={total > 0} data-testid="split-total">{formatCents(total)}</span></div>
+        <div class="row pair"><span>Summe der Anteile</span><span class="num" class:bad={mismatch} data-testid="split-sum">{formatCents(sum)}</span></div>
+      </section>
+    {/if}
+    {#each rows as r, i (r.n)}
+      <section class="box part" aria-label="Anteil {i + 1}" data-testid="split-part">
+        <div class="head">
+          <h2>Anteil <span class="num">{i + 1}</span>{#if r.auto}<span class="muted">&nbsp;· Rest</span>{/if}</h2>
+          <button class="icon-btn" aria-label="Anteil {i + 1} löschen" title="Anteil löschen" disabled={rows.length <= 2} onclick={() => removePart(i)}><Icon name="delete" /></button>
+        </div>
+        <div class="fields">
+          <label class="field amount"
+            ><span>Betrag in €</span><input
+              class="num"
+              class:income={(centsAt(i) ?? 0) > 0}
+              class:bad={mismatch && i === rows.length - 1 && !r.auto}
+              inputmode="decimal"
+              autocomplete="off"
+              data-testid="split-amount-{i}"
+              value={r.auto ? fmt(rest) : r.amount}
+              oninput={(e) => typeAmount(r, e.currentTarget.value)}
+              onblur={() => {
+                // Typed "120" in an expense reads −120,00 once the field is left, so its sign shows.
+                const c = r.auto ? null : centsOf(r.amount);
+                if (c !== null) r.amount = fmt(c);
+              }}
+            /></label
+          >
+          <label class="field pct"
+            ><span>%</span><input
+              class="num"
+              inputmode="decimal"
+              autocomplete="off"
+              data-testid="split-pct-{i}"
+              disabled={!total}
+              placeholder={total ? undefined : '–'}
+              value={r.auto ? pctText(rest) : r.pct}
+              oninput={(e) => typePct(r, e.currentTarget.value)}
+            /></label
+          >
+          <div class="category"><CategoryField {app} bind:category={r.category} bind:newVorgang={r.vorgang} key="" allowNone archived keep="Ohne Kategorie" /></div>
+          <div class="comment"><NoteField label="Kommentar" bind:value={r.comment} /></div>
+        </div>
+      </section>
+    {/each}
+    <div class="btns">
+      <button class="btn" aria-keyshortcuts={KEY.addPart} data-testid="split-add" onclick={addPart}><Icon name="add" /><Mn text="Anteil" k={KEY.addPart} /></button>
+    </div>
+  </div>
+  <DialogFooter {status} bad={!!problem && mismatch} testid="split-status" full>
+    {#if before}
+      <button class="btn" aria-keyshortcuts={KEY.delete} disabled={app.busy} onclick={() => app.deleteSplit(tx)}><Mn text="Löschen" k={KEY.delete} /></button>
+    {/if}
+    <button class="btn filled" aria-keyshortcuts={primary(KEY.save)} title="Strg+Enter" disabled={!changed || !!problem || app.busy} onclick={save}><Mn text="Speichern" k={KEY.save} /></button>
+  </DialogFooter>
+</div>
+
+<style>
+  .layer {
+    position: fixed;
+    inset: 0;
+    /* Like "Bearbeiten": below "Kategorie wählen", which opens from its rows. */
+    z-index: 13;
+    background: var(--md-surface);
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 64px;
+    padding: 0 16px 0 4px;
+  }
+  h1 {
+    margin: 0;
+    font: var(--md-title-large);
+  }
+  h2 {
+    margin: 0;
+    font: var(--md-title-small);
+  }
+  .content {
+    flex: 1;
+    overflow: auto;
+    padding: 0 16px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 960px;
+    width: 100%;
+    margin: 0 auto;
+  }
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: -8px -8px 0 0;
+  }
+  .muted {
+    color: var(--md-on-surface-variant);
+  }
+  /* Phone: Betrag and % side by side, Kategorie and Kommentar below; from 600 px all four in one line. */
+  .fields {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 12px;
+  }
+  .category,
+  .comment {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+  }
+  .text {
+    overflow-wrap: anywhere;
+  }
+  .bad {
+    color: var(--md-error);
+  }
+  input.bad {
+    border-color: var(--md-error);
+  }
+  @media (min-width: 600px) and (min-height: 480px) {
+    .layer {
+      inset: 5vh 50%;
+      transform: translateX(-50%);
+      width: min(960px, 94vw);
+      border-radius: var(--md-shape-dialog);
+      background: var(--md-surface-container-high);
+      box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.32);
+    }
+    .fields {
+      grid-template-columns: 9rem 6rem minmax(0, 1fr) minmax(0, 1fr);
+    }
+    .category,
+    .comment {
+      grid-column: auto;
+    }
+  }
+</style>
