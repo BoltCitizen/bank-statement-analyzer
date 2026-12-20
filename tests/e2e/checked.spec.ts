@@ -57,7 +57,7 @@ test('the filter "Nein" takes a row checked in it away at once; Rückgängig bri
   await check(page, 0).click();
   const filter = await columnFilter(page, page, 'checked', 'Geprüft');
   await expect(filter.getByRole('button', { name: 'Ohne' })).toHaveCount(0); // never empty
-  await filter.getByRole('button', { name: 'Nein', exact: true }).click();
+  await filter.getByRole('list', { name: 'Werte' }).getByRole('button', { name: /^Nein/ }).click();
   await filter.getByRole('button', { name: 'Schließen' }).click();
   await expect(rows(page)).toHaveCount(4);
   await expect(await openFilters(page, page)).toHaveText(['Geprüft: Nein']);

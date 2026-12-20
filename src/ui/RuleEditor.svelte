@@ -31,7 +31,8 @@
   import { fieldKind, type Field } from '../lib/rules/ast';
   import { parseCondition } from '../lib/rules/parse';
   import { evaluate } from '../lib/rules/evaluate';
-  import { decidedAt, placesFor, ruleDeleteEffect } from '../lib/rules/conflicts';
+  import { decidedAt, placesFor, manualDeleteEffect, ruleDeleteEffect } from '../lib/rules/conflicts';
+  import type { Transaction } from '../lib/transactions';
   import { mergeEffect, mergeWays } from '../lib/rules/cleanup';
   import TxTable from './TxTable.svelte';
   import RuleSplitDialog from './RuleSplitDialog.svelte';
@@ -204,9 +205,18 @@
   // before what that does, unless something is missing for "Speichern".
   const deleteText = $derived.by(() => {
     if (!existing) return '';
-    const e = ruleDeleteEffect(app.transactions, app.effective, app.rules, new Set([id]), { comments: app.folder?.state.comments, followUps: app.folder?.state.followUps });
-    const after = [e.none ? `${e.none} ohne Kategorie` : '', e.other ? `${e.other} mit anderer Regel` : ''].filter(Boolean).join(', ');
-    return after ? `Löschen: danach ${after}.` : 'Löschen ändert keinen Umsatz.';
+    const notes = { comments: app.folder?.state.comments, followUps: app.folder?.state.followUps };
+    // Its splits go with it (Vincent, 2026-12-20, Frage 3 B): each whole lists again, decided by the next rule or none.
+    const own = (t: Transaction) => t.part?.rule?.rule === id;
+    const splitWholes = new Set([...app.ruleParts].filter(([, ps]) => ps.some(own)).map(([w]) => w));
+    const e = ruleDeleteEffect(app.transactions.filter((t) => !own(t)), app.effective, app.rules, new Set([id]), notes);
+    const w = manualDeleteEffect(app.wholes.filter((t) => splitWholes.has(t.id)), app.rules.filter((r) => r.entry.rule !== id), notes);
+    const none = e.none + w.none;
+    const other = e.other + w.rule;
+    const after = [none ? `${none} ohne Kategorie` : '', other ? `${other} mit anderer Regel` : ''].filter(Boolean).join(', ');
+    const parts = splitWholes.size ? `${splitWholes.size === 1 ? 'eine Aufteilung fällt' : `${splitWholes.size} Aufteilungen fallen`} weg, samt allem, was an ihren Anteilen gesetzt ist` : '';
+    const text = [parts, after ? `danach ${after}` : ''].filter(Boolean).join('; ');
+    return text ? `Löschen: ${text}.` : 'Löschen ändert keinen Umsatz.';
   });
   async function remove() {
     app.closeRuleEditor();

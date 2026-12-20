@@ -939,12 +939,13 @@ export class App {
     await this.guard(async () => {
       const f = this.folder!;
       const st = f.state;
-      const whole = transactionsOf({ ...st, splits: new Map() }).find((t) => t.id === tx);
+      const whole = wholesOf({ ...st, splits: new Map() }).find((t) => t.id === tx);
       if (!whole || parts.length < 2 || parts.some((p) => !p.cents) || parts.reduce((a, p) => a + p.cents, 0) !== whole.amountCents) return;
       const seq = f.ownSeq + 1;
       const withIds = parts.map((p, i) => ({ ...p, id: p.id ?? `s_${f.device}_${seq}_${i + 1}` }));
       const entries: NewEntry[] = [];
-      const now = st.splits.get(tx);
+      // A rule's split with the same parts stays the rule's: no split line, only what was set on the parts.
+      const now = st.splits.get(tx) ?? this.ruleParts.get(tx)?.slice().sort((x, y) => x.part!.n - y.part!.n).map((t) => ({ id: t.id, cents: t.amountCents }));
       const lines = withIds.map((p) => ({ id: p.id, cents: p.cents }));
       if (JSON.stringify(now ?? null) !== JSON.stringify(lines)) entries.push({ type: 'split', tx, parts: lines });
       for (const p of withIds) {

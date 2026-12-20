@@ -55,6 +55,9 @@
     vorgang: boolean;
     comment: string;
     comment0: string;
+    /** What a rule's part showed on opening: while its split stays the rule's, only a change from this is saved. */
+    shownCategory?: string;
+    shownComment?: string;
   }
   let made = 0;
   const row = (r: Partial<Row>): Row => ({ n: ++made, amount: '', pct: '', auto: false, category: undefined, category0: undefined, vorgang: false, comment: '', comment0: '', ...r });
@@ -67,7 +70,7 @@
           // A rule's part shows what it has now; saved, that becomes its own (its rule's category and Kommentar too).
           const category = own ?? spec?.category ?? undefined;
           const comment = ownComment || spec?.note || '';
-          return row({ id: p.id, amount: fmt(p.cents), pct: pctText(p.cents), auto: i === before.length - 1, category, category0: own, comment, comment0: ownComment });
+          return row({ id: p.id, amount: fmt(p.cents), pct: pctText(p.cents), auto: i === before.length - 1, category, category0: own, comment, comment0: ownComment, shownCategory: category, shownComment: comment });
         })
       : [row({}), row({ auto: true })],
   );
@@ -115,15 +118,20 @@
     return null;
   });
   // The parts as saved: the row holding the rest is left out while it is 0.
+  // A rule's split stays the rule's while its amounts and rows do (Vincent, 2026-12-20, "2 A"): then only what was
+  // changed on a part is saved on it, as by hand; a changed split copies what each part shows as its own.
+  const amountsOf = () => rows.flatMap((r, i) => ((r.auto && (centsAt(i) ?? 0) === 0) ? [] : [[r.id ?? '', centsAt(i) ?? 0]]));
+  const splitChanged = $derived(!fromRule || JSON.stringify(amountsOf()) !== JSON.stringify(before!.map((p) => [p.id, p.cents])));
   const parts = $derived.by((): SplitInput[] =>
     rows.flatMap((r, i) => {
       const cents = centsAt(i) ?? 0;
       if (r.auto && cents === 0) return [];
       const out: SplitInput = { cents };
       if (r.id) out.id = r.id;
-      if (r.category !== r.category0) out.category = r.category ?? null;
+      const keep = !splitChanged;
+      if (keep ? r.category !== r.shownCategory : r.category !== r.category0) out.category = r.category ?? null;
       if (r.vorgang) out.vorgang = true;
-      if (r.comment.trim() !== r.comment0) out.comment = r.comment.trim();
+      if (keep ? r.comment.trim() !== r.shownComment : r.comment.trim() !== r.comment0) out.comment = r.comment.trim();
       return [out];
     }),
   );
@@ -137,9 +145,11 @@
   const status = $derived(
     problem ??
       (fromRule
-        ? changed
+        ? splitChanged
           ? `Speichern macht die Aufteilung manuell: Sie bleibt, auch wenn die Regel „${ruleName}“ wegfällt.`
-          : `Die Aufteilung kommt von der Regel „${ruleName}“: Löschen geht dort.`
+          : changed
+            ? `Die Aufteilung bleibt die der Regel „${ruleName}“; was an den Anteilen von Hand gesetzt ist, fällt mit ihr weg.`
+            : `Die Aufteilung kommt von der Regel „${ruleName}“: Löschen geht dort.`
         : before
           ? changed
             ? ''
