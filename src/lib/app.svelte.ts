@@ -871,7 +871,7 @@ export class App {
     if (this.archivedLevel(r.category) || r.split?.some((p) => p.category && this.archivedLevel(p.category))) return;
     await this.guard(async () => {
       const f = this.folder!;
-      const category = canonicalCategory(r.category, this.knownCategories);
+      const category = r.category ? canonicalCategory(r.category, this.knownCategories) : '';
       const cur = f.state.rules.find((x) => x.rule === r.rule);
       this.closeRuleEditor();
       const followUp = r.followUp.trim();

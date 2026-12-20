@@ -129,3 +129,27 @@ test('a Kommentar on a part of a rule split keeps the split the rule\'s; it goes
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(row(page, '50,00')).toContainText('Leasing');
 });
+
+test('a rule may only split, with no category at all (Vincent, 2026-12-20)', async ({ page }) => {
+  const seeded = files();
+  seeded['log/handy.jsonl'] += line(4, { type: 'rule', rule: 'r3', when: 'zahlungsempfaenger contains "Bistro"', category: '', comment: 'Teilen', split: [{ id: 1, cents: -500 }], pos: 0 });
+  await openWith(page, seeded, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: csv() });
+  await expect(page.getByTestId('tx')).toHaveCount(4);
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Regeln' }).click();
+  const rule = page.getByTestId('rule').filter({ hasText: 'Teilen' });
+  await expect(rule).toContainText('Ohne Kategorie');
+  await openRule(rule.getByRole('button').first());
+  const editor = page.getByRole('dialog', { name: /^Regel \d/ });
+  await editor.getByRole('button', { name: /^Aufteilen/ }).click();
+  const w = page.getByRole('dialog', { name: 'Aufteilung der Regel' });
+  await w.getByTestId('rule-split-amount-0').fill('-6');
+  await expect(w.getByRole('button', { name: /^Fertig/ })).toBeEnabled();
+  await w.getByRole('button', { name: /^Fertig/ }).click();
+  await editor.getByRole('button', { name: /^Speichern/ }).click();
+  await expect(editor).toBeHidden();
+  await page.keyboard.press('Escape');
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Umsätze' }).click();
+  await expect(row(page, '12,50')).toHaveCount(1);
+  await expect(row(page, '6,00')).toHaveCount(1);
+});

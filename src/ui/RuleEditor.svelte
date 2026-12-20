@@ -199,7 +199,7 @@
   // Unterkategorie schieben"); "Kategorie wählen" doesn't offer them here, an older rule may still name one.
   const archivedCat = $derived(app.archivedLevel(catExact));
   const splitArchived = $derived(split.map((p) => (p.category ? app.archivedLevel(p.category) : null)).find(Boolean));
-  const problem = $derived(checked.message ?? (!catExact ? (split.length ? 'Aufteilung: Kategorie des Rests wählen.' : 'Kategorie wählen.') : splitArchived ? `„${splitArchived.split(CATEGORY_SEP).at(-1)}“ ist ein abgeschlossener Vorgang: keine Regel dorthin.` : archivedCat ? `„${archivedCat.split(CATEGORY_SEP).at(-1)}“ ist ein abgeschlossener Vorgang: keine Regel dorthin.` : null));
+  const problem = $derived(checked.message ?? (!catExact && !split.length ? 'Kategorie wählen.' : splitArchived ? `„${splitArchived.split(CATEGORY_SEP).at(-1)}“ ist ein abgeschlossener Vorgang: keine Regel dorthin.` : archivedCat ? `„${archivedCat.split(CATEGORY_SEP).at(-1)}“ ist ein abgeschlossener Vorgang: keine Regel dorthin.` : null));
   const problemBad = $derived(checked.states.includes('bad'));
   // A saved rule can be deleted here too (Vincent, 2026-12-08: like a manual category in "Manuell"); the footer says
   // before what that does, unless something is missing for "Speichern".
@@ -379,8 +379,9 @@
   }
 
   async function save() {
-    if (!checked.when || !catExact) return;
-    await app.saveRule({ rule: id, when: checked.when, category: catExact, comment: comment.trim(), note: note.trim(), followUp, split, before: place, vorgang: newVorgang, ...(merging ? { merged: merging.slice(1) } : {}), ...(selectedOpen ? { selected: { ids: selectedIds, followUp: selectedMixed ? undefined : selectedFollowUp } } : {}) });
+    // A rule that splits may leave every category open, the rest's too (Vincent, 2026-12-20): it only splits.
+    if (!checked.when || (!catExact && !split.length)) return;
+    await app.saveRule({ rule: id, when: checked.when, category: catExact ?? '', comment: comment.trim(), note: note.trim(), followUp, split, before: place, vorgang: newVorgang, ...(merging ? { merged: merging.slice(1) } : {}), ...(selectedOpen ? { selected: { ids: selectedIds, followUp: selectedMixed ? undefined : selectedFollowUp } } : {}) });
   }
 </script>
 
@@ -561,7 +562,7 @@
             <span class="num amt">{fmtPart(p)}</span>
           {/each}
           <span>Anteil <span class="num">{split.length + 1}</span><span class="muted">&nbsp;· Rest</span></span>
-          <span class="cat">{#if catExact}<CategoryName {app} path={catExact} />{:else}<span class="muted">Kategorie wählen</span>{/if}</span>
+          <span class="cat">{#if catExact}<CategoryName {app} path={catExact} />{:else}<span class="muted">Ohne Kategorie</span>{/if}</span>
           <span class="num amt muted">Rest</span>
         </div>
         <p class="muted small">Jeder Umsatz der Regel wird so aufgeteilt; jeder Anteil hat seine Kategorie, seinen Kommentar und sein Nachverfolgen.</p>

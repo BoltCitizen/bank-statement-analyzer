@@ -105,7 +105,6 @@
 
   const problem = $derived.by(() => {
     for (let i = 0; i < rows.length; i++) if (!out[i]) return `Anteil ${i + 1}: Betrag oder % fehlt oder ist keine Zahl.`;
-    if (!restCategory) return `Anteil ${rows.length + 1} (Rest): Kategorie wählen.`;
     return null;
   });
   const status = $derived(problem ?? 'Betrag: fest je Umsatz. %: Anteil je Umsatz. Der Rest bekommt, was übrig bleibt.');
@@ -179,7 +178,7 @@
       <div class="fields">
         <label class="field amount"><span>Betrag in €</span><input class="num" disabled value={preview ? `≈ ${fmt(preview.at(-1)!)}` : 'Rest'} data-testid="rule-split-rest-amount" /></label>
         <label class="field pct"><span>%</span><input class="num" disabled value={preview && total ? `≈ ${pctOut((preview.at(-1)! / total) * 100)}` : ''} /></label>
-        <div class="category"><CategoryField {app} bind:category={restCategory} key="" keep="Kategorie wählen" /></div>
+        <div class="category"><CategoryField {app} bind:category={restCategory} key="" allowNone keep="Ohne Kategorie" /></div>
         <div class="comment"><NoteField label="Kommentar" bind:value={restNote} /></div>
         <div class="comment"><NoteField label="Nachverfolgen" bind:value={restFollowUp} /></div>
       </div>
