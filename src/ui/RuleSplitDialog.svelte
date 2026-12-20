@@ -265,7 +265,7 @@
       box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.32);
     }
     .fields {
-      grid-template-columns: 9rem 6rem minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-columns: 9rem 7.5rem minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
     }
     .category,
     .comment {

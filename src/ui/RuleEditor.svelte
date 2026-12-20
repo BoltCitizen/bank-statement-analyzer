@@ -560,7 +560,7 @@
             <span class="cat">{#if p.category}<CategoryName {app} path={p.category} />{:else}<span class="muted">Ohne Kategorie</span>{/if}</span>
             <span class="num amt">{fmtPart(p)}</span>
           {/each}
-          <span>Anteil <span class="num">{split.length + 1}</span><span class="muted"> · Rest</span></span>
+          <span>Anteil <span class="num">{split.length + 1}</span><span class="muted">&nbsp;· Rest</span></span>
           <span class="cat">{#if catExact}<CategoryName {app} path={catExact} />{:else}<span class="muted">Kategorie wählen</span>{/if}</span>
           <span class="num amt muted">Rest</span>
         </div>
