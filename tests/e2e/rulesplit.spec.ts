@@ -152,6 +152,7 @@ test('a rule may only split, with no category at all (Vincent, 2026-12-20)', asy
   await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Umsätze' }).click();
   await expect(row(page, '12,50')).toHaveCount(1);
   await expect(row(page, '6,00')).toHaveCount(1);
+});
 
 test('R on a part of a rule split lists its rule; no new rule from parts only', async ({ page }) => {
   await open(page);
