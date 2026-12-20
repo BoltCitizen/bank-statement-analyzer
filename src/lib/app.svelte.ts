@@ -4,7 +4,11 @@ import type { FileStore } from './store/types';
 import { getLocal, setLocal } from './local';
 import { previewImport, resolveOpen, type ImportPreview } from './importer';
 import { FormatError } from './dkb/statement';
+<<<<<<< HEAD
 import { isIncome, virtualTransactions, type Transaction } from './transactions';
+=======
+import { virtualTransactions, type Transaction } from './transactions';
+>>>>>>> 20a1625891d0b90e4acc01f1e3016132eab8ebf2
 import type { State, TxState } from './log/merge';
 import type { NewEntry, RuleSplitPart } from './log/types';
 import { CATEGORY_SEP, canonicalCategory, categoryKey, joinCategory, normalizeName, parentOf } from './names';
@@ -66,7 +70,11 @@ export interface EditInput {
 
 /** A virtual one's own fields; cents with sign (VirtualEdit's income decides it). */
 function virtualTotal(t: Transaction, v: VirtualEdit): number {
+<<<<<<< HEAD
   const income = v.income ?? isIncome(t);
+=======
+  const income = v.income ?? t.amountCents > 0;
+>>>>>>> 20a1625891d0b90e4acc01f1e3016132eab8ebf2
   return (v.cents ?? Math.abs(t.amountCents)) * (income ? 1 : -1);
 }
 
@@ -78,6 +86,7 @@ function virtualLine(st: State, id: string, v: VirtualEdit, commentEdited = fals
   const cur = st.virtual.get(id);
   const tx = cur ? virtualTransactions([cur])[0] : undefined;
   if (!cur || !tx) return null;
+<<<<<<< HEAD
   const total = virtualTotal(tx, v);
   const cells = virtualCells(v.date ?? tx.date, total, v.party ?? (tx.amountCents < 0 ? tx.payee : tx.payer), v.purpose ?? tx.purpose);
   // At 0 € the Richtung is its own field (VirtualEntry.income).
@@ -86,6 +95,13 @@ function virtualLine(st: State, id: string, v: VirtualEdit, commentEdited = fals
   if (JSON.stringify(cur.cells) === JSON.stringify(cells) && !!cur.income === income && !moved && !cur.expected) return null;
   const { id: _i, device: _d, seq: _s, ts: _t, action: _a, v: _v, expected: _e, income: _in, ...rest } = cur;
   return { ...rest, cells, comment: moved ? '' : cur.comment, ...(income ? { income: true } : {}) };
+=======
+  const cells = virtualCells(v.date ?? tx.date, virtualTotal(tx, v), v.party ?? (tx.amountCents < 0 ? tx.payee : tx.payer), v.purpose ?? tx.purpose);
+  const moved = commentEdited && !!cur.comment?.trim();
+  if (JSON.stringify(cur.cells) === JSON.stringify(cells) && !moved && !cur.expected) return null;
+  const { id: _i, device: _d, seq: _s, ts: _t, action: _a, v: _v, expected: _e, ...rest } = cur;
+  return { ...rest, cells, comment: moved ? '' : cur.comment };
+>>>>>>> 20a1625891d0b90e4acc01f1e3016132eab8ebf2
 }
 
 /** The cells of a virtual transaction, as a statement row has them. */
