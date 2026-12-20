@@ -189,7 +189,7 @@
       {/if}
     </section>
   </div>
-  <DialogFooter full {status} testid="cleanup-status">
+  <DialogFooter full sum={{ rows: txRows, sel: txChosen }} {status} testid="cleanup-status">
     <!-- A tap only marks a transaction (Vincent, 2026-12-08), so its details open from here. -->
     <button class="btn" aria-keyshortcuts={KEY.details} disabled={txChosen?.size !== 1 || !!chosen} onclick={() => txChosen && (app.picking = [...txChosen][0]!)}><Mn text="Details" k={KEY.details} /></button>
     <!-- Only for marked transactions: a rule of the table opens its editor with a tap. -->

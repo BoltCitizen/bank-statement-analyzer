@@ -602,7 +602,7 @@
     {/if}
     </div>
   </div>
-  <DialogFooter full status={problem ?? (merging ? mergeText : deleteText)} bad={!!problem && problemBad} testid="rule-problem">
+  <DialogFooter full sum={{ rows: matches ?? [], sel: marked }} status={problem ?? (merging ? mergeText : deleteText)} bad={!!problem && problemBad} testid="rule-problem">
     <button class="btn" aria-keyshortcuts={KEY.details} disabled={marked?.size !== 1} onclick={() => marked && (app.picking = [...marked][0]!)}><Mn text="Details" k={KEY.details} /></button>
     {#if existing && !merging}
       <button class="btn" aria-keyshortcuts={KEY.delete} disabled={app.busy} onclick={remove}><Mn text="Löschen" k={KEY.delete} /></button>
