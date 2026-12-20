@@ -39,10 +39,11 @@
   });
   // "Regel" lists the rules deciding some of them, else it starts a new rule at once. The virtual ones are changed and
   // deleted in "Bearbeiten" (Vincent, 2026-12-17: no list of them in between).
-  const someRule = $derived(ids.some((id) => !!app.effective.get(id)?.rule));
-  // No rule decides a part of a split one (Vincent, 2026-12-20): "Regel" is greyed while only parts are marked.
+  // A part of a rule split counts as that rule's (Vincent, 2026-12-20: R on such a part reaches its rule).
+  const someRule = $derived(ids.some((id) => !!app.effective.get(id)?.rule || app.partRules.has(id)));
+  // No rule decides a part of a manual split (Vincent, 2026-12-20): "Regel" is greyed while only such parts are marked.
   const parts = $derived(new Set(app.transactions.filter((t) => t.part).map((t) => t.id)));
-  const onlyParts = $derived(ids.length > 0 && ids.every((id) => parts.has(id)));
+  const onlyParts = $derived(ids.length > 0 && ids.every((id) => parts.has(id) && !app.partRules.has(id)));
 
   interface Action {
     icon: IconName;
