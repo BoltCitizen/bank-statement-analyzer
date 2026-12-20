@@ -13,6 +13,7 @@
   import { canCheck } from '../lib/checked';
   import { parseAmountInput } from '../lib/rules/chips';
   import { CATEGORY_SEP } from '../lib/names';
+  import { isIncome } from '../lib/transactions';
   /**
    * "Bearbeiten" (Vincent, 2026-12-17: "ein Fenster, wo man Kategorie, Kommentar, Nachverfolgen, ggf. noch weiteres
    * setzt"): one window for the marked transactions, opened by the bar's "Manuell" (M, "Kategorie wählen" opens at once),
@@ -94,7 +95,7 @@
     return set.size === 1 ? [...set][0] : undefined;
   };
   const v0 = untrack(() => ({
-    income: isNew ? false : vShared((t) => t.amountCents > 0),
+    income: isNew ? false : vShared(isIncome),
     amount: isNew ? '' : (vShared((t) => plain(t.amountCents)) ?? ''),
     date: isNew ? '' : (vShared((t) => t.date) ?? ''),
     party: isNew ? '' : (vShared((t) => (t.amountCents < 0 ? t.payee : t.payer)) ?? ''),

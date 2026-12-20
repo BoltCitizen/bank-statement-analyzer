@@ -113,6 +113,11 @@ export interface VirtualEntry extends Base {
   linked?: string | null;
   deleted?: boolean;
   migrated?: boolean;
+  /**
+   * A 0 € one's Richtung (Vincent, 2026-12-20: saved as "Einnahme", it came back as "Ausgabe"): true for Einnahme,
+   * written only at 0 €; missing means Ausgabe. Every other amount says it by its sign.
+   */
+  income?: boolean;
 }
 
 /**
