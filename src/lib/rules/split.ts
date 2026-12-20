@@ -22,8 +22,22 @@ export interface RulePartSpec {
 /** Whether the rule splits what it decides. */
 export const splits = (r: Pick<RuleEntry, 'split'>): boolean => !!r.split?.length;
 
-/** A part of a rule's split has an id of its own, made of the transaction's, the rule's and its place (from 1). */
-export const rulePartId = (tx: string, rule: string, n: number): string => `${tx}~${rule}~${n}`;
+/**
+ * A part of a rule's split has an id of its own, made of the transaction's, the rule's and the part's own number
+ * (`RuleSplitPart.id`, else its place from 1), the rest "rest": so a manual category or Kommentar on a part stays when
+ * the rule gains or loses another part (Vincent, 2026-12-20: "wenn die Regel den 5. Teilbetrag löscht, bleiben alle
+ * manuellen Kategorisierungen und Kommentare an Teilbetrag 1 bis 4 dran").
+ */
+export const rulePartId = (tx: string, rule: string, n: number | 'rest'): string => `${tx}~${rule}~${n}`;
+
+/** The part numbers of a rule's split, the rest last. */
+export const partKeys = (r: Pick<RuleEntry, 'split'>): (number | 'rest')[] => [...(r.split ?? []).map((p, i) => p.id ?? i + 1), 'rest'];
+
+/** Gives every part a number of its own; new ones get one never held by a part of `before`. */
+export function numberParts(split: readonly RuleSplitPart[], before: readonly RuleSplitPart[] = []): RuleSplitPart[] {
+  let next = Math.max(0, ...before.map((p, i) => p.id ?? i + 1), ...split.map((p) => p.id ?? 0)) + 1;
+  return split.map((p) => (p.id !== undefined ? p : { id: next++, ...p }));
+}
 
 /** Each part's amount for a transaction of `total` cents: fixed ones as given, shares rounded to the cent, the rest last. */
 export function partCents(split: readonly RuleSplitPart[], total: number): number[] {

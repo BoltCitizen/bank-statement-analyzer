@@ -3,7 +3,7 @@ import type { NewEntry } from '../log/types';
 import { newestFirst, partsOf, splitParts, virtualTransactions, type Transaction } from '../transactions';
 import { compileRules, effectiveCategories, type CompiledRule, type Effective } from './apply';
 import { evaluate } from './evaluate';
-import { partCents, partSpecs, rulePartId, splits } from './split';
+import { partCents, partKeys, partSpecs, rulePartId, splits } from './split';
 
 type NewFollowUp = Extract<NewEntry, { type: 'followup' }>;
 
@@ -75,7 +75,8 @@ function ruleSplitParts(list: Transaction[], st: State): Transaction[] {
       continue;
     }
     const cents = partCents(r.split!, t.amountCents);
-    out.push(...partsOf(t, cents.map((c, i) => ({ id: rulePartId(t.id, r.rule, i + 1), cents: c })), partSpecs(r)));
+    const keys = partKeys(r);
+    out.push(...partsOf(t, cents.map((c, i) => ({ id: rulePartId(t.id, r.rule, keys[i]!), cents: c })), partSpecs(r)));
   }
   return out;
 }

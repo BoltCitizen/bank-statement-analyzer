@@ -135,6 +135,8 @@ export interface SplitEntry extends Base {
  * Kategorisieren), Kommentar and Nachverfolgen.
  */
 export interface RuleSplitPart {
+  /** Stable number of the part within its rule (Vincent, 2026-12-20): lines set on a part stay when others come or go. Missing: its place (from 1). */
+  id?: number;
   cents?: number;
   pct?: number;
   category?: string;

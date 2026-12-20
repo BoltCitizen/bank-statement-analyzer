@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DataFolder } from '../../src/lib/folder';
 import { MemoryStore } from '../../src/lib/store/memory';
 import { effectiveOf, transactionsOf } from '../../src/lib/rules/followup';
-import { partCents, rulePartId } from '../../src/lib/rules/split';
+import { numberParts, partCents, rulePartId } from '../../src/lib/rules/split';
 import { knownCategoriesOf } from '../../src/lib/categorynumbers';
 
 async function folder() {
@@ -24,7 +24,7 @@ const gehalt = (extra: object = {}) => ({
   ...extra,
 });
 const p1 = rulePartId('v1', 'r1', 1);
-const p2 = rulePartId('v1', 'r1', 2);
+const p2 = rulePartId('v1', 'r1', 'rest');
 
 describe('Aufteilen per Regel (Vincent, 2026-12-20)', () => {
   it('fixed amounts, shares and the rest; always, also 0 € or against the sign', () => {
@@ -103,5 +103,25 @@ describe('Aufteilen per Regel (Vincent, 2026-12-20)', () => {
     await f.record([salary('v1'), gehalt({ split: [{ cents: -50_00 }] }), { type: 'rule', rule: 'r2', when: 'verwendungszweck contains "Lohn"', category: 'X', comment: '', pos: 1 }]);
     expect(effectiveOf(f.state).has(p1)).toBe(false); // waits in Kategorisieren
     expect(effectiveOf(f.state).get(p2)?.rule).toBe('r1');
+  });
+
+  it('each part keeps its own id when the rule gains or loses another part; what was set on it stays (Vincent, 2026-12-20)', async () => {
+    const f = await folder();
+    await f.record([salary('v1'), gehalt()]);
+    await f.record([{ type: 'comment', tx: p1, comment: 'Vertrag' }]);
+    await f.record([{ type: 'categorize', tx: p2, category: 'Einnahmen › Lohn', prev: null }]);
+    // A second part comes: part 1 and the rest keep their ids, so their Kommentar and category stay.
+    const two = numberParts([{ id: 1, cents: -50_00, category: 'Ausgaben › Fahrrad' }, { cents: -8_00, category: 'Ausgaben › Gastro' }], gehalt().split);
+    expect(two.map((p) => p.id)).toEqual([1, 2]);
+    await f.record([gehalt({ split: two })]);
+    expect(f.state.comments.get(p1)).toBe('Vertrag');
+    expect(f.state.tx.get(p2)?.category).toBe('Einnahmen › Lohn');
+    expect(transactionsOf(f.state).map((t) => t.id).sort()).toEqual([p1, rulePartId('v1', 'r1', 2), p2].sort());
+    // Part 1 goes: part 2 and the rest keep theirs; what was on part 1 goes with it, in the same step.
+    await f.record([gehalt({ split: [two[1]!] })]);
+    expect(f.state.tx.get(p2)?.category).toBe('Einnahmen › Lohn');
+    expect(f.state.comments.get(p1) ?? '').toBe('');
+    // A new part never takes the number of one the rule had.
+    expect(numberParts([{ cents: -1 }], two).map((p) => p.id)).toEqual([3]);
   });
 });
