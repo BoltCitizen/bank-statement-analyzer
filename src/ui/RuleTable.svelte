@@ -237,7 +237,7 @@
                       {:else if c.key === 'when'}
                         {#if r.error}<span class="error">⚠ {whenLabel(r.entry.when)}</span><span class="small error">{r.error}</span>{:else}<CondText when={r.entry.when} marks={g.parts?.get(id)} />{/if}
                       {:else if c.key === 'category'}
-                        {#if locked.has(categoryKey(r.entry.category))}<span class="error" data-testid="rule-node">⚠ <CategoryName {app} path={r.entry.category} /></span><span class="small error">hat Unterkategorien</span>{:else}<CategoryName {app} path={r.entry.category} />{/if}
+                        {#if locked.has(categoryKey(r.entry.category))}<span class="error" data-testid="rule-node">⚠ <CategoryName {app} path={r.entry.category} /></span><span class="small error">hat Unterkategorien</span>{:else if r.entry.category}<CategoryName {app} path={r.entry.category} />{:else}<span class="muted">Ohne Kategorie</span>{/if}
                       {:else if c.key === 'note'}
                         {r.entry.note ?? ''}
                       {:else if c.key === 'followUp'}

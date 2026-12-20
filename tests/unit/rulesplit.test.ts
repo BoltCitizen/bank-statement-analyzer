@@ -124,4 +124,14 @@ describe('Aufteilen per Regel (Vincent, 2026-12-20)', () => {
     // A new part never takes the number of one the rule had.
     expect(numberParts([{ cents: -1 }], two).map((p) => p.id)).toEqual([3]);
   });
+
+  it('a rule may only split, with no category at all: its parts wait in Kategorisieren (Vincent, 2026-12-20)', async () => {
+    const f = await folder();
+    await f.record([salary('v1'), gehalt({ category: '', split: [{ id: 1, cents: -50_00 }] })]);
+    expect(transactionsOf(f.state).map((t) => t.id).sort()).toEqual([p1, p2].sort());
+    const eff = effectiveOf(f.state);
+    expect(eff.get(p1)).toBeUndefined();
+    expect(eff.get(p2)).toBeUndefined();
+    expect(knownCategoriesOf(f.state)).not.toContain('');
+  });
 });
