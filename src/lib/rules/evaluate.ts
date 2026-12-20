@@ -1,5 +1,6 @@
 import type { Node, TextField } from './ast';
 import { parseAmount, parseDate, type RawRow } from '../dkb/statement';
+import { partRows } from '../transactions';
 
 /** What a rule can look at: the bank row plus the app's own notes. */
 export interface RuleInput {
@@ -99,14 +100,19 @@ function regex(src: string): RegExp {
   return r;
 }
 
+/** Whether a condition matches a transaction; never a part of a split one (transactions.ts partRows). */
 export function evaluate(n: Node, x: RuleInput): boolean {
+  return !partRows.has(x.row) && match(n, x);
+}
+
+function match(n: Node, x: RuleInput): boolean {
   switch (n.kind) {
     case 'and':
-      return n.items.every((i) => evaluate(i, x));
+      return n.items.every((i) => match(i, x));
     case 'or':
-      return n.items.some((i) => evaluate(i, x));
+      return n.items.some((i) => match(i, x));
     case 'not':
-      return !evaluate(n.item, x);
+      return !match(n.item, x);
     case 'exists':
       return n.negate ? x.followUp == null : x.followUp != null;
     case 'num': {

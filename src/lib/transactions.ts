@@ -1,5 +1,5 @@
 import { parseAmount, parseDate, rowFor, type RawRow } from './dkb/statement';
-import type { ImportEntry, ImportedRow, VirtualEntry } from './log/types';
+import type { ImportEntry, ImportedRow, SplitPart, VirtualEntry } from './log/types';
 
 export interface Transaction {
   id: string;
@@ -21,6 +21,39 @@ export interface Transaction {
   files: string[];
   /** Entered in the app, not from a statement. */
   virtual?: boolean;
+  /**
+   * A part of a split transaction ("Aufteilen", Vincent 2026-12-20): `of` is the split one's id, `n` its place (from 1)
+   * among `count` parts, `total` the split one's amount. It lists like any transaction, with its own amount.
+   */
+  part?: { of: string; n: number; count: number; total: number };
+}
+
+/**
+ * The rows of parts: no rule decides a part (Vincent, 2026-12-20: "meistens würde eine Regel beiden Anteilen dieselbe
+ * Kategorie geben"), so evaluate() matches none of them, wherever a rule is matched.
+ */
+export const partRows = new WeakSet<object>();
+
+/**
+ * Every split transaction replaced by its parts, in its place: each part has the split one's fields, its own id and
+ * amount (also in its row's "Betrag (€)").
+ */
+export function splitParts(list: Transaction[], splits: Map<string, SplitPart[]>): Transaction[] {
+  if (!splits.size) return list;
+  const out: Transaction[] = [];
+  for (const t of list) {
+    const parts = splits.get(t.id);
+    if (!parts) {
+      out.push(t);
+      continue;
+    }
+    parts.forEach((p, i) => {
+      const row = { ...t.row, 'Betrag (€)': (p.cents / 100).toFixed(2).replace('.', ',') };
+      partRows.add(row);
+      out.push({ ...t, id: p.id, keys: [], uids: [], amountCents: p.cents, row, part: { of: t.id, n: i + 1, count: parts.length, total: t.amountCents } });
+    });
+  }
+  return out;
 }
 
 /** Builds the transactions from all import entries that are not undone, in log order. */

@@ -32,7 +32,8 @@
   const sum = txs.reduce((s, t) => s + t.amountCents, 0);
   // The own fields of virtual ones (Vincent, 2026-12-17: "Ist 1 oder mehrere Virtuelle markiert, kommen die VT felder"):
   // when all marked ones are virtual; with statement bookings among them only the fields they all have.
-  const virtualOnly = isNew || txs.every((t) => t.virtual);
+  // A part of a split virtual one has no own fields: they are the split one's.
+  const virtualOnly = isNew || txs.every((t) => t.virtual && !t.part);
   const from = untrack(() => (isNew ? app.virtualFrom : null));
 
   // Kategorie: the manual category they share, null if none has one, undefined if they differ.
@@ -121,8 +122,9 @@
   const virtualChanged = $derived(!!virtualEdit && Object.keys(virtualEdit).length > 0 && !isNew);
   const virtualProblem = $derived.by(() => {
     if (!virtualOnly) return null;
-    if (isNew) return !date ? 'Datum fehlt.' : value === null ? 'Betrag fehlt oder ist keine Zahl.' : value === 0 ? 'Betrag ist 0.' : !party.trim() && !purpose.trim() ? 'Partei oder Verwendungszweck fehlt.' : null;
-    if (amount !== v0.amount && (value === null || value === 0)) return value === 0 ? 'Betrag ist 0.' : 'Betrag ist keine Zahl.';
+    // 0 € is allowed (Vincent, 2026-12-20): split into a plus and a minus part, it moves money between categories.
+    if (isNew) return !date ? 'Datum fehlt.' : value === null ? 'Betrag fehlt oder ist keine Zahl.' : !party.trim() && !purpose.trim() ? 'Partei oder Verwendungszweck fehlt.' : null;
+    if (amount !== v0.amount && value === null) return 'Betrag ist keine Zahl.';
     return null;
   });
 

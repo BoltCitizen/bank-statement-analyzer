@@ -108,11 +108,21 @@ export interface ColumnDef {
   always?: boolean;
 }
 
-/** The column "Virtuell"'s values, the same words as "Geprüft"'s. */
-export const VIRTUAL_YES = 'Ja';
-export const VIRTUAL_NO = 'Nein';
-/** Until 2026-12-11 the column was "Herkunft" and its filter stored these. */
-const OLD_SOURCE: Record<string, string> = { Virtuell: VIRTUAL_YES, Auszug: VIRTUAL_NO };
+/**
+ * The column "Art"'s values (Vincent, 2026-12-20, Frage 6 A): a statement booking, a virtual one, a part of a split one
+ * ("Aufteilen"), and a part of a split virtual one.
+ */
+export const KIND_BANK = 'Bank';
+export const KIND_VIRTUAL = 'Virtuell';
+export const KIND_PART = 'Anteil';
+export const KIND_VIRTUAL_PART = 'Virtuell · Anteil';
+export const KINDS = [KIND_BANK, KIND_VIRTUAL, KIND_PART, KIND_VIRTUAL_PART];
+export const kindOf = (t: Pick<Transaction, 'virtual' | 'part'>): string => (t.part ? (t.virtual ? KIND_VIRTUAL_PART : KIND_PART) : t.virtual ? KIND_VIRTUAL : KIND_BANK);
+/**
+ * What the column's filter stored before: until 2026-12-11 it was "Herkunft" ("Auszug" / "Virtuell"), until 2026-12-20
+ * "Virtuell" ("Ja" / "Nein").
+ */
+const OLD_SOURCE: Record<string, string[]> = { Auszug: [KIND_BANK, KIND_PART], Nein: [KIND_BANK, KIND_PART], Ja: [KIND_VIRTUAL, KIND_VIRTUAL_PART] };
 
 const cell = (name: string) => (t: Transaction) => (t.row[name as keyof typeof t.row] ?? '').trim();
 
@@ -148,10 +158,9 @@ export const COLUMNS: ColumnDef[] = [
   // The table shows "Manuell" with its symbol and colour, set apart from rule names (Vincent, 2026-12-08).
   { key: 'rule', label: 'Regel', kind: 'choice', min: 7, grow: 1, get: (t, c) => c.rule(t) },
   { key: 'comment', label: 'Kommentar', kind: 'text', min: 8.5, grow: 3, get: (t, c) => c.comment(t) },
-  // "Virtuell" (Vincent, 2026-12-11, was "Herkunft" with "Auszug" / "Virtuell"): a hand-entered transaction shows the
-  // Virtuell symbol (TxTable), a statement booking nothing; it sorts and filters by "Ja" / "Nein" like "Geprüft". The
-  // key stays "source", so stored views keep the column, its width and sorting.
-  { key: 'source', label: 'Virtuell', kind: 'choice', min: 6, grow: 0, always: true, get: (t) => (t.virtual ? VIRTUAL_YES : VIRTUAL_NO) },
+  // "Art" (Vincent, 2026-12-20, was "Virtuell" with "Ja" / "Nein", before 2026-12-11 "Herkunft"): Bank, Virtuell,
+  // Anteil or "Virtuell · Anteil" as text. The key stays "source", so stored views keep the column, its width and sorting.
+  { key: 'source', label: 'Art', kind: 'choice', min: 6, grow: 0, always: true, get: kindOf },
 ];
 
 export const COLUMN = new Map(COLUMNS.map((c) => [c.key, c]));
@@ -231,10 +240,10 @@ export function normalizeView(raw: unknown): TableView {
   for (const [key, f] of Object.entries(v.filters && typeof v.filters === 'object' ? v.filters : {})) {
     const def = COLUMN.get(key as ColumnKey);
     if (!def || !f || (f as Filter).kind !== def.kind) continue;
-    // Until 2026-12-08 the value was written "manuell"; until 2026-12-11 "Virtuell" filtered by "Auszug" / "Virtuell".
+    // Until 2026-12-08 the value was written "manuell"; the column "Art" filtered by other words before (OLD_SOURCE).
     const ff = f as Filter;
     if (def.key === 'rule' && ff.kind === 'choice') filters[def.key] = { ...ff, values: ff.values.map((x) => (x === 'manuell' ? MANUAL : x)) };
-    else if (def.key === 'source' && ff.kind === 'choice') filters[def.key] = { ...ff, values: [...new Set(ff.values.map((x) => OLD_SOURCE[x] ?? x))] };
+    else if (def.key === 'source' && ff.kind === 'choice') filters[def.key] = { ...ff, values: [...new Set(ff.values.flatMap((x) => OLD_SOURCE[x] ?? [x]))] };
     else if (ff.kind === 'amount') filters[def.key] = legacyAmount(ff);
     // Until 2026-12-17 the Kommentar had the sources "Virtuell" and "Manuell"; both are now the transaction's own.
     // On 2026-12-17 for one evening "Ohne" (`none`) meant "without a note of the chosen sources (none chosen: any)".

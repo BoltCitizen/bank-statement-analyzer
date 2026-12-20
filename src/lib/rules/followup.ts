@@ -1,6 +1,6 @@
 import { ruleNoteKey, type State } from '../log/merge';
 import type { NewEntry } from '../log/types';
-import { newestFirst, virtualTransactions, type Transaction } from '../transactions';
+import { newestFirst, splitParts, virtualTransactions, type Transaction } from '../transactions';
 import { compileRules, effectiveCategories, type Effective } from './apply';
 
 type NewFollowUp = Extract<NewEntry, { type: 'followup' }>;
@@ -13,11 +13,11 @@ type NewFollowUp = Extract<NewEntry, { type: 'followup' }>;
 const listCache = new WeakMap<State, Transaction[]>();
 const cache = new WeakMap<State, Map<string, Effective>>();
 
-/** A state's transactions, from statements and entered by hand, in the order of every list (newest first). */
+/** A state's transactions, from statements and entered by hand, split ones as their parts, in the order of every list (newest first). */
 export function transactionsOf(st: State): Transaction[] {
   let out = listCache.get(st);
   if (!out) {
-    out = [...st.transactions.values(), ...virtualTransactions(st.virtual.values())].sort(newestFirst);
+    out = splitParts([...st.transactions.values(), ...virtualTransactions(st.virtual.values())], st.splits).sort(newestFirst);
     listCache.set(st, out);
   }
   return out;

@@ -14,6 +14,7 @@
   import Nav from './ui/Nav.svelte';
   import Categorize from './ui/Categorize.svelte';
   import EditDialog from './ui/EditDialog.svelte';
+  import SplitDialog from './ui/SplitDialog.svelte';
   import CategoryRename from './ui/CategoryRename.svelte';
   import CategoryMove from './ui/CategoryMove.svelte';
   import CategoryMerge from './ui/CategoryMerge.svelte';
@@ -39,7 +40,7 @@
 
   // Every full-screen layer; sub-screens (Umsatz details, Kategorie for a form, a column's filter) sit above the one they came from.
   const isOpen = () =>
-    !!app.fieldMenu || !!app.pendingImport || !!app.picking || !!app.editing || !!app.pickCategory || app.editingChip || !!app.pendingMigration || app.editingRule !== null || !!app.listing || app.cleaning || !!app.ruleTxOpen || !!app.selection || !!app.tableOpen || !!app.filtersOpen || !!app.filtering || !!app.statOpen || !!app.renamingCategory || !!app.movingCategory || !!app.mergingCategory || !!app.confirmingClose || app.periodOpen || !!app.sorting || !!datePick.req || !!info.req;
+    !!app.fieldMenu || !!app.pendingImport || !!app.picking || !!app.editing || !!app.splitting || !!app.pickCategory || app.editingChip || !!app.pendingMigration || app.editingRule !== null || !!app.listing || app.cleaning || !!app.ruleTxOpen || !!app.selection || !!app.tableOpen || !!app.filtersOpen || !!app.filtering || !!app.statOpen || !!app.renamingCategory || !!app.movingCategory || !!app.mergingCategory || !!app.confirmingClose || app.periodOpen || !!app.sorting || !!datePick.req || !!info.req;
 
   $effect(() => {
     // The back gesture closes the topmost layer instead of leaving the app.
@@ -54,6 +55,7 @@
       else if (app.pickCategory) {
         if (!app.categoryUp?.()) app.pickCategory = null; // the back gesture goes up one level first
       }
+      else if (app.splitting) app.splitting = null; // below "Kategorie wählen", which opens from its rows
       else if (app.editing) {
         // Below "Kategorie wählen", which opens from it; after choosing, back to "Kategorie wählen" first.
         if (!app.manualBack?.()) (app.editing = null), (app.virtualFrom = null);
@@ -162,7 +164,7 @@
 
   // Focus: a layer takes it when it opens; when it closes, it goes back where it was (else to a row), so the keys go on.
   const depth = () =>
-    [app.pendingImport, app.cleaning, app.listing, app.ruleTxOpen, app.editing, app.editingRule !== null, app.pendingMigration, app.tableOpen, app.filtersOpen, app.filtering, app.pickCategory, app.editingChip, app.picking, app.statOpen, app.renamingCategory, app.movingCategory, app.mergingCategory, app.confirmingClose, app.periodOpen, datePick.req, info.req].filter(Boolean).length;
+    [app.pendingImport, app.cleaning, app.listing, app.ruleTxOpen, app.editing, app.splitting, app.editingRule !== null, app.pendingMigration, app.tableOpen, app.filtersOpen, app.filtering, app.pickCategory, app.editingChip, app.picking, app.statOpen, app.renamingCategory, app.movingCategory, app.mergingCategory, app.confirmingClose, app.periodOpen, datePick.req, info.req].filter(Boolean).length;
   let shownDepth = 0;
   const focusStack: (Element | null)[] = [];
   $effect(() => {
@@ -267,6 +269,9 @@
   {/if}
   {#if app.editing}
     <EditDialog {app} />
+  {/if}
+  {#if app.splitting}
+    <SplitDialog {app} />
   {/if}
   {#if app.editingRule !== null}
     <RuleEditor {app} />

@@ -59,6 +59,13 @@ export const KEY = {
   suggestName: 'O',
   /** Filtern nach …: the menu of a cell or a details field (Vincent, 2026-12-17). */
   filterFrom: 'F',
+  /**
+   * Aufteilen (Vincent, 2026-12-20): the selection bar's action for one marked transaction. Every letter of the word was
+   * taken, so X, shown "Aufteilen (X)".
+   */
+  split: 'X',
+  /** "+ Anteil" in "Aufteilen": none of its letters was free, so J. */
+  addPart: 'J',
   save: 'S',
   /** Fertig: closes "Bedingung ändern". */
   finish: 'T',
