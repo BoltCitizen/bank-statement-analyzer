@@ -19,7 +19,7 @@ import { CSV_FOLDER_ERROR, findCsv } from './store/csvguard';
 import type { RuleEntry } from './log/types';
 import { compileRules, type CompiledRule, type Effective } from './rules/apply';
 import { effectiveOf, transactionsOf, wholesOf } from './rules/followup';
-import { mapRuleCategories, ruleCategories, ruleLine } from './rules/split';
+import { mapRuleCategories, numberParts, ruleCategories, ruleLine } from './rules/split';
 import { findCleanups, type CleanupInput, type Finding } from './rules/cleanup';
 import { manualCovered, type Covered } from './rules/covered';
 import { exclusionKey, suggestRules, type RuleSuggestion } from './suggest';
@@ -875,7 +875,8 @@ export class App {
       const cur = f.state.rules.find((x) => x.rule === r.rule);
       this.closeRuleEditor();
       const followUp = r.followUp.trim();
-      const split = (r.split ?? []).map((p) => (p.category ? { ...p, category: canonicalCategory(p.category, this.knownCategories) } : p));
+      // Every part keeps its own number; a new one gets one no part had (stable part ids, Vincent 2026-12-20).
+      const split = numberParts((r.split ?? []).map((p) => (p.category ? { ...p, category: canonicalCategory(p.category, this.knownCategories) } : p)), cur?.split);
       const same = cur && cur.when === r.when && cur.category === category && cur.comment === r.comment && (cur.note ?? '') === r.note && (cur.followUp ?? '') === followUp && JSON.stringify(cur.split ?? []) === JSON.stringify(split);
       // "Zusammenführen" (Vincent, 2026-12-09): the other rules go in the same step, so "Rückgängig" brings all back.
       const merged = f.state.rules.filter((x) => x.rule !== r.rule && r.merged?.includes(x.rule)).map((x): NewEntry => ruleLine(x, { deleted: true }));

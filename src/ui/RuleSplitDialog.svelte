@@ -54,6 +54,8 @@
 
   interface Row {
     n: number;
+    /** The part's own number (RuleSplitPart.id); new rows get theirs on "Speichern" of the rule. */
+    id?: number;
     amount: string;
     pct: string;
     category: string | null | undefined;
@@ -64,6 +66,7 @@
   let made = 0;
   const row = (p: RuleSplitPart = {}): Row => ({
     n: ++made,
+    id: p.id,
     amount: p.cents !== undefined ? fmt(p.cents) : '',
     pct: p.pct !== undefined ? pctOut(p.pct) : '',
     category: p.category || undefined,
@@ -71,7 +74,7 @@
     comment: p.note ?? '',
     followUp: p.followUp ?? '',
   });
-  let rows = $state<Row[]>(untrack(() => (parts.length ? parts.map((p) => row(p)) : [row()])));
+  let rows = $state<Row[]>(untrack(() => (parts.length ? parts.map((p, i) => row({ id: i + 1, ...p })) : [row()])));
   let restCategory = $state<string | null | undefined>(untrack(() => rest.category));
   let restNote = $state(untrack(() => rest.note));
   let restFollowUp = $state(untrack(() => rest.followUp));
@@ -89,6 +92,7 @@
     const p = !r.amount.trim() && r.pct.trim() ? pctOf(r.pct) : null;
     if (c === null && p === null) return null;
     return {
+      ...(r.id !== undefined ? { id: r.id } : {}),
       ...(c !== null ? { cents: c } : { pct: p! }),
       ...(r.category ? { category: r.category } : {}),
       ...(r.comment.trim() ? { note: r.comment.trim() } : {}),
