@@ -22,6 +22,8 @@ export interface Transaction {
   files: string[];
   /** Entered in the app, not from a statement. */
   virtual?: boolean;
+  /** A virtual one's Richtung "Einnahme" at 0 € (VirtualEntry.income); read it with isIncome. */
+  income?: boolean;
   /**
    * A part of a split transaction ("Aufteilen", Vincent 2026-12-20): `of` is the split one's id, `n` its place (from 1)
    * among `count` parts, `total` the split one's amount. It lists like any transaction, with its own amount.
@@ -131,6 +133,9 @@ export function counterparty(t: Pick<Transaction, 'amountCents' | 'payer' | 'pay
 /** The order of every transaction list: newest first, on the same day the larger amount first. */
 export const newestFirst = (a: Transaction, b: Transaction): number => (a.date === b.date ? b.amountCents - a.amountCents : a.date < b.date ? 1 : -1);
 
+/** Whether a transaction is income: by its sign, at 0 € by a virtual one's Richtung (Vincent, 2026-12-20). */
+export const isIncome = (t: Pick<Transaction, 'amountCents' | 'income'>): boolean => t.amountCents > 0 || (t.amountCents === 0 && !!t.income);
+
 export function virtualTransactions(entries: Iterable<VirtualEntry>): Transaction[] {
   const out: Transaction[] = [];
   for (const v of entries) {
@@ -138,7 +143,7 @@ export function virtualTransactions(entries: Iterable<VirtualEntry>): Transactio
     const row = Object.fromEntries(Object.entries(v.cells)) as RawRow;
     for (const k of ['Buchungsdatum', 'Wertstellung', 'Status', 'Zahlungspflichtige*r', 'Zahlungsempfänger*in', 'Verwendungszweck', 'Umsatztyp', 'IBAN', 'Betrag (€)', 'Gläubiger-ID', 'Mandatsreferenz', 'Kundenreferenz'] as const) row[k] ??= '';
     try {
-      out.push({ id: v.vid, keys: [], uids: [], files: [], ...fields(row), pending: false, virtual: true });
+      out.push({ id: v.vid, keys: [], uids: [], files: [], ...fields(row), pending: false, virtual: true, ...(v.income ? { income: true } : {}) });
     } catch {
       // unreadable date or amount: left out (the migration checks them)
     }

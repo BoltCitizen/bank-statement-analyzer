@@ -10,7 +10,7 @@
   import { onMount, untrack } from 'svelte';
   import { formatCents, formatDate } from '../lib/format';
   import { parseAmountInput } from '../lib/rules/chips';
-  import { counterparty, virtualTransactions } from '../lib/transactions';
+  import { counterparty, isIncome, virtualTransactions } from '../lib/transactions';
   /**
    * "Aufteilen" (Vincent, 2026-12-20): splits one transaction into parts, each listed as a transaction of its own, or
    * changes the split of the one a marked part belongs to ("Aufteilung bearbeiten"). One row per part with Betrag, %
@@ -31,7 +31,7 @@
   // A virtual one's own fields, as "Bearbeiten" has them for an unsplit one.
   const isVirtual = untrack(() => st.virtual.has(tx));
   const plain = (c: number) => (Math.abs(c) / 100).toFixed(2).replace('.', ',');
-  const v0 = { income: (whole?.amountCents ?? 0) > 0, amount: plain(whole?.amountCents ?? 0), date: whole?.date ?? '', party: whole ? (whole.amountCents < 0 ? whole.payee : whole.payer) : '', purpose: whole?.purpose ?? '' };
+  const v0 = { income: !!whole && isIncome(whole), amount: plain(whole?.amountCents ?? 0), date: whole?.date ?? '', party: whole ? (whole.amountCents < 0 ? whole.payee : whole.payer) : '', purpose: whole?.purpose ?? '' };
   let income = $state<boolean | undefined>(v0.income);
   let vAmount = $state(v0.amount);
   let vDate = $state(v0.date);

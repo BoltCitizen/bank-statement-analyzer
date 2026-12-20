@@ -159,3 +159,39 @@ test('a split virtual one keeps its own fields in "Aufteilung bearbeiten"; a new
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(row(page, 'Bargeld Kiosk').filter({ hasText: '70,00' })).toHaveCount(1);
 });
+
+test('a 0 € virtual one keeps "Einnahme", also once split', async ({ page }) => {
+  // Vincent, 2026-12-20: "Ein virtuelle TA mit Wert 0, eingespeichert als Einnahme, dann aufgeteilt. Wird immer
+  // automatisch wieder eine Ausgabe."
+  await open(page);
+  await page.getByRole('button', { name: 'Virtuell', exact: true }).click();
+  const form = page.getByRole('dialog', { name: 'Neuer virtueller Umsatz' });
+  await form.getByRole('radio', { name: 'Einnahme' }).click();
+  await form.getByLabel('Betrag in €').fill('0');
+  await form.getByLabel('Verwendungszweck').fill('Umbuchung');
+  await form.getByLabel('Datum').fill('10.01.2026');
+  await form.getByRole('button', { name: /^Speichern/ }).click();
+  await expect(form).toBeHidden();
+  const lines = await page.evaluate(() => (window as unknown as { __BSA_STORE__: { files: Map<string, string> } }).__BSA_STORE__.files.get('log/handy.jsonl')!);
+  expect(lines.trim().split('\n').map((l) => JSON.parse(l)).find((o) => o.type === 'virtual')).toMatchObject({ income: true });
+
+  await mark(row(page, 'Umbuchung').getByRole('button').first());
+  let d = await split(page);
+  await expect(d.getByRole('radio', { name: 'Einnahme' })).toHaveAttribute('aria-checked', 'true');
+  await d.getByTestId('split-amount-0').fill('50');
+  await d.getByRole('button', { name: /^Speichern/ }).click();
+  await expect(d).toBeHidden();
+  await expect(row(page, 'Umbuchung')).toHaveCount(2);
+
+  await mark(row(page, 'Umbuchung').first().getByRole('button').first());
+  d = await split(page);
+  await expect(d.locator('#split-title')).toHaveText('Aufteilung bearbeiten');
+  await expect(d.getByRole('radio', { name: 'Einnahme' })).toHaveAttribute('aria-checked', 'true');
+  // Changing only the text keeps the Richtung.
+  await d.getByLabel('Verwendungszweck').fill('Umbuchung Sparen');
+  await d.getByRole('button', { name: /^Speichern/ }).click();
+  await expect(d).toBeHidden();
+  await mark(row(page, 'Umbuchung Sparen').first().getByRole('button').first());
+  d = await split(page);
+  await expect(d.getByRole('radio', { name: 'Einnahme' })).toHaveAttribute('aria-checked', 'true');
+});
