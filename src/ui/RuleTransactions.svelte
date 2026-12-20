@@ -72,7 +72,7 @@
       <p class="muted">Die Bedingung passt auf keinen Umsatz.</p>
     {/if}
   </div>
-  <DialogFooter full {status} testid="ruletx-status">
+  <DialogFooter full sum={{ rows, sel: chosen }} {status} testid="ruletx-status">
     <button class="btn" aria-keyshortcuts={KEY.details} disabled={chosen?.size !== 1} onclick={() => chosen && (app.picking = [...chosen][0]!)}><Mn text="Details" k={KEY.details} /></button>
   </DialogFooter>
 </div>
