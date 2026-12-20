@@ -198,8 +198,14 @@ export class App {
   vorgaenge = $state.raw<Map<string, Vorgang>>(new Map());
   /** Category per transaction after manual choices and rules. */
   effective = $state.raw<Map<string, Effective>>(new Map());
-  /** The rule that split each part of a rule split, also when the part has no category or a manual one (Vincent, 2026-12-20: R reaches it). */
-  partRules = $derived(new Map(this.transactions.flatMap((t) => (t.part?.rule ? [[t.id, t.part.rule.rule] as const] : []))));
+  /**
+   * The rule that split each part of a rule split, also when the part has no category or a manual one (Vincent,
+   * 2026-12-20: R reaches it), and the rule of each whole one a rule splits (a rule's previews list the wholes, Vincent
+   * 2026-12-20: "die Originalumsätze, nicht die aufgeteilten").
+   */
+  partRules = $derived(
+    new Map(this.transactions.flatMap((t) => (t.part?.rule ? [[t.id, t.part.rule.rule] as const, [t.part.of, t.part.rule.rule] as const] : []))),
+  );
   rules = $state.raw<CompiledRule[]>([]);
   /** A planned migration from the Python app, shown with its report until taken over or closed. */
   pendingMigration = $state.raw<MigrationPlan | null>(null);
@@ -281,6 +287,9 @@ export class App {
   /** The column "Regel" (Vincent, 2026-12-07): the rule that gave the category, "Manuell" (which wins over any rule), or "". */
   ruleLabel(tx: string): string {
     const e = this.effective.get(tx);
+    // A whole one a rule splits (in a rule's previews) shows that rule.
+    const split = this.ruleParts.has(tx) ? this.partRules.get(tx) : undefined;
+    if (split) return this.ruleNames.get(split) ?? split;
     if (!e) return '';
     return e.rule ? (this.ruleNames.get(e.rule) ?? e.rule) : MANUAL;
   }
@@ -523,10 +532,17 @@ export class App {
     }
     this.notes = notes;
     const counts = new Map<string, number>();
-    // A part of a rule split counts for its rule, also with no category from it or a manual one (Vincent, 2026-12-20).
+    // A rule split counts once for its rule, as the one whole transaction its previews list, also when its parts have
+    // no category from it or a manual one (Vincent, 2026-12-20).
+    const counted = new Set<string>();
     for (const t of this.transactions) {
       const r = t.part?.rule?.rule ?? this.effective.get(t.id)?.rule;
-      if (r) counts.set(r, (counts.get(r) ?? 0) + 1);
+      if (!r) continue;
+      if (t.part?.rule) {
+        if (counted.has(t.part.of)) continue;
+        counted.add(t.part.of);
+      }
+      counts.set(r, (counts.get(r) ?? 0) + 1);
     }
     this.ruleCounts = counts;
     this.knownCategories = st ? knownCategoriesOf(st) : [];
@@ -812,7 +828,9 @@ export class App {
   /** The condition a new rule from these transactions would start with (everything they share), or null if they share nothing. */
   conditionFrom(ids: Iterable<string>): string | null {
     const set = new Set(ids);
-    return suggestCondition(this.transactions.filter((t) => set.has(t.id)), this.folder?.state.exclusions ?? [], this.groupSettings);
+    // Also the whole ones a rule splits, marked in a rule's previews.
+    const txs = [...this.transactions, ...this.wholes.filter((t) => this.ruleParts.has(t.id))].filter((t) => set.has(t.id));
+    return suggestCondition(txs, this.folder?.state.exclusions ?? [], this.groupSettings);
   }
 
   /** A tap in selection mode: in or out of the selection. Taking the last one out ends the mode (Material; Vincent, 2026-12-07). */
@@ -1652,12 +1670,16 @@ export class App {
 
   /**
    * The transactions a condition matches, ignoring other rules and manual choices (as "Betroffene Umsätze" counts them):
-   * whole ones, as rules match them; `asListed` shows one a rule splits as its parts, as every list does.
+   * whole ones, as rules match them, also in a rule's previews (Vincent, 2026-12-20: the originals, not the parts).
    */
-  conditionMatches(node: Node, asListed = false): Transaction[] {
+  conditionMatches(node: Node): Transaction[] {
     const st = this.folder?.state;
-    const hit = this.wholes.filter((t) => evaluate(node, { row: t.row, comment: st?.comments.get(t.id), followUp: st?.followUps.get(t.id) ?? null }));
-    return asListed ? hit.flatMap((t) => this.ruleParts.get(t.id) ?? [t]) : hit;
+    return this.wholes.filter((t) => evaluate(node, { row: t.row, comment: st?.comments.get(t.id), followUp: st?.followUps.get(t.id) ?? null }));
+  }
+
+  /** A transaction by its id: as the lists show it, else the whole one a rule splits (a rule's previews list those). */
+  txById(id: string): Transaction | undefined {
+    return this.transactions.find((t) => t.id === id) ?? (this.ruleParts.has(id) ? this.wholes.find((t) => t.id === id) : undefined);
   }
 
   /** The Name "Namen vorschlagen" gives a rule, or null without one (rules/chips.ts ruleNameSuggestion). */

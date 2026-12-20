@@ -24,7 +24,7 @@
   const id = typeof open === 'string' ? open : '';
   const rule = $derived(app.rules.find((r) => r.entry.rule === id));
   const proposed = proposal ? parseCondition(proposal.when) : null;
-  const rows = $derived(proposed ? app.conditionMatches(proposed, true) : rule?.node ? app.conditionMatches(rule.node, true) : []);
+  const rows = $derived(proposed ? app.conditionMatches(proposed) : rule?.node ? app.conditionMatches(rule.node) : []);
   const nr = $derived(app.ruleNumbers.get(id));
 
   let chosen = $state<Set<string> | null>(null);

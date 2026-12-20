@@ -73,17 +73,19 @@ export function placesFor(
   chosen: Set<string> | null,
   effective: Map<string, Effective>,
   rules: CompiledRule[],
+  partRules?: Map<string, string>,
 ): Place[] {
   const own = chosen ? matches.filter((t) => chosen.has(t.id)) : matches;
   const candidates = rulesDeciding(
     own.map((t) => t.id),
     effective,
     rules,
+    partRules,
   );
   if (!candidates.length) return [];
   const index = new Map(rules.map((r, i) => [r.entry.rule, i]));
   const place = (before: string | null, pos: number): Place => {
-    const ids = decidedAt(matches, effective, rules, pos);
+    const ids = decidedAt(matches, effective, rules, pos, undefined, partRules);
     const decided = matches.filter((t) => ids.has(t.id));
     return { before, decides: decided.length, unchosen: chosen ? decided.filter((t) => !chosen.has(t.id)).length : 0 };
   };
