@@ -19,6 +19,7 @@ import { CSV_FOLDER_ERROR, findCsv } from './store/csvguard';
 import type { RuleEntry } from './log/types';
 import { compileRules, type CompiledRule, type Effective } from './rules/apply';
 import { effectiveOf, transactionsOf } from './rules/followup';
+import { mapRuleCategories, ruleCategories, ruleLine } from './rules/split';
 import { findCleanups, type CleanupInput, type Finding } from './rules/cleanup';
 import { manualCovered, type Covered } from './rules/covered';
 import { exclusionKey, suggestRules, type RuleSuggestion } from './suggest';
@@ -860,7 +861,7 @@ export class App {
       const followUp = r.followUp.trim();
       const same = cur && cur.when === r.when && cur.category === category && cur.comment === r.comment && (cur.note ?? '') === r.note && (cur.followUp ?? '') === followUp;
       // "Zusammenführen" (Vincent, 2026-12-09): the other rules go in the same step, so "Rückgängig" brings all back.
-      const merged = f.state.rules.filter((x) => x.rule !== r.rule && r.merged?.includes(x.rule)).map(({ rule, when, category, comment, note, followUp, pos }): NewEntry => ({ type: 'rule', rule, when, category, comment, ...(note ? { note } : {}), ...(followUp ? { followUp } : {}), pos, deleted: true }));
+      const merged = f.state.rules.filter((x) => x.rule !== r.rule && r.merged?.includes(x.rule)).map((x): NewEntry => ruleLine(x, { deleted: true }));
       const selected = r.selected ? followUpEdits(f.state, r.selected.ids, r.selected.followUp) : [];
       if (same && !merged.length && !selected.length) return;
       const rule = cur ? cur.rule : `r_${f.device}_${f.ownSeq + 1}`;
@@ -875,7 +876,7 @@ export class App {
         let next = pos + 1;
         for (const x of f.state.rules.slice(at)) {
           if (x.pos >= next) break;
-          moved.push(ruleLine(x, next));
+          moved.push(ruleLine(x, { pos: next }));
           next++;
         }
       }
@@ -1089,7 +1090,7 @@ export class App {
   private ruleDeleteEntries(ids: Set<string>): NewEntry[] {
     return (this.folder?.state.rules ?? [])
       .filter((r) => ids.has(r.rule))
-      .map(({ rule, when, category, comment, note, followUp, pos }) => ({ type: 'rule' as const, rule, when, category, comment, ...(note ? { note } : {}), ...(followUp ? { followUp } : {}), pos, deleted: true }));
+      .map((x) => ruleLine(x, { deleted: true }));
   }
 
   /** "Bereinigen", "Manuell wie Regel" (Vincent, 2026-12-09): manual categorizations a rule already gives the same category. */
@@ -1208,7 +1209,7 @@ export class App {
     const inside = (c: string | null | undefined) => !!c && (c === path || (!only && c.startsWith(path + CATEGORY_SEP)));
     return {
       manual: [...this.categories].filter(([, t]) => inside(t.category)).map(([tx]) => tx),
-      rules: this.rules.filter((r) => inside(r.entry.category)).map((r) => r.entry.rule),
+      rules: this.rules.filter((r) => ruleCategories(r.entry).some(inside)).map((r) => r.entry.rule),
     };
   }
 
@@ -1224,7 +1225,7 @@ export class App {
       const rules = new Set(use.rules);
       const entries: NewEntry[] = [
         ...use.manual.map((tx): NewEntry => ({ type: 'categorize', tx, category: null, prev: f.state.tx.get(tx)?.by ?? null })),
-        ...f.state.rules.filter((r) => rules.has(r.rule)).map(({ rule, when, category, comment, note, followUp, pos }): NewEntry => ({ type: 'rule', rule, when, category, comment, ...(note ? { note } : {}), ...(followUp ? { followUp } : {}), pos, deleted: true })),
+        ...f.state.rules.filter((r) => rules.has(r.rule)).map((x): NewEntry => ruleLine(x, { deleted: true })),
         ...[...f.state.categoryNotes.keys()].filter((c) => c === path || (!only && c.startsWith(path + CATEGORY_SEP))).map((category): NewEntry => ({ type: 'categoryNote', category, note: '' })),
         // A category made again under the same name later is no Vorgang.
         ...(only ? [] : this.vorgaengeInside(path).map(({ category }): NewEntry => ({ type: 'categoryVorgang', category, state: null }))),
@@ -1299,9 +1300,7 @@ export class App {
         const comment = f.state.comments.get(tx) || notes.get(e.rule!) || '';
         entries.push({ type: 'categorize', tx, category: e.category, prev: f.state.tx.get(tx)?.by ?? null, ...(comment ? { comment } : {}) });
       }
-      for (const { rule, when, category, comment, note, followUp, pos } of rules) {
-        entries.push({ type: 'rule', rule, when, category, comment, ...(note ? { note } : {}), ...(followUp ? { followUp } : {}), pos, deleted: true });
-      }
+      for (const x of rules) entries.push(ruleLine(x, { deleted: true }));
       entries.push({ type: 'categoryVorgang', category: this.vorgaenge.get(categoryKey(path))?.category ?? path, state: 'closed' });
       this.closeStat();
       this.selection = null;
@@ -1424,8 +1423,8 @@ export class App {
         const comment = f.state.comments.get(tx);
         entries.push({ type: 'categorize', tx, category: moved(t.category!), prev: t.by, ...(comment ? { comment } : {}) });
       }
-      for (const { rule, when, category, comment, note, followUp, pos } of f.state.rules) {
-        if (inside(category)) entries.push({ type: 'rule', rule, when, category: moved(category), comment, ...(note ? { note } : {}), ...(followUp ? { followUp } : {}), pos });
+      for (const x of f.state.rules) {
+        if (ruleCategories(x).some(inside)) entries.push(ruleLine(mapRuleCategories(x, (c) => (inside(c) ? moved(c) : c))));
       }
       for (const [category, note] of f.state.categoryNotes) {
         if (inside(category)) entries.push({ type: 'categoryNote', category, note: '' }, { type: 'categoryNote', category: moved(category), note });
@@ -1505,7 +1504,7 @@ export class App {
     const into = this.existingCategory(target);
     if (!into) return `„${target}“ gibt es nicht.`;
     const { to } = this.mergeMap(path, into);
-    if (this.rules.some((r) => within(r.entry.category, path) && this.archivedLevel(to(r.entry.category)))) return 'In einen abgeschlossenen Vorgang nur ohne Regeln, die hierher führen.';
+    if (this.rules.some((r) => ruleCategories(r.entry).some((c) => within(c, path) && this.archivedLevel(to(c))))) return 'In einen abgeschlossenen Vorgang nur ohne Regeln, die hierher führen.';
     return null;
   }
 
@@ -1525,8 +1524,8 @@ export class App {
       const comment = f.state.comments.get(tx);
       entries.push({ type: 'categorize', tx, category: to(t.category!), prev: t.by, ...(comment ? { comment } : {}) });
     }
-    for (const { rule, when, category, comment, note, followUp, pos } of f.state.rules) {
-      if (within(category, path)) entries.push({ type: 'rule', rule, when, category: to(category), comment, ...(note ? { note } : {}), ...(followUp ? { followUp } : {}), pos });
+    for (const x of f.state.rules) {
+      if (ruleCategories(x).some((c) => within(c, path))) entries.push(ruleLine(mapRuleCategories(x, (c) => (within(c, path) ? to(c) : c))));
     }
     const notes = new Map<string, string>();
     for (const [category, note] of f.state.categoryNotes) {
@@ -1618,7 +1617,7 @@ export class App {
     await this.guard(async () => {
       const f = this.folder!;
       const list = moveTo(f.state.rules, (r) => r.rule, ids, target, where);
-      const entries = list.map((r, pos) => ({ r, pos })).filter(({ r, pos }) => r.pos !== pos).map(({ r, pos }) => ruleLine(r, pos));
+      const entries = list.map((r, pos) => ({ r, pos })).filter(({ r, pos }) => r.pos !== pos).map(({ r, pos }) => ruleLine(r, { pos: pos }));
       if (!entries.length) return;
       await f.record(entries);
       await this.saved();
@@ -1649,7 +1648,7 @@ export class App {
         if (!ids.has(r.entry.rule) || r.entry.comment.trim()) continue;
         const name = this.suggestRuleName(r);
         const cur = f.state.rules.find((x) => x.rule === r.entry.rule);
-        if (name && cur) entries.push(ruleLine({ ...cur, comment: name }, cur.pos));
+        if (name && cur) entries.push(ruleLine({ ...cur, comment: name }));
       }
       this.selection = null;
       if (!entries.length) return;
@@ -1706,7 +1705,4 @@ export class App {
   }
 }
 
-/** A rule's log line as it is, at another place in the order. */
-function ruleLine(r: RuleEntry, pos: number): NewEntry {
-  return { type: 'rule', rule: r.rule, when: r.when, category: r.category, comment: r.comment, ...(r.note ? { note: r.note } : {}), ...(r.followUp ? { followUp: r.followUp } : {}), pos };
-}
+

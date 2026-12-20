@@ -1,5 +1,6 @@
 import { parseAmount, parseDate, rowFor, type RawRow } from './dkb/statement';
 import type { ImportEntry, ImportedRow, SplitPart, VirtualEntry } from './log/types';
+import type { RulePartSpec } from './rules/split';
 
 export interface Transaction {
   id: string;
@@ -25,7 +26,7 @@ export interface Transaction {
    * A part of a split transaction ("Aufteilen", Vincent 2026-12-20): `of` is the split one's id, `n` its place (from 1)
    * among `count` parts, `total` the split one's amount. It lists like any transaction, with its own amount.
    */
-  part?: { of: string; n: number; count: number; total: number };
+  part?: { of: string; n: number; count: number; total: number; rule?: RulePartSpec };
 }
 
 /**
@@ -47,17 +48,27 @@ export function splitParts(list: Transaction[], splits: Map<string, SplitPart[]>
       out.push(t);
       continue;
     }
-    parts.forEach((p, i) => {
-      const row = { ...t.row, 'Betrag (€)': (p.cents / 100).toFixed(2).replace('.', ',') };
-      // A part against the split one's sign keeps its other party as its Name: payer and payee change places.
-      const turned = p.cents < 0 !== t.amountCents < 0;
-      if (turned) [row['Zahlungspflichtige*r'], row['Zahlungsempfänger*in']] = [t.row['Zahlungsempfänger*in'], t.row['Zahlungspflichtige*r']];
-      partRows.add(row);
-      const parties = turned ? { payer: t.payee, payee: t.payer } : {};
-      out.push({ ...t, ...parties, id: p.id, keys: [], uids: [], amountCents: p.cents, row, part: { of: t.id, n: i + 1, count: parts.length, total: t.amountCents } });
-    });
+    out.push(...partsOf(t, parts));
   }
   return out;
+}
+
+/**
+ * The parts of one transaction, in its place: each has its fields, its own id and amount (also in its row's
+ * "Betrag (€)"); `specs` gives a rule's parts what they take from it (rules/split.ts).
+ */
+export function partsOf(t: Transaction, parts: readonly SplitPart[], specs?: readonly RulePartSpec[]): Transaction[] {
+  return parts.map((p, i) => {
+    const row = { ...t.row, 'Betrag (€)': (p.cents / 100).toFixed(2).replace('.', ',') };
+    // A part against the split one's sign keeps its other party as its Name: payer and payee change places (a 0 € part
+    // of a rule keeps them as they are).
+    const turned = p.cents !== 0 && p.cents < 0 !== t.amountCents < 0;
+    if (turned) [row['Zahlungspflichtige*r'], row['Zahlungsempfänger*in']] = [t.row['Zahlungsempfänger*in'], t.row['Zahlungspflichtige*r']];
+    partRows.add(row);
+    const parties = turned ? { payer: t.payee, payee: t.payer } : {};
+    const rule = specs?.[i];
+    return { ...t, ...parties, id: p.id, keys: [], uids: [], amountCents: p.cents, row, part: { of: t.id, n: i + 1, count: parts.length, total: t.amountCents, ...(rule ? { rule } : {}) } };
+  });
 }
 
 /** Builds the transactions from all import entries that are not undone, in log order. */

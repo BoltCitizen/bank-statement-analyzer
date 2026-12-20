@@ -48,7 +48,7 @@ describe('Aufteilen (Vincent, 2026-12-20)', () => {
     expect(eff.has('p2')).toBe(false);
   });
 
-  it('a 0 € virtual splits into a plus and a minus part; ending the split brings back the one with its category', async () => {
+  it('a 0 € virtual splits into a plus and a minus part; what the whole one had goes with the split (nothing hidden)', async () => {
     const f = await folder();
     await f.record([{ type: 'virtual', vid: 'v0', cells: cells('0,00'), comment: '' }]);
     await f.record([{ type: 'categorize', tx: 'v0', category: 'Umbuchung', prev: null }]);
@@ -59,8 +59,11 @@ describe('Aufteilen (Vincent, 2026-12-20)', () => {
     ]);
     await f.record([{ type: 'split', tx: 'v0', parts: null }]);
     expect(transactionsOf(f.state).map((t) => t.id)).toEqual(['v0']);
-    expect(effectiveOf(f.state).get('v0')?.category).toBe('Umbuchung');
+    // Vincent, 2026-12-20: nothing lives on unseen; the split took the whole one's category away in its own step.
+    expect(effectiveOf(f.state).get('v0')).toBeUndefined();
     await f.undo();
     expect(transactionsOf(f.state).map((t) => t.id)).toEqual(['a', 'b']);
+    await f.undo();
+    expect(effectiveOf(f.state).get('v0')?.category).toBe('Umbuchung');
   });
 });

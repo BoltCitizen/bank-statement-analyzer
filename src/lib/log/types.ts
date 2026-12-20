@@ -129,6 +129,19 @@ export interface SplitEntry extends Base {
   parts: SplitPart[] | null;
 }
 
+/**
+ * One part of a rule's split (not the rest): a fixed amount in cents (its sign as typed, so it may be against the
+ * transaction's) or a share in percent of each transaction's amount, with its own category (none: the part waits in
+ * Kategorisieren), Kommentar and Nachverfolgen.
+ */
+export interface RuleSplitPart {
+  cents?: number;
+  pct?: number;
+  category?: string;
+  note?: string;
+  followUp?: string;
+}
+
 export interface SplitPart {
   id: string;
   cents: number;
@@ -290,6 +303,12 @@ export interface RuleEntry extends Base {
   note?: string;
   /** Nachverfolgen note for every transaction the rule starts to categorize, now and with later imports (rules/followup.ts). */
   followUp?: string;
+  /**
+   * "Aufteilen per Regel" (Vincent, 2026-12-20): the rule splits every transaction it decides into these parts and a
+   * last one, the rest, which has the rule's own category, Kommentar (note) and Nachverfolgen (followUp). Missing or
+   * empty: the rule doesn't split. See rules/split.ts.
+   */
+  split?: RuleSplitPart[];
   pos: number;
   deleted?: boolean;
   migrated?: boolean;
