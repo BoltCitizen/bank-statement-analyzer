@@ -4,8 +4,8 @@ import type { FileStore } from './store/types';
 import { getLocal, setLocal } from './local';
 import { previewImport, resolveOpen, type ImportPreview } from './importer';
 import { FormatError } from './dkb/statement';
-import type { Transaction } from './transactions';
-import type { TxState } from './log/merge';
+import { virtualTransactions, type Transaction } from './transactions';
+import type { State, TxState } from './log/merge';
 import type { NewEntry, RuleSplitPart } from './log/types';
 import { CATEGORY_SEP, canonicalCategory, categoryKey, joinCategory, normalizeName, parentOf } from './names';
 import { dropNumbers, knownCategoriesOf, levelOf, newCategoryNumbers, numbersOf, type Place } from './categorynumbers';
@@ -62,6 +62,27 @@ export interface EditInput {
   followUp?: string;
   checked?: boolean;
   virtual?: VirtualEdit;
+}
+
+/** A virtual one's own fields; cents with sign (VirtualEdit's income decides it). */
+function virtualTotal(t: Transaction, v: VirtualEdit): number {
+  const income = v.income ?? t.amountCents > 0;
+  return (v.cents ?? Math.abs(t.amountCents)) * (income ? 1 : -1);
+}
+
+/**
+ * The new line of a virtual one whose own fields `v` touches, or null when nothing changes. `commentEdited`: the
+ * Kommentar of its own line moves to the transaction's own (merge.ts).
+ */
+function virtualLine(st: State, id: string, v: VirtualEdit, commentEdited = false): NewEntry | null {
+  const cur = st.virtual.get(id);
+  const tx = cur ? virtualTransactions([cur])[0] : undefined;
+  if (!cur || !tx) return null;
+  const cells = virtualCells(v.date ?? tx.date, virtualTotal(tx, v), v.party ?? (tx.amountCents < 0 ? tx.payee : tx.payer), v.purpose ?? tx.purpose);
+  const moved = commentEdited && !!cur.comment?.trim();
+  if (JSON.stringify(cur.cells) === JSON.stringify(cells) && !moved && !cur.expected) return null;
+  const { id: _i, device: _d, seq: _s, ts: _t, action: _a, v: _v, expected: _e, ...rest } = cur;
+  return { ...rest, cells, comment: moved ? '' : cur.comment };
 }
 
 /** The cells of a virtual transaction, as a statement row has them. */
@@ -712,19 +733,8 @@ export class App {
           ids = [vid];
         } else
           for (const id of ids) {
-            const cur = st.virtual.get(id);
-            const tx = this.transactions.find((t) => t.id === id);
-            if (!cur || !tx) continue;
-            const v = e.virtual;
-            const income = v.income ?? tx.amountCents > 0;
-            const cents = (v.cents ?? Math.abs(tx.amountCents)) * (income ? 1 : -1);
-            const cells = virtualCells(v.date ?? tx.date, cents, v.party ?? (tx.amountCents < 0 ? tx.payee : tx.payer), v.purpose ?? tx.purpose);
-            // The Kommentar of its own line moves to the transaction's own when the field was edited (merge.ts).
-            const moved = comment !== undefined && !!cur.comment?.trim();
-            if (JSON.stringify(cur.cells) !== JSON.stringify(cells) || moved || cur.expected) {
-              const { id: _i, device: _d, seq: _s, ts: _t, action: _a, v: _v, expected: _e, ...rest } = cur;
-              entries.push({ ...rest, cells, comment: moved ? '' : cur.comment });
-            }
+            const line = virtualLine(st, id, e.virtual, comment !== undefined);
+            if (line) entries.push(line);
           }
       }
       if (name !== undefined)
@@ -960,15 +970,20 @@ export class App {
    * as one step. A part without an id is new and gets one never used before; a part left out ends with the split line.
    * The amounts must add up to the transaction's (the window refuses otherwise). Closes it and ends the selection.
    */
-  async saveSplit(tx: string, parts: SplitInput[]): Promise<void> {
+  async saveSplit(tx: string, parts: SplitInput[], virtual?: VirtualEdit): Promise<void> {
     await this.guard(async () => {
       const f = this.folder!;
       const st = f.state;
       const whole = wholesOf({ ...st, splits: new Map() }).find((t) => t.id === tx);
-      if (!whole || parts.length < 2 || parts.some((p) => !p.cents) || parts.reduce((a, p) => a + p.cents, 0) !== whole.amountCents) return;
+      // A virtual one's own fields come in the same step (Vincent, 2026-12-20: a part behaves like any transaction, so
+      // they stand in "Aufteilung bearbeiten"); the parts then add up to its new amount.
+      const total = whole && virtual && st.virtual.has(tx) ? virtualTotal(whole, virtual) : whole?.amountCents;
+      if (!whole || parts.length < 2 || parts.some((p) => !p.cents) || parts.reduce((a, p) => a + p.cents, 0) !== total) return;
       const seq = f.ownSeq + 1;
       const withIds = parts.map((p, i) => ({ ...p, id: p.id ?? `s_${f.device}_${seq}_${i + 1}` }));
       const entries: NewEntry[] = [];
+      const own = virtual && st.virtual.has(tx) ? virtualLine(st, tx, virtual) : null;
+      if (own) entries.push(own);
       // A rule's split with the same parts stays the rule's: no split line, only what was set on the parts.
       const now = st.splits.get(tx) ?? this.ruleParts.get(tx)?.slice().sort((x, y) => x.part!.n - y.part!.n).map((t) => ({ id: t.id, cents: t.amountCents }));
       const lines = withIds.map((p) => ({ id: p.id, cents: p.cents }));

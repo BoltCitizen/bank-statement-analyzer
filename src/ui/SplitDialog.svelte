@@ -5,7 +5,8 @@
   import Icon from './Icon.svelte';
   import CategoryField from './CategoryField.svelte';
   import NoteField from './NoteField.svelte';
-  import type { App, SplitInput } from '../lib/app.svelte';
+  import VirtualFields from './VirtualFields.svelte';
+  import type { App, SplitInput, VirtualEdit } from '../lib/app.svelte';
   import { onMount, untrack } from 'svelte';
   import { formatCents, formatDate } from '../lib/format';
   import { parseAmountInput } from '../lib/rules/chips';
@@ -18,13 +19,40 @@
    * "Speichern" stays greyed and the sum shows red. A Betrag without a sign has the transaction's (0 €: plus); a typed
    * "+" or "−" wins, so parts can have either sign (Vincent: 200 € as −100, +100, +100, +100). At least two parts; each
    * row's trash icon deletes it while there are more. "Löschen" ends the split: the transaction lists again as one.
+   * A virtual one's own fields (Richtung, Betrag, Datum, Von/An, Verwendungszweck) stand here on top (Vincent,
+   * 2026-12-20: a part behaves like any transaction in "Bearbeiten", so they can't be there); a new Betrag moves the
+   * rest, and "Speichern" saves them with the split as one step.
    */
   let { app }: { app: App } = $props();
 
   const tx = untrack(() => app.splitting!.tx);
   const st = untrack(() => app.folder!.state);
   const whole = untrack(() => st.transactions.get(tx) ?? virtualTransactions([st.virtual.get(tx)!].filter(Boolean))[0]);
-  const total = whole?.amountCents ?? 0;
+  // A virtual one's own fields, as "Bearbeiten" has them for an unsplit one.
+  const isVirtual = untrack(() => st.virtual.has(tx));
+  const plain = (c: number) => (Math.abs(c) / 100).toFixed(2).replace('.', ',');
+  const v0 = { income: (whole?.amountCents ?? 0) > 0, amount: plain(whole?.amountCents ?? 0), date: whole?.date ?? '', party: whole ? (whole.amountCents < 0 ? whole.payee : whole.payer) : '', purpose: whole?.purpose ?? '' };
+  let income = $state<boolean | undefined>(v0.income);
+  let vAmount = $state(v0.amount);
+  let vDate = $state(v0.date);
+  let party = $state(v0.party);
+  let purpose = $state(v0.purpose);
+  const vValue = $derived(parseAmountInput(vAmount));
+  const virtualEdit = $derived.by((): VirtualEdit | undefined => {
+    if (!isVirtual) return undefined;
+    const out: VirtualEdit = {};
+    if (income !== v0.income) out.income = income;
+    if (vAmount !== v0.amount && vValue !== null) out.cents = Math.round(Math.abs(vValue) * 100);
+    if (vDate !== v0.date && vDate) out.date = vDate;
+    if (party !== v0.party) out.party = party;
+    if (purpose !== v0.purpose) out.purpose = purpose;
+    return Object.keys(out).length ? out : undefined;
+  });
+  const virtualProblem = $derived(
+    !isVirtual ? null : vValue === null ? 'Betrag fehlt oder ist keine Zahl.' : !vDate ? 'Datum fehlt.' : !party.trim() && !purpose.trim() ? 'Partei oder Verwendungszweck fehlt.' : null,
+  );
+  // The amount the parts must add up to: a virtual one's as its fields read now.
+  const total = $derived(isVirtual && vValue !== null ? Math.round(Math.abs(vValue) * 100) * (income ? 1 : -1) : (whole?.amountCents ?? 0));
   // A rule's split (Vincent, 2026-12-20): its parts open here like a manual one; "Speichern" makes them a manual split
   // ("2 A": it stays when the rule goes), with what each part shows now as its own; "Löschen" stays with the rule (Frage 4 A).
   const ruleParts = untrack(() => (st.splits.has(tx) ? undefined : app.ruleParts.get(tx)));
@@ -121,6 +149,7 @@
 
   // What blocks "Speichern", the first one found, in the footer.
   const problem = $derived.by(() => {
+    if (virtualProblem) return virtualProblem;
     for (let i = 0; i < rows.length; i++) {
       if (rows[i]!.auto) continue;
       const c = centsOf(rows[i]!.amount);
@@ -152,9 +181,10 @@
   const shown = () => JSON.stringify(rows.map((r) => [r.id ?? '', r.auto ? 'rest' : r.amount, r.category ?? null, r.comment.trim()]));
   const opened = untrack(shown);
   const changed = $derived(
-    fromRule
+    !!virtualEdit ||
+    (fromRule
       ? shown() !== opened
-      : !before || JSON.stringify(parts.map((p) => [p.id ?? '', p.cents])) !== JSON.stringify(before.map((p) => [p.id, p.cents])) || parts.some((p) => p.category !== undefined || p.comment !== undefined),
+      : !before || JSON.stringify(parts.map((p) => [p.id ?? '', p.cents])) !== JSON.stringify(before.map((p) => [p.id, p.cents])) || parts.some((p) => p.category !== undefined || p.comment !== undefined)),
   );
   const status = $derived(
     problem ??
@@ -177,7 +207,7 @@
   }
 
   const close = () => (app.splitting = null);
-  const save = () => changed && !problem && app.saveSplit(tx, parts);
+  const save = () => changed && !problem && app.saveSplit(tx, parts, virtualEdit);
   // Tab stays in the window and goes round its fields, like "Bearbeiten".
   function ontab(e: KeyboardEvent) {
     if (e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey) return;
@@ -202,9 +232,13 @@
   <div class="content">
     {#if whole}
       <section class="box" aria-label="Umsatz">
+        {#if isVirtual}
+          <VirtualFields bind:income bind:amount={vAmount} bind:date={vDate} bind:party bind:purpose />
+        {:else}
         <div class="row pair"><span>Datum</span><span class="num">{formatDate(whole.date)}</span></div>
         <div class="row pair"><span>{whole.amountCents < 0 ? 'An' : 'Von'}</span><span class="text">{counterparty(whole)}</span></div>
         <div class="row pair"><span>Betrag</span><span class="num" class:income={total > 0} data-testid="split-total">{formatCents(total)}</span></div>
+        {/if}
         {#if fromRule}
           <div class="row pair"><span>Regel</span><button class="link" data-testid="split-rule" onclick={openRule}>{ruleName}<Icon name="right" /></button></div>
         {/if}
