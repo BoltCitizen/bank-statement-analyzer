@@ -11,6 +11,7 @@
   import { lockedNodes } from '../lib/catsearch';
   import { CATEGORY_SEP, categoryKey } from '../lib/names';
   import SelectionBar from './SelectionBar.svelte';
+  import SplitHandle from './SplitHandle.svelte';
   import TxTable from './TxTable.svelte';
   /**
    * A category's bookings in Auswertung, on their own screen (Vincent, 2026-12-08: inline they could not be seen to
@@ -30,6 +31,9 @@
    * With "Real" (real: the index month) a line under the sums says that they are converted while the bookings below are
    * nominal (Vincent, 2026-12-11, his choice "Nur Hinweis bei Real": a Vorgang that adds up to 0 by hand showed a small
    * minus, since every booking takes its own month's index).
+   * From 1000 px the box stands on the left and the bookings beside it over the full height, like Kategorisieren and
+   * Auswertung (Vincent, 2026-12-20: "an der Seite links ein paar Informationen und rechts die Transaktionen"), with
+   * the same border (SplitHandle); narrower windows stack them as before.
    */
   let {
     app,
@@ -80,16 +84,18 @@
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   // A Vorgang itself (open or closed), or closed only with an Oberkategorie (then that one opens it again).
   const sub = $derived(!only && !kept && target.includes(CATEGORY_SEP));
-  const state = $derived(sub ? app.vorgangState(target) : null);
+  const vstate = $derived(sub ? app.vorgangState(target) : null);
   const level = $derived(sub ? app.archivedLevel(target) : null);
-  const closedHere = $derived(state === 'closed');
+  const closedHere = $derived(vstate === 'closed');
   // Closed with an Oberkategorie: nothing here can change, "Abgeschlossen" shows it on.
   const closedAbove = $derived(!!level && !closedHere);
-  const closeProblem = $derived(state === 'open' ? app.closeProblem(target) : null);
+  const closeProblem = $derived(vstate === 'open' ? app.closeProblem(target) : null);
   // What keeps an open Vorgang from closing, named under "Abgeschlossen" and leading there (Vincent, 2026-12-08:
   // "Abschließen ist ausgegraut. Warum?").
   // Rules leading here don't block: closing asks and deletes them (Vincent, 2026-12-08, CloseVorgang).
-  const blockers = $derived(state === 'open' ? app.closeBlockers(target) : []);
+  const blockers = $derived(vstate === 'open' ? app.closeBlockers(target) : []);
+  // The border between the box and the list on wide windows (SplitHandle), the same width as in Kategorisieren.
+  let layoutEl = $state<HTMLElement | null>(null);
   const below = (p: string) => p.slice(target.length + CATEGORY_SEP.length);
   // "+ Virtuell" (Vincent, 2026-12-11): a new virtual transaction with this category in its field "Kategorie". A level
   // that can't be chosen ("Manuell" can't either: sub-categories below, not only Vorgänge) leaves the field empty and
@@ -124,6 +130,10 @@
     <h1 id="statcat-title"><CategoryName {app} path={path} name={row?.name ?? path.split(CATEGORY_SEP).at(-1)} mark={row?.hidden} /></h1>
   </header>
   <div class="content" class:selecting={!!app.selection}>
+    <div class="layout" bind:this={layoutEl} style:--cols={app.tableView.split ? `${app.tableView.split}rem minmax(0, 1fr)` : undefined}>
+    <SplitHandle {app} container={layoutEl} />
+    <!-- Wide windows: the box scrolls on its own when it doesn't fit, the list beside it stays. -->
+    <div class="side">
     <section class="box">
       {#if above}<div class="row pair"><span>Oberkategorie</span><span data-testid="stat-above"><CategoryName {app} path={above} /></span></div>{/if}
       <!-- Left all bookings, right the Zeitraum (Vincent, 2026-12-12; heads "Alle" and "Zeitraum", his choice A). -->
@@ -165,11 +175,11 @@
           <button
             class="switch"
             role="switch"
-            aria-checked={!!state}
+            aria-checked={!!vstate}
             aria-labelledby="statcat-vorgang"
             data-testid="vorgang-switch"
             disabled={app.busy || !app.categoryNumbers.has(target) || !!app.vorgangProblem(target)}
-            onclick={() => ((app.selection = null), app.setVorgang(target, state ? null : 'open'))}><span class="handle"></span></button
+            onclick={() => ((app.selection = null), app.setVorgang(target, vstate ? null : 'open'))}><span class="handle"></span></button
           >
         </div>
         <div class="row pair">
@@ -181,7 +191,7 @@
             aria-labelledby="statcat-closed"
             aria-describedby={closedAbove || closeProblem ? 'statcat-why' : undefined}
             data-testid="closed-switch"
-            disabled={app.busy || !state || (state === 'open' && !!closeProblem)}
+            disabled={app.busy || !vstate || (vstate === 'open' && !!closeProblem)}
             onclick={() => ((app.selection = null), app.setVorgang(target, closedHere ? 'open' : 'closed'))}><span class="handle"></span></button
           >
         </div>
@@ -200,8 +210,10 @@
         <button class="btn" aria-haspopup="dialog" aria-keyshortcuts={app.selection ? undefined : KEY.virtual} disabled={app.busy || !!app.selection} onclick={addVirtual} data-testid="stat-virtual"><Icon name="add" /><Mn text="Virtuell" k={app.selection ? '' : KEY.virtual} /></button>
       </div>
     </section>
+    </div>
     <div class="txs fill">
       <TxTable {app} rows={txs} ctx={app.rowContext} sel={app.selection} toggle={(id) => app.toggleSelected(id)} setSel={(n) => (app.selection = n)} testid="stat-tx" />
+    </div>
     </div>
   </div>
   <DialogFooter full {status} testid="statcat-status">
@@ -283,6 +295,44 @@
   }
   .txs {
     margin: 0 -16px;
+  }
+  /* Narrow windows: box and list one under the other, as if the wrappers weren't there. */
+  .layout,
+  .side {
+    display: contents;
+  }
+  /* Wide windows: the box on the left, the list beside it fills the screen's height (as in Kategorisieren). */
+  @media (min-width: 1000px) and (min-height: 480px) {
+    .layout {
+      flex: 1 1 0;
+      min-height: 0;
+      display: grid;
+      /* The table is where the work happens: it gets the larger part. */
+      grid-template-columns: var(--cols, minmax(0, 2fr) minmax(0, 3fr));
+      grid-template-rows: minmax(0, 1fr);
+      grid-template-areas: 'side list';
+      gap: 16px;
+      position: relative;
+    }
+    .side {
+      grid-area: side;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-height: 0;
+      overflow: auto;
+      scrollbar-color: var(--md-outline) transparent;
+    }
+    .txs {
+      grid-area: list;
+      min-height: 0;
+      margin: 0 -16px 0 0;
+    }
+  }
+  @media (min-width: 1400px) and (min-height: 480px) {
+    .layout {
+      grid-template-columns: var(--cols, minmax(0, 1fr) minmax(0, 2fr));
+    }
   }
   /* "Alle" and "Zeitraum": each value right-aligned under its head, label and values together (--pair-w). */
   .figures {

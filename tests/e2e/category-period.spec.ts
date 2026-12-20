@@ -115,3 +115,18 @@ test('"Nur Vorgänge" shows whole Vorgänge: their sum and last booking, whateve
   await rows.first().getByRole('button', { name: /Einreichung 1/ }).click();
   await expect(page.getByRole('dialog', { name: 'Einreichung 1' }).getByTestId('stat-tx')).toHaveCount(5);
 });
+
+test('on a wide window the box stands left and the bookings beside it (Vincent, 2026-12-20)', async ({ page }, info) => {
+  test.skip(info.project.name !== 'laptop', 'the phone stacks them');
+  const rows = await start(page);
+  await rows.filter({ hasText: 'Einreichung 1' }).getByRole('button', { name: /Einreichung 1/ }).click();
+  const screen = page.getByRole('dialog', { name: 'Einreichung 1' });
+  const box = (await screen.getByTestId('stat-figures').boundingBox())!;
+  const list = (await screen.getByTestId('stat-tx-list').boundingBox())!;
+  // Side by side: the list starts right of the box and at its height, and reaches the footer.
+  expect(list.x).toBeGreaterThan(box.x + box.width);
+  expect(list.y).toBeLessThan(box.y + box.height);
+  const footer = (await screen.getByTestId('statcat-status').boundingBox())!;
+  expect(list.y + list.height).toBeGreaterThan(footer.y - 40);
+  await expect(screen.getByTestId('split')).toBeVisible();
+});
