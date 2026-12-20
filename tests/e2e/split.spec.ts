@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { deviceLine, mark, openWith } from './helpers';
+import { barAction, deviceLine, mark, openWith } from './helpers';
 
 // "Aufteilen" (Vincent, 2026-12-20): a transaction split into parts that each list as a transaction of their own, on
 // their own categories; no rule decides a part; a virtual one with 0 € splits the same way.
@@ -112,4 +112,50 @@ test('a virtual one with 0 € splits into a plus and a minus part', async ({ pa
   await d.getByRole('button', { name: /^Speichern/ }).click();
   await expect(row(page, 'Umbuchung')).toHaveCount(2);
   await expect(row(page, 'Umbuchung').filter({ hasText: '50,00' })).toHaveCount(2);
+});
+
+test('a split virtual one keeps its own fields in "Aufteilung bearbeiten"; a new Betrag moves the rest', async ({ page }) => {
+  // Vincent, 2026-12-20: "Nachdem eine Virtuelle TA aufgeteilt wurde, kann ich die original virtuelle nicht mehr
+  // bearbeiten" and "ein Anteil verhält sich normalerweise wie eine normale TA, d.h. auch das Bearbeiten Feld".
+  await open(page);
+  await page.getByRole('button', { name: 'Virtuell', exact: true }).click();
+  const form = page.getByRole('dialog', { name: 'Neuer virtueller Umsatz' });
+  await form.getByLabel('Betrag in €').fill('100');
+  await form.getByLabel('Verwendungszweck').fill('Bargeld Kiosk');
+  await form.getByLabel('Datum').fill('10.01.2026');
+  await form.getByRole('button', { name: /^Speichern/ }).click();
+  await expect(form).toBeHidden();
+  await mark(row(page, 'Bargeld Kiosk').getByRole('button').first());
+  let d = await split(page);
+  await d.getByTestId('split-amount-0').fill('30');
+  await d.getByRole('button', { name: /^Speichern/ }).click();
+  await expect(row(page, 'Bargeld Kiosk')).toHaveCount(2);
+
+  // A part's "Bearbeiten" is a normal transaction's: no fields of the virtual one.
+  const part = row(page, 'Bargeld Kiosk').filter({ hasText: '30,00' });
+  await mark(part.getByRole('button').first());
+  await (await barAction(page, 'Kommentar')).click();
+  const edit = page.getByRole('dialog', { name: /^Bearbeiten · 1/ });
+  await expect(edit.getByTestId('category-field')).toBeVisible();
+  await expect(edit.getByTestId('virtual-amount')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(edit).toBeHidden();
+
+  if (!(await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).isVisible())) await mark(part.getByRole('button').first());
+  d = await split(page);
+  await expect(d.locator('#split-title')).toHaveText('Aufteilung bearbeiten');
+  await expect(d.getByTestId('virtual-amount')).toHaveValue('100,00');
+  await expect(d.getByLabel('Datum')).toHaveValue('10.01.2026');
+  await d.getByTestId('virtual-amount').fill('120');
+  await d.getByLabel('Verwendungszweck').fill('Bargeld Bahnhof');
+  await expect(d.getByTestId('split-amount-1')).toHaveValue('−90,00');
+  await d.getByRole('button', { name: /^Speichern/ }).click();
+  await expect(d).toBeHidden();
+  await expect(row(page, 'Bargeld Kiosk')).toHaveCount(0);
+  await expect(row(page, 'Bargeld Bahnhof')).toHaveCount(2);
+  await expect(row(page, 'Bargeld Bahnhof').filter({ hasText: '90,00' })).toHaveCount(1);
+  await expect(row(page, 'Bargeld Bahnhof').filter({ hasText: '30,00' })).toHaveCount(1);
+  // One step: "Rückgängig" brings back both, the old fields and the old split.
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(row(page, 'Bargeld Kiosk').filter({ hasText: '70,00' })).toHaveCount(1);
 });
