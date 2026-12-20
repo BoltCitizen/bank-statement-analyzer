@@ -2,6 +2,7 @@ import type { FileStore } from './store/types';
 import { mergeLogs, parseLog, type LogProblem, type State } from './log/merge';
 import { lastNumbers, newCategoryNumbers, numberRepairs } from './categorynumbers';
 import { changesCategories, checkRepairs } from './checked';
+import { changeRepairs } from './repairs';
 import { LOG_FORMAT, type LogEntry, type NewEntry } from './log/types';
 import { NEWER_FORMAT } from './log/format';
 import { ruleFollowUps, sameCategories } from './rules/followup';
@@ -194,7 +195,9 @@ export class DataFolder {
     let state = this.merged(written);
     // A category the step leaves without uses is gone: the numbers after it on its level close up, in the same step;
     // and every check whose category the step changed goes with it.
-    const closing = [...(undoable ? numberRepairs(state) : []), ...(repairChecks ? checkRepairs(state) : [])];
+    // What a step takes out of the lists takes along what was set on it, and a checked transaction it changes loses its
+    // check (repairs.ts, Vincent 2026-12-20).
+    const closing = [...(undoable ? numberRepairs(state) : []), ...(repairChecks ? [...checkRepairs(state), ...changeRepairs(this.state, state)] : [])];
     if (closing.length) {
       ({ written, seq, action } = this.build(lastNumbers([...lines, ...closing])));
       const before = state;

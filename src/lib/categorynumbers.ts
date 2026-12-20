@@ -10,13 +10,14 @@
 import { categoryNumbers, keptNumbers } from './catsearch';
 import type { State } from './log/merge';
 import type { NewEntry } from './log/types';
+import { ruleCategories } from './rules/split';
 import { CATEGORY_SEP, categoryKey, joinCategory, parentOf } from './names';
 
 /** All categories in use, sorted: the manual ones and those of the rules. */
 export function knownCategoriesOf(st: State): string[] {
   const cats = new Set<string>();
   for (const c of st.tx.values()) if (c.category) cats.add(c.category);
-  for (const r of st.rules) cats.add(r.category);
+  for (const r of st.rules) for (const c of ruleCategories(r)) cats.add(c);
   return [...cats].sort((a, b) => a.localeCompare(b, 'de'));
 }
 
@@ -78,7 +79,7 @@ export function newCategoryNumbers(st: State, entries: readonly NewEntry[]): New
   const given = new Map<string, number | null>();
   for (const e of entries) {
     if (e.type === 'categorize' && e.category) named.add(e.category);
-    else if (e.type === 'rule' && !e.deleted) named.add(e.category);
+    else if (e.type === 'rule' && !e.deleted) for (const c of ruleCategories(e)) named.add(c);
     else if (e.type === 'categoryNumber') given.set(categoryKey(e.category), e.n);
   }
   if (!named.size) return [];

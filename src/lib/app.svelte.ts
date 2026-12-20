@@ -6,7 +6,7 @@ import { previewImport, resolveOpen, type ImportPreview } from './importer';
 import { FormatError } from './dkb/statement';
 import type { Transaction } from './transactions';
 import type { TxState } from './log/merge';
-import type { NewEntry } from './log/types';
+import type { NewEntry, RuleSplitPart } from './log/types';
 import { CATEGORY_SEP, canonicalCategory, categoryKey, joinCategory, normalizeName, parentOf } from './names';
 import { dropNumbers, knownCategoriesOf, levelOf, newCategoryNumbers, numbersOf, type Place } from './categorynumbers';
 import { vorgangLevel, type Vorgang } from './vorgang';
@@ -18,7 +18,8 @@ import { followUpEdits } from './followups';
 import { CSV_FOLDER_ERROR, findCsv } from './store/csvguard';
 import type { RuleEntry } from './log/types';
 import { compileRules, type CompiledRule, type Effective } from './rules/apply';
-import { effectiveOf, transactionsOf } from './rules/followup';
+import { effectiveOf, transactionsOf, wholesOf } from './rules/followup';
+import { mapRuleCategories, ruleCategories, ruleLine } from './rules/split';
 import { findCleanups, type CleanupInput, type Finding } from './rules/cleanup';
 import { manualCovered, type Covered } from './rules/covered';
 import { exclusionKey, suggestRules, type RuleSuggestion } from './suggest';
@@ -137,6 +138,10 @@ export class App {
   busy = $state(false);
   /** Snapshot for the views, newest first. Replaced (not mutated) after every change. */
   transactions = $state.raw<Transaction[]>([]);
+  /** The transactions rules match: a rule's parts as their whole one (rules/followup.ts wholesOf). */
+  wholes = $state.raw<Transaction[]>([]);
+  /** The parts of each whole transaction a rule splits, by its id. */
+  ruleParts = $state.raw<Map<string, Transaction[]>>(new Map());
   /** Each statement import: its local day and the end of its "Zeitraum" (for "Endet" in Auswertung). */
   imported = $state.raw<{ day: string; to: string | null }[]>([]);
   categories = $state.raw<Map<string, TxState>>(new Map());
@@ -171,6 +176,8 @@ export class App {
   manualBack: (() => boolean) | null = null;
   /** The rule editor's "Bedingung ändern" is open as its own screen (for the back gesture). */
   editingChip = $state(false);
+  /** The rule editor's "Aufteilung" is open (RuleSplitDialog); the back gesture closes it. */
+  ruleSplitting = $state(false);
   /** "Kategorisieren": transactions skipped for this session (never stored, no effect on statistics). */
   skipped = $state.raw<Set<string>>(new Set());
   /** "Kategorisieren": which group comes first. */
@@ -473,6 +480,15 @@ export class App {
     const st = this.folder?.state;
     // Shared with the step that wrote this state (rules/followup.ts): its categories are worked out once.
     this.transactions = st ? transactionsOf(st) : [];
+    this.wholes = st ? wholesOf(st) : [];
+    const byWhole = new Map<string, Transaction[]>();
+    for (const t of this.transactions) {
+      if (!t.part?.rule) continue;
+      const list = byWhole.get(t.part.of);
+      if (list) list.push(t);
+      else byWhole.set(t.part.of, [t]);
+    }
+    this.ruleParts = byWhole;
     this.imported = st ? st.imported : [];
     this.categories = st ? new Map(st.tx) : new Map();
     this.followUps = st ? new Map(st.followUps) : new Map();
@@ -496,7 +512,8 @@ export class App {
       const eff = this.effective.get(t.id);
       const parts = noteParts({
         comment: st?.comments.get(t.id),
-        ruleComment: eff?.rule ? ruleComment.get(eff.rule) : undefined,
+        // A rule's part shows the Kommentar of its place in the split (the rest the rule's own).
+        ruleComment: t.part?.rule ? t.part.rule.note || undefined : eff?.rule ? ruleComment.get(eff.rule) : undefined,
         followUp: st?.followUps.get(t.id),
         followUpDue: st?.followUpDue.get(t.id),
       });
@@ -849,18 +866,19 @@ export class App {
    * (DataFolder.write, rules/followup.ts). `selected`: the "Nachverfolgen der Ausgewählten" of a new rule made from
    * transactions (Vincent, 2026-12-09), for those only and in the same step, like the field in "Manuell".
    */
-  async saveRule(r: { rule: string; when: string; category: string; comment: string; note: string; followUp: string; before?: string | null; merged?: string[]; vorgang?: boolean; selected?: { ids: string[]; followUp: string | undefined } }): Promise<void> {
+  async saveRule(r: { rule: string; when: string; category: string; comment: string; note: string; followUp: string; split?: RuleSplitPart[]; before?: string | null; merged?: string[]; vorgang?: boolean; selected?: { ids: string[]; followUp: string | undefined } }): Promise<void> {
     // No rule leads into a closed Vorgang (Vincent, 2026-12-08); the editor says so before.
-    if (this.archivedLevel(r.category)) return;
+    if (this.archivedLevel(r.category) || r.split?.some((p) => p.category && this.archivedLevel(p.category))) return;
     await this.guard(async () => {
       const f = this.folder!;
       const category = canonicalCategory(r.category, this.knownCategories);
       const cur = f.state.rules.find((x) => x.rule === r.rule);
       this.closeRuleEditor();
       const followUp = r.followUp.trim();
-      const same = cur && cur.when === r.when && cur.category === category && cur.comment === r.comment && (cur.note ?? '') === r.note && (cur.followUp ?? '') === followUp;
+      const split = (r.split ?? []).map((p) => (p.category ? { ...p, category: canonicalCategory(p.category, this.knownCategories) } : p));
+      const same = cur && cur.when === r.when && cur.category === category && cur.comment === r.comment && (cur.note ?? '') === r.note && (cur.followUp ?? '') === followUp && JSON.stringify(cur.split ?? []) === JSON.stringify(split);
       // "Zusammenführen" (Vincent, 2026-12-09): the other rules go in the same step, so "Rückgängig" brings all back.
-      const merged = f.state.rules.filter((x) => x.rule !== r.rule && r.merged?.includes(x.rule)).map(({ rule, when, category, comment, note, followUp, pos }): NewEntry => ({ type: 'rule', rule, when, category, comment, ...(note ? { note } : {}), ...(followUp ? { followUp } : {}), pos, deleted: true }));
+      const merged = f.state.rules.filter((x) => x.rule !== r.rule && r.merged?.includes(x.rule)).map((x): NewEntry => ruleLine(x, { deleted: true }));
       const selected = r.selected ? followUpEdits(f.state, r.selected.ids, r.selected.followUp) : [];
       if (same && !merged.length && !selected.length) return;
       const rule = cur ? cur.rule : `r_${f.device}_${f.ownSeq + 1}`;
@@ -875,11 +893,11 @@ export class App {
         let next = pos + 1;
         for (const x of f.state.rules.slice(at)) {
           if (x.pos >= next) break;
-          moved.push(ruleLine(x, next));
+          moved.push(ruleLine(x, { pos: next }));
           next++;
         }
       }
-      const line: NewEntry[] = same ? [] : [{ type: 'rule', rule, when: r.when, category, comment: r.comment, ...(r.note ? { note: r.note } : {}), ...(followUp ? { followUp } : {}), pos }];
+      const line: NewEntry[] = same ? [] : [{ type: 'rule', rule, when: r.when, category, comment: r.comment, ...(r.note ? { note: r.note } : {}), ...(followUp ? { followUp } : {}), ...(split.length ? { split } : {}), pos }];
       // "Neuer Vorgang" (a category the rule makes new): it becomes an open Vorgang in the same step.
       const vorgang = r.vorgang && !same ? this.newVorgang(category) : [];
       await f.record([...line, ...moved, ...merged, ...vorgang, ...selected]);
@@ -921,12 +939,13 @@ export class App {
     await this.guard(async () => {
       const f = this.folder!;
       const st = f.state;
-      const whole = transactionsOf({ ...st, splits: new Map() }).find((t) => t.id === tx);
+      const whole = wholesOf({ ...st, splits: new Map() }).find((t) => t.id === tx);
       if (!whole || parts.length < 2 || parts.some((p) => !p.cents) || parts.reduce((a, p) => a + p.cents, 0) !== whole.amountCents) return;
       const seq = f.ownSeq + 1;
       const withIds = parts.map((p, i) => ({ ...p, id: p.id ?? `s_${f.device}_${seq}_${i + 1}` }));
       const entries: NewEntry[] = [];
-      const now = st.splits.get(tx);
+      // A rule's split with the same parts stays the rule's: no split line, only what was set on the parts.
+      const now = st.splits.get(tx) ?? this.ruleParts.get(tx)?.slice().sort((x, y) => x.part!.n - y.part!.n).map((t) => ({ id: t.id, cents: t.amountCents }));
       const lines = withIds.map((p) => ({ id: p.id, cents: p.cents }));
       if (JSON.stringify(now ?? null) !== JSON.stringify(lines)) entries.push({ type: 'split', tx, parts: lines });
       for (const p of withIds) {
@@ -1046,6 +1065,7 @@ export class App {
   closeRuleEditor(): void {
     this.editingRule = null;
     this.editingChip = false;
+    this.ruleSplitting = false;
     this.ruleDraft = null;
     this.mergeDraft = null;
   }
@@ -1089,7 +1109,7 @@ export class App {
   private ruleDeleteEntries(ids: Set<string>): NewEntry[] {
     return (this.folder?.state.rules ?? [])
       .filter((r) => ids.has(r.rule))
-      .map(({ rule, when, category, comment, note, followUp, pos }) => ({ type: 'rule' as const, rule, when, category, comment, ...(note ? { note } : {}), ...(followUp ? { followUp } : {}), pos, deleted: true }));
+      .map((x) => ruleLine(x, { deleted: true }));
   }
 
   /** "Bereinigen", "Manuell wie Regel" (Vincent, 2026-12-09): manual categorizations a rule already gives the same category. */
@@ -1208,7 +1228,7 @@ export class App {
     const inside = (c: string | null | undefined) => !!c && (c === path || (!only && c.startsWith(path + CATEGORY_SEP)));
     return {
       manual: [...this.categories].filter(([, t]) => inside(t.category)).map(([tx]) => tx),
-      rules: this.rules.filter((r) => inside(r.entry.category)).map((r) => r.entry.rule),
+      rules: this.rules.filter((r) => ruleCategories(r.entry).some(inside)).map((r) => r.entry.rule),
     };
   }
 
@@ -1224,7 +1244,7 @@ export class App {
       const rules = new Set(use.rules);
       const entries: NewEntry[] = [
         ...use.manual.map((tx): NewEntry => ({ type: 'categorize', tx, category: null, prev: f.state.tx.get(tx)?.by ?? null })),
-        ...f.state.rules.filter((r) => rules.has(r.rule)).map(({ rule, when, category, comment, note, followUp, pos }): NewEntry => ({ type: 'rule', rule, when, category, comment, ...(note ? { note } : {}), ...(followUp ? { followUp } : {}), pos, deleted: true })),
+        ...f.state.rules.filter((r) => rules.has(r.rule)).map((x): NewEntry => ruleLine(x, { deleted: true })),
         ...[...f.state.categoryNotes.keys()].filter((c) => c === path || (!only && c.startsWith(path + CATEGORY_SEP))).map((category): NewEntry => ({ type: 'categoryNote', category, note: '' })),
         // A category made again under the same name later is no Vorgang.
         ...(only ? [] : this.vorgaengeInside(path).map(({ category }): NewEntry => ({ type: 'categoryVorgang', category, state: null }))),
@@ -1299,9 +1319,7 @@ export class App {
         const comment = f.state.comments.get(tx) || notes.get(e.rule!) || '';
         entries.push({ type: 'categorize', tx, category: e.category, prev: f.state.tx.get(tx)?.by ?? null, ...(comment ? { comment } : {}) });
       }
-      for (const { rule, when, category, comment, note, followUp, pos } of rules) {
-        entries.push({ type: 'rule', rule, when, category, comment, ...(note ? { note } : {}), ...(followUp ? { followUp } : {}), pos, deleted: true });
-      }
+      for (const x of rules) entries.push(ruleLine(x, { deleted: true }));
       entries.push({ type: 'categoryVorgang', category: this.vorgaenge.get(categoryKey(path))?.category ?? path, state: 'closed' });
       this.closeStat();
       this.selection = null;
@@ -1424,8 +1442,8 @@ export class App {
         const comment = f.state.comments.get(tx);
         entries.push({ type: 'categorize', tx, category: moved(t.category!), prev: t.by, ...(comment ? { comment } : {}) });
       }
-      for (const { rule, when, category, comment, note, followUp, pos } of f.state.rules) {
-        if (inside(category)) entries.push({ type: 'rule', rule, when, category: moved(category), comment, ...(note ? { note } : {}), ...(followUp ? { followUp } : {}), pos });
+      for (const x of f.state.rules) {
+        if (ruleCategories(x).some(inside)) entries.push(ruleLine(mapRuleCategories(x, (c) => (inside(c) ? moved(c) : c))));
       }
       for (const [category, note] of f.state.categoryNotes) {
         if (inside(category)) entries.push({ type: 'categoryNote', category, note: '' }, { type: 'categoryNote', category: moved(category), note });
@@ -1505,7 +1523,7 @@ export class App {
     const into = this.existingCategory(target);
     if (!into) return `„${target}“ gibt es nicht.`;
     const { to } = this.mergeMap(path, into);
-    if (this.rules.some((r) => within(r.entry.category, path) && this.archivedLevel(to(r.entry.category)))) return 'In einen abgeschlossenen Vorgang nur ohne Regeln, die hierher führen.';
+    if (this.rules.some((r) => ruleCategories(r.entry).some((c) => within(c, path) && this.archivedLevel(to(c))))) return 'In einen abgeschlossenen Vorgang nur ohne Regeln, die hierher führen.';
     return null;
   }
 
@@ -1525,8 +1543,8 @@ export class App {
       const comment = f.state.comments.get(tx);
       entries.push({ type: 'categorize', tx, category: to(t.category!), prev: t.by, ...(comment ? { comment } : {}) });
     }
-    for (const { rule, when, category, comment, note, followUp, pos } of f.state.rules) {
-      if (within(category, path)) entries.push({ type: 'rule', rule, when, category: to(category), comment, ...(note ? { note } : {}), ...(followUp ? { followUp } : {}), pos });
+    for (const x of f.state.rules) {
+      if (ruleCategories(x).some((c) => within(c, path))) entries.push(ruleLine(mapRuleCategories(x, (c) => (within(c, path) ? to(c) : c))));
     }
     const notes = new Map<string, string>();
     for (const [category, note] of f.state.categoryNotes) {
@@ -1618,17 +1636,21 @@ export class App {
     await this.guard(async () => {
       const f = this.folder!;
       const list = moveTo(f.state.rules, (r) => r.rule, ids, target, where);
-      const entries = list.map((r, pos) => ({ r, pos })).filter(({ r, pos }) => r.pos !== pos).map(({ r, pos }) => ruleLine(r, pos));
+      const entries = list.map((r, pos) => ({ r, pos })).filter(({ r, pos }) => r.pos !== pos).map(({ r, pos }) => ruleLine(r, { pos: pos }));
       if (!entries.length) return;
       await f.record(entries);
       await this.saved();
     });
   }
 
-  /** The transactions a condition matches, ignoring other rules and manual choices (as "Betroffene Umsätze" counts them). */
-  conditionMatches(node: Node): Transaction[] {
+  /**
+   * The transactions a condition matches, ignoring other rules and manual choices (as "Betroffene Umsätze" counts them):
+   * whole ones, as rules match them; `asListed` shows one a rule splits as its parts, as every list does.
+   */
+  conditionMatches(node: Node, asListed = false): Transaction[] {
     const st = this.folder?.state;
-    return this.transactions.filter((t) => evaluate(node, { row: t.row, comment: st?.comments.get(t.id), followUp: st?.followUps.get(t.id) ?? null }));
+    const hit = this.wholes.filter((t) => evaluate(node, { row: t.row, comment: st?.comments.get(t.id), followUp: st?.followUps.get(t.id) ?? null }));
+    return asListed ? hit.flatMap((t) => this.ruleParts.get(t.id) ?? [t]) : hit;
   }
 
   /** The Name "Namen vorschlagen" gives a rule, or null without one (rules/chips.ts ruleNameSuggestion). */
@@ -1649,7 +1671,7 @@ export class App {
         if (!ids.has(r.entry.rule) || r.entry.comment.trim()) continue;
         const name = this.suggestRuleName(r);
         const cur = f.state.rules.find((x) => x.rule === r.entry.rule);
-        if (name && cur) entries.push(ruleLine({ ...cur, comment: name }, cur.pos));
+        if (name && cur) entries.push(ruleLine({ ...cur, comment: name }));
       }
       this.selection = null;
       if (!entries.length) return;
@@ -1706,7 +1728,4 @@ export class App {
   }
 }
 
-/** A rule's log line as it is, at another place in the order. */
-function ruleLine(r: RuleEntry, pos: number): NewEntry {
-  return { type: 'rule', rule: r.rule, when: r.when, category: r.category, comment: r.comment, ...(r.note ? { note: r.note } : {}), ...(r.followUp ? { followUp: r.followUp } : {}), pos };
-}
+

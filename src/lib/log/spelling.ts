@@ -17,10 +17,10 @@ export function unifySpellings(entries: readonly LogEntry[], undone: ReadonlySet
   const spelled = new Map<string, string>();
   for (const e of entries) {
     if (e.type === 'device' || undone.has(e.action)) continue;
-    const c = assertedCategory(e);
-    if (!c) continue;
-    const parts = c.split(CATEGORY_SEP);
-    for (let i = 1; i <= parts.length; i++) spelled.set(categoryKey(parts.slice(0, i).join(CATEGORY_SEP)), parts[i - 1]!);
+    for (const c of assertedCategories(e)) {
+      const parts = c.split(CATEGORY_SEP);
+      for (let i = 1; i <= parts.length; i++) spelled.set(categoryKey(parts.slice(0, i).join(CATEGORY_SEP)), parts[i - 1]!);
+    }
   }
   if (!spelled.size) return [...entries];
   const fix = (c: string): string => {
@@ -29,6 +29,13 @@ export function unifySpellings(entries: readonly LogEntry[], undone: ReadonlySet
     return out.every((p, i) => p === parts[i]) ? c : out.join(CATEGORY_SEP);
   };
   return entries.map((e) => respell(e, fix));
+}
+
+/** The categories a line gives: a rule's parts' too (rules/split.ts). */
+function assertedCategories(e: LogEntry): string[] {
+  const c = assertedCategory(e);
+  const parts = e.type === 'rule' && !e.deleted ? (e.split ?? []).flatMap((p) => (p.category ? [p.category] : [])) : [];
+  return [...(c ? [c] : []), ...parts];
 }
 
 /** The category a line gives (not one it takes away), or null. */
@@ -64,7 +71,12 @@ function respell(e: LogEntry, fix: (c: string) => string): LogEntry {
       const category = fix(e.category);
       return category === e.category ? e : { ...e, category };
     }
-    case 'rule':
+    case 'rule': {
+      const category = fix(e.category);
+      const split = e.split?.map((p) => (p.category ? { ...p, category: fix(p.category) } : p));
+      const same = category === e.category && (!split || split.every((p, i) => p.category === e.split![i]!.category));
+      return same ? e : { ...e, category, ...(split ? { split } : {}) };
+    }
     case 'categoryNote':
     case 'categoryNumber':
     case 'categoryVorgang': {

@@ -41,6 +41,12 @@ export function effectiveCategories(
       out.set(t.id, { category: m });
       continue;
     }
+    // A rule's part has the category of its place in the rule's split (none: it waits in Kategorisieren).
+    const spec = t.part?.rule;
+    if (spec) {
+      if (spec.category) out.set(t.id, { category: spec.category, rule: spec.rule });
+      continue;
+    }
     for (const r of rules) {
       if (r.node && evaluate(r.node, { row: t.row, comment: notes.comments?.get(t.id), followUp: notes.followUps?.get(t.id) ?? null })) {
         out.set(t.id, { category: r.entry.category, rule: r.entry.rule });

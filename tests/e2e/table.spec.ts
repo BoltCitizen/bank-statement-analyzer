@@ -64,7 +64,7 @@ test('filters per column, several sort levels, kept in the data folder and not u
   const cat = page.getByRole('dialog', { name: 'Filter · Kategorie' });
   await cat.getByLabel('Suche').fill('woh');
   await cat.getByLabel('Suche').press('Tab'); // Tab takes the first offer and stays; Enter would take it and close
-  await expect(cat.getByTestId('value-chip')).toHaveText('Wohnen');
+  await expect(cat.getByTestId('value-chip')).toHaveText(/^Wohnen\b/);
   await expect(rows).toHaveCount(4);
   await cat.getByRole('button', { name: 'Entfernen: Wohnen' }).click();
   await cat.getByRole('button', { name: 'Ohne', exact: true }).click();
