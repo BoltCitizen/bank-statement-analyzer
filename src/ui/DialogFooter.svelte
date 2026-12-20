@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import type { Transaction } from '../lib/transactions';
+  import SelectionSum from './SelectionSum.svelte';
   /**
    * The bottom row of every dialog, the same everywhere (Vincent, 2026-12-07: same purpose, same component): what is
    * still missing on the left, the buttons on the right with the primary one last (Material: the confirming action at
@@ -10,6 +12,7 @@
     bad = false,
     testid,
     full = false,
+    sum,
     children,
   }: {
     status?: string | null;
@@ -18,6 +21,8 @@
     testid?: string;
     /** The dialog fills the window (the rule editor): the row spans it instead of the 720 px column. */
     full?: boolean;
+    /** The dialog holds a list: the sum of its marked rows stands before the buttons (Vincent, 2026-12-20). */
+    sum?: { rows: readonly Transaction[]; sel: ReadonlySet<string> | null | undefined };
     children: Snippet;
   } = $props();
 </script>
@@ -28,6 +33,7 @@
   {:else}
     <span class="status none"></span>
   {/if}
+  {#if sum}<div class="sumslot"><SelectionSum rows={sum.rows} sel={sum.sel} /></div>{/if}
   <div class="btns">{@render children()}</div>
 </footer>
 
@@ -53,6 +59,13 @@
     min-width: 0;
     overflow-wrap: anywhere;
     color: var(--md-on-surface-variant);
+  }
+  /* A fixed width, so the buttons never move when the sum comes, goes or changes. */
+  .sumslot {
+    flex: 0 0 auto;
+    min-width: 13em;
+    display: flex;
+    justify-content: flex-end;
   }
   .status.none {
     flex-basis: 0;

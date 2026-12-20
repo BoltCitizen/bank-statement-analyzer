@@ -2,6 +2,7 @@
   import { reserve } from '../lib/selbar';
   import Icon from './Icon.svelte';
   import Mn from './Mn.svelte';
+  import SelectionSum from './SelectionSum.svelte';
   import type { IconName } from './icons';
   import { KEY } from '../lib/shortcuts';
   import type { App } from '../lib/app.svelte';
@@ -92,6 +93,8 @@
 
 {#if sel}
   <div class="actions" role="toolbar" aria-label="Aktionen für die Auswahl" use:reserve>
+    <!-- The sum of the marked ones on a line of its own above the actions (Vincent, 2026-12-20). -->
+    <div class="sumline"><SelectionSum rows={app.transactions} {sel} /></div>
     {#each direct as a (a.text)}
       <button aria-keyshortcuts={a.k} aria-pressed={a.pressed} disabled={a.disabled} onclick={a.run}><Icon name={a.icon} /><span><Mn text={a.text} k={a.k} /></span></button>
     {/each}
@@ -125,6 +128,12 @@
     gap: 0 4px;
     padding: 8px 8px calc(12px + env(safe-area-inset-bottom));
     background: var(--md-surface-container);
+  }
+  .sumline {
+    flex: 1 0 100%;
+    display: flex;
+    justify-content: center;
+    padding-bottom: 4px;
   }
   /* On the phone it takes exactly the place of the navigation bar, so nothing moves. */
   @media (max-width: 599px) {
