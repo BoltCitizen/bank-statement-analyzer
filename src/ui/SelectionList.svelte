@@ -22,7 +22,9 @@
   // From Bereinigen: the rules covering marked manual categorizations (those decide them once the manual ones go).
   const given = untrack(() => (app.listing!.rules ? new Set(app.listing!.rules) : null));
 
-  const rules = $derived(given ? app.rules.filter((r) => given.has(r.entry.rule)) : rulesDeciding(ids, app.effective, app.rules));
+  const rules = $derived(given ? app.rules.filter((r) => given.has(r.entry.rule)) : rulesDeciding(ids, app.effective, app.rules, app.partRules));
+  // No rule decides a part (Vincent, 2026-12-20): a new rule from parts only would decide none of them.
+  const partsOnly = untrack(() => [...ids].every((id) => app.transactions.some((t) => t.id === id && t.part)));
   // "Regel" counts the selected ones (a new rule is made from all of them).
   const count = ids.size;
   const title = 'Regel';
@@ -68,8 +70,9 @@
     <!-- A new rule from all selected ones, the same button as in Regeln; it goes before the rules below by default. -->
       <section class="box">
         <div class="row">
-          <button class="btn" disabled={app.busy || !!chosen} aria-keyshortcuts={KEY.rule} onclick={() => app.newRuleFrom([...ids], '', '', false)}><Icon name="add" /><Mn text="Neue Regel" k={KEY.rule} /></button>
+          <button class="btn" disabled={app.busy || !!chosen || partsOnly} aria-describedby={partsOnly ? 'listing-why' : undefined} aria-keyshortcuts={KEY.rule} onclick={() => app.newRuleFrom([...ids], '', '', false)}><Icon name="add" /><Mn text="Neue Regel" k={KEY.rule} /></button>
         </div>
+        {#if partsOnly}<p class="why" id="listing-why" data-testid="listing-why">Regeln entscheiden keine Anteile.</p>{/if}
       </section>
       <section class="box list fill" aria-label="Regeln dieser Umsätze">
         {#if rules.length}
@@ -85,6 +88,11 @@
 </div>
 
 <style>
+  .why {
+    margin: 4px 0 0;
+    color: var(--md-on-surface-variant);
+    font: var(--md-body-small);
+  }
   .layer {
     position: fixed;
     inset: 0;

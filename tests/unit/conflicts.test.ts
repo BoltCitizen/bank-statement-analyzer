@@ -40,6 +40,8 @@ describe('rule conflicts (Vincent, 2026-12-08)', () => {
     const { rules, effective } = now();
     expect(rulesDeciding([id('Pfand'), id('Einkauf')], effective, rules).map((r) => r.entry.rule)).toEqual(['r_2']);
     expect(rulesDeciding([id('Miete März'), id('Einkauf')], effective, rules).map((r) => r.entry.rule)).toEqual(['r_1', 'r_2']);
+    // A part of a rule split belongs to its rule even without a category from it.
+    expect(rulesDeciding(['x~r_1~1'], effective, rules, new Map([['x~r_1~1', 'r_1']])).map((r) => r.entry.rule)).toEqual(['r_1']);
   });
 
   it('says what deleting rules does: another rule decides, or none', async () => {
