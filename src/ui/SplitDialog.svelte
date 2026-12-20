@@ -81,13 +81,27 @@
   const sum = $derived(rows.reduce((a, _r, i) => a + (centsAt(i) ?? 0), 0));
   const mismatch = $derived(sum !== total);
 
+  // Emptying the last row's Betrag or % makes it hold the rest again (Vincent, 2026-12-20). While that field keeps the
+  // focus it stays empty and shows the rest grey, so typing starts afresh; left, it shows the rest as a real value.
+  let blank = $state<string | null>(null);
+  const isLastEmptied = (r: Row, value: string) => value.trim() === '' && r === rows.at(-1);
+  function holdRest(r: Row, field: 'amount' | 'pct') {
+    r.amount = '';
+    r.pct = '';
+    r.auto = true;
+    blank = `${r.n}:${field}`;
+  }
   function typeAmount(r: Row, value: string) {
+    if (isLastEmptied(r, value)) return holdRest(r, 'amount');
+    blank = null;
     r.amount = value;
     r.auto = false;
     const c = centsOf(value);
     r.pct = c === null ? '' : pctText(c);
   }
   function typePct(r: Row, value: string) {
+    if (isLastEmptied(r, value)) return holdRest(r, 'pct');
+    blank = null;
     r.pct = value;
     r.auto = false;
     const p = parseAmountInput(value);
@@ -212,9 +226,11 @@
               inputmode="decimal"
               autocomplete="off"
               data-testid="split-amount-{i}"
-              value={r.auto ? fmt(rest) : r.amount}
+              placeholder={blank === `${r.n}:amount` ? fmt(rest) : undefined}
+              value={r.auto ? (blank === `${r.n}:amount` ? '' : fmt(rest)) : r.amount}
               oninput={(e) => typeAmount(r, e.currentTarget.value)}
               onblur={() => {
+                if (blank === `${r.n}:amount`) blank = null;
                 // Typed "120" in an expense reads −120,00 once the field is left, so its sign shows.
                 const c = r.auto ? null : centsOf(r.amount);
                 if (c !== null) r.amount = fmt(c);
@@ -228,9 +244,12 @@
               autocomplete="off"
               data-testid="split-pct-{i}"
               disabled={!total}
-              placeholder={total ? undefined : '–'}
-              value={r.auto ? pctText(rest) : r.pct}
+              placeholder={total ? (blank === `${r.n}:pct` ? pctText(rest) : undefined) : '–'}
+              value={r.auto ? (blank === `${r.n}:pct` ? '' : pctText(rest)) : r.pct}
               oninput={(e) => typePct(r, e.currentTarget.value)}
+              onblur={() => {
+                if (blank === `${r.n}:pct`) blank = null;
+              }}
             /></label
           >
           <div class="category"><CategoryField {app} bind:category={r.category} bind:newVorgang={r.vorgang} key="" allowNone archived keep="Ohne Kategorie" /></div>

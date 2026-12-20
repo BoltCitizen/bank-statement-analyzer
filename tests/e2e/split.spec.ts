@@ -69,6 +69,24 @@ test('a split booking lists as its parts, no rule decides them, the split can be
   await d.getByTestId('split-add').click();
   await expect(d.getByTestId('split-amount-3')).toHaveValue('−5,00');
   await expect(d.getByRole('button', { name: /^Speichern/ })).toBeEnabled();
+  // Emptying the last row's field makes it hold the rest again: empty and grey while focused, then a real value.
+  await d.getByTestId('split-amount-3').fill('-3');
+  await expect(d.getByRole('button', { name: /^Speichern/ })).toBeDisabled();
+  await d.getByTestId('split-amount-3').fill('');
+  await expect(d.getByTestId('split-amount-3')).toHaveValue('');
+  await expect(d.getByTestId('split-amount-3')).toHaveAttribute('placeholder', '−5,00');
+  await expect(d.getByTestId('split-pct-3')).toHaveValue('5');
+  await expect(d.getByRole('button', { name: /^Speichern/ })).toBeEnabled();
+  await d.getByTestId('split-pct-3').focus();
+  await expect(d.getByTestId('split-amount-3')).toHaveValue('−5,00');
+  await d.getByTestId('split-pct-3').fill('');
+  await expect(d.getByTestId('split-pct-3')).toHaveAttribute('placeholder', '5');
+  await expect(d.getByTestId('split-amount-3')).toHaveValue('−5,00');
+  // A row that isn't the last one stays empty: its Betrag is missing.
+  await d.getByTestId('split-amount-2').fill('');
+  await expect(d.getByTestId('split-status')).toHaveText('Anteil 3: Betrag fehlt oder ist keine Zahl.');
+  await d.getByTestId('split-amount-2').fill('80');
+  await expect(d.getByRole('button', { name: /^Speichern/ })).toBeEnabled();
   // "Löschen" ends the split: the booking is one again, with its rule.
   await d.getByRole('button', { name: /^Löschen/ }).click();
   await expect(page.getByTestId('tx')).toHaveCount(2);
