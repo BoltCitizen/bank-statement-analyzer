@@ -25,7 +25,13 @@
   const st = untrack(() => app.folder!.state);
   const whole = untrack(() => st.transactions.get(tx) ?? virtualTransactions([st.virtual.get(tx)!].filter(Boolean))[0]);
   const total = whole?.amountCents ?? 0;
-  const before = st.splits.get(tx);
+  // A rule's split (Vincent, 2026-12-20): its parts open here like a manual one; "Speichern" makes them a manual split
+  // ("2 A": it stays when the rule goes), with what each part shows now as its own; "Löschen" stays with the rule (Frage 4 A).
+  const ruleParts = untrack(() => (st.splits.has(tx) ? undefined : app.ruleParts.get(tx)));
+  const fromRule = ruleParts?.[0]?.part?.rule?.rule;
+  const ruleName = fromRule ? untrack(() => app.ruleNames.get(fromRule) ?? fromRule) : '';
+  const before = st.splits.get(tx) ?? ruleParts?.slice().sort((a, b) => a.part!.n - b.part!.n).map((t) => ({ id: t.id, cents: t.amountCents }));
+  const specOf = (id: string) => ruleParts?.find((t) => t.id === id)?.part?.rule;
 
   // Every Betrag with its sign, so a part against the transaction's sign is plain to see.
   const fmt = (c: number) => (c === 0 ? '0,00' : `${c < 0 ? '−' : '+'}${(Math.abs(c) / 100).toFixed(2).replace('.', ',')}`);
@@ -55,9 +61,13 @@
   let rows = $state<Row[]>(
     before
       ? before.map((p, i) => {
-          const category = st.tx.get(p.id)?.category ?? undefined;
-          const comment = st.comments.get(p.id) ?? '';
-          return row({ id: p.id, amount: fmt(p.cents), pct: pctText(p.cents), auto: i === before.length - 1, category, category0: category, comment, comment0: comment });
+          const own = st.tx.get(p.id)?.category ?? undefined;
+          const ownComment = st.comments.get(p.id) ?? '';
+          const spec = specOf(p.id);
+          // A rule's part shows what it has now; saved, that becomes its own (its rule's category and Kommentar too).
+          const category = own ?? spec?.category ?? undefined;
+          const comment = ownComment || spec?.note || '';
+          return row({ id: p.id, amount: fmt(p.cents), pct: pctText(p.cents), auto: i === before.length - 1, category, category0: own, comment, comment0: ownComment });
         })
       : [row({}), row({ auto: true })],
   );
@@ -117,10 +127,30 @@
       return [out];
     }),
   );
+  const shown = () => JSON.stringify(rows.map((r) => [r.id ?? '', r.auto ? 'rest' : r.amount, r.category ?? null, r.comment.trim()]));
+  const opened = untrack(shown);
   const changed = $derived(
-    !before || JSON.stringify(parts.map((p) => [p.id ?? '', p.cents])) !== JSON.stringify(before.map((p) => [p.id, p.cents])) || parts.some((p) => p.category !== undefined || p.comment !== undefined),
+    fromRule
+      ? shown() !== opened
+      : !before || JSON.stringify(parts.map((p) => [p.id ?? '', p.cents])) !== JSON.stringify(before.map((p) => [p.id, p.cents])) || parts.some((p) => p.category !== undefined || p.comment !== undefined),
   );
-  const status = $derived(problem ?? (before ? (changed ? '' : 'Löschen: Der Umsatz steht wieder als einer da.') : ''));
+  const status = $derived(
+    problem ??
+      (fromRule
+        ? changed
+          ? `Speichern macht die Aufteilung manuell: Sie bleibt, auch wenn die Regel „${ruleName}“ wegfällt.`
+          : `Die Aufteilung kommt von der Regel „${ruleName}“: Löschen geht dort.`
+        : before
+          ? changed
+            ? ''
+            : 'Löschen: Der Umsatz steht wieder als einer da; was an den Anteilen gesetzt ist, fällt weg.'
+          : ''),
+  );
+  function openRule() {
+    app.splitting = null;
+    app.selection = null;
+    app.editingRule = fromRule!;
+  }
 
   const close = () => (app.splitting = null);
   const save = () => changed && !problem && app.saveSplit(tx, parts);
@@ -151,6 +181,9 @@
         <div class="row pair"><span>Datum</span><span class="num">{formatDate(whole.date)}</span></div>
         <div class="row pair"><span>{whole.amountCents < 0 ? 'An' : 'Von'}</span><span class="text">{counterparty(whole)}</span></div>
         <div class="row pair"><span>Betrag</span><span class="num" class:income={total > 0} data-testid="split-total">{formatCents(total)}</span></div>
+        {#if fromRule}
+          <div class="row pair"><span>Regel</span><button class="link" data-testid="split-rule" onclick={openRule}>{ruleName}<Icon name="right" /></button></div>
+        {/if}
         <div class="row pair"><span>Summe der Anteile</span><span class="num" class:bad={mismatch} data-testid="split-sum">{formatCents(sum)}</span></div>
       </section>
     {/if}
@@ -201,7 +234,7 @@
   </div>
   <DialogFooter {status} bad={!!problem && mismatch} testid="split-status" full>
     {#if before}
-      <button class="btn" aria-keyshortcuts={KEY.delete} disabled={app.busy} onclick={() => app.deleteSplit(tx)}><Mn text="Löschen" k={KEY.delete} /></button>
+      <button class="btn" aria-keyshortcuts={KEY.delete} disabled={app.busy || !!fromRule} onclick={() => app.deleteSplit(tx)}><Mn text="Löschen" k={KEY.delete} /></button>
     {/if}
     <button class="btn filled" aria-keyshortcuts={primary(KEY.save)} title="Strg+Enter" disabled={!changed || !!problem || app.busy} onclick={save}><Mn text="Speichern" k={KEY.save} /></button>
   </DialogFooter>
@@ -266,6 +299,18 @@
   }
   .text {
     overflow-wrap: anywhere;
+  }
+  /* The rule a split comes from: a tap opens it (greyed "Löschen" says why, and its name leads there). */
+  .link {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--md-primary);
+    font: inherit;
+    cursor: pointer;
   }
   .bad {
     color: var(--md-error);

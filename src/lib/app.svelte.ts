@@ -6,7 +6,7 @@ import { previewImport, resolveOpen, type ImportPreview } from './importer';
 import { FormatError } from './dkb/statement';
 import type { Transaction } from './transactions';
 import type { TxState } from './log/merge';
-import type { NewEntry } from './log/types';
+import type { NewEntry, RuleSplitPart } from './log/types';
 import { CATEGORY_SEP, canonicalCategory, categoryKey, joinCategory, normalizeName, parentOf } from './names';
 import { dropNumbers, knownCategoriesOf, levelOf, newCategoryNumbers, numbersOf, type Place } from './categorynumbers';
 import { vorgangLevel, type Vorgang } from './vorgang';
@@ -18,7 +18,7 @@ import { followUpEdits } from './followups';
 import { CSV_FOLDER_ERROR, findCsv } from './store/csvguard';
 import type { RuleEntry } from './log/types';
 import { compileRules, type CompiledRule, type Effective } from './rules/apply';
-import { effectiveOf, transactionsOf } from './rules/followup';
+import { effectiveOf, transactionsOf, wholesOf } from './rules/followup';
 import { mapRuleCategories, ruleCategories, ruleLine } from './rules/split';
 import { findCleanups, type CleanupInput, type Finding } from './rules/cleanup';
 import { manualCovered, type Covered } from './rules/covered';
@@ -138,6 +138,10 @@ export class App {
   busy = $state(false);
   /** Snapshot for the views, newest first. Replaced (not mutated) after every change. */
   transactions = $state.raw<Transaction[]>([]);
+  /** The transactions rules match: a rule's parts as their whole one (rules/followup.ts wholesOf). */
+  wholes = $state.raw<Transaction[]>([]);
+  /** The parts of each whole transaction a rule splits, by its id. */
+  ruleParts = $state.raw<Map<string, Transaction[]>>(new Map());
   /** Each statement import: its local day and the end of its "Zeitraum" (for "Endet" in Auswertung). */
   imported = $state.raw<{ day: string; to: string | null }[]>([]);
   categories = $state.raw<Map<string, TxState>>(new Map());
@@ -172,6 +176,8 @@ export class App {
   manualBack: (() => boolean) | null = null;
   /** The rule editor's "Bedingung ändern" is open as its own screen (for the back gesture). */
   editingChip = $state(false);
+  /** The rule editor's "Aufteilung" is open (RuleSplitDialog); the back gesture closes it. */
+  ruleSplitting = $state(false);
   /** "Kategorisieren": transactions skipped for this session (never stored, no effect on statistics). */
   skipped = $state.raw<Set<string>>(new Set());
   /** "Kategorisieren": which group comes first. */
@@ -474,6 +480,15 @@ export class App {
     const st = this.folder?.state;
     // Shared with the step that wrote this state (rules/followup.ts): its categories are worked out once.
     this.transactions = st ? transactionsOf(st) : [];
+    this.wholes = st ? wholesOf(st) : [];
+    const byWhole = new Map<string, Transaction[]>();
+    for (const t of this.transactions) {
+      if (!t.part?.rule) continue;
+      const list = byWhole.get(t.part.of);
+      if (list) list.push(t);
+      else byWhole.set(t.part.of, [t]);
+    }
+    this.ruleParts = byWhole;
     this.imported = st ? st.imported : [];
     this.categories = st ? new Map(st.tx) : new Map();
     this.followUps = st ? new Map(st.followUps) : new Map();
@@ -497,7 +512,8 @@ export class App {
       const eff = this.effective.get(t.id);
       const parts = noteParts({
         comment: st?.comments.get(t.id),
-        ruleComment: eff?.rule ? ruleComment.get(eff.rule) : undefined,
+        // A rule's part shows the Kommentar of its place in the split (the rest the rule's own).
+        ruleComment: t.part?.rule ? t.part.rule.note || undefined : eff?.rule ? ruleComment.get(eff.rule) : undefined,
         followUp: st?.followUps.get(t.id),
         followUpDue: st?.followUpDue.get(t.id),
       });
@@ -850,16 +866,17 @@ export class App {
    * (DataFolder.write, rules/followup.ts). `selected`: the "Nachverfolgen der Ausgewählten" of a new rule made from
    * transactions (Vincent, 2026-12-09), for those only and in the same step, like the field in "Manuell".
    */
-  async saveRule(r: { rule: string; when: string; category: string; comment: string; note: string; followUp: string; before?: string | null; merged?: string[]; vorgang?: boolean; selected?: { ids: string[]; followUp: string | undefined } }): Promise<void> {
+  async saveRule(r: { rule: string; when: string; category: string; comment: string; note: string; followUp: string; split?: RuleSplitPart[]; before?: string | null; merged?: string[]; vorgang?: boolean; selected?: { ids: string[]; followUp: string | undefined } }): Promise<void> {
     // No rule leads into a closed Vorgang (Vincent, 2026-12-08); the editor says so before.
-    if (this.archivedLevel(r.category)) return;
+    if (this.archivedLevel(r.category) || r.split?.some((p) => p.category && this.archivedLevel(p.category))) return;
     await this.guard(async () => {
       const f = this.folder!;
       const category = canonicalCategory(r.category, this.knownCategories);
       const cur = f.state.rules.find((x) => x.rule === r.rule);
       this.closeRuleEditor();
       const followUp = r.followUp.trim();
-      const same = cur && cur.when === r.when && cur.category === category && cur.comment === r.comment && (cur.note ?? '') === r.note && (cur.followUp ?? '') === followUp;
+      const split = (r.split ?? []).map((p) => (p.category ? { ...p, category: canonicalCategory(p.category, this.knownCategories) } : p));
+      const same = cur && cur.when === r.when && cur.category === category && cur.comment === r.comment && (cur.note ?? '') === r.note && (cur.followUp ?? '') === followUp && JSON.stringify(cur.split ?? []) === JSON.stringify(split);
       // "Zusammenführen" (Vincent, 2026-12-09): the other rules go in the same step, so "Rückgängig" brings all back.
       const merged = f.state.rules.filter((x) => x.rule !== r.rule && r.merged?.includes(x.rule)).map((x): NewEntry => ruleLine(x, { deleted: true }));
       const selected = r.selected ? followUpEdits(f.state, r.selected.ids, r.selected.followUp) : [];
@@ -880,7 +897,7 @@ export class App {
           next++;
         }
       }
-      const line: NewEntry[] = same ? [] : [{ type: 'rule', rule, when: r.when, category, comment: r.comment, ...(r.note ? { note: r.note } : {}), ...(followUp ? { followUp } : {}), pos }];
+      const line: NewEntry[] = same ? [] : [{ type: 'rule', rule, when: r.when, category, comment: r.comment, ...(r.note ? { note: r.note } : {}), ...(followUp ? { followUp } : {}), ...(split.length ? { split } : {}), pos }];
       // "Neuer Vorgang" (a category the rule makes new): it becomes an open Vorgang in the same step.
       const vorgang = r.vorgang && !same ? this.newVorgang(category) : [];
       await f.record([...line, ...moved, ...merged, ...vorgang, ...selected]);
@@ -1047,6 +1064,7 @@ export class App {
   closeRuleEditor(): void {
     this.editingRule = null;
     this.editingChip = false;
+    this.ruleSplitting = false;
     this.ruleDraft = null;
     this.mergeDraft = null;
   }
@@ -1624,10 +1642,14 @@ export class App {
     });
   }
 
-  /** The transactions a condition matches, ignoring other rules and manual choices (as "Betroffene Umsätze" counts them). */
-  conditionMatches(node: Node): Transaction[] {
+  /**
+   * The transactions a condition matches, ignoring other rules and manual choices (as "Betroffene Umsätze" counts them):
+   * whole ones, as rules match them; `asListed` shows one a rule splits as its parts, as every list does.
+   */
+  conditionMatches(node: Node, asListed = false): Transaction[] {
     const st = this.folder?.state;
-    return this.transactions.filter((t) => evaluate(node, { row: t.row, comment: st?.comments.get(t.id), followUp: st?.followUps.get(t.id) ?? null }));
+    const hit = this.wholes.filter((t) => evaluate(node, { row: t.row, comment: st?.comments.get(t.id), followUp: st?.followUps.get(t.id) ?? null }));
+    return asListed ? hit.flatMap((t) => this.ruleParts.get(t.id) ?? [t]) : hit;
   }
 
   /** The Name "Namen vorschlagen" gives a rule, or null without one (rules/chips.ts ruleNameSuggestion). */

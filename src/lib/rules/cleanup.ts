@@ -98,6 +98,8 @@ export function findCleanups(input: CleanupInput): Finding[] {
 
   for (const r of rules) {
     const id = r.entry.rule;
+    // A rule that splits decides whole transactions that list only as its parts: Bereinigen leaves it out.
+    if (r.entry.split?.length) continue;
     const hit = matched.get(id)!;
     const mine = decided.get(id) ?? [];
     if (!r.node || !hit.length) {

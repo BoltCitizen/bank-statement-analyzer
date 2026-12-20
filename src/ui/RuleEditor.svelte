@@ -34,6 +34,9 @@
   import { decidedAt, placesFor, ruleDeleteEffect } from '../lib/rules/conflicts';
   import { mergeEffect, mergeWays } from '../lib/rules/cleanup';
   import TxTable from './TxTable.svelte';
+  import RuleSplitDialog from './RuleSplitDialog.svelte';
+  import CategoryName from './CategoryName.svelte';
+  import type { RuleSplitPart } from '../lib/log/types';
   import { typedPath } from '../lib/catsearch';
   let { app }: { app: App } = $props();
 
@@ -97,6 +100,16 @@
     }
   }
   let note = $state(existing?.note ?? '');
+  // "Aufteilung" (Vincent, 2026-12-20): the parts the rule splits each transaction into; the rest is the rule's own
+  // Kategorie, Kommentar and Nachverfolgen, which with a split are set only in its window (Frage 5 B).
+  let split = $state<RuleSplitPart[]>(structuredClone(existing?.split ?? []));
+  let splitOpen = $state(false);
+  $effect(() => {
+    app.ruleSplitting = splitOpen;
+  });
+  $effect(() => {
+    if (!app.ruleSplitting && untrack(() => splitOpen)) splitOpen = false;
+  });
   // The rule's Nachverfolgen: every transaction it starts to categorize gets it, now and with later imports; it then
   // belongs to the transaction and stays when the rule changes (Vincent, 2026-12-07, "Variante 2").
   let followUp = $state(existing?.followUp ?? '');
@@ -124,13 +137,12 @@
   const suggestions = $derived<Suggestion[]>(suggest(typed, expectsOperandAt(tokens, cursor)));
 
   // Matches of the condition as it stands (ignoring other rules and manual choices).
-  const matches = $derived.by(() => {
-    if (!checked.when) return null;
-    const node = parseCondition(checked.when);
-    const st = app.folder?.state;
-    return app.transactions.filter((t) => evaluate(node, { row: t.row, comment: st?.comments.get(t.id), followUp: st?.followUps.get(t.id) ?? null }));
-  });
+  // Rules match whole transactions; one a rule splits lists as its parts, as in every list (Vincent, 2026-12-20).
+  const matches = $derived.by(() => (checked.when ? app.conditionMatches(parseCondition(checked.when), true) : null));
 
+  // The example of the split's window: the newest whole transaction the condition matches.
+  const example = $derived(checked.when ? (app.conditionMatches(parseCondition(checked.when))[0] ?? null) : null);
+  const fmtPart = (p: RuleSplitPart) => (p.cents !== undefined ? `${p.cents < 0 ? '−' : '+'}${(Math.abs(p.cents) / 100).toFixed(2).replace('.', ',')} €` : `${String(p.pct).replace('.', ',').replace('-', '−')} %`);
   // Of the matches, those without any category yet.
   const fresh = $derived(existing ? null : (matches ?? []).filter((t) => !app.effective.get(t.id)));
   // "Vorschlagen" for a saved rule (Vincent, 2026-12-08: "für Regeln ohne Namen, Namen vorschlagen"): the same Name a
@@ -185,7 +197,8 @@
   // No rule leads into a closed Vorgang (Vincent, 2026-12-08: "Regeln können nichts mehr in eine archivierte
   // Unterkategorie schieben"); "Kategorie wählen" doesn't offer them here, an older rule may still name one.
   const archivedCat = $derived(app.archivedLevel(catExact));
-  const problem = $derived(checked.message ?? (!catExact ? 'Kategorie wählen.' : archivedCat ? `„${archivedCat.split(CATEGORY_SEP).at(-1)}“ ist ein abgeschlossener Vorgang: keine Regel dorthin.` : null));
+  const splitArchived = $derived(split.map((p) => (p.category ? app.archivedLevel(p.category) : null)).find(Boolean));
+  const problem = $derived(checked.message ?? (!catExact ? (split.length ? 'Aufteilung: Kategorie des Rests wählen.' : 'Kategorie wählen.') : splitArchived ? `„${splitArchived.split(CATEGORY_SEP).at(-1)}“ ist ein abgeschlossener Vorgang: keine Regel dorthin.` : archivedCat ? `„${archivedCat.split(CATEGORY_SEP).at(-1)}“ ist ein abgeschlossener Vorgang: keine Regel dorthin.` : null));
   const problemBad = $derived(checked.states.includes('bad'));
   // A saved rule can be deleted here too (Vincent, 2026-12-08: like a manual category in "Manuell"); the footer says
   // before what that does, unless something is missing for "Speichern".
@@ -357,7 +370,7 @@
 
   async function save() {
     if (!checked.when || !catExact) return;
-    await app.saveRule({ rule: id, when: checked.when, category: catExact, comment: comment.trim(), note: note.trim(), followUp, before: place, vorgang: newVorgang, ...(merging ? { merged: merging.slice(1) } : {}), ...(selectedOpen ? { selected: { ids: selectedIds, followUp: selectedMixed ? undefined : selectedFollowUp } } : {}) });
+    await app.saveRule({ rule: id, when: checked.when, category: catExact, comment: comment.trim(), note: note.trim(), followUp, split, before: place, vorgang: newVorgang, ...(merging ? { merged: merging.slice(1) } : {}), ...(selectedOpen ? { selected: { ids: selectedIds, followUp: selectedMixed ? undefined : selectedFollowUp } } : {}) });
   }
 </script>
 
@@ -524,11 +537,39 @@
       </label>
     </section>
 
-    <div class="catbox">
-      <CategoryFields {app} bind:category={catExact} bind:newVorgang bind:comment={note} bind:followUp followUpHint="Für jeden Umsatz, den die Regel neu kategorisiert, auch künftige">
+    {#if split.length}
+      <!-- With a split, its box takes the place of Kategorie, Kommentar and Nachverfolgen: one place for each (Frage 5 B). -->
+      <section class="box splitbox" aria-labelledby="split-label" data-testid="rule-split-box">
+        <div class="row">
+          <h2 id="split-label">Aufteilung</h2>
+          <button class="btn" aria-keyshortcuts={KEY.split} onclick={() => (splitOpen = true)}><Mn text="Aufteilen" k={KEY.split} /></button>
+        </div>
+        <div class="parts">
+          {#each split as p, i (i)}
+            <span>Anteil <span class="num">{i + 1}</span></span>
+            <span class="cat">{#if p.category}<CategoryName {app} path={p.category} />{:else}<span class="muted">Ohne Kategorie</span>{/if}</span>
+            <span class="num amt">{fmtPart(p)}</span>
+          {/each}
+          <span>Anteil <span class="num">{split.length + 1}</span><span class="muted"> · Rest</span></span>
+          <span class="cat">{#if catExact}<CategoryName {app} path={catExact} />{:else}<span class="muted">Kategorie wählen</span>{/if}</span>
+          <span class="num amt muted">Rest</span>
+        </div>
+        <p class="muted small">Jeder Umsatz der Regel wird so aufgeteilt; jeder Anteil hat seine Kategorie, seinen Kommentar und sein Nachverfolgen.</p>
         {#if selectedOpen}<NoteField label="Nachverfolgen der Ausgewählten" bind:value={selectedFollowUp} bind:mixed={selectedMixed} hint={selectedHint} hintTestid="selected-followup-hint" />{/if}
-      </CategoryFields>
-    </div>
+      </section>
+    {:else}
+      <div class="catbox">
+        <CategoryFields {app} bind:category={catExact} bind:newVorgang bind:comment={note} bind:followUp followUpHint="Für jeden Umsatz, den die Regel neu kategorisiert, auch künftige">
+          {#if selectedOpen}<NoteField label="Nachverfolgen der Ausgewählten" bind:value={selectedFollowUp} bind:mixed={selectedMixed} hint={selectedHint} hintTestid="selected-followup-hint" />{/if}
+        </CategoryFields>
+      </div>
+      <section class="box splitbox" aria-labelledby="split-label" data-testid="rule-split-box">
+        <div class="row">
+          <h2 id="split-label">Aufteilung</h2>
+          <button class="btn" aria-keyshortcuts={KEY.split} onclick={() => (splitOpen = true)}><Mn text="Aufteilen" k={KEY.split} /></button>
+        </div>
+      </section>
+    {/if}
 
     <!-- Last in the column: when it comes or goes with the condition, nothing above it moves. -->
     {#if places.length}
@@ -581,6 +622,29 @@
 {/snippet}
 
 <style>
+  .splitbox .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .splitbox h2 {
+    margin: 0;
+  }
+  .parts {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px 16px;
+    margin-top: 12px;
+    align-items: baseline;
+  }
+  .parts .amt {
+    text-align: right;
+  }
+  .small {
+    margin: 12px 0 0;
+    font: var(--md-body-small);
+  }
   .layer {
     position: fixed;
     inset: 0;
@@ -886,4 +950,20 @@
       box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.32);
     }
   }
-</style>
+</style>  {#if splitOpen}
+    <RuleSplitDialog
+      {app}
+      parts={split}
+      rest={{ category: catExact ?? undefined, note, followUp }}
+      {example}
+      onclose={() => (splitOpen = false)}
+      onfinish={(parts, rest) => {
+        split = parts;
+        catExact = rest.category;
+        note = rest.note;
+        followUp = rest.followUp;
+        splitOpen = false;
+      }}
+    />
+  {/if}
+

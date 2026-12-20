@@ -40,6 +40,21 @@ export function transactionsOf(st: State): Transaction[] {
   return out;
 }
 
+const wholeCache = new WeakMap<State, Transaction[]>();
+
+/**
+ * The transactions rules are matched against: as every list shows them, except that a rule's parts stand as the one
+ * whole transaction the rule decided (rules match whole ones, never parts; Vincent, 2026-12-20). Newest first.
+ */
+export function wholesOf(st: State): Transaction[] {
+  let out = wholeCache.get(st);
+  if (!out) {
+    out = st.rules.some(splits) ? splitParts([...st.transactions.values(), ...virtualTransactions(st.virtual.values())], st.splits).sort(newestFirst) : transactionsOf(st);
+    wholeCache.set(st, out);
+  }
+  return out;
+}
+
 /**
  * Each whole transaction that a rule with a split decides (no manual category, no manual split; the first matching
  * rule, as for categories), replaced by that rule's parts.
@@ -79,6 +94,8 @@ export function effectiveOf(st: State): Map<string, Effective> {
 export function sameCategories(from: State, to: State): void {
   const list = listCache.get(from);
   if (list) listCache.set(to, list);
+  const wholes = wholeCache.get(from);
+  if (wholes) wholeCache.set(to, wholes);
   const rules = compiledCache.get(from);
   if (rules && from.rules === to.rules) compiledCache.set(to, rules);
   const e = cache.get(from);
