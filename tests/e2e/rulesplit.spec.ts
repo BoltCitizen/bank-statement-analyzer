@@ -129,3 +129,29 @@ test('a Kommentar on a part of a rule split keeps the split the rule\'s; it goes
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(row(page, '50,00')).toContainText('Leasing');
 });
+
+test('R on a part of a rule split lists its rule; no new rule from parts only', async ({ page }) => {
+  await open(page);
+  await mark(row(page, '50,00').getByRole('button').first());
+  const bar = page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' });
+  await expect(bar.getByRole('button', { name: /^Regel/ })).toBeEnabled();
+  await page.keyboard.press('r');
+  const list = page.getByRole('dialog', { name: /^Regel · 1 Umsatz/ });
+  await expect(list.getByTestId('rule')).toHaveCount(1);
+  await expect(list.getByTestId('rule')).toContainText('Gehalt');
+  await expect(list.getByRole('button', { name: /^Neue Regel/ })).toBeDisabled();
+  await expect(list.getByTestId('listing-why')).toHaveText('Regeln entscheiden keine Anteile.');
+  await openRule(list.getByTestId('rule').getByRole('button').first());
+  await expect(page.getByRole('dialog', { name: 'Regel 1' })).toBeVisible();
+});
+
+test('a rule that splits without categories counts its parts in Regeln and lists them as its own', async ({ page }) => {
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + line(2, { type: 'rule', rule: 'r1', when: 'zahlungspflichtiger contains "Musterfirma"', category: '', comment: 'Gehalt', split: [{ cents: -5000 }], pos: 0 }) }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: csv() });
+  await expect(page.getByTestId('tx')).toHaveCount(3);
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Regeln' }).click();
+  const count = page.getByTestId('rule').filter({ hasText: 'Gehalt' }).getByTestId('rule-count');
+  await expect(count).toHaveText('2');
+  await count.click();
+  await expect(page.getByRole('dialog', { name: /^Regel 1 · 2 Umsätze/ })).toBeVisible();
+});

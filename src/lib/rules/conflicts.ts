@@ -10,11 +10,14 @@ import { effectiveCategories, type CompiledRule, type Effective } from './apply'
 
 type Notes = { comments?: Map<string, string>; followUps?: Map<string, string> };
 
-/** The rules, in their order, that decide at least one of these transactions. */
-export function rulesDeciding(ids: Iterable<string>, effective: Map<string, Effective>, rules: CompiledRule[]): CompiledRule[] {
+/**
+ * The rules, in their order, that decide at least one of these transactions; `partRules` adds the rule that split a
+ * part (its rule id per part id), whether or not that rule also gives the part its category.
+ */
+export function rulesDeciding(ids: Iterable<string>, effective: Map<string, Effective>, rules: CompiledRule[], partRules?: Map<string, string>): CompiledRule[] {
   const used = new Set<string>();
   for (const id of ids) {
-    const r = effective.get(id)?.rule;
+    const r = effective.get(id)?.rule ?? partRules?.get(id);
     if (r) used.add(r);
   }
   return rules.filter((r) => used.has(r.entry.rule));
@@ -99,12 +102,15 @@ export function decidedAt(
   rules: CompiledRule[],
   pos: number,
   self: ReadonlySet<string> = new Set(),
+  partRules?: Map<string, string>,
 ): Set<string> {
   const index = new Map(rules.map((r, i) => [r.entry.rule, i]));
   const out = new Set<string>();
   for (const t of matches) {
+    // A part of a rule split stays its rule's, also with no category from it or a manual one (Vincent, 2026-12-20).
     const e = effective.get(t.id);
-    if (!e || (e.rule && (self.has(e.rule) || (index.get(e.rule) ?? Infinity) >= pos))) out.add(t.id);
+    const rule = partRules?.get(t.id) ?? e?.rule;
+    if (rule ? self.has(rule) || (index.get(rule) ?? Infinity) >= pos : !e) out.add(t.id);
   }
   return out;
 }

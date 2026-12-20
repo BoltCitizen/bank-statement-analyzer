@@ -198,6 +198,8 @@ export class App {
   vorgaenge = $state.raw<Map<string, Vorgang>>(new Map());
   /** Category per transaction after manual choices and rules. */
   effective = $state.raw<Map<string, Effective>>(new Map());
+  /** The rule that split each part of a rule split, also when the part has no category or a manual one (Vincent, 2026-12-20: R reaches it). */
+  partRules = $derived(new Map(this.transactions.flatMap((t) => (t.part?.rule ? [[t.id, t.part.rule.rule] as const] : []))));
   rules = $state.raw<CompiledRule[]>([]);
   /** A planned migration from the Python app, shown with its report until taken over or closed. */
   pendingMigration = $state.raw<MigrationPlan | null>(null);
@@ -521,7 +523,11 @@ export class App {
     }
     this.notes = notes;
     const counts = new Map<string, number>();
-    for (const e of this.effective.values()) if (e.rule) counts.set(e.rule, (counts.get(e.rule) ?? 0) + 1);
+    // A part of a rule split counts for its rule, also with no category from it or a manual one (Vincent, 2026-12-20).
+    for (const t of this.transactions) {
+      const r = t.part?.rule?.rule ?? this.effective.get(t.id)?.rule;
+      if (r) counts.set(r, (counts.get(r) ?? 0) + 1);
+    }
     this.ruleCounts = counts;
     this.knownCategories = st ? knownCategoriesOf(st) : [];
     this.categoryNumbers = st ? numbersOf(st, this.knownCategories) : new Map();

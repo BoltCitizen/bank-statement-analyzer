@@ -164,7 +164,7 @@
   // the rule would decide at its place (a saved one at its own, with what the rules it merges decide; a new one at the
   // place chosen under "Reihenfolge", else at the end). The count beside "Betroffene Umsätze" follows the chip.
   const ownPos = $derived(existing ? (nr ?? 1) - 1 : place ? app.rules.findIndex((r) => r.entry.rule === place) : app.rules.length);
-  const own = $derived(matches ? decidedAt(matches, app.effective, app.rules, ownPos, existing ? new Set([id, ...(merging ?? [])]) : undefined) : new Set<string>());
+  const own = $derived(matches ? decidedAt(matches, app.effective, app.rules, ownPos, existing ? new Set([id, ...(merging ?? [])]) : undefined, app.partRules) : new Set<string>());
   let onlyOwn = $state(true);
   const shownCount = $derived(matches ? (onlyOwn && own.size !== matches.length ? own.size : matches.length) : null);
   let showMatches = $state(false);

@@ -24,7 +24,7 @@
   const id = typeof open === 'string' ? open : '';
   const rule = $derived(app.rules.find((r) => r.entry.rule === id));
   const proposed = proposal ? parseCondition(proposal.when) : null;
-  const rows = $derived(proposed ? app.conditionMatches(proposed) : rule?.node ? app.conditionMatches(rule.node) : []);
+  const rows = $derived(proposed ? app.conditionMatches(proposed, true) : rule?.node ? app.conditionMatches(rule.node, true) : []);
   const nr = $derived(app.ruleNumbers.get(id));
 
   let chosen = $state<Set<string> | null>(null);
@@ -40,7 +40,7 @@
   });
   // What the rule decides: a saved one at its place, a proposal at the end, where "Übernehmen" puts it (there: what has
   // no category yet).
-  const own = $derived(proposal ? decidedAt(rows, app.effective, app.rules, app.rules.length) : decidedAt(rows, app.effective, app.rules, (nr ?? 1) - 1, new Set([id])));
+  const own = $derived(proposal ? decidedAt(rows, app.effective, app.rules, app.rules.length, undefined, app.partRules) : decidedAt(rows, app.effective, app.rules, (nr ?? 1) - 1, new Set([id]), app.partRules));
   let onlyOwn = $state(true);
   const others = $derived(own.size !== rows.length);
   const shown = $derived(onlyOwn && others ? own.size : rows.length);
