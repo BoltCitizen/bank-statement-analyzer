@@ -23,6 +23,12 @@ describe('Aufteilen (Vincent, 2026-12-20)', () => {
     ]);
     expect(list[0]!.row['Betrag (€)']).toBe('-30,00');
     expect(list[0]!.part).toEqual({ of: 'v1', n: 1, count: 2, total: -10000 });
+    expect(list[0]!.payee).toBe('Muster Markt');
+    // A part against the sign keeps the party as its Name: payer and payee change places.
+    await f.record([{ type: 'split', tx: 'v1', parts: [{ id: 'p1', cents: 20_00 }, { id: 'p2', cents: -120_00 }] }]);
+    const plus = transactionsOf(f.state).find((t) => t.id === 'p1')!;
+    expect([plus.payer, plus.row['Zahlungspflichtige*r']]).toEqual(['Muster Markt', 'Muster Markt']);
+    await f.undo();
     await f.record([{ type: 'categorize', tx: 'p1', category: 'Essen', prev: null }]);
     expect(effectiveOf(f.state).get('p1')?.category).toBe('Essen');
     expect(effectiveOf(f.state).has('p2')).toBe(false);

@@ -217,7 +217,7 @@ test('phone: a header opens the column\'s own screen, its sorting above its filt
   await expect(page.getByTestId('tx')).toHaveCount(5);
 });
 
-test('Virtuell: a check marks transactions entered by hand, its filter "Ja" shows only them (was "Herkunft")', async ({ page }) => {
+test('Art: Bank or Virtuell as text, its filter "Virtuell" shows only those (Vincent, 2026-12-20; was "Virtuell" Ja/Nein)', async ({ page }) => {
   await start(page);
   await page.getByRole('button', { name: 'Virtuell', exact: true }).click();
   const form = page.getByRole('dialog', { name: 'Neuer virtueller Umsatz' });
@@ -229,23 +229,22 @@ test('Virtuell: a check marks transactions entered by hand, its filter "Ja" show
   await page.getByRole('button', { name: 'Tabelle' }).click();
   const table = page.getByRole('dialog', { name: 'Tabelle' });
   await expect(table.getByText('Herkunft')).toHaveCount(0);
-  await table.getByRole('checkbox', { name: 'Virtuell' }).check(); // hidden by default
-  // A plain check in its cell, read as "Ja", nothing for a statement booking; it only shows (no button).
-  const mark = page.getByTestId('tx').getByTestId('virtual-mark');
-  await expect(mark).toHaveCount(1);
-  await expect(mark).toHaveAttribute('aria-label', 'Ja');
-  await expect(page.getByTestId('tx').filter({ hasText: 'Bargeld Kiosk' }).getByTestId('virtual-mark')).toHaveCount(1);
+  await table.getByRole('checkbox', { name: 'Art' }).check(); // hidden by default
+  const cells = page.getByTestId('tx').locator('[data-col="source"]');
+  await expect(cells.filter({ hasText: 'Virtuell' })).toHaveCount(1);
+  await expect(cells.filter({ hasText: 'Bank' })).toHaveCount(5);
+  await expect(page.getByTestId('tx').filter({ hasText: 'Bargeld Kiosk' }).locator('[data-col="source"]')).toHaveText('Virtuell');
   await expect(page.getByTestId('tx').locator('[data-col="source"] button')).toHaveCount(0);
-  await table.getByRole('button', { name: 'Filter Virtuell' }).click();
-  const f = page.getByRole('dialog', { name: 'Filter · Virtuell' });
+  await table.getByRole('button', { name: 'Filter Art' }).click();
+  const f = page.getByRole('dialog', { name: 'Filter · Art' });
   await expect(f.getByRole('button', { name: 'Ohne' })).toHaveCount(0); // never empty, like "Geprüft"
-  await f.getByRole('button', { name: 'Ja', exact: true }).click();
+  await f.getByRole('button', { name: /^Virtuell/ }).click();
   await expect(page.getByTestId('tx')).toHaveCount(1);
   await expect(page.getByTestId('tx')).toContainText('Bargeld Kiosk');
-  // "Details" says "Virtuell: ja" (a statement booking leaves the line out, group.spec).
+  // "Details" says "Art: Virtuell".
   await f.getByRole('button', { name: 'Schließen' }).click();
   await table.getByRole('button', { name: 'Schließen' }).click();
   await page.getByTestId('tx').first().getByRole('button').first().click();
   await (await barAction(page, 'Details')).click();
-  await expect(page.getByRole('dialog', { name: 'Umsatz' }).getByTestId('virtual')).toHaveText('ja');
+  await expect(page.getByRole('dialog', { name: 'Umsatz' }).getByTestId('kind')).toHaveText('Virtuell');
 });

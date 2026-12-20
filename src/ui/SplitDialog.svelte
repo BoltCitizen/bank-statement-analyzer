@@ -35,7 +35,7 @@
     const signed = /^\s*[-−+]/.test(s) ? v : total < 0 ? -Math.abs(v) : Math.abs(v);
     return Math.round(signed * 100);
   };
-  const pctText = (c: number) => (total ? String(Math.round((c / total) * 10000) / 100).replace('.', ',') : '');
+  const pctText = (c: number) => (total ? String(Math.round((c / total) * 10000) / 100).replace('.', ',').replace('-', '−') : '');
 
   interface Row {
     n: number;
@@ -157,7 +157,7 @@
     {#each rows as r, i (r.n)}
       <section class="box part" aria-label="Anteil {i + 1}" data-testid="split-part">
         <div class="head">
-          <h2>Anteil <span class="num">{i + 1}</span>{#if r.auto}<span class="muted"> · Rest</span>{/if}</h2>
+          <h2>Anteil <span class="num">{i + 1}</span>{#if r.auto}<span class="muted">&nbsp;· Rest</span>{/if}</h2>
           <button class="icon-btn" aria-label="Anteil {i + 1} löschen" title="Anteil löschen" disabled={rows.length <= 2} onclick={() => removePart(i)}><Icon name="delete" /></button>
         </div>
         <div class="fields">
@@ -171,6 +171,11 @@
               data-testid="split-amount-{i}"
               value={r.auto ? fmt(rest) : r.amount}
               oninput={(e) => typeAmount(r, e.currentTarget.value)}
+              onblur={() => {
+                // Typed "120" in an expense reads −120,00 once the field is left, so its sign shows.
+                const c = r.auto ? null : centsOf(r.amount);
+                if (c !== null) r.amount = fmt(c);
+              }}
             /></label
           >
           <label class="field pct"
@@ -194,7 +199,7 @@
       <button class="btn" aria-keyshortcuts={KEY.addPart} data-testid="split-add" onclick={addPart}><Icon name="add" /><Mn text="Anteil" k={KEY.addPart} /></button>
     </div>
   </div>
-  <DialogFooter {status} bad={!!problem && mismatch} testid="split-status">
+  <DialogFooter {status} bad={!!problem && mismatch} testid="split-status" full>
     {#if before}
       <button class="btn" aria-keyshortcuts={KEY.delete} disabled={app.busy} onclick={() => app.deleteSplit(tx)}><Mn text="Löschen" k={KEY.delete} /></button>
     {/if}

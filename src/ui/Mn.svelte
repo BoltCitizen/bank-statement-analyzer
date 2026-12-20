@@ -16,4 +16,4 @@
 
 <!-- One element, so a flex button keeps the label as one word for screen readers and tests. A key the word lacks
      ("Kategorie", M since 2026-12-17) stands after it in brackets, as Windows does ("Kategorie (M)"), PC only. -->
-<span>{#if i < 0 && k.length === 1}{text}<span class="mnx"> (<span class="mn">{k}</span>)</span>{:else if i < 0}{text}{:else}{text.slice(0, i)}<span class="mn">{text.slice(i, i + 1)}</span>{text.slice(i + 1)}{/if}</span>
+<span>{#if i < 0 && k.length === 1}{text}<span class="mnx">&nbsp;(<span class="mn">{k}</span>)</span>{:else if i < 0}{text}{:else}{text.slice(0, i)}<span class="mn">{text.slice(i, i + 1)}</span>{text.slice(i + 1)}{/if}</span>

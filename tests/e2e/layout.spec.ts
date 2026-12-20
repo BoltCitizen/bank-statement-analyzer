@@ -49,6 +49,9 @@ for (const width of [1920, 900]) {
     await closeTop(page, 'Kategorie wählen');
     await check(page, 'Bearbeiten');
     await closeTop(page, /^Bearbeiten/);
+    await page.keyboard.press('x'); // "Aufteilen (X)"
+    await check(page, 'Aufteilen');
+    await closeTop(page, 'Aufteilen');
     await page.keyboard.press('Escape');
 
     await nav('Kategorisieren');

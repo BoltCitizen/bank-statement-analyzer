@@ -339,6 +339,21 @@ test('M opens "Bearbeiten": Ctrl+Enter saves the category, Alt+L deletes it agai
   await expect(page.getByTestId('tx').filter({ hasText: 'Wohnen' })).toHaveCount(0);
 });
 
+test('X opens "Aufteilen" for the marked one, with the cursor in the first Betrag; Alt+J adds a part (Vincent, 2026-12-20)', async ({ page }) => {
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Space');
+  await page.keyboard.press('x');
+  const dialog = page.getByRole('dialog', { name: 'Aufteilen' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByTestId('split-amount-0')).toBeFocused();
+  unique(await letters(page));
+  await expect(dialog.getByTestId('split-part')).toHaveCount(2);
+  await page.keyboard.press('Alt+j');
+  await expect(dialog.getByTestId('split-part')).toHaveCount(3);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+});
+
 test('Manuell: after choosing, plain Enter saves; a focused button keeps its own Enter (Vincent, 2026-12-16)', async ({ page }) => {
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Space');

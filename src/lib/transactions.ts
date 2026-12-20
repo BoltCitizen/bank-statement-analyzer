@@ -49,8 +49,12 @@ export function splitParts(list: Transaction[], splits: Map<string, SplitPart[]>
     }
     parts.forEach((p, i) => {
       const row = { ...t.row, 'Betrag (€)': (p.cents / 100).toFixed(2).replace('.', ',') };
+      // A part against the split one's sign keeps its other party as its Name: payer and payee change places.
+      const turned = p.cents < 0 !== t.amountCents < 0;
+      if (turned) [row['Zahlungspflichtige*r'], row['Zahlungsempfänger*in']] = [t.row['Zahlungsempfänger*in'], t.row['Zahlungspflichtige*r']];
       partRows.add(row);
-      out.push({ ...t, id: p.id, keys: [], uids: [], amountCents: p.cents, row, part: { of: t.id, n: i + 1, count: parts.length, total: t.amountCents } });
+      const parties = turned ? { payer: t.payee, payee: t.payer } : {};
+      out.push({ ...t, ...parties, id: p.id, keys: [], uids: [], amountCents: p.cents, row, part: { of: t.id, n: i + 1, count: parts.length, total: t.amountCents } });
     });
   }
   return out;
