@@ -169,13 +169,22 @@ test('R on a part of a rule split lists its rule; no new rule from parts only', 
   await expect(page.getByRole('dialog', { name: 'Regel 1' })).toBeVisible();
 });
 
-test('a rule that splits without categories counts its parts in Regeln and lists them as its own', async ({ page }) => {
+test('a rule that splits counts and lists the original transaction in its previews, not its parts', async ({ page }) => {
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + line(2, { type: 'rule', rule: 'r1', when: 'zahlungspflichtiger contains "Musterfirma"', category: '', comment: 'Gehalt', split: [{ cents: -5000 }], pos: 0 }) }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: csv() });
   await expect(page.getByTestId('tx')).toHaveCount(3);
   await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Regeln' }).click();
   const count = page.getByTestId('rule').filter({ hasText: 'Gehalt' }).getByTestId('rule-count');
-  await expect(count).toHaveText('2');
+  await expect(count).toHaveText('1');
   await count.click();
-  await expect(page.getByRole('dialog', { name: /^Regel 1 · 2 Umsätze/ })).toBeVisible();
+  const preview = page.getByRole('dialog', { name: /^Regel 1 · 1 Umsatz/ });
+  await expect(preview).toBeVisible();
+  // The original salary (Vincent, 2026-12-20: "die Originalumsätze, nicht die aufgeteilten"), as the rule's own.
+  const rows = preview.getByTestId('ruletx');
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText('2.950,00');
+  await expect(rows).not.toContainText('Anteil');
+  await rows.click();
+  await preview.getByRole('button', { name: /^Details/ }).click();
+  await expect(page.getByTestId('tx-category')).toContainText('aufgeteilt · 2 Anteile');
 });

@@ -9,7 +9,10 @@
   import CategoryName from './CategoryName.svelte';
   let { app }: { app: App } = $props();
 
-  const tx = $derived(app.transactions.find((t) => t.id === app.picking));
+  // Also a whole one a rule splits, from a rule's preview (Vincent, 2026-12-20: it lists the originals).
+  const tx = $derived(app.picking ? app.txById(app.picking) : undefined);
+  const splitBy = $derived(app.picking && app.ruleParts.has(app.picking) ? app.partRules.get(app.picking) : undefined);
+  const splitRule = $derived(splitBy ? app.rules.find((r) => r.entry.rule === splitBy)?.entry : undefined);
   const cur = $derived(app.picking ? app.categories.get(app.picking) : undefined);
   // Read-only: every action (Kategorie, Kommentar, Nachverfolgen, Ändern, Löschen) starts from the selection (Vincent, 2026-12-07).
   const eff = $derived(app.picking ? app.effective.get(app.picking) : undefined);
@@ -50,6 +53,13 @@
         if (tx.part) out.push({ label: 'Gesamtbetrag', value: formatCents(tx.part.total), num: true, income: tx.part.total > 0, testid: 'part-total' });
       }
       else out.push({ label: c.label, value: String(v ?? ''), num: key === 'iban', key });
+    }
+    // A whole one a rule splits: its parts carry the categories; the rule stands under "Regel".
+    if (splitBy) {
+      const n = app.ruleParts.get(tx.id)?.length ?? 0;
+      out.push({ label: 'Kategorie', value: `aufgeteilt · ${n} Anteile`, testid: 'tx-category' });
+      out.push({ label: 'Regel', value: splitRule?.comment || (splitRule ? '' : splitBy), when: splitRule && !splitRule.comment ? splitRule.when : undefined, key: 'rule' });
+      return out.filter((f) => f.value || f.when);
     }
     out.push({ label: 'Kategorie', value: eff ? `${eff.category}${eff.rule ? '' : ' (manuell)'}` : 'ohne', category: eff?.category, testid: 'tx-category', key: 'category' });
     if (eff?.rule) out.push({ label: 'Regel', value: ruleOf?.comment || (ruleOf ? '' : eff.rule), when: ruleOf && !ruleOf.comment ? ruleOf.when : undefined, key: 'rule' });

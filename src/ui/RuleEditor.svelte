@@ -138,14 +138,15 @@
   const suggestions = $derived<Suggestion[]>(suggest(typed, expectsOperandAt(tokens, cursor)));
 
   // Matches of the condition as it stands (ignoring other rules and manual choices).
-  // Rules match whole transactions; one a rule splits lists as its parts, as in every list (Vincent, 2026-12-20).
-  const matches = $derived.by(() => (checked.when ? app.conditionMatches(parseCondition(checked.when), true) : null));
+  // Rules match whole transactions, and the preview lists those: one a rule splits as the original, not its parts
+  // (Vincent, 2026-12-20).
+  const matches = $derived.by(() => (checked.when ? app.conditionMatches(parseCondition(checked.when)) : null));
 
   // The example of the split's window: the newest whole transaction the condition matches.
-  const example = $derived(checked.when ? (app.conditionMatches(parseCondition(checked.when))[0] ?? null) : null);
+  const example = $derived(matches?.[0] ?? null);
   const fmtPart = (p: RuleSplitPart) => (p.cents !== undefined ? `${p.cents < 0 ? '−' : '+'}${(Math.abs(p.cents) / 100).toFixed(2).replace('.', ',')} €` : `${String(p.pct).replace('.', ',').replace('-', '−')} %`);
   // Of the matches, those without any category yet.
-  const fresh = $derived(existing ? null : (matches ?? []).filter((t) => !app.effective.get(t.id)));
+  const fresh = $derived(existing ? null : (matches ?? []).filter((t) => !app.effective.get(t.id) && !app.partRules.has(t.id)));
   // "Vorschlagen" for a saved rule (Vincent, 2026-12-08: "für Regeln ohne Namen, Namen vorschlagen"): the same Name a
   // new rule would get, from what its condition matches. A new rule has none: its Name follows the suggestion, and
   // "Zurücksetzen" brings it back.
@@ -156,7 +157,7 @@
   // (the chosen ones, else all it matches), it can go before any of them or at the end, each with what it decides
   // there. Preselected: before the first one, so it decides what it was made for; at the end it can't change them.
   const chosenIds = draft?.ids ? new Set(draft.ids) : null;
-  const places = $derived(existing || !matches ? [] : placesFor(matches, chosenIds, app.effective, app.rules));
+  const places = $derived(existing || !matches ? [] : placesFor(matches, chosenIds, app.effective, app.rules, app.partRules));
   let placeChoice = $state<string | null | undefined>(undefined);
   const place = $derived(places.some((p) => p.before === placeChoice) ? placeChoice! : (places[0]?.before ?? null));
   const ruleName = (id: string) => app.ruleNames.get(id) ?? id;
