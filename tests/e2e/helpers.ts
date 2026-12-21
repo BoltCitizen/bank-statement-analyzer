@@ -58,6 +58,12 @@ export async function openRule(target: Locator): Promise<void> {
 /** A long press of a finger, as on the phone: touch events through the browser's own input, held 700 ms. */
 export async function touchHold(page: Page, target: Locator): Promise<void> {
   await target.scrollIntoViewIfNeeded();
+  // "In view" may still lie under the selection bar over the list: then to the middle of the screen.
+  await target.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const at = document.elementFromPoint(Math.min(r.left + r.width / 2, innerWidth / 2), r.top + r.height / 2);
+    if (at?.closest('[role="toolbar"]')) el.scrollIntoView({ block: 'center' });
+  });
   const box = (await target.boundingBox())!;
   // The phone's table is wider than the screen and may be scrolled sideways: hold in the middle of the row's visible part.
   const point = { x: (Math.max(box.x, 0) + Math.min(box.x + box.width, page.viewportSize()!.width)) / 2, y: box.y + box.height / 2 };
@@ -68,19 +74,11 @@ export async function touchHold(page: Page, target: Locator): Promise<void> {
   await cdp.detach();
 }
 
-/**
- * An action of the selection bar: in the bar where it fits, else under "Mehr" (opened here). The bar shows as many as fit
- * its width (Vincent, 2026-12-07).
- */
+/** An action of the selection bar: all stand in it with their name, none in a menu (Vincent, 2026-12-21). */
 export async function barAction(page: Page, name: string): Promise<Locator> {
   const bar = page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' });
   await expect(bar).toBeVisible();
-  const direct = bar.getByRole('button', { name, exact: true });
-  if (await direct.count()) return direct;
-  if (!(await page.getByRole('menu', { name: 'Weitere Aktionen' }).count())) await bar.getByRole('button', { name: 'Mehr' }).click();
-  const menu = page.getByRole('menu', { name: 'Weitere Aktionen' });
-  // "Geprüft" is a toggle: a menu item with its state.
-  return menu.getByRole('menuitem', { name, exact: true }).or(menu.getByRole('menuitemcheckbox', { name, exact: true }));
+  return bar.getByRole('button', { name, exact: true });
 }
 
 /**

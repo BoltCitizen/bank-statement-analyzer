@@ -73,7 +73,8 @@ export type ListKey =
  * selects the focused row, Ctrl + Space takes it in or out; Enter opens it. `i` is the focused row, `n` the rows.
  */
 export function listKey(e: { key: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }, i: number, n: number): ListKey | null {
-  if (e.key === 'Enter') return { kind: 'open' };
+  // Ctrl+Enter is the dialog's primary button ("Übernehmen" in Bereinigen), never the row's.
+  if (e.key === 'Enter') return e.ctrlKey || e.metaKey ? null : { kind: 'open' };
   if (e.altKey || n === 0) return null;
   const mods = modsOf(e);
   const to = (j: number): ListKey => ({ kind: 'move', to: Math.max(0, Math.min(n - 1, j)), mods: mods.add && !mods.range ? null : mods });

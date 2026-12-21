@@ -194,8 +194,8 @@
     <button class="btn" aria-keyshortcuts={KEY.details} disabled={txChosen?.size !== 1 || !!chosen} onclick={() => txChosen && (app.picking = [...txChosen][0]!)}><Mn text="Details" k={KEY.details} /></button>
     <!-- Only for marked transactions: a rule of the table opens its editor with a tap. -->
     <button class="btn" aria-keyshortcuts={KEY.rule} disabled={app.busy || !txChosen} onclick={openRule}><Mn text="Regel" k={KEY.rule} /></button>
-    <!-- Only for marked proposals of "Regel möglich". "Nie vorschlagen" has no key: every letter of it is taken. -->
-    <button class="btn" aria-keyshortcuts={KEY.adopt} disabled={app.busy || !pickedProposals.length} onclick={adopt}><Mn text="Übernehmen" k={KEY.adopt} /></button>
+    <!-- Only for marked proposals of "Regel möglich"; Ctrl+Enter, as a focused row keeps its own Enter (it opens). "Nie vorschlagen" has no key: every letter of it is taken. -->
+    <button class="btn" aria-keyshortcuts={KEY.primary} title="Strg+Enter" disabled={app.busy || !pickedProposals.length} onclick={adopt}>Übernehmen</button>
     <button class="btn" disabled={app.busy || !pickedProposals.length} onclick={never}>Nie vorschlagen</button>
     <button class="btn" aria-keyshortcuts={KEY.merge} disabled={app.busy || !mergeable} onclick={() => ruleIds && app.mergeRules(ruleIds)}><Mn text="Zusammenführen" k={KEY.merge} /></button>
     <button class="btn" aria-keyshortcuts={KEY.delete} disabled={app.busy || (!ruleIds && !txChosen)} onclick={remove}><Mn text="Löschen" k={KEY.delete} /></button>

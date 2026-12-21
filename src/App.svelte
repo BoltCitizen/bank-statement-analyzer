@@ -113,7 +113,11 @@
       return;
     }
     // Ctrl+Enter saves the dialog, also from inside a field.
-    if (e.key === 'Enter' && ctrl) return press(shortcutTarget(scope, 'Control+Enter'));
+    // Never the focused row's or button's own press, also while that button is greyed out.
+    if (e.key === 'Enter' && ctrl) {
+      e.preventDefault();
+      return press(shortcutTarget(scope, 'Control+Enter'));
+    }
     // Plain Enter saves too while no field or button has the focus, e.g. right after choosing in "Manuell" (Vincent,
     // 2026-12-16); a field or button keeps its own Enter.
     if (e.key === 'Enter' && !e.altKey && !e.shiftKey && scope !== document.body && idle(scope, e.target)) return press(shortcutTarget(scope, 'Control+Enter'));

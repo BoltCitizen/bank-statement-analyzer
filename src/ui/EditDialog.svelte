@@ -16,7 +16,8 @@
   import { isIncome } from '../lib/transactions';
   /**
    * "Bearbeiten" (Vincent, 2026-12-17: "ein Fenster, wo man Kategorie, Kommentar, Nachverfolgen, ggf. noch weiteres
-   * setzt"): one window for the marked transactions, opened by the bar's "Manuell" (M, "Kategorie wählen" opens at once),
+   * setzt"): one window for the marked transactions, opened by the bar's "Bearbeiten" (B, no field focused:
+   * L deletes, M, K and N go to the fields), "Manuell" (M, "Kategorie wählen" opens at once),
    * "Kommentar" (K) and "Nachverfolgen" (N), each with the focus in its field; "+ Virtuell" opens it for a new virtual one.
    * Kategorie, Kommentar and Nachverfolgen in the order of the rule editor (CategoryFields), then the switch "Geprüft";
    * when only virtual ones are marked, their own fields come first (VirtualFields). "Speichern" saves what changed as

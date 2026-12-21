@@ -240,8 +240,10 @@ test('"Regel möglich" proposes rules from manual categories: Umsätze, editor, 
   await longPress(page, proposal.getByRole('button').first());
   await expect(status).toHaveText('Übernehmen: 1 neue Regel am Ende. 2 manuell kategorisierte stehen danach unter „Manuell wie Regel“, 2 ohne Kategorie bekommen eine.');
   await expect(screen.getByRole('button', { name: 'Löschen', exact: true })).toBeDisabled();
-  await expect(screen.getByRole('button', { name: 'Übernehmen' })).toHaveAttribute('aria-keyshortcuts', 'B');
-  await screen.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(screen.getByRole('button', { name: 'Übernehmen' })).toHaveAttribute('aria-keyshortcuts', 'Control+Enter');
+  // On the PC Ctrl+Enter presses it, also with the focus on the marked row (Vincent, 2026-12-21: no letter of its own).
+  if (test.info().project.name === 'laptop') await page.keyboard.press('Control+Enter');
+  else await screen.getByRole('button', { name: 'Übernehmen' }).click();
   await expect(screen.getByTestId('cleanup-section')).toHaveText(['Manuell wie Regel · 2']);
   await screen.getByRole('button', { name: 'Zurück' }).click();
   await expect(page.getByTestId('rule')).toHaveCount(1);
