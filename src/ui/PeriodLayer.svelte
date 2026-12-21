@@ -1,9 +1,8 @@
 <script lang="ts">
   import DialogFooter from './DialogFooter.svelte';
   import Icon from './Icon.svelte';
-  import Mn from './Mn.svelte';
   import PeriodChoices from './PeriodChoices.svelte';
-  import { KEY, primary } from '../lib/shortcuts';
+  import { KEY } from '../lib/shortcuts';
   import type { App } from '../lib/app.svelte';
   import { untrack } from 'svelte';
   import type { Bookings, PeriodChoice } from '../lib/stats';
@@ -57,7 +56,7 @@
     <PeriodChoices bind:c={draft} bind:nText {bookings} />
   </div>
   <DialogFooter {status}>
-    <button class="btn filled" aria-keyshortcuts={primary(KEY.adopt)} title="Strg+Enter" disabled={!!status} onclick={apply}><Mn text="Übernehmen" k={KEY.adopt} /></button>
+    <button class="btn filled" aria-keyshortcuts={KEY.primary} title="Strg+Enter" disabled={!!status} onclick={apply}>Übernehmen</button>
   </DialogFooter>
 </div>
 

@@ -90,6 +90,7 @@ describe('listKey (the PC keys of every list, like a file explorer)', () => {
   const sel = { add: false, range: false };
 
   it('↑/↓, Home and End go to a row and select it like a click', () => {
+    expect(listKey(key('Enter', { ctrlKey: true }), 2, 6)).toBeNull(); // the dialog's primary button
     expect(listKey(key('ArrowDown'), 2, 6)).toEqual({ kind: 'move', to: 3, mods: sel });
     expect(listKey(key('ArrowUp'), 2, 6)).toEqual({ kind: 'move', to: 1, mods: sel });
     expect(listKey(key('Home'), 2, 6)).toEqual({ kind: 'move', to: 0, mods: sel });

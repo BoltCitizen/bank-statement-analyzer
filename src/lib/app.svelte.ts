@@ -32,7 +32,7 @@ import { CpiFormatError, mergeCpi, parseCpiCsv, type Cpi } from './cpi';
 import { COLUMN, DEFAULT_VIEW, MAIN_LIST, MANUAL, fieldFilter, noteParts, noteText, normalizeView, setFilter, type NotePart, type NoteSource, type ColumnKey, type Filter, type RowContext, type TableList, type TableView } from './table';
 
 /** The field "Bearbeiten" opens with the focus in: the bar's action that opened it, or the virtual one's own fields. */
-export type EditFocus = 'category' | 'comment' | 'followUp' | 'virtual';
+export type EditFocus = 'window' | 'category' | 'comment' | 'followUp' | 'virtual';
 
 /** The touched own fields of virtual transactions in "Bearbeiten" (all of them for a new one); cents without sign. */
 export interface VirtualEdit {
@@ -176,8 +176,8 @@ export class App {
   picking = $state<string | null>(null);
   /**
    * "Bearbeiten" (Vincent, 2026-12-17): the one window for the marked ones (Kategorie, Kommentar, Nachverfolgen, Geprüft,
-   * and the own fields of virtual ones). The bar's "Manuell", "Kommentar" and "Nachverfolgen" open it with the focus in
-   * their field; ids [] is a new virtual one ("+ Virtuell", virtualFrom).
+   * and the own fields of virtual ones). The bar's "Bearbeiten" opens it with no field focused ('window'), "Manuell",
+   * "Kommentar" and "Nachverfolgen" with the focus in their field; ids [] is a new virtual one ("+ Virtuell", virtualFrom).
    */
   editing = $state.raw<{ ids: string[]; focus: EditFocus } | null>(null);
   /**

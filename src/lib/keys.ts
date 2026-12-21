@@ -84,6 +84,8 @@ export function selectAllBox(scope: HTMLElement, from: EventTarget | null): HTML
 
 /** Nothing in the scope that takes Enter has the focus: the dialog itself, the page or plain text. */
 export function idle(scope: HTMLElement, target: EventTarget | null): boolean {
+  // A native radio does nothing with Enter: after choosing one ("Zeitraum"), Enter applies (Vincent, 2026-12-21).
+  if (target instanceof HTMLInputElement && target.type === 'radio') return true;
   if (!(target instanceof HTMLElement) || target === scope || target === target.ownerDocument.body) return true;
   return !target.closest('button, a[href], input, textarea, select, summary, [contenteditable], [role="button"], [role="checkbox"], [role="option"], [role="menuitem"], [role="radio"], [role="switch"], [role="tab"], [tabindex]:not([tabindex="-1"])');
 }

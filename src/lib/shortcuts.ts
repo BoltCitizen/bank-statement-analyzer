@@ -15,12 +15,15 @@ export const KEY = {
   category: 'M',
   /** Kommentar: the selection bar's action and the Kommentar field in "Bearbeiten" (Vincent, 2026-12-17). */
   comment: 'K',
+  /**
+   * Bearbeiten: the selection bar's window for the marked transactions, with no field focused (Vincent, 2026-12-21: "Mir
+   * fehlt B für Bearbeiten"; until then B was "Übernehmen", which now has Enter and Ctrl+Enter only).
+   */
+  editTx: 'B',
   /** Regel: the selection bar's action (the rules deciding the selected ones, or a new one), and "Neue Regel". */
   rule: 'R',
   /** Nachverfolgen: the selection bar's action and the Nachverfolgen field in "Bearbeiten". */
   followUp: 'N',
-  /** Mehr: the selection bar's overflow menu (only on narrow windows; M went to "Manuell", 2026-12-08). */
-  more: 'H',
   /** Alle: the "Alle" box of the list with the focus (Vincent, 2026-12-08: "einfach nur A, nicht Strg A"). */
   selectAll: 'A',
   details: 'D',
@@ -69,10 +72,11 @@ export const KEY = {
   save: 'S',
   /** Fertig: closes "Bedingung ändern". */
   finish: 'T',
-  /** Übernehmen: the migration from the Python app, the choice on the screen "Zeitraum". */
-  adopt: 'B',
   undo: 'Control+Z',
-  /** The dialog's primary button (with its own letter). */
+  /**
+   * The dialog's primary button (with its own letter). "Übernehmen" (Vincent, 2026-12-21) has only this: plain Enter
+   * while nothing that takes Enter has the focus, Ctrl+Enter from everywhere.
+   */
   primary: 'Control+Enter',
 } as const;
 

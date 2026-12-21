@@ -22,21 +22,6 @@
 
   const sel = $derived(app.selection);
   const ids = $derived(sel ? [...sel] : []);
-  let menu = $state(false);
-  $effect(() => {
-    if (!sel) menu = false;
-  });
-  // Escape closes the open menu first, before it ends the selection.
-  $effect(() => {
-    if (!menu) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      menu = false;
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  });
   // "Regel" lists the rules deciding some of them, else it starts a new rule at once. The virtual ones are changed and
   // deleted in "Bearbeiten" (Vincent, 2026-12-17: no list of them in between).
   // A part of a rule split counts as that rule's (Vincent, 2026-12-20: R on such a part reaches its rule).
@@ -57,23 +42,22 @@
   // "Geprüft" (Vincent, 2026-12-08): checks the marked ones, or takes the checks back when all are checked; its symbol
   // shows which, like a row's. Greyed out when none of them can be checked (an open follow-up, or no category).
   const turnsOn = $derived(app.checkTurnsOn(ids));
-  // Every action of this list, most used first; "Details" among the phone's first three, as a tap only marks (Vincent,
-  // 2026-12-08). The set depends on the list only, never on what is selected (an
-  // action that doesn't apply is disabled), so nothing moves while selecting (Vincent, 2026-12-07).
+  // Every action of this list, most used first. The set depends on the list only, never on what is selected (an action that
+  // doesn't apply is disabled), so nothing moves while selecting (Vincent, 2026-12-07).
+  const none = $derived(app.busy || !ids.length);
+  // The group "Bearbeiten" (Vincent, 2026-12-21, his choice B): the big button opens the window, the small ones beside it
+  // are shortcuts into one of its fields.
+  const shortcuts = $derived<Action[]>([
+    { icon: 'label', text: 'Manuell', k: KEY.category, disabled: none, run: () => (app.editing = { ids, focus: 'category' }) },
+    { icon: 'comment', text: 'Kommentar', k: KEY.comment, disabled: none, run: () => (app.editing = { ids, focus: 'comment' }) },
+    { icon: 'flag', text: 'Nachverfolgen', k: KEY.followUp, disabled: none, run: () => (app.editing = { ids, focus: 'followUp' }) },
+  ]);
   const actions = $derived.by(() => {
-    const none = app.busy || !ids.length;
     const one = ids.length === 1;
-    // One action per way a category comes about (Vincent, 2026-12-08: "Kategorie" and "Manuell" side by side
-    // confused, rules set categories too): "Manuell" sets or deletes the category set by hand, "Regel" changes,
-    // deletes or adds the rules. "Löschen" is only inside them, never in this bar.
+    // "Löschen" is only inside "Bearbeiten" and "Regel", never in this bar (Vincent, 2026-12-08).
     const out: Action[] = [
-      // "Manuell", "Kommentar" and "Nachverfolgen" open the one window "Bearbeiten" with the focus in their field
-      // (Vincent, 2026-12-17: the keys stay, "aktivieren aber nur ein anderes Feld in der gleichen Sicht").
-      { icon: 'label', text: 'Manuell', k: KEY.category, disabled: none, run: () => (app.editing = { ids, focus: 'category' }) },
       { icon: 'rule', text: 'Regel', k: KEY.rule, disabled: none || onlyParts, run: () => (someRule ? (app.listing = { kind: 'rules', ids }) : onrule(ids)) },
       { icon: 'receipt', text: 'Details', k: KEY.details, disabled: app.busy || !one, run: () => (app.picking = ids[0] ?? null) },
-      { icon: 'comment', text: 'Kommentar', k: KEY.comment, disabled: none, run: () => (app.editing = { ids, focus: 'comment' }) },
-      { icon: 'flag', text: 'Nachverfolgen', k: KEY.followUp, disabled: none, run: () => (app.editing = { ids, focus: 'followUp' }) },
       { icon: turnsOn === false ? 'checkOn' : 'checkOff', text: 'Geprüft', k: KEY.checked, disabled: none || turnsOn === null, pressed: turnsOn === false, run: () => app.checkSelected(ids) },
     ];
     // "Aufteilen" (Vincent, 2026-12-20, seldom used, so last): one marked transaction; a part opens its split one's.
@@ -81,13 +65,13 @@
     if (skip) out.push({ icon: 'skip', text: 'Überspringen', k: KEY.skip, disabled: !ids.length, run: () => app.skip(ids) });
     return out;
   });
-  // Material: as many actions in the bar as fit its width, the rest under "Mehr" (Vincent, 2026-12-07: "am PC
-  // nicht unter Mehr, da ist in der Leiste noch viel Platz"). The phone keeps three and "Mehr".
-  const SLOT = 112;
+  // Every action stands in the bar with its name, none in a menu: in one row where the window is wide enough, else the
+  // group "Bearbeiten" in a row of its own above the others. It depends on the window and the list only, never on what
+  // is marked, so nothing moves.
+  const GROUP = 448;
+  const SLOT = 84;
   let width = $state(window.innerWidth);
-  const fit = $derived(Math.max(4, Math.floor((width - 16) / SLOT)));
-  const direct = $derived(actions.length <= fit ? actions : actions.slice(0, fit - 1));
-  const rest = $derived(actions.slice(direct.length));
+  const twoRows = $derived(width < GROUP + actions.length * SLOT + 16);
 </script>
 
 <svelte:window bind:innerWidth={width} />
@@ -96,27 +80,21 @@
   <div class="actions" role="toolbar" aria-label="Aktionen für die Auswahl" use:reserve>
     <!-- The sum of the marked ones on a line of its own above the actions (Vincent, 2026-12-20). -->
     <div class="sumline"><SelectionSum rows={app.transactions} {sel} /></div>
-    {#each direct as a (a.text)}
+    <div class="edit" class:alone={twoRows} role="group" aria-label="Bearbeiten">
+      <button class="main" aria-keyshortcuts={KEY.editTx} disabled={none} onclick={() => (app.editing = { ids, focus: 'window' })}><Icon name="edit" /><span><Mn text="Bearbeiten" k={KEY.editTx} /></span></button>
+      {#each shortcuts as a (a.text)}
+        <button aria-keyshortcuts={a.k} disabled={a.disabled} onclick={a.run}><Icon name={a.icon} /><span><Mn text={a.text} k={a.k} /></span></button>
+      {/each}
+    </div>
+    {#if twoRows}<div class="break"></div>{/if}
+    {#each actions as a (a.text)}
       <button aria-keyshortcuts={a.k} aria-pressed={a.pressed} disabled={a.disabled} onclick={a.run}><Icon name={a.icon} /><span><Mn text={a.text} k={a.k} /></span></button>
     {/each}
-    {#if rest.length}
-      <div class="more">
-        <button aria-haspopup="menu" aria-expanded={menu} aria-keyshortcuts={KEY.more} onclick={() => (menu = !menu)}><Icon name="more" /><span><Mn text="Mehr" k={KEY.more} /></span></button>
-        {#if menu}
-          <button class="scrim" aria-label="Menü schließen" onclick={() => (menu = false)}></button>
-          <ul class="menu" role="menu" aria-label="Weitere Aktionen">
-            {#each rest as a (a.text)}
-              <li><button role={a.pressed === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={a.pressed} aria-keyshortcuts={a.k} disabled={a.disabled} onclick={() => ((menu = false), a.run())}><Icon name={a.icon} /><span><Mn text={a.text} k={a.k} /></span></button></li>
-            {/each}
-          </ul>
-        {/if}
-      </div>
-    {/if}
   </div>
 {/if}
 
 <style>
-  /* Material 3 bottom app bar: icon with a short label; what doesn't fit goes behind "Mehr" (Vincent, 2026-12-07). */
+  /* Material 3 bottom app bar: icon with a short label. The group's size contrast is Vincent's choice, not Material's. */
   .actions {
     position: fixed;
     left: 0;
@@ -143,11 +121,8 @@
       align-content: center;
     }
   }
-  .actions > button,
-  .more > button {
-    flex: 1 1 0;
-    min-width: 72px;
-    max-width: 152px;
+  .actions button {
+    min-width: min-content;
     white-space: nowrap;
     display: flex;
     flex-direction: column;
@@ -163,8 +138,11 @@
     min-height: 56px;
     cursor: pointer;
   }
-  .actions > button:disabled,
-  .more > button:disabled {
+  .actions > button {
+    flex: 1 1 0;
+    max-width: 152px;
+  }
+  .actions button:disabled {
     opacity: 0.38;
   }
   .actions :global(svg) {
@@ -172,50 +150,61 @@
     height: 24px;
     fill: currentColor;
   }
-  .more {
-    position: relative;
+  .break {
+    flex: 1 0 100%;
+    height: 4px;
+  }
+  /* One pill of connected buttons: "Bearbeiten" in the bar's text size, its shortcuts one step smaller and quieter. A
+     neutral surface, never the primary colour (that one means selected). A disabled one fades its content only. */
+  .edit {
     display: flex;
-    flex: 1 1 0;
-    min-width: 72px;
-    max-width: 152px;
+    gap: 2px;
+    margin-right: 8px;
   }
-  .more > button {
-    width: 100%;
+  .edit > button {
+    padding: 6px 14px;
+    border-radius: var(--md-shape-chip);
+    background: var(--md-surface-container-highest);
+    font: var(--md-label-medium);
+    color: var(--md-on-surface-variant);
   }
-  .scrim {
-    position: fixed;
-    inset: 0;
-    border: none;
-    background: transparent;
-    cursor: default;
+  .edit > button :global(svg) {
+    width: 20px;
+    height: 20px;
   }
-  .menu {
-    position: absolute;
-    right: 0;
-    bottom: calc(100% + 8px);
-    min-width: 200px;
-    margin: 0;
-    padding: 8px 0;
-    list-style: none;
-    border-radius: var(--md-shape-card);
-    background: var(--md-surface-container-high);
-    box-shadow: 0 2px 8px rgb(0 0 0 / 0.3);
+  .edit > button.main {
+    padding: 6px 20px 6px 24px;
+    font: var(--md-label-large);
+    color: var(--md-on-surface);
   }
-  .menu button {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-height: 48px;
-    padding: 0 16px;
-    border: none;
-    background: transparent;
-    font: inherit;
-    color: inherit;
-    text-align: left;
-    cursor: pointer;
+  .edit > button.main :global(svg) {
+    width: 24px;
+    height: 24px;
   }
-  .menu button:disabled {
-    opacity: 0.38;
+  .edit > button:first-child {
+    border-start-start-radius: 28px;
+    border-end-start-radius: 28px;
+  }
+  .edit > button:last-child {
+    border-start-end-radius: 28px;
+    border-end-end-radius: 28px;
+  }
+  .edit.alone {
+    margin-right: 0;
+  }
+  @media (max-width: 599px) {
+    .edit {
+      flex: 1 0 100%;
+    }
+    .edit > button {
+      flex: 1 1 auto;
+      padding: 6px;
+    }
+    .edit > button.main {
+      padding: 6px 4px 6px 12px;
+    }
+    .edit > button:last-child {
+      padding-right: 12px;
+    }
   }
 </style>

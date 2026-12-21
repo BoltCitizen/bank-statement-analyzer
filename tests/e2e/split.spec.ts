@@ -19,14 +19,10 @@ async function open(page: Page) {
   await expect(page.getByTestId('tx')).toHaveCount(2);
 }
 const row = (page: Page, text: string): Locator => page.getByTestId('tx').filter({ hasText: text });
-/** The bar's "Aufteilen" ("Aufteilen (X)" on the PC), directly or under "Mehr". */
+/** The bar's "Aufteilen" ("Aufteilen (X)" on the PC). */
 async function split(page: Page): Promise<Locator> {
   const bar = page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' });
-  const direct = bar.getByRole('button', { name: /^Aufteilen/ });
-  if (!(await direct.count())) {
-    await bar.getByRole('button', { name: 'Mehr' }).click();
-    await page.getByRole('menu', { name: 'Weitere Aktionen' }).getByRole('menuitem', { name: /^Aufteilen/ }).click();
-  } else await direct.click();
+  await bar.getByRole('button', { name: /^Aufteilen/ }).click();
   return page.getByRole('dialog', { name: /^Aufteil/ });
 }
 

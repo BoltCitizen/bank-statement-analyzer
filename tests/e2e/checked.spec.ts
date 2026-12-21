@@ -97,7 +97,7 @@ test('the bar checks the marked ones, and takes the checks back when all are che
   await mark(rows(page).nth(0).getByRole('button'));
   await mark(rows(page).nth(1).getByRole('button'));
   bar = await barAction(page, 'Geprüft');
-  await expect(bar).toHaveAttribute(test.info().project.name === 'phone' ? 'aria-checked' : 'aria-pressed', 'true');
+  await expect(bar).toHaveAttribute('aria-pressed', 'true');
   await bar.click();
   await expect(check(page, 0)).toHaveAttribute('aria-checked', 'false');
   await expect(check(page, 1)).toHaveAttribute('aria-checked', 'false');

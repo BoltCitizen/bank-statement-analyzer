@@ -1,7 +1,6 @@
 <script lang="ts">
   import DialogFooter from './DialogFooter.svelte';
-  import { KEY, primary } from '../lib/shortcuts';
-  import Mn from './Mn.svelte';
+  import { KEY } from '../lib/shortcuts';
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
   let { app }: { app: App } = $props();
@@ -43,7 +42,7 @@
     {/if}
   </div>
   <DialogFooter>
-    <button class="btn filled" aria-keyshortcuts={primary(KEY.adopt)} title="Strg+Enter" disabled={m.differences.length > 0 || app.busy} onclick={() => app.finishMigration()}><Mn text="Übernehmen" k={KEY.adopt} /></button>
+    <button class="btn filled" aria-keyshortcuts={KEY.primary} title="Strg+Enter" disabled={m.differences.length > 0 || app.busy} onclick={() => app.finishMigration()}>Übernehmen</button>
   </DialogFooter>
 </div>
 
