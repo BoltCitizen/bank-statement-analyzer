@@ -449,12 +449,31 @@ test('"Manuell" and the rule editor never choose a level with sub-categories, un
   await expect(level.getByRole('button', { name: 'Wohnen ›' })).toBeVisible();
   await expect(level.getByRole('button', { name: 'Ebene öffnen: Wohnen' })).toHaveCount(0);
   await expect(level.getByRole('button', { name: 'Ebene öffnen: Urlaub' })).toBeVisible();
-  // Typed, it is no "Neue Kategorie" and not in the list; the line under the buttons says why.
+  // Typed on its own level, it is no "Neue Kategorie" and not repeated in the list; the line under the buttons says why.
   await search.fill('Wohnen');
   await expect(pick.getByRole('button', { name: 'Neue Kategorie' })).toBeDisabled();
   await expect(pick.getByTestId('node-why')).toHaveText('„Wohnen“ hat Unterkategorien: › öffnet sie.');
   await expect(pick.getByTestId('category-option').filter({ hasText: /Wohnen$/ })).toHaveCount(0);
+  // From the top the search finds it as a level: a tap opens it, so a new Vorgang goes right below it (Vincent, 2026-12-22).
   await search.fill('');
+  await toLevel(pick, 'Alle');
+  await search.fill('Wohnen');
+  const found = pick.getByTestId('category-option');
+  await expect(found.first()).toHaveText('Ausgaben › Wohnen');
+  await expect(found.filter({ hasText: 'Strom' })).toHaveCount(1);
+  await found.first().click();
+  await expect(pick).toBeVisible();
+  await expectLevel(pick, ['Ausgaben', 'Wohnen']);
+  await search.fill('Umzug 2026');
+  await expect(pick.getByTestId('new-category')).toHaveText('Ausgaben › Wohnen › Umzug 2026');
+  await expect(pick.getByRole('button', { name: 'Neuer Vorgang' })).toBeEnabled();
+  // Enter opens it too.
+  await search.fill('');
+  await toLevel(pick, 'Alle');
+  await search.fill('Wohnen');
+  await search.press('Enter');
+  await expectLevel(pick, ['Ausgaben', 'Wohnen']);
+  await toLevel(pick, 'Ausgaben');
   await level.getByRole('button', { name: 'Urlaub', exact: true }).click();
   await expect(dialog.getByTestId('category-value')).toHaveText('Ausgaben › Urlaub');
 });
