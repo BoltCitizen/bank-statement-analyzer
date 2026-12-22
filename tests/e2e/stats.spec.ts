@@ -119,7 +119,23 @@ test('tree, exact dates, export and real values', async ({ page }) => {
   await von.blur();
   await expect(von).toHaveValue('01.01.2026');
   await expect(screen.getByRole('radio', { name: 'Von–Bis' })).toBeChecked();
-  await bis.fill('31.02.2026');
+  // A day that doesn't exist is corrected silently while typing, before the year (Vincent, 2026-12-22).
+  await bis.fill('');
+  await bis.pressSequentially('31.04');
+  await expect(bis).toHaveValue('30.04');
+  await bis.pressSequentially('.2026');
+  await expect(bis).toHaveValue('30.04.2026');
+  // Changing a day in the middle keeps the cursor there; deleting corrects nothing.
+  await bis.press('Home');
+  await bis.press('Delete');
+  await bis.press('Delete');
+  await bis.pressSequentially('31');
+  await expect(bis).toHaveValue('30.04.2026');
+  expect(await bis.evaluate((el: HTMLInputElement) => el.selectionStart)).toBe(2);
+  await bis.fill('31.12.2025');
+  for (const key of ['Home', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'Delete']) await bis.press(key);
+  await expect(bis).toHaveValue('31.2.2025');
+  await bis.fill('morgen');
   await bis.blur();
   await expect(bis).toHaveAttribute('aria-invalid', 'true');
   await expect(screen.getByText('Datum als TT.MM.JJJJ')).toBeVisible();

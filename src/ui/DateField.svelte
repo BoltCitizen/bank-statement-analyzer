@@ -1,13 +1,15 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import Icon from './Icon.svelte';
+  import { correctDate, parseTyped } from '../lib/dateinput';
   import { datePick } from '../lib/datepick.svelte';
   /**
    * A date, always shown as TT.MM.JJJJ whatever the browser's language (Vincent, 2026-12-08: "Daten sollen mit Punkt
    * sein"); the browser's own date field shows its language's format. Typed (also "1.2.26", "01022026" or with ",") or
    * picked in the calendar behind the icon (Material's date input with a calendar; the app's own "Datum wählen", since
    * the browser's spoke its own language, Vincent 2026-12-08). min and max keep it inside, e.g. the dates with bookings
-   * in Auswertung; first and last (the first and newest booking) give the calendar "Erster/Letzter verfügbarer Tag".
+   * in Auswertung; a day that doesn't exist becomes the month's last one while typing (correctDate).
+   * first and last (the first and newest booking) give the calendar "Erster/Letzter verfügbarer Tag".
    * value is ISO ("2026-05-29"), "" for none.
    */
   let {
@@ -42,19 +44,24 @@
     if (!untrack(() => editing)) text = show(v);
   });
 
-  /** "" for empty, null when it is no date. Two-digit years are 20xx. */
-  function parse(t: string): string | null {
-    const s = t.trim();
-    if (!s) return '';
-    const m = /^(\d{1,2})[.,/-](\d{1,2})[.,/-](\d{2}|\d{4})$/.exec(s) ?? /^(\d{2})(\d{2})(\d{2}|\d{4})$/.exec(s);
-    if (!m) return null;
-    const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3]!.length === 2 ? `20${m[3]}` : m[3])];
-    const date = new Date(Date.UTC(y, mo - 1, d));
-    if (date.getUTCFullYear() !== y || date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) return null;
-    return date.toISOString().slice(0, 10);
+  /** A date that doesn't exist is corrected in place, the cursor stays. Never while deleting: 31.12. on its way to
+   *  31.05. may pass through "31.2". */
+  let typed = '';
+  function typing(e: Event & { currentTarget: HTMLInputElement }) {
+    const el = e.currentTarget;
+    const right = el.value.length < typed.length ? el.value : correctDate(el.value);
+    if (right !== el.value) {
+      const at = el.selectionStart;
+      el.value = right;
+      el.setSelectionRange(at, at);
+      text = right;
+    }
+    typed = right;
+    commit(false);
   }
   function commit(final: boolean) {
-    let iso = parse(text);
+    if (final) text = correctDate(text, true);
+    let iso = parseTyped(text);
     if (iso === null || (!final && iso && !/\d{4}$/.test(text.trim()) && !/^\d{8}$/.test(text.trim()))) {
       if (final) bad = iso === null;
       return;
@@ -62,7 +69,7 @@
     if (iso && min && iso < min) iso = min;
     if (iso && max && iso > max) iso = max;
     bad = false;
-    if (final) text = show(iso);
+    if (final) typed = text = show(iso);
     if (iso === value) return;
     value = iso;
     onchange?.(iso);
@@ -96,8 +103,11 @@
       {placeholder}
       aria-invalid={bad}
       aria-describedby={bad ? `${uid}-error` : undefined}
-      onfocus={() => (editing = true)}
-      oninput={() => commit(false)}
+      onfocus={() => {
+        editing = true;
+        typed = text;
+      }}
+      oninput={typing}
       onblur={() => {
         editing = false;
         commit(true);
