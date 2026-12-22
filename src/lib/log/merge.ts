@@ -67,10 +67,10 @@ export interface State {
   /** Hashes of imported files. */
   files: Set<string>;
   /**
-   * Each statement import: the local day it ran and the end of the statement's "Zeitraum" (if the file has one).
-   * Up to which day the bookings are complete is derived from them (stats.ts, lastFullDay).
+   * Each statement import: the local day it ran and the statement's "Zeitraum" (if the file has one).
+   * From and up to which day the bookings are complete is derived from them (stats.ts, dataStart and lastFullDay).
    */
-  imported: { day: string; to: string | null }[];
+  imported: { day: string; from: string | null; to: string | null }[];
   /** Current rules in order (deleted ones left out). */
   rules: RuleEntry[];
   /** When each rule was first written ("Angelegt" in the rule table). */
@@ -234,7 +234,7 @@ export function mergeLogs(logs: LogEntry[][]): State {
     const mc = comments.get(vid)?.trim();
     comments.set(vid, mc && mc !== vc ? `${vc} · ${mc}` : vc);
   }
-  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), imported: imports.map((i) => ({ day: localDay(i.ts), to: i.to })), rules: ordered, ruleCreated, followUps, followUpDue, ruleNotes, comments, checks, virtual, splits, migrated, exclusions, groupIgnored, groupSettings, categoryNotes, numbers, vorgaenge, legacyCategories: [...legacy], view, cpi };
+  return { devices, tx, undone, transactions: buildTransactions(imports), files: new Set(imports.map((i) => i.file)), imported: imports.map((i) => ({ day: localDay(i.ts), from: i.from, to: i.to })), rules: ordered, ruleCreated, followUps, followUpDue, ruleNotes, comments, checks, virtual, splits, migrated, exclusions, groupIgnored, groupSettings, categoryNotes, numbers, vorgaenge, legacyCategories: [...legacy], view, cpi };
 }
 
 /** Key of one rule's note on one transaction. */

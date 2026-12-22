@@ -8,7 +8,7 @@
   import Icon from './Icon.svelte';
   import { untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
-  import { MEASURES, choicePeriod, computeStats, lastFullDay, measureValue, normalizeChoice, period, periodDates, periodName, type Bookings, type Measure, type HideVorgaenge, type PeriodChoice, type StatRow } from '../lib/stats';
+  import { MEASURES, choicePeriod, computeStats, dataStart, lastFullDay, measureValue, normalizeChoice, period, periodDates, periodName, type Bookings, type Measure, type HideVorgaenge, type PeriodChoice, type StatRow } from '../lib/stats';
   import { VORGANG_SHOWS, hiddenLevel, lastDate, type VorgangShow } from '../lib/vorgang';
   import { CPI_SERIES, deflator, latestMonth, monthLabel } from '../lib/cpi';
   import { EXPORT_FORMATS, exportFile, statsSheet, type ExportFormat } from '../lib/export';
@@ -73,7 +73,8 @@
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const bookings = $derived.by<Bookings>(() => {
     const newest = app.transactions[0]?.date ?? today;
-    return { newest, first: app.transactions.at(-1)?.date ?? today, full: lastFullDay(newest, app.imported, today) };
+    const first = app.transactions.at(-1)?.date ?? today;
+    return { newest, first, start: dataStart(first, app.imported), full: lastFullDay(newest, app.imported, today) };
   });
   const p = $derived(choicePeriod(choice, bookings, step));
   const dates = $derived(periodDates(choice, p, bookings));
