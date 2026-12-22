@@ -123,9 +123,13 @@ export function fitEnd(unit: LastUnit, end: unknown): LastEnd {
 }
 export const DEFAULT_LAST: LastSpec = { n: 5, unit: 'year', end: 'month' };
 
-/** The dates a period is computed from: the first and the newest booking, and the last complete day (lastFullDay). */
+/**
+ * The dates a period is computed from: the first and the newest booking, the day the data start (dataStart) and the last
+ * complete day (lastFullDay).
+ */
 export interface Bookings {
   first: string;
+  start: string;
   newest: string;
   full: string;
 }
@@ -145,6 +149,23 @@ export function lastFullDay(newest: string, imported: readonly { day: string; to
   }
   through ??= addDays(today, -1);
   return through < newest ? through : newest;
+}
+
+/**
+ * The day from which the bookings are complete (Vincent, 2026-12-22: 2024 was all there, yet did not count as a whole
+ * year). It lies before the first booking, as hardly any year or month begins with one (01.01. is a bank holiday): up to
+ * six days, so a first booking in the first week is enough, or back to the start of the "Zeitraum" of a statement that
+ * holds the first booking, at most a month (a statement may be asked for from long before the account was opened).
+ */
+export function dataStart(first: string, imported: readonly { from: string | null; to: string | null }[]): string {
+  let start = addDays(first, -6);
+  const limit = addMonths(first, -1);
+  for (const i of imported) {
+    if (!i.from || i.from > first || (i.to && i.to < first)) continue;
+    const from = i.from < limit ? limit : i.from;
+    if (from < start) start = from;
+  }
+  return start;
 }
 
 /** The end of the last calendar period of this kind that the data cover up to its last day. */
@@ -176,7 +197,7 @@ export function lastPeriod(spec: LastSpec, b: Bookings, step = 0): Period {
   let n = Math.max(1, Math.floor(spec.n) || 1);
   let used: number | undefined;
   if (spec.unit === 'year') {
-    while (n > 1 && addUnits(after, -n, 'year') < b.first) n--;
+    while (n > 1 && addUnits(after, -n, 'year') < b.start) n--;
     used = n;
   }
   const stop = addUnits(after, step * n, spec.unit);
@@ -298,7 +319,7 @@ export function periodRange(p: Period, b: Bookings): string {
 export function periodNote(c: PeriodChoice, p: Period, b: Bookings): string {
   if (c.kind !== 'last') return '';
   if (p.used !== undefined && p.used < c.last.n) return `${p.used} ${p.used === 1 ? 'Jahr' : 'Jahre'}, weniger Daten vorhanden`;
-  return (p.from ?? b.first) < b.first ? 'weniger Daten vorhanden' : '';
+  return (p.from ?? b.start) < b.start ? 'weniger Daten vorhanden' : '';
 }
 
 export const UNCATEGORIZED = 'Ohne Kategorie';

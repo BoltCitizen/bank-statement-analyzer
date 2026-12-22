@@ -166,8 +166,8 @@ export class App {
   wholes = $state.raw<Transaction[]>([]);
   /** The parts of each whole transaction a rule splits, by its id. */
   ruleParts = $state.raw<Map<string, Transaction[]>>(new Map());
-  /** Each statement import: its local day and the end of its "Zeitraum" (for "Endet" in Auswertung). */
-  imported = $state.raw<{ day: string; to: string | null }[]>([]);
+  /** Each statement import: its local day and its "Zeitraum" (for "Letzte" and "Endet" in Auswertung). */
+  imported = $state.raw<{ day: string; from: string | null; to: string | null }[]>([]);
   categories = $state.raw<Map<string, TxState>>(new Map());
   /** An import waiting for the user to resolve unclear matches. */
   pendingImport = $state.raw<ImportPreview | null>(null);

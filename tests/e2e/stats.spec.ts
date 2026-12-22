@@ -922,3 +922,20 @@ test('"Nur Vorgänge" lists them by Name, whatever their Oberkategorie (Vincent,
   await expect(rows).toHaveCount(3);
   for (const [i, name] of ['Kino', 'Sport', 'Strom'].entries()) await expect(rows.nth(i)).toContainText(name);
 });
+
+test('a year without a booking on 01.01. counts as a whole year (Vincent, 2026-12-22)', async ({ page }) => {
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
+  // Bookings from 10.01.2024 on: past the first week, but the statement's Zeitraum starts on 01.01.2024.
+  const [head] = FIXTURE.toString().split('"01.01.26"');
+  const row = (d: string) => `"${d}";"${d}";"Gebucht";"Kim Muster";"Laden";"Einkauf ${d}";"Ausgang";"DE1";"-10";"";"";"KR${d}"`;
+  const csv = head + ['10.01.24', '15.06.25', '20.03.26'].map(row).join('\n') + '\n';
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await expect(page.getByTestId('tx')).toHaveCount(3);
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+  await choosePeriod(page, 'Letzte', async (s) => {
+    await s.getByTestId('last-end').selectOption({ label: 'letztes vollständiges Jahr' });
+  });
+  await expect(page.getByTestId('period-dates')).toHaveText('01.01.2024 – 31.12.2025');
+  await expect(page.getByTestId('period-note')).toHaveText('2 Jahre, weniger Daten vorhanden');
+  await expect(page.getByTestId('expense')).toHaveText('−20,00 €');
+});
