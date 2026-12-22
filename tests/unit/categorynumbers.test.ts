@@ -128,7 +128,7 @@ describe('numbers in the log', () => {
   });
 });
 
-describe('a new Vorgang goes above the older ones (Vincent, 2026-12-16)', () => {
+describe('Vorgänge stand below the other categories of their level, sorted by Name (Vincent, 2026-12-22)', () => {
   async function open() {
     const store = new MemoryStore();
     let t = Date.parse('2026-12-16T10:00:00.000Z');
@@ -147,7 +147,7 @@ describe('a new Vorgang goes above the older ones (Vincent, 2026-12-16)', () => 
   }
   const level = (f: DataFolder) => levelOf(numbersOf(f.state), 'Ausgaben › Urlaub');
 
-  it('right before the first older Vorgang on its level, the plain categories above stay; undo restores the order', async () => {
+  it('a new Vorgang goes to its place by Name; undo restores the order', async () => {
     const f = await open();
     expect(level(f)).toEqual(['Ausgaben › Urlaub › Hotel', 'Ausgaben › Urlaub › Rom 2026', 'Ausgaben › Urlaub › Teneriffa 2025']);
     await f.record([
@@ -159,11 +159,22 @@ describe('a new Vorgang goes above the older ones (Vincent, 2026-12-16)', () => 
     expect(level(f)).toEqual(['Ausgaben › Urlaub › Hotel', 'Ausgaben › Urlaub › Rom 2026', 'Ausgaben › Urlaub › Teneriffa 2025']);
   });
 
-  it('a new plain category still comes last; marking an existing one as Vorgang keeps its place', async () => {
+  it('a new plain category comes last above the Vorgänge; an existing one marked as Vorgang moves below, and back', async () => {
     const f = await open();
     await f.categorize('t4', 'Ausgaben › Urlaub › Flug');
+    expect(level(f)).toEqual(['Hotel', 'Flug', 'Rom 2026', 'Teneriffa 2025'].map((c) => `Ausgaben › Urlaub › ${c}`));
     await f.record([{ type: 'categoryVorgang', category: 'Ausgaben › Urlaub › Hotel', state: 'open' }]);
-    expect(level(f)).toEqual(['Ausgaben › Urlaub › Hotel', 'Ausgaben › Urlaub › Rom 2026', 'Ausgaben › Urlaub › Teneriffa 2025', 'Ausgaben › Urlaub › Flug']);
+    expect(level(f)).toEqual(['Flug', 'Hotel', 'Rom 2026', 'Teneriffa 2025'].map((c) => `Ausgaben › Urlaub › ${c}`));
+    expect(numberRepairs(f.state)).toEqual([]);
+    await f.record([{ type: 'categoryVorgang', category: 'Ausgaben › Urlaub › Hotel', state: null }]);
+    expect(level(f)).toEqual(['Flug', 'Hotel', 'Rom 2026', 'Teneriffa 2025'].map((c) => `Ausgaben › Urlaub › ${c}`));
+  });
+
+  it('numbers in a Name count as numbers, whatever order is stored', () => {
+    const cats = ['Reise 10', 'Zug', 'Reise 2', 'auto'].map((c) => `Ausgaben › ${c}`);
+    const stored = new Map<string, number | null>(cats.map((c, i) => [categoryKey(c), i + 1]));
+    const vorgaenge = new Set(['Ausgaben › Reise 10', 'Ausgaben › Reise 2', 'Ausgaben › auto'].map(categoryKey));
+    expect(levelOf(categoryNumbers(cats, { stored, legacy: [] }, vorgaenge), 'Ausgaben')).toEqual(['Zug', 'auto', 'Reise 2', 'Reise 10'].map((c) => `Ausgaben › ${c}`));
   });
 });
 

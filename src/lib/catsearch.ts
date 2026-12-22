@@ -6,6 +6,8 @@
  */
 import { CATEGORY_SEP, categoryKey, normalizeCategory } from './names';
 
+const alnum = new Intl.Collator('de', { sensitivity: 'base', numeric: true });
+
 /** Lower case, no diacritics, ß → ss; the form everything is compared in. */
 export function fold(s: string): string {
   return s
@@ -117,7 +119,7 @@ export function searchCategories(query: string, known: readonly string[]): Match
     }
     if (score) out.push({ category, score: score - levels.length * 0.01 });
   }
-  return out.sort((a, b) => b.score - a.score || a.category.localeCompare(b.category, 'de'));
+  return out.sort((a, b) => b.score - a.score || alnum.compare(a.category, b.category) || a.category.localeCompare(b.category, 'de'));
 }
 
 /** The known category spelled like the query (case and spelling rules aside), or null. */
@@ -230,6 +232,9 @@ function childrenOf(known: readonly string[]): Map<string, Map<string, string>> 
 const lastName = (path: string) => path.split(CATEGORY_SEP).at(-1)!;
 const byName = (a: string, b: string) => lastName(a).localeCompare(lastName(b), 'de');
 
+/** Vorgänge by their Name, alphanumerically ("Reise 2" before "Reise 10"; Vincent, 2026-12-22). */
+export const byVorgangName = (a: string, b: string) => alnum.compare(lastName(a), lastName(b));
+
 /**
  * The automatic numbers the app showed until numbers were stored (log format 2, 2026-12-08), like the Python app's tree
  * ids: per level its children in alphabetical order, counted from 1. Categories named in lines of format 2 or older keep
@@ -271,18 +276,29 @@ export function keptNumbers(fixed: FixedNumbers): Map<string, number | null> {
  * leaves no gap, "6 hätte zur 5 werden sollen"); DataFolder.write stores the numbers as shown (categorynumbers.ts).
  * A level without one (a new category before it is saved) comes last; saving fixes it. Two siblings with the same
  * number (two devices at once): the first by name comes first.
+ * On every level the Vorgänge (keys in vorgaenge, open and closed alike) come after all the other categories, sorted
+ * by Name (Vincent, 2026-12-22), whatever number they have stored.
  */
-export function categoryNumbers(known: readonly string[], fixed: FixedNumbers = { stored: new Map(), legacy: known }): Map<string, string> {
+export function categoryNumbers(
+  known: readonly string[],
+  fixed: FixedNumbers = { stored: new Map(), legacy: known },
+  vorgaenge: { has(key: string): boolean } = new Set<string>(),
+): Map<string, string> {
   const children = childrenOf(known);
   const kept = keptNumbers(fixed);
   const out = new Map<string, string>();
   const walk = (parent: string, prefix: string) => {
     const kids = [...(children.get(parent)?.values() ?? [])].sort(byName).map((path) => {
       const n = kept.get(categoryKey(path)) ?? null;
-      return { path, n: n !== null && Number.isInteger(n) && n >= 1 ? n : Infinity };
+      // A top-level category is never a Vorgang (vorgang.ts).
+      return { path, vorgang: !!parent && vorgaenge.has(categoryKey(path)), n: n !== null && Number.isInteger(n) && n >= 1 ? n : Infinity };
     });
     // A stable sort: the same number keeps the name order, and the ones without a number come last by name.
-    kids.sort((a, b) => (a.n === b.n ? 0 : a.n - b.n));
+    kids.sort((a, b) => {
+      if (a.vorgang !== b.vorgang) return a.vorgang ? 1 : -1;
+      if (a.vorgang) return byVorgangName(a.path, b.path);
+      return a.n === b.n ? 0 : a.n - b.n;
+    });
     kids.forEach((k, i) => {
       const nr = prefix ? `${prefix}.${i + 1}` : String(i + 1);
       out.set(k.path, nr);

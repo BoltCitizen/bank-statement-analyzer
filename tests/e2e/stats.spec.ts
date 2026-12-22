@@ -465,12 +465,13 @@ const TREE_NUMBERS: [string, number][] = [
   ['Ausgaben › Freizeit › Sport', 1], ['Ausgaben › Freizeit › Kino', 2], ['Ausgaben › Freizeit › Streaming', 3],
   ['Einnahmen › Gehalt', 1],
 ];
-function treeFiles(): Record<string, string> {
+function treeFiles(vorgaenge: [string, 'open' | 'closed'][] = []): Record<string, string> {
   let seq = 2;
   const line = (o: Record<string, unknown>) => JSON.stringify({ ...o, id: `handy:${seq}`, device: 'handy', seq, ts: `2026-01-01T10:00:${String(seq).padStart(2, '0')}.000Z`, action: `handy:${seq++}`, v: 4 }) + '\n';
   let log = deviceLine('handy', 'Handy');
   TREE.forEach(([w, c], i) => (log += line({ type: 'rule', rule: `r${i}`, when: `verwendungszweck contains "${w}"`, category: c, comment: '', pos: i })));
   TREE_NUMBERS.forEach(([c, n]) => (log += line({ type: 'categoryNumber', category: c, n })));
+  vorgaenge.forEach(([c, state]) => (log += line({ type: 'categoryVorgang', category: c, state })));
   return { 'log/handy.jsonl': log };
 }
 function treeCsv(): Buffer {
@@ -484,8 +485,8 @@ function treeCsv(): Buffer {
   });
   return Buffer.from(head + rows.join('\n') + '\n');
 }
-async function openTree(page: Page, sort = true) {
-  await openWith(page, treeFiles(), 'handy');
+async function openTree(page: Page, sort = true, vorgaenge: [string, 'open' | 'closed'][] = []) {
+  await openWith(page, treeFiles(vorgaenge), 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: treeCsv() });
   await expect(page.getByTestId('tx')).toHaveCount(TREE.length);
   await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
@@ -900,6 +901,42 @@ test('the grip moves a category with the arrow keys and keeps the focus; a Name 
   await page.keyboard.press('ArrowLeft');
   await expect(page.getByRole('alert')).toContainText('„Ausgaben › Internet“ gibt es schon.');
   expect(await tree(page)).toEqual(ALL);
+});
+
+test('Vorgänge stand below the other sub-categories, sorted by Name, and keep that place (Vincent, 2026-12-22)', async ({ page }) => {
+  await openTree(page, true, [['Ausgaben › Freizeit › Sport', 'open'], ['Ausgaben › Freizeit › Kino', 'open']]);
+  // Stored as Sport, Kino, Streaming.
+  const freizeit = async () => (await tree(page)).slice(6, 9);
+  await expect.poll(freizeit).toEqual(['·· Streaming', '·· Kino', '·· Sport']);
+  const alert = page.getByRole('alert');
+  // Put back where it was: nothing happens, no message.
+  await dragCategory(page, 'Kino', statRow(page, 'Kino'), 0.6);
+  await expect(page.getByTestId('drop-slot')).toHaveCount(0);
+  await expect(alert).toHaveCount(0);
+  // Another place on its level is refused with the reason, also for a sub-category below a Vorgang.
+  const grip = (name: string) => page.getByRole('button', { name: `Verschieben: ${name}`, exact: true });
+  await grip('Streaming').focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(alert).toContainText('Vorgänge stehen immer unter den Unterkategorien, alphabetisch sortiert.');
+  await alert.getByRole('button', { name: 'Schließen' }).click();
+  await dragCategory(page, 'Sport', statRow(page, 'Streaming'), 0.2);
+  await expect(alert).toContainText('Vorgänge stehen immer unter den Unterkategorien');
+  await alert.getByRole('button', { name: 'Schließen' }).click();
+  await expect.poll(freizeit).toEqual(['·· Streaming', '·· Kino', '·· Sport']);
+  // Into another Oberkategorie it goes to its place there; a sub-category that comes to Freizeit stands above the Vorgänge.
+  await dragCategory(page, 'Sport', statRow(page, 'Internet').first(), 0.2);
+  await expect.poll(async () => (await tree(page)).slice(1, 6)).toEqual(['· Wohnen', '·· Miete', '·· Strom', '·· Internet', '·· Sport']);
+  await dragCategory(page, 'Strom', statRow(page, 'Kino'), 0.8);
+  await expect.poll(async () => (await tree(page)).slice(5, 9)).toEqual(['· Freizeit', '·· Streaming', '·· Strom', '·· Kino']);
+});
+
+test('"Nur Vorgänge" lists them by Name, whatever their Oberkategorie (Vincent, 2026-12-22)', async ({ page }) => {
+  await openTree(page, false, [['Ausgaben › Wohnen › Strom', 'open'], ['Ausgaben › Freizeit › Sport', 'open'], ['Ausgaben › Freizeit › Kino', 'closed']]);
+  await page.getByTestId('stats-vorgaenge').selectOption('all');
+  await page.getByTestId('stats-only-vorgaenge').click();
+  const rows = page.getByTestId('stat-row');
+  await expect(rows).toHaveCount(3);
+  for (const [i, name] of ['Kino', 'Sport', 'Strom'].entries()) await expect(rows.nth(i)).toContainText(name);
 });
 
 test('a year without a booking on 01.01. counts as a whole year (Vincent, 2026-12-22)', async ({ page }) => {
