@@ -22,6 +22,7 @@
   import { formatCents, formatPercent } from '../lib/format';
   import { TreeReorder, type TreeRow } from './reorder.svelte';
   import { levelOf, type Place } from '../lib/categorynumbers';
+  import { byVorgangName } from '../lib/catsearch';
   import { CATEGORY_SEP, fromLegacy, joinCategory } from '../lib/names';
   let { app }: { app: App } = $props();
 
@@ -128,7 +129,8 @@
   // arrow to open it stands otherwise; the sums stay, as they matter for the order. Without the mode, no grips.
   const sorting = $derived(app.sorting === 'categories');
   const isOpen = (r: StatRow) => r.children.length > 0 && (sorting || expanded.has(r.path));
-  // "Nur Vorgänge": the Vorgänge the tree shows, flat, in its order (not while "Reihenfolge" orders the tree).
+  // "Nur Vorgänge": the Vorgänge the tree shows, flat, sorted by Name (Vincent, 2026-12-22), not while
+  // "Reihenfolge" orders the tree.
   const flat = $derived(onlyVorgaenge && vorgangShow !== 'none' && !sorting && app.vorgaenge.size > 0);
   // All bookings, whatever the Zeitraum (Vincent, 2026-12-12: refunds after the Zeitraum's end were missing from a
   // Vorgang): a category's screen lists them all and shows the Zeitraum beside them; "Nur Vorgänge" shows whole Vorgänge
@@ -145,7 +147,7 @@
       }
     };
     if (flat) walk(whole.rows);
-    return out;
+    return out.sort((a, b) => byVorgangName(a.path, b.path));
   });
   // The last booking of a Vorgang and everything under it.
   const lastOf = (r: StatRow): string | null => lastDate([...r.transactions.map((t) => t.date), ...r.children.map(lastOf).filter((d): d is string => !!d)]);
@@ -263,7 +265,7 @@
     numbers: () => app.categoryNumbers,
     problem: (path, to) => app.dropProblem(path, to),
     onplace: place,
-    onproblem: (problem) => (app.errors = [...app.errors, problem]),
+    onproblem: (problem) => (app.errors = [...app.errors.filter((e) => e !== problem), problem]),
   });
   // The dropped rows stay where they were let go until the tree has its new order; then the offsets go.
   $effect.pre(() => {
