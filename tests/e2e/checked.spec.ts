@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { icons } from '../../src/ui/icons';
 import { barAction, columnFilter, deviceLine, mark, openWith, storeFiles, openFilters, closeFilters } from './helpers';
 
 /**
@@ -175,6 +176,9 @@ test('a row without a category can\'t be checked: greyed out, the bar and G leav
   await start(page, RENT);
   await expect(check(page, 0)).toHaveAttribute('aria-label', 'Geprüft, gesperrt: ohne Kategorie');
   await expect(check(page, 0)).toHaveAttribute('aria-disabled', 'true');
+  // It shows the category symbol, not a circle like one not checked yet (Vincent, 2026-12-22).
+  await expect(check(page, 0).locator('path')).toHaveAttribute('d', icons.category);
+  await expect(check(page, 1).locator('path')).toHaveAttribute('d', icons.checkOff);
   await check(page, 0).click({ force: true }); // nothing happens
   await expect(check(page, 0)).toHaveAttribute('aria-checked', 'false');
   // The bar is greyed out when none of the marked ones has a category …

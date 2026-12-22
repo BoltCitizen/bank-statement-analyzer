@@ -533,8 +533,9 @@
   // "Geprüft" (Vincent, 2026-12-08): one symbol per row, its own button beside the row's (a tap there checks that row
   // only and never marks it). It stands in the row's grid at the column's place; the cell below it stays empty.
   const checkAt = $derived(layout.findIndex((x) => !x.own && x.c.key === 'checked'));
-  // Without a category (Vincent, 2026-12-11) the empty circle is greyed out: the empty category beside it says why.
-  const CHECK_ICON: Record<CheckState, 'checkOn' | 'checkOff' | 'flag'> = { yes: 'checkOn', no: 'checkOff', locked: 'flag', uncategorized: 'checkOff' };
+  // What locks it shows as its greyed symbol instead of the circle: the flag of an open follow-up, or the category symbol
+  // (Kategorisieren's) without a category (Vincent, 2026-12-22: a greyed circle looked like one not checked yet).
+  const CHECK_ICON: Record<CheckState, 'checkOn' | 'checkOff' | 'flag' | 'category'> = { yes: 'checkOn', no: 'checkOff', locked: 'flag', uncategorized: 'category' };
   const CHECK_LABEL: Record<CheckState, string> = {
     yes: 'Geprüft',
     no: 'Geprüft',
@@ -985,7 +986,7 @@
   .check.yes {
     color: var(--md-primary);
   }
-  /* Locked by an open follow-up (its flag says why) or without a category: greyed out. */
+  /* Locked by an open follow-up or without a category: greyed out, its symbol says why. */
   .check.locked,
   .check.uncategorized {
     color: var(--md-on-surface-variant);
