@@ -17,6 +17,7 @@
   import PeriodLayer from './PeriodLayer.svelte';
   import PeriodChoices from './PeriodChoices.svelte';
   import SplitHandle from './SplitHandle.svelte';
+  import PillSelect from './PillSelect.svelte';
   import SortToggle from './SortToggle.svelte';
   import CategoryName from './CategoryName.svelte';
   import { formatCents, formatPercent } from '../lib/format';
@@ -349,35 +350,20 @@
   {#if !stats.rows.length}
     <p class="muted">Keine Umsätze in diesem Zeitraum.</p>
   {:else}
-    <div class="row">
-      <label class="field">
-        <span>Werte</span>
-        <select bind:value={measure} data-testid="measure">
-          {#each MEASURES as [m, label] (m)}<option value={m}>{label}</option>{/each}
-        </select>
-      </label>
+    <!-- One bar, every control as high and round as the next (Vincent, 2026-12-22): what the tree shows on the left, what
+         is done with it on the right. A button that would change nothing is greyed out. Where only their names keep
+         "Alle aufklappen" and "Alle zuklappen" from the one line, they show just their symbols. -->
+    <div class="bar" class:vorgaenge={app.vorgaenge.size > 0}>
+      <PillSelect label="Werte" options={MEASURES} bind:value={measure} testid="measure" />
       {#if app.vorgaenge.size}
-        <label class="field">
-          <span>Vorgänge</span>
-          <select bind:value={vorgangShow} data-testid="stats-vorgaenge">
-            {#each VORGANG_SHOWS as [v, label] (v)}<option value={v}>{label}</option>{/each}
-          </select>
-        </label>
+        <PillSelect label="Vorgänge" options={VORGANG_SHOWS} bind:value={vorgangShow} testid="stats-vorgaenge" />
+        <button class="btn" class:filled={flat} aria-pressed={flat} disabled={vorgangShow === 'none' || sorting} data-testid="stats-only-vorgaenge" onclick={() => (onlyVorgaenge = !onlyVorgaenge)}>Nur Vorgänge</button>
       {/if}
-      <!-- With Vorgänge, "Nur Vorgänge" stands before "Reihenfolge"; where they don't fit beside the fields (the phone),
-           they go to the next line together, at the right. -->
-      <div class="tools">
-        {#if app.vorgaenge.size}
-          <button class="chip" class:selected={flat} aria-pressed={flat} disabled={vorgangShow === 'none' || sorting} data-testid="stats-only-vorgaenge" onclick={() => (onlyVorgaenge = !onlyVorgaenge)}>Nur Vorgänge</button>
-        {/if}
+      <div class="btns tools">
+        <button class="btn fold" title="Alle aufklappen" disabled={!canExpand} data-testid="expand-all" onclick={expandAll}><Icon name="expandAll" /><span>Alle aufklappen</span></button>
+        <button class="btn fold" title="Alle zuklappen" disabled={!canCollapse} data-testid="collapse-all" onclick={collapseAll}><Icon name="collapseAll" /><span>Alle zuklappen</span></button>
         <SortToggle {app} list="categories" />
       </div>
-    </div>
-    <!-- Their own line above the tree, on every width (the line above holds Werte, Vorgänge and the tools); text and width never
-         change, a button that would change nothing is greyed out. -->
-    <div class="btns fold">
-      <button class="btn" disabled={!canExpand} data-testid="expand-all" onclick={expandAll}><Icon name="expandAll" />Alle aufklappen</button>
-      <button class="btn" disabled={!canCollapse} data-testid="collapse-all" onclick={collapseAll}><Icon name="collapseAll" />Alle zuklappen</button>
     </div>
     <!-- On the PC the tree scrolls in its box under its column heads, which stay (Vincent, 2026-12-11). -->
     <div class="tree">
@@ -636,11 +622,54 @@
   .list > p {
     padding: 8px 16px;
   }
-  .list > .row {
-    padding: 0 16px 8px;
-    align-items: flex-end;
+  .list {
+    container-type: inline-size;
+  }
+  .bar {
+    display: flex;
     flex-wrap: wrap;
-    row-gap: 8px;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+  }
+  /* At the right end of the one line; where they don't fit, on the next line from the left. */
+  .bar > .tools {
+    flex: none;
+    max-width: 100%;
+  }
+  /* The phone: "Reihenfolge" beside "Nur Vorgänge", the pair "aufklappen"/"zuklappen" on its own line below. */
+  @container (max-width: 599px) {
+    .bar > .tools {
+      display: contents;
+    }
+    .fold {
+      order: 1;
+    }
+  }
+  @container (min-width: 810px) {
+    .bar:not(.vorgaenge) > .tools {
+      margin-left: auto;
+    }
+  }
+  @container (min-width: 950px) {
+    .bar > .tools {
+      margin-left: auto;
+    }
+  }
+  /* Only their symbols fit in the one line; the names stay for screen readers and as tooltips. */
+  @container (min-width: 950px) and (max-width: 1235px) {
+    .bar.vorgaenge .fold {
+      width: var(--md-button-height);
+      padding: 0;
+      justify-content: center;
+    }
+    .bar.vorgaenge .fold span {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
   }
   /* "Nur Vorgänge": the Vorgang, and under it its last booking (the whole path is its title). */
   .lines {
@@ -651,17 +680,6 @@
   .last {
     font-size: var(--text-secondary);
     color: var(--md-on-surface-variant);
-  }
-  /* "Reihenfolge" (and "Nur Vorgänge") on the line of the "Werte" field, not of its label. */
-  .list > .row > .tools {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-left: auto;
-    margin-bottom: calc((var(--md-field-height) - var(--md-button-height)) / 2);
-  }
-  .fold {
-    padding: 0 16px 8px;
   }
   ul {
     position: relative;
