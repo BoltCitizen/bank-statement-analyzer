@@ -33,6 +33,8 @@
    * chosen at once, so nothing could be made below it); a level that is only a level opens on a tap. The open level shows
    * only in the path above the field, never again below it (Vincent, 2026-12-10); it is chosen by its name one level up.
    * ↑/↓ go through the boxes, then the rows.
+   * Typed, the list also shows the levels that can't be chosen, with "›" at the end: a tap (or Enter) opens them (Vincent,
+   * 2026-12-22: "Urlaub" found only what lies below it, so a new Vorgang there meant going through "Ausgaben" first).
    * resume brings back the level and the text it was left with (the back gesture from "Manuell" after choosing).
    * On the PC (wide windows) the levels stand side by side as columns, one list per level (Vincent, 2026-12-16, "B":
    * finding a category in the chips was hard): the levels of the open path, each with its open category tinted, and
@@ -117,15 +119,17 @@
   const locked = $derived(lockedNodes(order.keys(), (p) => !!app.vorgangState(p)));
   const lockedNode = (c: string) => !levels && locked.has(categoryKey(c));
   const pickable = $derived(levels ? [...new Set([...known, ...[...order.keys()].filter((c) => showArchived || !app.archivedLevel(c))])] : known.filter((c) => !lockedNode(c)));
+  // What the search finds: also the levels that can't be chosen, to open them.
+  const found = $derived(levels ? pickable : [...pickable, ...[...order.keys()].filter((c) => lockedNode(c) && (showArchived || !app.archivedLevel(c)))]);
   const exact = $derived(exactCategory(query, pickable));
   const matches = $derived(
     !text.trim()
       ? [] // nothing typed: no list, only the box
-      : searchCategories(query, pickable).slice(0, 60).map((m) => m.category),
+      : searchCategories(query, found).slice(0, 60).map((m) => m.category),
   );
   // With levels a level that is named exactly heads the list, so a tap can choose it.
   const offers = $derived(levels && exact && !matches.includes(exact) ? [exact, ...matches] : matches);
-  const similar = $derived(typed && !exact && text.trim() ? similarCategories(query, pickable).slice(0, 2) : []);
+  const similar = $derived(typed && !exact && text.trim() ? similarCategories(query, found).slice(0, 2) : []);
   const deeper = $derived(deeperOptions(query, known, order));
   // "Neue Kategorie": what is typed, under the open level, unless it exists.
   const fresh = $derived(allowNew && text.trim() && typed && !exact && !hidden && !lockedNode(typed) ? typed : null);
@@ -216,6 +220,11 @@
     input?.blur();
     open(c.split(CATEGORY_SEP));
   }
+  /** A tap on a row or on "Meintest du": it chooses the category, or opens the level that can't be chosen. */
+  function tapRow(c: string) {
+    if (lockedNode(c)) openRow(c);
+    else pick(c);
+  }
   /** A tap on a box: it chooses its category, or opens the level that is only a level. */
   function tapBox(b: Option) {
     if (b.pick) pick(b.path);
@@ -224,8 +233,8 @@
   // ↑/↓ go through the boxes, then the rows (Vincent, 2026-12-07: by keyboard); Enter takes the marked one, → opens it.
   const options = $derived<Option[]>([
     ...boxes,
-    ...rows.map((c) => ({ path: c, name: c, pick: true, open: canOpen(c) })),
-    ...hints.map((c) => ({ path: c, name: c, pick: true, open: false })),
+    ...rows.map((c) => ({ path: c, name: c, pick: !lockedNode(c), open: lockedNode(c) || canOpen(c) })),
+    ...hints.map((c) => ({ path: c, name: c, pick: !lockedNode(c), open: lockedNode(c) })),
   ]);
   function activate(o: Option) {
     if (o.pick) pick(o.path);
@@ -273,7 +282,8 @@
     const first = exact ?? matches[0] ?? (allowNew && typed && !similar.length && !hidden && !lockedNode(typed) ? typed : null);
     if (!first) return;
     e.preventDefault();
-    pick(first);
+    if (lockedNode(first)) open(first.split(CATEGORY_SEP));
+    else pick(first);
   }
   const noSel = (e: Event) => e.preventDefault();
 </script>
@@ -384,8 +394,8 @@
         {#each rows as c, k (c)}
           {@const i = boxes.length + k}
           <li class="row-item" class:selected={current === c}>
-            <button id="cs-opt-{i}" class="item" data-testid="category-option" class:active={active === i} onmousedown={noSel} onclick={() => pick(c)}><CategoryName {app} path={c} /></button>
-            {#if canOpen(c)}
+            <button id="cs-opt-{i}" class="item" class:level={lockedNode(c)} data-testid="category-option" class:active={active === i} onmousedown={noSel} onclick={() => tapRow(c)}><span><CategoryName {app} path={c} /></span>{#if lockedNode(c)}<span class="chev"><Icon name="right" /></span>{/if}</button>
+            {#if !lockedNode(c) && canOpen(c)}
               {@const name = c.split(CATEGORY_SEP).at(-1)}
               <button class="icon-btn open" aria-label="Ebene öffnen: {name}" title="Ebene öffnen: {name}" data-testid="open-level" onmousedown={noSel} onclick={() => openRow(c)}><Icon name="right" /></button>
             {/if}
@@ -396,7 +406,7 @@
             <span class="muted">Meintest du</span>
             {#each hints as c, j (c)}
               {@const i = boxes.length + rows.length + j}
-              <button id="cs-opt-{i}" class="lvl" class:active={active === i} onmousedown={noSel} onclick={() => pick(c)}><CategoryName {app} path={c} /></button>
+              <button id="cs-opt-{i}" class="lvl" class:active={active === i} onmousedown={noSel} onclick={() => tapRow(c)}><CategoryName {app} path={c} />{#if lockedNode(c)}{' ›'}{/if}</button>
             {/each}
             <span class="muted">?</span>
           </li>
@@ -667,6 +677,26 @@
     background: transparent;
     text-align: left;
     cursor: pointer;
+  }
+  /* A level that can't be chosen: the whole row opens it; its "›" stands where the other rows have theirs. */
+  .item.level {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-right: 0;
+  }
+  .item .chev {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--md-touch);
+    color: var(--md-on-surface-variant);
+  }
+  .item .chev :global(svg) {
+    width: 24px;
+    height: 24px;
+    fill: currentColor;
   }
   .active {
     outline: 2px solid var(--md-primary);
