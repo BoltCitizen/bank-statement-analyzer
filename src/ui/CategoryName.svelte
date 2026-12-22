@@ -5,9 +5,8 @@
   /**
    * A category as text, the same everywhere. A Vorgang reads differently, but not grey, which means "from a rule"
    * (Vincent, 2026-12-08): the path above it stays as it is, the Vorgang follows in its own colour, by colour only
-   * (Vincent, 2026-12-19: "ohne Checkbox … nur mit Farben", colours used nowhere else): open an orange that stands out,
-   * closed a muted teal ("Abgeschlossen irgendwas Unscheinbareres, offen etwas, was man schneller erkennt"), so one sees
-   * where it starts and whether it is open.
+   * (Vincent, 2026-12-19: "ohne Checkbox … nur mit Farben"): open magenta, closed blue (Vincent, 2026-12-22),
+   * so one sees where it starts and whether it is open.
    * fit: one line in a narrow cell; the path above is shortened first, so the Vorgang stays readable (TxTable's widths
    * add what the parts hide, see data-clip). Each part that is cut keeps its right end, "…" on the left (Vincent,
    * 2026-12-16: "das rechte Ende soll am längsten stehen bleiben").
