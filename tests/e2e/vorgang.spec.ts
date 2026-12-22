@@ -103,6 +103,16 @@ test('a Vorgang is closed with the switch "Abgeschlossen": hidden in Auswertung,
   await page.getByTestId('stats-vorgaenge').selectOption('all');
   const trip = rows.filter({ hasText: 'Teneriffa 2026' });
   await expect(trip.locator('[data-vorgang="closed"]')).toHaveText('Teneriffa 2026');
+  // The bar above the tree (Vincent, 2026-12-22): every control as high and round as the next, on a wide window in one line.
+  const view = page.viewportSize()!;
+  if (view.width >= 600) await page.setViewportSize({ width: 1920, height: 1000 });
+  const bar = await page.locator('.bar').evaluate((el) =>
+    [...el.querySelectorAll('select, button')].map((c) => ({ top: Math.round(c.getBoundingClientRect().top), height: c.getBoundingClientRect().height, radius: getComputedStyle(c).borderRadius })),
+  );
+  expect(bar).toHaveLength(6);
+  expect(new Set(bar.map((c) => `${c.height} ${c.radius}`)).size).toBe(1);
+  if (view.width >= 600) expect(new Set(bar.map((c) => c.top)).size).toBe(1);
+  await page.setViewportSize(view);
   // "Nur Vorgänge": just the Vorgänge, flat, with their last booking.
   await page.getByTestId('stats-only-vorgaenge').click();
   await expect(rows).toHaveCount(1);
