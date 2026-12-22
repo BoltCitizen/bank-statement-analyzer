@@ -1639,7 +1639,9 @@ export class App {
 
   /**
    * Why a category can't be dropped at this place in Auswertung, or null: as with "Verschieben" (not into itself, not
-   * onto a Name the level has), and only after a category of that level.
+   * onto a Name the level has), and only after a category of that level. On its own level a Vorgang has no other place
+   * (Vincent, 2026-12-22: below the other categories, sorted by Name) and nothing else goes between or below them; from
+   * another level each lands where that order puts it.
    */
   dropProblem(path: string, place: Place): string | null {
     if (place.parent !== parentOf(path)) {
@@ -1647,6 +1649,11 @@ export class App {
       if (problem) return problem;
     }
     if (place.after !== null && (place.after === path || !levelOf(this.categoryNumbers, place.parent).includes(place.after))) return 'Dort kann die Kategorie nicht hin.';
+    if (place.parent && place.parent === parentOf(path)) {
+      const level = levelOf(this.categoryNumbers, place.parent);
+      const moved = place.after !== (level[level.indexOf(path) - 1] ?? null);
+      if (moved && (this.vorgangState(path) || (place.after && this.vorgangState(place.after)))) return 'Vorgänge stehen immer unter den Unterkategorien, alphabetisch sortiert.';
+    }
     return null;
   }
 

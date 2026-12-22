@@ -5,7 +5,8 @@
  * Categories of the lines before numbers were stored keep the automatic numbers they showed then (catsearch.ts
  * legacyNumbers). A category exists only through its uses: when the last one goes (Manuell, a rule, "Kategorie
  * löschen", "Zusammenführen", "Verschieben"), the numbers after it on its level close up (Vincent, 2026-12-08: "6 hätte
- * zur 5 werden sollen"), in the same step (numberRepairs).
+ * zur 5 werden sollen"), in the same step (numberRepairs). Vorgänge have no place of their own: they stand below the
+ * other categories of their level, sorted by Name (Vincent, 2026-12-22; catsearch.ts categoryNumbers).
  */
 import { categoryNumbers, keptNumbers } from './catsearch';
 import type { State } from './log/merge';
@@ -23,7 +24,7 @@ export function knownCategoriesOf(st: State): string[] {
 
 /** Full number of every category and level ("1.2") in a state. */
 export function numbersOf(st: State, known: readonly string[] = knownCategoriesOf(st)): Map<string, string> {
-  return categoryNumbers(known, { stored: st.numbers, legacy: st.legacyCategories });
+  return categoryNumbers(known, { stored: st.numbers, legacy: st.legacyCategories }, st.vorgaenge);
 }
 
 /** Every level of a category: "A › B › C" → "A", "A › B", "A › B › C". */
@@ -77,10 +78,12 @@ export function lastNumbers(entries: readonly NewEntry[]): NewEntry[] {
 export function newCategoryNumbers(st: State, entries: readonly NewEntry[]): NewEntry[] {
   const named = new Set<string>();
   const given = new Map<string, number | null>();
+  const vorgaenge = new Set(st.vorgaenge.keys());
   for (const e of entries) {
     if (e.type === 'categorize' && e.category) named.add(e.category);
     else if (e.type === 'rule' && !e.deleted) for (const c of ruleCategories(e)) named.add(c);
     else if (e.type === 'categoryNumber') given.set(categoryKey(e.category), e.n);
+    else if (e.type === 'categoryVorgang') vorgaenge[e.state ? 'add' : 'delete'](categoryKey(e.category));
   }
   if (!named.size) return [];
   const fixed = fixedKeys(st);
@@ -92,7 +95,7 @@ export function newCategoryNumbers(st: State, entries: readonly NewEntry[]): New
   for (const path of open) stored.set(categoryKey(path), null);
   // Categories the step takes all numbers from (renamed or moved away) are gone after it: their numbers are free.
   const known = [...new Set([...knownCategoriesOf(st).filter((c) => given.get(categoryKey(c)) !== null), ...named])];
-  const numbers = categoryNumbers(known, { stored, legacy: st.legacyCategories });
+  const numbers = categoryNumbers(known, { stored, legacy: st.legacyCategories }, vorgaenge);
   const out: NewEntry[] = [];
   const done = new Set<string>();
   for (const path of open) {
@@ -102,40 +105,7 @@ export function newCategoryNumbers(st: State, entries: readonly NewEntry[]): New
     done.add(k);
     out.push({ type: 'categoryNumber', category: path, n: Number(nr.split('.').at(-1)) });
   }
-  return [...out, ...newVorgangFirst(st, entries, numbers, done)];
-}
-
-/**
- * A new Vorgang goes above the older ones (Vincent, 2026-12-16: "ein neuer Vorgang wird über alten Vorgängen
- * einsortiert"): a category the step both starts to use (fresh, keys in fresh) and marks as an open Vorgang moves right
- * before the first older Vorgang on its level; the ones from there on move down one. With no Vorgang on its level it
- * stays last, like every new category. Returns the number lines of every category on those levels whose place changes.
- */
-function newVorgangFirst(st: State, entries: readonly NewEntry[], numbers: ReadonlyMap<string, string>, fresh: ReadonlySet<string>): NewEntry[] {
-  const made = entries.filter((e) => e.type === 'categoryVorgang' && e.state === 'open' && fresh.has(categoryKey(e.category)));
-  if (!made.length) return [];
-  const levels = new Map<string, string[]>();
-  const out = new Map<string, number>();
-  for (const e of made) {
-    if (e.type !== 'categoryVorgang') continue;
-    const path = [...numbers.keys()].find((c) => categoryKey(c) === categoryKey(e.category));
-    if (!path || !path.includes(CATEGORY_SEP)) continue;
-    const parent = parentOf(path);
-    const level = levels.get(parent) ?? levelOf(numbers, parent);
-    levels.set(parent, level);
-    const rest = level.filter((c) => c !== path);
-    const at = rest.findIndex((c) => st.vorgaenge.has(categoryKey(c)) && !fresh.has(categoryKey(c)));
-    if (at < 0) continue;
-    rest.splice(at, 0, path);
-    levels.set(parent, rest);
-  }
-  for (const [parent, level] of levels) {
-    const before = levelOf(numbers, parent);
-    level.forEach((c, i) => {
-      if (before[i] !== c) out.set(c, i + 1);
-    });
-  }
-  return [...out].map(([category, n]): NewEntry => ({ type: 'categoryNumber', category, n }));
+  return out;
 }
 
 /** A place in the category tree: below parent ('' = the top level), right after the category after (null = first). */

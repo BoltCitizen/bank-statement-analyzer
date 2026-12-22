@@ -395,7 +395,9 @@ export class TreeReorder extends Reorder {
     const listTop = (this.list()?.getBoundingClientRect().top ?? 0) + this.scrollTop();
     const a = gap > 0 ? others[gap - 1]! : null;
     const gapTop = a === null ? r.rects[Math.min(r.from, others[0] ?? r.from)]!.top : r.rects[a]!.top + r.rects[a]!.h - (a > r.from ? height : 0);
-    return { place, depth, problem: this.problem(me.path!, place), top: gapTop - listTop, height, indent: (depth - me.depth) * LEVEL_INDENT };
+    // Put back where it was: no problem, whatever hidden siblings lie between it and the shown one above.
+    const still = gap === r.from && parent === parentOf(me.path!);
+    return { place, depth, problem: still ? null : this.problem(me.path!, place), top: gapTop - listTop, height, indent: (depth - me.depth) * LEVEL_INDENT };
   }
 
   protected override async drop(r: NonNullable<Reorder['run']>): Promise<void> {
