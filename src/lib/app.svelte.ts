@@ -1,4 +1,5 @@
-import { DataFolder, deviceIdFor } from './folder';
+import { DataFolder, deviceIdFor, type Windows } from './folder';
+import { loadScreen, type Screen } from './screen';
 import { FsAccessStore, folderAccessSupported } from './store/fsaccess';
 import type { FileStore } from './store/types';
 import { getLocal, setLocal } from './local';
@@ -28,6 +29,7 @@ import { moveTo, type Where } from './order';
 import { evaluate } from './rules/evaluate';
 import type { Node } from './rules/ast';
 import { DEFAULT_GROUP_SETTINGS, suggestCondition, type GroupColumn, type GroupMode, type GroupSettings } from './group';
+import { UNCATEGORIZED } from './stats';
 import { CpiFormatError, mergeCpi, parseCpiCsv, type Cpi } from './cpi';
 import { COLUMN, DEFAULT_VIEW, MAIN_LIST, MANUAL, fieldFilter, noteParts, noteText, normalizeView, setFilter, type NotePart, type NoteSource, type ColumnKey, type Filter, type RowContext, type TableList, type TableView } from './table';
 
@@ -141,6 +143,8 @@ export interface Local {
   setDevice(id: string): Promise<void>;
   getSeq(): Promise<number | undefined>;
   setSeq(seq: number): Promise<void>;
+  /** Runs with no other window of the app reading or writing the log. */
+  alone<T>(run: () => Promise<T>): Promise<T>;
 }
 
 export const browserLocal: Local = {
@@ -150,6 +154,7 @@ export const browserLocal: Local = {
   setDevice: (id) => setLocal('device', id),
   getSeq: () => getLocal('seq'),
   setSeq: (seq) => setLocal('seq', seq),
+  alone: async (run) => await navigator.locks.request('bsa.log', run),
 };
 
 export class App {
@@ -359,6 +364,8 @@ export class App {
   movingCategory = $state<string | null>(null);
   /** "Zusammenführen": the category being merged into another one (from its screen in Auswertung). */
   mergingCategory = $state<string | null>(null);
+  /** Auswertung: where ‹ › stand; kept until the app closes, also over a reload (Vincent, 2026-12-08 and 2026-12-26). */
+  periodStep = $state(0);
   /** Auswertung: the screen "Zeitraum" is open (Vincent, 2026-12-08: the period is chosen on its own screen). */
   periodOpen = $state(false);
   /**
@@ -412,6 +419,7 @@ export class App {
       await this.local.setFolder(handle);
       this.handle = handle;
       this.view = 'start';
+      this.restored = true; // another folder opens at the start
       await this.useStore(new FsAccessStore(handle), handle.name);
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return;
@@ -496,8 +504,65 @@ export class App {
     this.errors = errors;
     this.tableView = normalizeView(f.state.view);
     this.writtenView = JSON.stringify(this.tableView);
+    f.windows = this.windows;
     this.sync();
+    if (!this.restored) this.restore();
+    this.restored = true;
     this.phase = 'ready';
+  }
+
+  private readonly windows: Windows = {
+    alone: (run) => this.local.alone(run),
+    last: async () => ({ device: await this.local.getDevice(), seq: (await this.local.getSeq()) ?? 0 }),
+    wrote: (seq) => this.local.setSeq(seq),
+  };
+
+  private restored = false;
+  /**
+   * After a reload the window shows the same screen as before (Vincent, 2026-12-26). The browser keeps the history
+   * entry over a reload; a fresh start has none and opens Umsätze. What is gone meanwhile (deleted or renamed in another
+   * window) isn't reopened. A window with input (Bearbeiten, a rule's editor) isn't either: its input is lost, and an
+   * open one would look as if it were kept.
+   */
+  private restore(): void {
+    const s = loadScreen();
+    if (s.groupMode) this.groupMode = s.groupMode;
+    this.skipped = new Set(s.skipped);
+    this.periodStep = s.periodStep ?? 0;
+    const entry = history.state as { view?: unknown; layer?: unknown } | null;
+    if (!entry) return;
+    this.view = viewOf(entry.view ?? s.view);
+    if (entry.layer !== 'open') return;
+    // A row's key (Stats.svelte): a leading NUL marks the row for a category's own bookings, one level below it.
+    const levels = new Set([...this.categoryNumbers.keys()].map(categoryKey));
+    const known = (key: string) => {
+      const path = key.startsWith('\u0000') ? parentOf(key.slice(1)) : key;
+      return path.split(CATEGORY_SEP)[0] === UNCATEGORIZED || levels.has(categoryKey(path));
+    };
+    if (this.view === 'stats') {
+      this.statBack = (s.statBack ?? []).filter(known);
+      this.statOpen = s.statOpen && known(s.statOpen) ? s.statOpen : null;
+      if (!this.statOpen) this.closeStat();
+    }
+    this.cleaning = this.view === 'rules' && !!s.cleaning;
+    if (s.ruleTxOpen && this.ruleNames.has(s.ruleTxOpen)) this.ruleTxOpen = s.ruleTxOpen;
+    if (s.picking && this.txById(s.picking)) this.picking = s.picking;
+  }
+
+  /** What restore() needs after a reload (written by App.svelte whenever it changes). */
+  get screen(): Screen {
+    return {
+      view: this.view,
+      statOpen: this.statOpen,
+      statBack: this.statBack,
+      cleaning: this.cleaning,
+      ruleTxOpen: typeof this.ruleTxOpen === 'string' ? this.ruleTxOpen : null,
+      // Details above a window that isn't reopened close with it, so back never leads somewhere else.
+      picking: this.editingRule === null && !this.listing ? this.picking : null,
+      periodStep: this.periodStep,
+      groupMode: this.groupMode,
+      skipped: [...this.skipped],
+    };
   }
 
   async undo(): Promise<void> {
@@ -507,9 +572,8 @@ export class App {
     });
   }
 
-  /** After every write: remember our seq, so a stale re-read after a restart is recognized. */
+  /** After every write (the folder remembers its seq itself, see Windows.wrote). */
   private async saved(): Promise<void> {
-    if (this.folder) await this.local.setSeq(this.folder.ownSeq);
     this.sync();
   }
 
@@ -613,6 +677,7 @@ export class App {
     for (const tx of txs) pending.set(tx, on);
     this.pendingChecks = pending;
     try {
+      await f.catchUp();
       await f.record(entries);
       await this.saved();
     } catch (e) {
@@ -1100,8 +1165,8 @@ export class App {
     if (!f || json === this.writtenView) return;
     this.writtenView = json;
     try {
+      if (await f.catchUp()) this.sync();
       await f.record([{ type: 'view', table: this.tableView }], { undoable: false });
-      await this.local.setSeq(f.ownSeq);
     } catch (e) {
       this.writtenView = '';
       this.fail(e);
@@ -1766,6 +1831,8 @@ export class App {
     if (this.busy) return;
     this.busy = true;
     try {
+      // The step builds on what another window of the app saved meanwhile, instead of writing over it.
+      if (await this.folder?.catchUp()) this.sync();
       await run();
     } catch (e) {
       this.fail(e);
