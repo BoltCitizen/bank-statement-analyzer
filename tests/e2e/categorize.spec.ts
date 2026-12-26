@@ -161,7 +161,6 @@ test('a manual Kommentar can be emptied, "Verschiedene" keep their own, and Lös
   await manuell(1, 2);
   await expect(field).toHaveValue('');
   await expect(field).toHaveAttribute('placeholder', 'Verschiedene');
-  await dialog.getByTestId('category-field').click();
   await pick.getByLabel('Suche').fill('#Wohnen › Miete');
   await pick.getByRole('button', { name: 'Neue Kategorie' }).click();
   await dialog.getByRole('button', { name: 'Speichern' }).click();
@@ -171,6 +170,7 @@ test('a manual Kommentar can be emptied, "Verschiedene" keep their own, and Lös
   await expect(rows.nth(2)).toContainText('Nebenkosten');
   // Emptied, the field takes it away.
   await manuell(1);
+  await pick.getByRole('button', { name: 'Zurück' }).click(); // to the form below
   await expect(field).toHaveValue('Kaution');
   await field.fill('');
   await dialog.getByRole('button', { name: 'Speichern' }).click();
@@ -179,6 +179,7 @@ test('a manual Kommentar can be emptied, "Verschiedene" keep their own, and Lös
   await expect(rows.nth(1)).not.toContainText('Kaution');
   // Löschen keeps the Kommentar since 2026-12-17 (Vincent: it is the transaction's own, for every transaction).
   await manuell(2);
+  await pick.getByRole('button', { name: 'Zurück' }).click();
   await dialog.getByRole('button', { name: 'Löschen', exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(rows.nth(2)).not.toContainText('Wohnen');
@@ -260,7 +261,7 @@ test('Nachverfolgen in Manuell shows theirs; emptied, it closes theirs; "Verschi
 
   // The trash icon in the field takes them away from all.
   await manuell(2, 3, 4);
-  await expect(pick).toBeHidden(); // they share Wohnen
+  await pick.getByRole('button', { name: 'Zurück' }).click(); // they share Wohnen: nothing to choose
   await expect(field).toHaveAttribute('placeholder', 'Verschiedene');
   await trash.click();
   await expect(field).toBeFocused();
@@ -274,6 +275,7 @@ test('Nachverfolgen in Manuell shows theirs; emptied, it closes theirs; "Verschi
 
   // Typed, the text goes to all of them.
   await manuell(2, 3, 4);
+  await pick.getByRole('button', { name: 'Zurück' }).click();
   await field.fill('Rückruf');
   await save();
   await expect(flagged).toHaveCount(4);
@@ -353,9 +355,9 @@ test('a typo never creates a category: "Meintest du …?" comes first; "Ohne" cl
   await expect(row).toContainText('Karte');
   await longPress(page, row.getByRole('button'));
   await bar(page).getByRole('button', { name: 'Manuell' }).click();
-  await expect(pick).toHaveCount(0); // they share a category already: the field shows it, no screen on top
+  // "Manuell" goes straight to the choice, also with a category set by hand (Vincent, 2026-12-26); the field below shows it.
+  await expect(pick).toBeVisible();
   await expect(dialog.getByTestId('category-value')).toHaveText('Karte');
-  await dialog.getByTestId('category-field').click();
   await pick.getByLabel('Suche').fill('Kaarte');
   // "Karte" is the open level (Vincent, 2026-12-26): the search finds it as a row, "Meintest du" never repeats it.
   const karte = pick.getByTestId('category-option').filter({ hasText: 'Karte' });
@@ -374,7 +376,6 @@ test('a typo never creates a category: "Meintest du …?" comes first; "Ohne" cl
   await expect(row).toContainText('Karte');
   await longPress(page, row.getByRole('button'));
   await bar(page).getByRole('button', { name: 'Manuell' }).click();
-  await dialog.getByTestId('category-field').click();
   await pick.getByRole('button', { name: 'Ohne' }).click();
   await expect(dialog.getByTestId('category-value')).toHaveText('Ohne');
   await dialog.getByRole('button', { name: 'Speichern' }).click();

@@ -359,7 +359,7 @@ test('Auswertung: the screen "Zeitraum" has its letters; Ctrl+Enter applies, Esc
   await expect(page.getByTestId('period')).not.toHaveText('Alles');
 });
 
-test('M opens "Bearbeiten": Ctrl+Enter saves the category, Alt+L deletes it again and ends the selection', async ({ page }) => {
+test('M goes straight to "Kategorie wählen", with or without a category: Ctrl+Enter saves the category, Alt+L deletes it again and ends the selection', async ({ page }) => {
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Space');
   await page.keyboard.press('m');
@@ -373,6 +373,10 @@ test('M opens "Bearbeiten": Ctrl+Enter saves the category, Alt+L deletes it agai
   await page.keyboard.press('m');
   const dialog = page.getByRole('dialog', { name: /^Bearbeiten · / });
   await expect(dialog).toBeVisible();
+  // The choice opens at once, also with a category set by hand (Vincent, 2026-12-26); Escape goes to the form below.
+  await expect(picker(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(picker(page)).toBeHidden();
   unique(await letters(page));
   // The focus sits in the Kategorie field, where a plain letter starts the search: Alt+L deletes.
   await page.keyboard.press('Alt+l');
