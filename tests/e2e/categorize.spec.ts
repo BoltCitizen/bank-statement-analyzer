@@ -357,8 +357,8 @@ test('a typo never creates a category: "Meintest du …?" comes first; "Ohne" cl
   await expect(dialog.getByTestId('category-value')).toHaveText('Karte');
   await dialog.getByTestId('category-field').click();
   await pick.getByLabel('Suche').fill('Kaarte');
-  // On the top level the near miss is a box above: "Meintest du" below never repeats it (Vincent, 2026-12-10).
-  const karte = pick.getByRole('group', { name: 'Ebene' }).getByRole('button', { name: 'Karte', exact: true });
+  // "Karte" is the open level (Vincent, 2026-12-26): the search finds it as a row, "Meintest du" never repeats it.
+  const karte = pick.getByTestId('category-option').filter({ hasText: 'Karte' });
   await expect(karte).toHaveCount(1);
   await expect(pick.getByTestId('meintest-du')).toHaveCount(0);
   await karte.click();
