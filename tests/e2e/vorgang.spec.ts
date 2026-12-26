@@ -150,7 +150,7 @@ test('lists mark a Vorgang, open or closed; "Manuell" offers a closed one only a
   await wohnen.getByRole('button', { name: 'Zurück' }).click();
 
   // An open Vorgang in the list: the path above as usual, the Vorgang in its own colour, no symbol (not the grey
-  // of a rule); in a narrow cell the path above gives way, the Vorgang stays whole.
+  // of a rule); a narrow cell wraps.
   const nav = page.getByRole('navigation', { name: 'Ansichten' });
   await nav.getByRole('button', { name: 'Umsätze' }).click();
   const tx = page.getByTestId('tx');
@@ -187,10 +187,10 @@ test('lists mark a Vorgang, open or closed; "Manuell" offers a closed one only a
     return out;
   });
   for (const c of taken) expect([open, closed]).not.toContain(c);
-  // A double-click on the column's edge fits it: then nothing of the path is cut (the symbol and hidden parts count).
+  // A double-click on the column's edge fits it: then the path stands on one line.
   await page.getByTestId('resize-category').dblclick();
   await expect
-    .poll(() => cell.evaluate((el) => [...el.querySelectorAll('[data-fit] > *')].every((p) => p.scrollWidth <= p.clientWidth)))
+    .poll(() => cell.evaluate((el) => el.getBoundingClientRect().height < 1.5 * parseFloat(getComputedStyle(el).lineHeight)))
     .toBe(true);
 
   // "Manuell": not offered; typed, it is named and never made new; the chip shows it.
