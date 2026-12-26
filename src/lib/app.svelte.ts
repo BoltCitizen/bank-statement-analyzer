@@ -10,7 +10,7 @@ import type { State, TxState } from './log/merge';
 import type { NewEntry, RuleSplitPart } from './log/types';
 import { CATEGORY_SEP, canonicalCategory, categoryKey, joinCategory, normalizeName, parentOf } from './names';
 import { dropNumbers, knownCategoriesOf, levelOf, newCategoryNumbers, numbersOf, usedVorgaenge, type Place } from './categorynumbers';
-import { vorgangLevel, type Vorgang } from './vorgang';
+import { nestedWith, noVorgangIn, vorgangLevel, type Vorgang } from './vorgang';
 import { mergePlan, within } from './catmerge';
 import { lockedNodes } from './catsearch';
 import { CHECKED_NO, CHECKED_YES, barTurnsOn, canCheck, checkLines, checkStateOf, movedChecks, type CheckState } from './checked';
@@ -1385,11 +1385,45 @@ export class App {
     return [...this.vorgaenge].filter(([k]) => k === key || k.startsWith(key + CATEGORY_SEP)).map(([, v]) => v);
   }
 
-  /** Why a category can't be a Vorgang (or stop being one), or null: only a sub-category, and not while it is closed. */
+  /**
+   * The Vorgänge above and below a category, in the spelling the tree shows (vorgang.ts nestedWith): they keep it from
+   * becoming one (Vincent, 2026-12-26).
+   */
+  nestedVorgaenge(path: string): { above: string[]; below: string[] } {
+    const { above, below } = nestedWith(path, this.vorgaenge);
+    const spelled = (c: string) => this.existingCategory(c) ?? c;
+    return { above: above.map(spelled), below: below.map(spelled) };
+  }
+
+  /**
+   * Why no Vorgang at or below path may go to where to puts it, or null: there it would lie in another Vorgang, or
+   * another one in it (Vincent, 2026-12-26). Ones nested among themselves from before may move along.
+   */
+  private nestingProblem(path: string, moved: (c: string) => string | null): string | null {
+    const inside = this.vorgaengeInside(path);
+    const rest = new Map([...this.vorgaenge].filter(([, v]) => !inside.includes(v)));
+    for (const { category } of inside) {
+      const next = moved(category);
+      if (!next?.includes(CATEGORY_SEP)) continue;
+      const above = nestedWith(next, rest).above[0];
+      if (above) return `${noVorgangIn(above)}${categoryKey(category) === categoryKey(path) ? '' : `: „${category.split(CATEGORY_SEP).at(-1)}“ ist einer`}.`;
+    }
+    return null;
+  }
+
+  /**
+   * Why a category can't be a Vorgang (or stop being one), or null: only a sub-category, not while it is closed, and
+   * none in another one or around one (Vincent, 2026-12-26). One that is nested from before can still stop being one.
+   */
   vorgangProblem(path: string): string | null {
     if (!path.includes(CATEGORY_SEP)) return 'Nur eine Unterkategorie kann ein Vorgang sein.';
     const closed = this.archivedLevel(path);
     if (closed) return closed === path ? 'Erst „Abgeschlossen“ ausschalten.' : `Abgeschlossen mit „${closed.split(CATEGORY_SEP).at(-1)}“.`;
+    if (!this.vorgangState(path)) {
+      const { above, below } = this.nestedVorgaenge(path);
+      if (above.length) return `${noVorgangIn(above[0]!)}.`;
+      if (below.length) return 'Kein Vorgang möglich, solange darunter einer liegt.';
+    }
     return null;
   }
 
@@ -1540,11 +1574,16 @@ export class App {
     return n;
   }
 
-  /** Why a category can't go below parent ('' = the top level), or null: not into itself, not onto a taken name. */
+  /**
+   * Why a category can't go below parent ('' = the top level), or null: not into itself, not onto a taken name, and no
+   * Vorgang into another one.
+   */
   moveProblem(path: string, parent: string): string | null {
     if (parent === path || parent.startsWith(path + CATEGORY_SEP)) return 'Eine Kategorie kann nicht unter sich selbst liegen.';
     if (this.archivedLevel(parent) && this.categoryUse(path).rules.length) return 'Unter einen abgeschlossenen Vorgang nur ohne Regeln, die hierher führen.';
-    return this.takenProblem(path, joinCategory(parent, path.split(CATEGORY_SEP).at(-1)!));
+    const next = joinCategory(parent, path.split(CATEGORY_SEP).at(-1)!);
+    const nested = parent === parentOf(path) ? null : this.nestingProblem(path, (c) => next + c.slice(path.length));
+    return nested ?? this.takenProblem(path, next);
   }
 
   /**
@@ -1638,7 +1677,7 @@ export class App {
 
   /**
    * Why a category can't be merged into target, or null: target exists and lies outside it, and no rule would then
-   * lead into a closed Vorgang (as with "Verschieben").
+   * lead into a closed Vorgang and no Vorgang lie in another one (as with "Verschieben").
    */
   mergeProblem(path: string, target: string): string | null {
     const key = categoryKey(path);
@@ -1646,9 +1685,9 @@ export class App {
     if (t === key || t.startsWith(key + CATEGORY_SEP)) return 'Nicht mit sich selbst oder einer eigenen Unterkategorie.';
     const into = this.existingCategory(target);
     if (!into) return `„${target}“ gibt es nicht.`;
-    const { to } = this.mergeMap(path, into);
+    const { to, into: ends } = this.mergeMap(path, into);
     if (this.rules.some((r) => ruleCategories(r.entry).some((c) => within(c, path) && this.archivedLevel(to(c))))) return 'In einen abgeschlossenen Vorgang nur ohne Regeln, die hierher führen.';
-    return null;
+    return this.nestingProblem(path, (c) => (ends(c) ? null : to(c)));
   }
 
   /**

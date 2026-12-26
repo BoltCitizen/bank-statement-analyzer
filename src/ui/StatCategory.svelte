@@ -94,9 +94,12 @@
   // "Abschließen ist ausgegraut. Warum?").
   // Rules leading here don't block: closing asks and deletes them (Vincent, 2026-12-08, CloseVorgang).
   const blockers = $derived(vstate === 'open' ? app.closeBlockers(target) : []);
+  // No Vorgang in another one (Vincent, 2026-12-26): what keeps this one from becoming a Vorgang, or, nested from before
+  // or by two devices, what it is nested with, named under the switches and leading there.
+  const nested = $derived(sub && vstate !== 'closed' ? app.nestedVorgaenge(target) : { above: [], below: [] });
   // The border between the box and the list on wide windows (SplitHandle), the same width as in Kategorisieren.
   let layoutEl = $state<HTMLElement | null>(null);
-  const below = (p: string) => p.slice(target.length + CATEGORY_SEP.length);
+  const below = (p: string) => (p.startsWith(target + CATEGORY_SEP) ? p.slice(target.length + CATEGORY_SEP.length) : p.split(CATEGORY_SEP).at(-1));
   // "+ Virtuell" (Vincent, 2026-12-11): a new virtual transaction with this category in its field "Kategorie". A level
   // that can't be chosen ("Manuell" can't either: sub-categories below, not only Vorgänge) leaves the field empty and
   // opens "Kategorie wählen" there; "Ohne Kategorie" and the hidden Vorgänge give none.
@@ -121,8 +124,9 @@
   );
 </script>
 
-<!-- What keeps a Vorgang from closing leads there: an open Vorgang below to its screen. -->
+<!-- What keeps a switch greyed out leads there: a Vorgang below or above to its screen. -->
 {#snippet vorgang(v: string)}<button class="link" aria-haspopup="dialog" onclick={() => app.openStatFrom(v)}>„{below(v)}“</button>{/snippet}
+{#snippet vorgaenge(list: string[])}{#each list as v, i (v)}{#if i}, {/if}{@render vorgang(v)}{/each}{/snippet}
 
 <div class="layer" role="dialog" aria-modal="true" aria-labelledby="statcat-title">
   <header>
@@ -177,6 +181,7 @@
             role="switch"
             aria-checked={!!vstate}
             aria-labelledby="statcat-vorgang"
+            aria-describedby={!vstate && nested.above.length + nested.below.length ? 'statcat-why' : undefined}
             data-testid="vorgang-switch"
             disabled={app.busy || !app.categoryNumbers.has(target) || !!app.vorgangProblem(target)}
             onclick={() => ((app.selection = null), app.setVorgang(target, vstate ? null : 'open'))}><span class="handle"></span></button
@@ -201,7 +206,19 @@
           {@const n = blockers.length}
           <p class="why" id="statcat-why" data-testid="vorgang-why">
             Abschließen geht erst, wenn {#if n === 1}der Vorgang {@render vorgang(blockers[0]!)} darunter abgeschlossen ist{:else}diese {n} Vorgänge darunter abgeschlossen sind:
-              {#each blockers as v, i (v)}{#if i}, {/if}{@render vorgang(v)}{/each}{/if}.
+              {@render vorgaenge(blockers)}{/if}.
+          </p>
+        {:else if vstate && nested.above.length + nested.below.length}
+          <!-- Nested from before 2026-12-26: it stays until one of them is switched off. -->
+          <p class="why" id="statcat-why" data-testid="vorgang-why">
+            Verschachtelt mit {@render vorgaenge([...nested.above, ...nested.below])}: „Vorgang“ hier oder dort ausschalten.
+          </p>
+        {:else if nested.above.length}
+          <p class="why" id="statcat-why" data-testid="vorgang-why">Kein Vorgang im Vorgang {@render vorgang(nested.above[0]!)} möglich.</p>
+        {:else if nested.below.length}
+          {@const n = nested.below.length}
+          <p class="why" id="statcat-why" data-testid="vorgang-why">
+            Kein Vorgang möglich, solange darunter {#if n === 1}der Vorgang {@render vorgang(nested.below[0]!)} liegt{:else}{n} Vorgänge liegen: {@render vorgaenge(nested.below)}{/if}.
           </p>
         {/if}
       {/if}

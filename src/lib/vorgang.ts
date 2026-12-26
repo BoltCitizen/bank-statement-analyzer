@@ -4,7 +4,7 @@
  * it is complete. A closed one and everything below it count into its Oberkategorie in Auswertung without being shown
  * there (unless "Vorgänge" shows them), are not offered in "Kategorie wählen" (only "Manuell" shows them after the chip
  * "Abgeschlossene"), and no rule may lead to them. Only a sub-category can be a Vorgang: a top-level one has nothing to
- * count into. In the code "archived" means closed.
+ * count into. No Vorgang lies in another one (Vincent, 2026-12-26: nestedWith). In the code "archived" means closed.
  */
 import { CATEGORY_SEP, categoryKey } from './names';
 
@@ -32,6 +32,22 @@ export function vorgangLevel(path: string, vorgaenge: VorgangMap, want: (v: Vorg
   }
   return null;
 }
+
+/**
+ * The other Vorgänge above or below path, which keep it from being one (Vincent, 2026-12-26: "Vorgänge sollen auch nicht
+ * verschachtelt sein können"), the ones above first. Nested ones can still be there from older steps or two devices.
+ */
+export function nestedWith(path: string, vorgaenge: VorgangMap): { above: string[]; below: string[] } {
+  const key = categoryKey(path);
+  const others = [...vorgaenge].filter(([k]) => k.includes(CATEGORY_SEP));
+  return {
+    above: others.filter(([k]) => key.startsWith(k + CATEGORY_SEP)).map(([, v]) => v.category),
+    below: others.filter(([k]) => k.startsWith(key + CATEGORY_SEP)).map(([, v]) => v.category),
+  };
+}
+
+/** Why there can be no Vorgang in this one, the same words everywhere. */
+export const noVorgangIn = (above: string): string => `Kein Vorgang im Vorgang „${above.split(CATEGORY_SEP).at(-1)}“ möglich`;
 
 /**
  * How a category reads (CategoryName): split where its Vorgang starts, a closed one first, else the highest open one,
