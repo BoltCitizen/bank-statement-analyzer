@@ -137,3 +137,33 @@ test('Start: the field "Kategorie" sets the manual category; "Ändern" shows it,
   expect(added).toEqual([expect.objectContaining({ type: 'categorize', category: null })]);
   await expect(row.locator('[data-col="category"]')).not.toContainText('Kino'); // no rule decides it
 });
+
+// Vincent, 2026-12-26: a long Verwendungszweck shows over several lines and scrolls when space runs out.
+test('a long Verwendungszweck wraps, the field grows up to a limit and then scrolls; it stays one line of text', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Virtuell', exact: true }).click();
+  const form = page.getByRole('dialog', { name: 'Neuer virtueller Umsatz' });
+  const field = form.getByLabel('Verwendungszweck');
+  const size = () => field.evaluate((el) => ({ box: el.clientHeight, text: el.scrollHeight, height: el.getBoundingClientRect().height }));
+  const one = await size();
+  expect(one.height).toBe((await form.getByLabel('Betrag in €').boundingBox())!.height);
+  await field.fill('Bargeld Kiosk '.repeat(12).trim());
+  const some = await size();
+  expect(some.height).toBeGreaterThan(one.height);
+  expect(some.text).toBeLessThanOrEqual(some.box);
+  await field.fill('Bargeld Kiosk '.repeat(80).trim());
+  const many = await size();
+  expect(many.height).toBeLessThan(260);
+  expect(many.text).toBeGreaterThan(many.box);
+
+  await field.fill('Bargeld');
+  await field.press('Enter');
+  await expect(field).toHaveValue('Bargeld');
+  await field.fill('Bargeld\nKiosk');
+  await expect(field).toHaveValue('Bargeld Kiosk');
+  await form.getByLabel('Betrag in €').fill('5');
+  await form.getByLabel('Datum').fill('10.01.2026');
+  await field.press('Control+Enter');
+  await expect(form).toBeHidden();
+  await expect(page.getByTestId('tx').filter({ hasText: 'Bargeld Kiosk' })).toHaveCount(1);
+});

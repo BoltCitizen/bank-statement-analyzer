@@ -15,7 +15,8 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 button,
-input {
+input,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -163,6 +164,18 @@ button.chip::after {
   border-radius: var(--md-shape-field);
   background: transparent;
 }
+/* A long text wraps and the field grows with it, up to six lines (less in a low window); then it scrolls inside. */
+.field textarea {
+  field-sizing: content;
+  min-height: var(--md-field-height);
+  max-height: min(calc(6lh + 32px), 40dvh);
+  padding: 15px 16px;
+  border: 1px solid var(--md-outline);
+  border-radius: var(--md-shape-field);
+  background: transparent;
+  resize: none;
+  overflow-wrap: anywhere;
+}
 .field select {
   min-height: var(--md-field-height);
   padding: 0 16px;
@@ -182,7 +195,8 @@ button.chip::after {
   line-height: 1rem;
   color: var(--md-on-surface-variant);
 }
-.field input:focus {
+.field input:focus,
+.field textarea:focus {
   outline: 2px solid var(--md-primary);
   outline-offset: -1px;
 }
@@ -193,6 +207,7 @@ button.chip::after {
   }
   /* 16 px keeps phones from zooming into a focused field. */
   input,
+  textarea,
   select {
     font-size: 1rem;
   }
