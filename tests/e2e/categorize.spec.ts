@@ -114,7 +114,7 @@ test('Kommentar and Nachverfolgen go with the category, as one step', async ({ p
   await picker(page).getByLabel('Suche').fill('#Wohnen');
   await picker(page).getByLabel('Suche').press('Enter');
   // Kategorie, Kommentar, Nachverfolgen: the same order as in the rule editor (Vincent, 2026-12-07).
-  await expect(dialog.getByRole('region', { name: 'Kategorie' }).locator('[data-testid="category-field"], input')).toHaveCount(3);
+  await expect(dialog.getByRole('region', { name: 'Kategorie' }).locator('[data-testid="category-field"], textarea')).toHaveCount(3);
   await dialog.getByLabel('Kommentar', { exact: true }).fill('Kaution');
   await dialog.getByLabel('Nachverfolgen', { exact: true }).fill('Beleg suchen');
   await dialog.getByRole('button', { name: 'Speichern' }).click();

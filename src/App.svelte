@@ -105,7 +105,7 @@
     const typing = isTyping(e.target);
     // Enter in a field is that field's own (saving, closing); it never goes on as a press of the row or button that
     // gets the focus once the dialog has closed (Vincent, 2026-12-08: saving with Enter opened a transaction).
-    if (e.key === 'Enter' && typing && e.target instanceof HTMLInputElement) e.preventDefault();
+    if (e.key === 'Enter' && typing && (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) e.preventDefault();
     const scope = keyScope();
     const ctrl = e.ctrlKey || e.metaKey;
     const press = (el: HTMLElement | null) => {

@@ -138,12 +138,12 @@ test('Start: the field "Kategorie" sets the manual category; "Ändern" shows it,
   await expect(row.locator('[data-col="category"]')).not.toContainText('Kino'); // no rule decides it
 });
 
-// Vincent, 2026-12-26: a long Verwendungszweck shows over several lines and scrolls when space runs out.
-test('a long Verwendungszweck wraps, the field grows up to a limit and then scrolls; it stays one line of text', async ({ page }) => {
+// Vincent, 2026-12-26: a long An, Verwendungszweck, Kommentar or Nachverfolgen shows over several lines and scrolls when space runs out.
+for (const name of ['An', 'Verwendungszweck', 'Kommentar', 'Nachverfolgen']) test(`a long text in ${name} wraps, the field grows up to a limit and then scrolls; it stays one line of text`, async ({ page }) => {
   await open(page);
   await page.getByRole('button', { name: 'Virtuell', exact: true }).click();
   const form = page.getByRole('dialog', { name: 'Neuer virtueller Umsatz' });
-  const field = form.getByLabel('Verwendungszweck');
+  const field = form.getByRole('textbox', { name });
   const size = () => field.evaluate((el) => ({ box: el.clientHeight, text: el.scrollHeight, height: el.getBoundingClientRect().height }));
   const one = await size();
   expect(one.height).toBe((await form.getByLabel('Betrag in €').boundingBox())!.height);
@@ -158,11 +158,12 @@ test('a long Verwendungszweck wraps, the field grows up to a limit and then scro
 
   await field.fill('Bargeld');
   await field.press('Enter');
-  await expect(field).toHaveValue('Bargeld');
+  await expect(field).toHaveValue('Bargeld'); // no line break; nothing to save yet
   await field.fill('Bargeld\nKiosk');
   await expect(field).toHaveValue('Bargeld Kiosk');
   await form.getByLabel('Betrag in €').fill('5');
   await form.getByLabel('Datum').fill('10.01.2026');
+  if (name === 'Kommentar' || name === 'Nachverfolgen') await form.getByRole('textbox', { name: 'Verwendungszweck' }).fill('Bargeld Kiosk');
   await field.press('Control+Enter');
   await expect(form).toBeHidden();
   await expect(page.getByTestId('tx').filter({ hasText: 'Bargeld Kiosk' })).toHaveCount(1);
