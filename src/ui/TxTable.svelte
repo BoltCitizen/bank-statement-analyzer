@@ -487,19 +487,18 @@
   function autoWidth(key: ColumnKey) {
     if (!rootEl) return;
     let px = 0;
-    // Width the content needs, measured on its text (cells cut it off with "…").
+    // Width the content needs on one line: the cells wrap, so their wrapping is off while measuring.
     const range = document.createRange();
     const contentWidth = (el: Element) => {
       range.selectNodeContents(el);
-      // A Vorgang's category shortens its parts inside the cell (CategoryName fit): add what they hide.
-      let hidden = 0;
-      for (const part of el.querySelectorAll<HTMLElement>('[data-fit] [data-clip]')) hidden += part.scrollWidth - part.clientWidth;
-      return range.getBoundingClientRect().width + hidden;
+      return range.getBoundingClientRect().width;
     };
+    rootEl.classList.add('oneline');
     for (const el of rootEl.querySelectorAll<HTMLElement>(`[data-col="${key}"]`)) {
       const sort = el.querySelector('.sort');
       px = Math.max(px, contentWidth(sort ?? el));
     }
+    rootEl.classList.remove('oneline');
     if (px) app.setTableView(setWidth(frozen(view), key, px / remPx() + 0.5, !wide));
   }
 
@@ -716,7 +715,7 @@
                 {#if c.key === 'checked'}
                   <span class="td" data-col={c.key}></span>
                 {:else if c.key === 'category'}
-                  <span class="td" data-col={c.key} class:conflict={cat?.conflict} class:muted={eff?.rule}>{#if eff}<CategoryName {app} path={eff.category} fit />{/if}{cat?.conflict ? ' ⚠' : ''}</span>
+                  <span class="td" data-col={c.key} class:conflict={cat?.conflict} class:muted={eff?.rule}>{#if eff}<CategoryName {app} path={eff.category} />{/if}{cat?.conflict ? ' ⚠' : ''}</span>
                 {:else if c.key === 'comment'}
                   <!-- One line per note, its source as a symbol in front (Vincent, 2026-12-08: not "Regel:"). -->
                   <span class="td note" data-col={c.key}>
@@ -729,11 +728,8 @@
                   <span class="td manual" data-col={c.key}><Icon name="label" />{MANUAL}</span>
                 {:else if c.kind === 'amount'}
                   <span class="td num end" data-col={c.key} class:income={t.amountCents > 0}>{text(c, t)}</span>
-                {:else if c.kind === 'date'}
-                  <!-- Cut on the left, the year stays (Vincent, 2026-12-16: the right end stays longest, as in Kategorie). -->
-                  <span class="td num keep-end" data-col={c.key}><span dir="ltr">{text(c, t)}</span></span>
                 {:else}
-                  <span class="td" data-col={c.key} class:num={c.key === 'iban'} title={c.kind === 'text' ? text(c, t) : undefined}>{text(c, t)}</span>
+                  <span class="td" data-col={c.key} class:num={c.key === 'iban' || c.kind === 'date'}>{text(c, t)}</span>
                 {/if}
                 {/if}
               {/each}
@@ -1328,27 +1324,26 @@
     padding-bottom: 8px;
     align-items: start;
   }
+  /* Every column wraps, nothing is cut off (Vincent, 2026-12-26: "Alle sollen brechen"). */
   .td {
     min-width: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
-  /* The left end goes first ("…12.2026"); the text inside stays left to right. */
-  .td.keep-end {
-    direction: rtl;
-    text-align: left;
+  :global(.oneline) .td,
+  :global(.oneline) .ntext {
+    white-space: nowrap;
   }
   .td.manual {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 4px;
     color: var(--md-primary);
     font-weight: 500;
   }
   .td.manual :global(svg) {
     width: 16px;
-    height: 16px;
+    height: 1lh;
     flex: none;
     fill: currentColor;
   }
@@ -1365,7 +1360,7 @@
     font-size: var(--text-secondary);
     color: var(--md-on-surface-variant);
   }
-  /* Long notes wrap, as before; the symbol stays at their first line. */
+  /* Long notes wrap; the symbol stays at their first line. */
   .nline {
     display: flex;
     align-items: flex-start;
@@ -1374,7 +1369,6 @@
   }
   .ntext {
     min-width: 0;
-    white-space: normal;
     overflow-wrap: anywhere;
   }
   /* What differs between the two sides of a list's own columns (Bereinigen), like the rule table's cells. */
