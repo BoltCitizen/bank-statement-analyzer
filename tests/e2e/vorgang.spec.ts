@@ -74,19 +74,17 @@ test('a Vorgang is closed with the switch "Abgeschlossen": hidden in Auswertung,
   expect(await closed.boundingBox()).toEqual(closeBox);
   await expect(screen.locator('h1 [data-vorgang="open"]')).toHaveText('Teneriffa 2026');
   await screen.getByRole('button', { name: 'Zurück' }).click();
-  // A Vorgang above an open one closes only after it (Vincent, 2026-12-08: nothing closed by mistake).
-  let holiday = await openHoliday(page);
-  await holiday.getByTestId('vorgang-switch').click();
+  // No Vorgang around another one (Vincent, 2026-12-26: "Vorgänge sollen auch nicht verschachtelt sein können").
+  const holiday = await openHoliday(page);
+  await expect(holiday.getByTestId('vorgang-switch')).toBeDisabled();
   await expect(holiday.getByTestId('closed-switch')).toBeDisabled();
   // Why, right under it, leading there (Vincent, 2026-12-08: "Abschließen ist ausgegraut. Warum?"); back returns here.
   const why = holiday.getByTestId('vorgang-why');
-  await expect(why).toHaveText('Abschließen geht erst, wenn der Vorgang „Teneriffa 2026“ darunter abgeschlossen ist.');
+  await expect(why).toHaveText('Kein Vorgang möglich, solange darunter der Vorgang „Teneriffa 2026“ liegt.');
   await why.getByRole('button', { name: '„Teneriffa 2026“' }).click();
   await expect(screen).toBeVisible();
   await screen.getByRole('button', { name: 'Zurück' }).click();
   await expect(holiday).toBeVisible();
-  await holiday.getByTestId('vorgang-switch').click();
-  await expect(holiday.getByTestId('vorgang-switch')).toHaveAttribute('aria-checked', 'false');
   await holiday.getByRole('button', { name: 'Zurück' }).click();
 
   screen = await openTrip(page);
@@ -322,7 +320,8 @@ for (const [name, below] of [
   ['there only through a rule', line(4, { type: 'rule', rule: 'r_b', when: 'verwendungszweck contains "Nirgends"', category: 'Ausgaben › Wohnen › Leer', comment: '', pos: 1 })],
 ] as const) {
   test(`an open Vorgang without bookings, ${name}, doesn't keep the one above it from closing`, async ({ page }) => {
-    const vorgang = line(3, { type: 'categoryVorgang', category: 'Ausgaben › Wohnen › Leer', state: 'open' });
+    // Nested from before 2026-12-26, when that was still possible.
+    const vorgang = line(3, { type: 'categoryVorgang', category: 'Ausgaben › Wohnen › Leer', state: 'open' }) + line(5, { type: 'categoryVorgang', category: 'Ausgaben › Wohnen', state: 'open' });
     await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + rule + vorgang + below }, 'handy');
     await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
     await expect(page.getByTestId('tx')).toHaveCount(5);
@@ -332,9 +331,8 @@ for (const [name, below] of [
     await rows.filter({ hasText: 'Ausgaben' }).first().getByRole('button', { name: 'Aufklappen: Ausgaben' }).click();
     await rows.filter({ hasText: 'Wohnen' }).getByRole('button', { name: /^Wohnen/ }).click();
     const wohnen = page.getByRole('dialog', { name: 'Wohnen' });
-    await wohnen.getByTestId('vorgang-switch').click();
     await expect(wohnen.getByTestId('closed-switch')).toBeEnabled();
-    await expect(wohnen.getByTestId('vorgang-why')).toHaveCount(0);
+    await expect(wohnen.getByTestId('vorgang-why')).toHaveText(below ? ['Verschachtelt mit „Leer“: „Vorgang“ hier oder dort ausschalten.'] : []);
     // The rules leading there are asked about as always, the empty one's too.
     await wohnen.getByTestId('closed-switch').click();
     await page.getByRole('button', { name: 'Löschen und abschließen' }).click();
@@ -345,3 +343,87 @@ for (const [name, below] of [
     expect(log.filter((e) => e.type === 'categoryVorgang' && e.category.endsWith('Leer')).at(-1)).toMatchObject({ state: null });
   });
 }
+
+// Vincent, 2026-12-26: "Vorgänge sollen auch nicht verschachtelt sein können".
+test('no way puts a Vorgang into another one: "Neuer Vorgang", "Verschieben", "Zusammenführen"; a closed one below blocks too and opens with its bookings', async ({ page }) => {
+  await closeTrip(page);
+  const rows = page.getByTestId('stat-row');
+  const holiday = await openHoliday(page);
+  await expect(holiday.getByTestId('vorgang-switch')).toBeDisabled();
+  await holiday.getByTestId('vorgang-why').getByRole('button', { name: '„Teneriffa 2026“' }).click();
+  // "Vorgänge" hides the closed one in the tree; its screen shows its bookings all the same.
+  const trip = page.getByRole('dialog', { name: 'Teneriffa 2026' });
+  await expect(trip.getByTestId('stat-count')).toHaveText('1');
+  await expect(trip.getByTestId('stat-tx')).toHaveCount(1);
+  await trip.getByRole('button', { name: 'Zurück' }).click();
+  await holiday.getByRole('button', { name: 'Zurück' }).click();
+  await rows.filter({ hasText: 'Wohnen' }).getByRole('button', { name: /^Wohnen/ }).click();
+  const wohnen = page.getByRole('dialog', { name: 'Wohnen' });
+  await wohnen.getByTestId('vorgang-switch').click();
+  await expect(wohnen.getByTestId('vorgang-switch')).toHaveAttribute('aria-checked', 'true');
+  await wohnen.getByRole('button', { name: 'Zurück' }).click();
+
+  // "Verschieben" and "Zusammenführen" of "Urlaub", which holds one, into the Vorgang "Wohnen".
+  const refused = 'Kein Vorgang im Vorgang „Wohnen“ möglich: „Teneriffa 2026“ ist einer.';
+  await openHoliday(page);
+  for (const [action, title, status] of [
+    ['Verschieben', 'Oberkategorie wählen', 'move-status'],
+    ['Zusammenführen', 'Zielkategorie wählen', 'merge-status'],
+  ] as const) {
+    await holiday.getByRole('button', { name: action }).click();
+    const pick = page.getByRole('dialog', { name: title });
+    await pick.getByRole('combobox').fill('Ausgaben > Wohnen');
+    await pick.getByRole('combobox').press('Enter');
+    const dialog = page.getByRole('dialog', { name: action });
+    await expect(dialog.getByTestId(status)).toHaveText(refused);
+    await expect(dialog.getByRole('button', { name: 'Speichern' })).toBeDisabled();
+    await dialog.getByRole('button', { name: 'Schließen' }).click();
+  }
+  await holiday.getByRole('button', { name: 'Zurück' }).click();
+
+  // "Neuer Vorgang" below "Wohnen" is greyed out and says why; a plain sub-category is fine, but can't become one.
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Umsätze' }).click();
+  await longPress(page, page.getByTestId('tx').nth(1).getByRole('button'));
+  await (await barAction(page, 'Manuell')).click();
+  await picker(page).getByLabel('Suche').fill('Ausgaben > Wohnen > Umzug');
+  await expect(picker(page).getByTestId('new-vorgang')).toBeDisabled();
+  await expect(picker(page).getByTestId('new-vorgang-why')).toHaveText('„Neuer Vorgang“: Kein Vorgang im Vorgang „Wohnen“ möglich.');
+});
+
+test('Vorgänge nested from before stay until one is switched off; a plain sub-category of a Vorgang can\'t become one', async ({ page }) => {
+  const nested = line(3, { type: 'categoryVorgang', category: 'Ausgaben › Wohnen', state: 'open' }) + line(4, { type: 'categoryVorgang', category: 'Ausgaben › Wohnen › Miete', state: 'open' });
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + rule.replace('Ausgaben › Wohnen', 'Ausgaben › Wohnen › Miete') + nested }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
+  await expect(page.getByTestId('tx')).toHaveCount(5);
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+  await choosePeriod(page, 'Alles');
+  await page.getByTestId('expand-all').click();
+  const rows = page.getByTestId('stat-row');
+  await rows.filter({ hasText: 'Miete' }).getByRole('button', { name: /^Miete/ }).click();
+  const miete = page.getByRole('dialog', { name: 'Miete' });
+  const why = miete.getByTestId('vorgang-why');
+  await expect(why).toHaveText('Verschachtelt mit „Wohnen“: „Vorgang“ hier oder dort ausschalten.');
+  await miete.getByTestId('vorgang-switch').click();
+  await expect(miete.getByTestId('vorgang-switch')).toHaveAttribute('aria-checked', 'false');
+  await expect(miete.getByTestId('vorgang-switch')).toBeDisabled();
+  await expect(why).toHaveText('Kein Vorgang im Vorgang „Wohnen“ möglich.');
+  await why.getByRole('button', { name: '„Wohnen“' }).click();
+  const wohnen = page.getByRole('dialog', { name: 'Wohnen' });
+  await expect(wohnen.getByTestId('vorgang-switch')).toBeEnabled();
+  await expect(wohnen.getByTestId('vorgang-why')).toHaveCount(0);
+});
+
+test('"Aufteilen": two new Vorgänge, one in the other, are refused', async ({ page }) => {
+  await mark(page.getByTestId('tx').nth(1).getByRole('button').first());
+  // On the PC its key stands after it: "Aufteilen (X)".
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: /^Aufteilen/ }).click();
+  const d = page.getByRole('dialog', { name: 'Aufteilen' });
+  await d.getByTestId('split-pct-0').fill('50');
+  for (const [i, path] of ['Ausgaben > Umzug > Wohnung', 'Ausgaben > Umzug > Wohnung > Kaution'].entries()) {
+    await d.getByTestId('split-part').nth(i).getByTestId('category-field').click();
+    await picker(page).getByLabel('Suche').fill(path);
+    await picker(page).getByTestId('new-vorgang').click();
+  }
+  await expect(d.getByTestId('split-status')).toHaveText('„Kaution“: Kein Vorgang im Vorgang „Wohnung“ möglich.');
+  await expect(d.getByRole('button', { name: /^Speichern/ })).toBeDisabled();
+});

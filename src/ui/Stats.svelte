@@ -225,9 +225,13 @@
     return null;
   };
   // The opened category over all bookings, and in the Zeitraum (none with "Alles": the same).
-  const opened = $derived(app.statOpen ? find(whole.rows, app.statOpen) : null);
+  // One that "Vorgänge" hides, reached from another category's screen (what keeps that one from being a Vorgang), has no
+  // row in the tree: its bookings come from the tree with every Vorgang shown.
+  const openHidden = $derived(!!app.statOpen && !!hide?.level(app.statOpen));
+  const unhidden = (q: typeof p) => computeStats(app.transactions, app.effective, q, undefined, deflate, app.categoryNumbers);
+  const opened = $derived(app.statOpen ? find((openHidden ? unhidden(period('all', '')) : whole).rows, app.statOpen) : null);
   const openedShown = $derived(
-    app.statOpen && p.kind !== 'all' && p.from && p.to ? { row: find(stats.rows, app.statOpen), from: p.from, to: p.to } : null,
+    app.statOpen && p.kind !== 'all' && p.from && p.to ? { row: find((openHidden ? unhidden(p) : stats).rows, app.statOpen), from: p.from, to: p.to } : null,
   );
   // Leaving Auswertung closes them and ends "Reihenfolge".
   $effect(() => () => ((app.statOpen = null), (app.statBack = []), (app.periodOpen = false), app.sorting === 'categories' && (app.sorting = null)));

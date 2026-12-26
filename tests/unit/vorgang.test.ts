@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hiddenLevel, vorgangLevel, vorgangSplit, type Vorgang, type VorgangShow } from '../../src/lib/vorgang';
+import { hiddenLevel, nestedWith, vorgangLevel, vorgangSplit, type Vorgang, type VorgangShow } from '../../src/lib/vorgang';
 import { mergeLogs } from '../../src/lib/log/merge';
 import type { LogEntry } from '../../src/lib/log/types';
 import { HIDDEN_ROW, NO_SUBCATEGORY, computeStats, period, type HideVorgaenge } from '../../src/lib/stats';
@@ -30,6 +30,14 @@ describe('Vorgänge', () => {
     expect(vorgangSplit(`${TRIP} › Flug`, vorgaenge)).toEqual({ head: 'Ausgaben › Urlaub › ', tail: 'Teneriffa 2026 › Flug', closed: true });
     expect(vorgangSplit(NEXT, vorgaenge)).toEqual({ head: 'Ausgaben › Urlaub › ', tail: 'Mallorca 2027', closed: false });
     expect(vorgangSplit('Ausgaben › Urlaub', vorgaenge)).toBeNull();
+  });
+
+  it('names the Vorgänge a category would be nested with, above and below (Vincent, 2026-12-26)', () => {
+    expect(nestedWith(`${TRIP} › Flug`, vorgaenge)).toEqual({ above: [TRIP], below: [] });
+    expect(nestedWith('ausgaben › urlaub', vorgaenge)).toEqual({ above: [], below: [TRIP, NEXT] });
+    // Not itself, not one beside it, not one whose Name only starts the same.
+    expect(nestedWith(TRIP, vorgaenge)).toEqual({ above: [], below: [] });
+    expect(nestedWith(`${TRIP} Süd`, vorgaenge)).toEqual({ above: [], below: [] });
   });
 
   it('never counts a top-level category as a Vorgang: it has nothing to count into', () => {
