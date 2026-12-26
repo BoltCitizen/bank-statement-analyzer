@@ -7,7 +7,7 @@ import { previewImport, resolveOpen, type ImportPreview } from './importer';
 import { FormatError } from './dkb/statement';
 import { isIncome, virtualTransactions, type Transaction } from './transactions';
 import type { State, TxState } from './log/merge';
-import type { NewEntry, RuleSplitPart } from './log/types';
+import type { NewEntry, RuleSplitPart, VirtualEntry } from './log/types';
 import { CATEGORY_SEP, canonicalCategory, categoryKey, joinCategory, normalizeName, parentOf } from './names';
 import { dropNumbers, knownCategoriesOf, levelOf, newCategoryNumbers, numbersOf, usedVorgaenge, type Place } from './categorynumbers';
 import { nestedWith, noVorgangIn, vorgangLevel, type Vorgang } from './vorgang';
@@ -33,10 +33,10 @@ import { UNCATEGORIZED } from './stats';
 import { CpiFormatError, mergeCpi, parseCpiCsv, type Cpi } from './cpi';
 import { COLUMN, DEFAULT_VIEW, MAIN_LIST, MANUAL, fieldFilter, noteParts, noteText, normalizeView, setFilter, type NotePart, type NoteSource, type ColumnKey, type Filter, type RowContext, type TableList, type TableView } from './table';
 
-/** The field "Bearbeiten" opens with the focus in: the bar's action that opened it, or the virtual one's own fields. */
-export type EditFocus = 'window' | 'category' | 'comment' | 'followUp' | 'virtual';
+/** The field "Bearbeiten" opens with the focus in: the bar's action that opened it. */
+export type EditFocus = 'window' | 'category' | 'comment' | 'followUp';
 
-/** The touched own fields of virtual transactions in "Bearbeiten" (all of them for a new one); cents without sign. */
+/** The touched own fields of virtual transactions in "Bearbeiten" and "Aufteilen"; cents without sign. */
 export interface VirtualEdit {
   income?: boolean;
   cents?: number;
@@ -88,6 +88,12 @@ function virtualLine(st: State, id: string, v: VirtualEdit, commentEdited = fals
   if (JSON.stringify(cur.cells) === JSON.stringify(cells) && !!cur.income === income && !moved && !cur.expected) return null;
   const { id: _i, device: _d, seq: _s, ts: _t, action: _a, v: _v, expected: _e, income: _in, ...rest } = cur;
   return { ...rest, cells, comment: moved ? '' : cur.comment, ...(income ? { income: true } : {}) };
+}
+
+/** The line that deletes a virtual transaction. */
+function deletedLine(v: VirtualEntry): NewEntry {
+  const { id: _i, device: _d, seq: _s, ts: _t, action: _a, ...rest } = v;
+  return { ...rest, deleted: true };
 }
 
 /** The cells of a virtual transaction, as a statement row has them. */
@@ -184,14 +190,14 @@ export class App {
   /**
    * "Bearbeiten" (Vincent, 2026-12-17): the one window for the marked ones (Kategorie, Kommentar, Nachverfolgen, Geprüft,
    * and the own fields of virtual ones). The bar's "Bearbeiten" opens it with no field focused ('window'), "Manuell",
-   * "Kommentar" and "Nachverfolgen" with the focus in their field; ids [] is a new virtual one ("+ Virtuell", virtualFrom).
+   * "Kommentar" and "Nachverfolgen" with the focus in their field;
    */
   editing = $state.raw<{ ids: string[]; focus: EditFocus } | null>(null);
   /**
    * "Aufteilen" (Vincent, 2026-12-20): the window that splits one transaction into parts, or changes or ends the split of
    * the one a marked part belongs to; tx is the split one's id.
    */
-  splitting = $state.raw<{ tx: string } | null>(null);
+  splitting = $state.raw<{ tx: string; category?: string; level?: string[] } | null>(null);
   /**
    * The category search as its own screen for a form (rule editor): what is set now and who takes the pick. With vorgang
    * it offers "Neuer Vorgang", and onpick learns that the new category is to be an open Vorgang. resume opens it where it
@@ -248,11 +254,6 @@ export class App {
   editingRule = $state<string | null>(null);
   /** Prefill for a new rule (from a suggestion). */
   ruleDraft = $state.raw<{ when: string; category: string; comment?: string; ids?: string[] } | null>(null);
-  /**
-   * Where a new virtual transaction comes from (newVirtual): the category screen gives its category, or, for a level
-   * that can't be chosen itself, the level "Kategorie wählen" opens at (Vincent, 2026-12-11).
-   */
-  virtualFrom = $state.raw<{ category?: string; level?: string[] } | null>(null);
   /** Open follow-ups and their due dates (snapshots). */
   followUps = $state.raw<Map<string, string>>(new Map());
   followUpDue = $state.raw<Map<string, string>>(new Map());
@@ -790,7 +791,7 @@ export class App {
    * touched): category (null: "Ohne"; with vorgang it becomes an open Vorgang), comment ("" takes it away, Vincent
    * 2026-12-09), followUp (a text goes to all, "" closes the open ones, followUpEdits), checked (Geprüft on or off for all
    * that can be, worked out on the state after the step, so a new category or follow-up counts) and virtual (the touched
-   * own fields of the virtual ones). With no ids it makes a new virtual one first. Closes the window, ends the selection.
+   * own fields of the virtual ones). Closes the window, ends the selection.
    */
   async editMany(e: EditInput): Promise<void> {
     await this.guard(async () => {
@@ -798,22 +799,13 @@ export class App {
       const st = f.state;
       const name = e.category === undefined || e.category === null ? e.category : canonicalCategory(e.category, this.knownCategories) || undefined;
       const entries: NewEntry[] = [];
-      let ids = e.ids;
+      const ids = e.ids;
       const comment = e.comment?.trim();
-      // Virtual ones first: a new one's id is the seq its line is written with.
-      if (e.virtual) {
-        if (!ids.length) {
-          const v = e.virtual;
-          if (v.date === undefined || v.cents === undefined || v.income === undefined) return;
-          const vid = `v_${f.device}_${f.ownSeq + 1}`;
-          entries.push({ type: 'virtual', vid, cells: virtualCells(v.date, v.income ? v.cents : -v.cents, v.party ?? '', v.purpose ?? ''), comment: '', ...(v.cents === 0 && v.income ? { income: true } : {}) });
-          ids = [vid];
-        } else
-          for (const id of ids) {
-            const line = virtualLine(st, id, e.virtual, comment !== undefined);
-            if (line) entries.push(line);
-          }
-      }
+      if (e.virtual)
+        for (const id of ids) {
+          const line = virtualLine(st, id, e.virtual, comment !== undefined);
+          if (line) entries.push(line);
+        }
       if (name !== undefined)
         for (const tx of ids) {
           const cur = st.tx.get(tx);
@@ -842,7 +834,6 @@ export class App {
         entries.push(...checkLines(ids, e.checked, (tx) => checkStateOf(after.checks.get(tx), cat(tx), after.followUps.has(tx)), cat));
       }
       this.editing = null;
-      this.virtualFrom = null;
       this.selection = null;
       if (!entries.length) return;
       await f.record(entries);
@@ -1030,10 +1021,12 @@ export class App {
     });
   }
 
-  /** "+ Virtuell": "Bearbeiten" for a new virtual transaction, from Start or from a category's screen (virtualFrom). */
-  newVirtual(from: { category?: string; level?: string[] } | null = null): void {
-    this.virtualFrom = from;
-    this.editing = { ids: [], focus: 'virtual' };
+  /**
+   * "+ Umbuchung" (Vincent, 2026-12-26): "Aufteilen" for a new one, from Start or from a category's screen. That gives
+   * its category to the first part, or, for a level that can't be chosen itself, the level "Kategorie wählen" opens at.
+   */
+  newTransfer(from: { category?: string; level?: string[] } = {}): void {
+    this.splitting = { tx: '', ...from };
   }
 
   /** "Aufteilen" for the one marked transaction: a part opens the split of the one it belongs to. */
@@ -1046,20 +1039,24 @@ export class App {
    * "Speichern" in "Aufteilen" (Vincent, 2026-12-20): the parts in their order, each with its amount and, where the
    * window changed them, its manual category (null: none; vorgang: a new open Vorgang) and Kommentar ("" takes it away),
    * as one step. A part without an id is new and gets one never used before; a part left out ends with the split line.
-   * The amounts must add up to the transaction's (the window refuses otherwise). Closes it and ends the selection.
+   * The amounts must add up to the transaction's (the window refuses otherwise). With tx "" it makes a new Umbuchung
+   * first: a virtual transaction of 0 €, which only ever comes with its parts. Closes it and ends the selection.
    */
   async saveSplit(tx: string, parts: SplitInput[], virtual?: VirtualEdit): Promise<void> {
     await this.guard(async () => {
       const f = this.folder!;
       const st = f.state;
-      const whole = wholesOf({ ...st, splits: new Map() }).find((t) => t.id === tx);
+      const seq = f.ownSeq + 1;
+      const made = tx ? null : { type: 'virtual' as const, vid: `v_${f.device}_${seq}`, cells: virtualCells(virtual?.date ?? '', 0, '', virtual?.purpose ?? ''), comment: '' };
+      if (made && !virtual?.date) return;
+      tx ||= made!.vid;
+      const whole = made ? { amountCents: 0 } : wholesOf({ ...st, splits: new Map() }).find((t) => t.id === tx);
       // A virtual one's own fields come in the same step (Vincent, 2026-12-20: a part behaves like any transaction, so
       // they stand in "Aufteilung bearbeiten"); the parts then add up to its new amount.
-      const total = whole && virtual && st.virtual.has(tx) ? virtualTotal(whole, virtual) : whole?.amountCents;
+      const total = whole && 'id' in whole && virtual && st.virtual.has(tx) ? virtualTotal(whole, virtual) : whole?.amountCents;
       if (!whole || parts.length < 2 || parts.some((p) => !p.cents) || parts.reduce((a, p) => a + p.cents, 0) !== total) return;
-      const seq = f.ownSeq + 1;
       const withIds = parts.map((p, i) => ({ ...p, id: p.id ?? `s_${f.device}_${seq}_${i + 1}` }));
-      const entries: NewEntry[] = [];
+      const entries: NewEntry[] = made ? [made] : [];
       const own = virtual && st.virtual.has(tx) ? virtualLine(st, tx, virtual) : null;
       if (own) entries.push(own);
       // A rule's split with the same parts stays the rule's: no split line, only what was set on the parts.
@@ -1084,14 +1081,20 @@ export class App {
     });
   }
 
-  /** "Löschen" in "Aufteilen": ends the split; the transaction lists again with what it had before (one step). */
+  /**
+   * "Löschen" in "Aufteilen": ends the split; the transaction lists again as one (one step). An Umbuchung goes with all
+   * its parts, since it never stands alone (Vincent, 2026-12-26).
+   */
   async deleteSplit(tx: string): Promise<void> {
     await this.guard(async () => {
       const f = this.folder!;
       this.splitting = null;
       this.selection = null;
-      if (!f.state.splits.has(tx)) return;
-      await f.record([{ type: 'split', tx, parts: null }]);
+      const entries: NewEntry[] = f.state.splits.has(tx) ? [{ type: 'split', tx, parts: null }] : [];
+      const v = f.state.virtual.get(tx);
+      if (v && virtualTransactions([v])[0]?.amountCents === 0) entries.push(deletedLine(v));
+      if (!entries.length) return;
+      await f.record(entries);
       await this.saved();
     });
   }
@@ -1103,9 +1106,7 @@ export class App {
       const entries: NewEntry[] = [];
       for (const id of ids) {
         const v = f.state.virtual.get(id);
-        if (!v) continue;
-        const { id: _i, device: _d, seq: _s, ts: _t, action: _a, ...rest } = v;
-        entries.push({ ...rest, deleted: true });
+        if (v) entries.push(deletedLine(v));
       }
       // "Löschen" in "Bearbeiten" when only virtual ones are marked: closes it and ends the selection.
       this.editing = null;

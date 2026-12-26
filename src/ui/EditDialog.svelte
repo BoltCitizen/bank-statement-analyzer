@@ -13,12 +13,12 @@
   import { canCheck } from '../lib/checked';
   import { parseAmountInput } from '../lib/rules/chips';
   import { CATEGORY_SEP } from '../lib/names';
-  import { isIncome } from '../lib/transactions';
+  import { isIncome, isTransfer } from '../lib/transactions';
   /**
    * "Bearbeiten" (Vincent, 2026-12-17: "ein Fenster, wo man Kategorie, Kommentar, Nachverfolgen, ggf. noch weiteres
    * setzt"): one window for the marked transactions, opened by the bar's "Bearbeiten" (B, no field focused:
    * L deletes, M, K and N go to the fields), "Manuell" (M, "Kategorie wählen" opens at once),
-   * "Kommentar" (K) and "Nachverfolgen" (N), each with the focus in its field; "+ Virtuell" opens it for a new virtual one.
+   * "Kommentar" (K) and "Nachverfolgen" (N), each with the focus in its field.
    * Kategorie, Kommentar and Nachverfolgen in the order of the rule editor (CategoryFields), then the switch "Geprüft";
    * when only virtual ones are marked, their own fields come first (VirtualFields). "Speichern" saves what changed as
    * one step (App.editMany); "Löschen" takes the manual category away, or deletes the virtual ones when only those are
@@ -28,15 +28,15 @@
 
   const open = untrack(() => app.editing!);
   const ids = open.ids;
-  const isNew = !ids.length;
   const st = untrack(() => app.folder?.state);
   const txs = untrack(() => app.transactions.filter((t) => ids.includes(t.id)));
   const sum = txs.reduce((s, t) => s + t.amountCents, 0);
   // The own fields of virtual ones (Vincent, 2026-12-17: "Ist 1 oder mehrere Virtuelle markiert, kommen die VT felder"):
   // when all marked ones are virtual; with statement bookings among them only the fields they all have.
   // A part of a split virtual one has no own fields: they are the split one's.
-  const virtualOnly = isNew || txs.every((t) => t.virtual && !t.part);
-  const from = untrack(() => (isNew ? app.virtualFrom : null));
+  const virtualOnly = txs.every((t) => t.virtual && !t.part);
+  // A part of an Umbuchung always keeps a category (Vincent, 2026-12-26): it can be changed here, never deleted.
+  const transfers = txs.filter(isTransfer);
 
   // Kategorie: the manual category they share, null if none has one, undefined if they differ.
   const current = untrack(() => {
@@ -44,12 +44,10 @@
     return cats.size === 1 ? [...cats][0]! : undefined;
   });
   // Choosing only marks the category; "Speichern" saves (Vincent, 2026-12-07). undefined: unchanged.
-  let chosen = $state<string | null | undefined>(isNew ? from?.category : typeof current === 'string' ? current : undefined);
+  let chosen = $state<string | null | undefined>(typeof current === 'string' ? current : undefined);
   let newVorgang = $state(false);
-  const level = from?.level ? { node: from.level, text: '' } : undefined;
   // What applies while nothing is chosen, grey in the field (App-Präferenzen: an empty optional field shows what applies).
   const keep = untrack(() => {
-    if (isNew) return '';
     const eff = ids.map((id) => app.effective.get(id));
     const cats = new Set(eff.map((e) => e?.category ?? ''));
     if (cats.size > 1) return 'Verschiedene';
@@ -70,11 +68,11 @@
   });
   // "Manuell" always goes straight to "Kategorie wählen", also when they share a category set by hand (Vincent, 2026-12-26).
   const autoOpen = open.focus === 'category';
-  const categoryChanged = $derived(chosen !== undefined && chosen !== (isNew ? undefined : current));
+  const categoryChanged = $derived(chosen !== undefined && chosen !== current);
 
   // Kommentar and Nachverfolgen: what they share, "Verschiedene" when theirs differ; emptied, they take theirs away.
-  const sharedComment = untrack(() => (isNew ? '' : sharedValue(ids.map((id) => st?.comments.get(id)))));
-  const sharedFollowUp = untrack(() => (isNew ? '' : sharedValue(ids.map((id) => st?.followUps.get(id)))));
+  const sharedComment = untrack(() => sharedValue(ids.map((id) => st?.comments.get(id))));
+  const sharedFollowUp = untrack(() => sharedValue(ids.map((id) => st?.followUps.get(id))));
   let comment = $state(sharedComment ?? '');
   let commentMixed = $state(sharedComment === undefined);
   let followUp = $state(sharedFollowUp ?? '');
@@ -89,7 +87,7 @@
   const allChecked = states.some(canCheck) && states.every((s) => !canCheck(s) || s === 'yes');
   let checked = $state<boolean | undefined>(undefined);
   const followUpOpen = $derived(followUpMixed ? ids.some((id) => st?.followUps.has(id)) : !!followUp.trim());
-  const noCategory = $derived(chosen === null || (chosen === undefined && (isNew || ids.every((id) => !app.effective.get(id)?.category))));
+  const noCategory = $derived(chosen === null || (chosen === undefined && ids.every((id) => !app.effective.get(id)?.category)));
   const checkBlock = $derived(followUpOpen ? 'Gesperrt, solange Nachverfolgen offen ist.' : noCategory ? 'Erst mit einer Kategorie.' : '');
   const checkShown = $derived(checkBlock ? false : (checked ?? (categoryChanged ? false : allChecked)));
 
@@ -100,15 +98,13 @@
     return set.size === 1 ? [...set][0] : undefined;
   };
   const v0 = untrack(() => ({
-    income: isNew ? false : vShared(isIncome),
-    amount: isNew ? '' : (vShared((t) => plain(t.amountCents)) ?? ''),
-    date: isNew ? '' : (vShared((t) => t.date) ?? ''),
-    party: isNew ? '' : (vShared((t) => (t.amountCents < 0 ? t.payee : t.payer)) ?? ''),
-    purpose: isNew ? '' : (vShared((t) => t.purpose) ?? ''),
+    income: vShared(isIncome),
+    amount: vShared((t) => plain(t.amountCents)) ?? '',
+    date: vShared((t) => t.date) ?? '',
+    party: vShared((t) => (t.amountCents < 0 ? t.payee : t.payer)) ?? '',
+    purpose: vShared((t) => t.purpose) ?? '',
   }));
-  const vMixed = isNew
-    ? { amount: false, date: false, party: false, purpose: false }
-    : { amount: vShared((t) => plain(t.amountCents)) === undefined, date: vShared((t) => t.date) === undefined, party: vShared((t) => (t.amountCents < 0 ? t.payee : t.payer)) === undefined, purpose: vShared((t) => t.purpose) === undefined };
+  const vMixed = { amount: vShared((t) => plain(t.amountCents)) === undefined, date: vShared((t) => t.date) === undefined, party: vShared((t) => (t.amountCents < 0 ? t.payee : t.payer)) === undefined, purpose: vShared((t) => t.purpose) === undefined };
   let income = $state(v0.income);
   let amount = $state(v0.amount);
   let date = $state(v0.date);
@@ -118,47 +114,44 @@
   const virtualEdit = $derived.by((): VirtualEdit | undefined => {
     if (!virtualOnly) return undefined;
     const out: VirtualEdit = {};
-    if (isNew || income !== v0.income) out.income = income;
-    if ((isNew || amount !== v0.amount) && value !== null) out.cents = Math.round(Math.abs(value) * 100);
-    if ((isNew || date !== v0.date) && date) out.date = date;
-    if (isNew || party !== v0.party) out.party = party;
-    if (isNew || purpose !== v0.purpose) out.purpose = purpose;
+    if (income !== v0.income) out.income = income;
+    if (amount !== v0.amount && value !== null) out.cents = Math.round(Math.abs(value) * 100);
+    if (date !== v0.date && date) out.date = date;
+    if (party !== v0.party) out.party = party;
+    if (purpose !== v0.purpose) out.purpose = purpose;
     return out;
   });
-  const virtualChanged = $derived(!!virtualEdit && Object.keys(virtualEdit).length > 0 && !isNew);
+  const virtualChanged = $derived(!!virtualEdit && Object.keys(virtualEdit).length > 0);
   const virtualProblem = $derived.by(() => {
     if (!virtualOnly) return null;
-    // 0 € is allowed (Vincent, 2026-12-20): split into a plus and a minus part, it moves money between categories.
-    if (isNew) return !date ? 'Datum fehlt.' : value === null ? 'Betrag fehlt oder ist keine Zahl.' : !party.trim() && !purpose.trim() ? 'Partei oder Verwendungszweck fehlt.' : null;
     if (amount !== v0.amount && value === null) return 'Betrag ist keine Zahl.';
+    // 0 € is an Umbuchung, which never stands alone (Vincent, 2026-12-26).
+    if (amount !== v0.amount && value === 0) return 'Betrag ist 0.';
     return null;
   });
 
-  const changed = $derived(isNew || categoryChanged || newVorgang || commentEdit !== undefined || followUpEdit !== undefined || (checked !== undefined && checked !== allChecked) || virtualChanged);
+  const changed = $derived(categoryChanged || newVorgang || commentEdit !== undefined || followUpEdit !== undefined || (checked !== undefined && checked !== allChecked) || virtualChanged);
 
   // "Löschen": the virtual ones themselves when only those are marked, else the manual categories; the footer says it.
-  const deletesVirtual = !isNew && virtualOnly;
-  const manual = $derived(txs.filter((t) => !!app.categories.get(t.id)?.category));
+  const deletesVirtual = virtualOnly;
+  const manual = $derived(txs.filter((t) => !isTransfer(t) && !!app.categories.get(t.id)?.category));
   const after = $derived(manualDeleteEffect(manual, app.rules, { comments: st?.comments, followUps: st?.followUps }));
   const status = $derived.by(() => {
     if (virtualProblem) return virtualProblem;
     if (deletesVirtual) return `Löschen: ${ids.length} ${ids.length === 1 ? 'virtueller Umsatz' : 'virtuelle Umsätze'}.`;
-    if (!manual.length) return changed ? '' : 'Nichts geändert.';
+    if (!manual.length) return transfers.length ? 'Löschen geht nicht: Anteile einer Umbuchung brauchen eine Kategorie.' : changed ? '' : 'Nichts geändert.';
     const text = [after.rule ? `${after.rule} mit Regel` : '', after.none ? `${after.none} ohne Kategorie` : ''].filter(Boolean).join(', ');
     return `Löschen: ${manual.length} manuell, danach ${text}.`;
   });
   const canDelete = $derived(deletesVirtual || manual.length > 0);
 
-  const close = () => {
-    app.editing = null;
-    app.virtualFrom = null;
-  };
+  const close = () => (app.editing = null);
   const save = () =>
     changed &&
     !virtualProblem &&
     app.editMany({
       ids,
-      category: categoryChanged || (isNew && chosen !== undefined) ? chosen : undefined,
+      category: categoryChanged ? chosen : undefined,
       vorgang: newVorgang,
       comment: commentEdit,
       followUp: followUpEdit,
@@ -185,20 +178,18 @@
   <header>
     <!-- Not in the Tab order: Tab goes from field to field; Escape closes (Vincent, 2026-12-17). -->
     <button class="icon-btn" aria-label="Schließen" tabindex="-1" onclick={close}><Icon name="close" /></button>
-    <h1 id="edit-title">{#if isNew}Neuer virtueller Umsatz{:else}Bearbeiten · <span class="num">{ids.length}</span> {ids.length === 1 ? 'Umsatz' : 'Umsätze'}{/if}</h1>
+    <h1 id="edit-title">Bearbeiten · <span class="num">{ids.length}</span> {ids.length === 1 ? 'Umsatz' : 'Umsätze'}</h1>
   </header>
   <div class="content">
-    {#if !isNew}
-      <section class="box">
-        <div class="row pair">
-          <span>Summe</span>
-          <span class="num" class:income={sum > 0}>{formatCents(sum)}</span>
-        </div>
-      </section>
-    {/if}
+    <section class="box">
+      <div class="row pair">
+        <span>Summe</span>
+        <span class="num" class:income={sum > 0}>{formatCents(sum)}</span>
+      </div>
+    </section>
     {#if virtualOnly}
       <section class="box" aria-label="Virtuell">
-        <VirtualFields bind:income bind:amount bind:date bind:party bind:purpose amountMixed={vMixed.amount} dateMixed={vMixed.date} partyMixed={vMixed.party} purposeMixed={vMixed.purpose} focus={open.focus === 'virtual'} />
+        <VirtualFields bind:income bind:amount bind:date bind:party bind:purpose amountMixed={vMixed.amount} dateMixed={vMixed.date} partyMixed={vMixed.party} purposeMixed={vMixed.purpose} />
       </section>
     {/if}
     <CategoryFields
@@ -211,8 +202,7 @@
       bind:followUp
       bind:followUpMixed
       {keep}
-      {level}
-      allowNone={!isNew}
+      allowNone={!transfers.length}
       archived
       focus={open.focus}
       {autoOpen}
@@ -238,9 +228,7 @@
     </CategoryFields>
   </div>
   <DialogFooter {status} testid="bulk-chosen">
-    {#if !isNew}
-      <button class="btn" aria-keyshortcuts={KEY.delete} disabled={!canDelete || app.busy} onclick={remove}><Mn text="Löschen" k={KEY.delete} /></button>
-    {/if}
+    <button class="btn" aria-keyshortcuts={KEY.delete} disabled={!canDelete || app.busy} onclick={remove}><Mn text="Löschen" k={KEY.delete} /></button>
     <button class="btn filled" aria-keyshortcuts={primary(KEY.save)} title="Strg+Enter" disabled={!changed || !!virtualProblem || app.busy} onclick={save}><Mn text="Speichern" k={KEY.save} /></button>
   </DialogFooter>
 </div>
@@ -249,7 +237,7 @@
   .layer {
     position: fixed;
     inset: 0;
-    /* Above a category's screen ("+ Virtuell" there), below "Kategorie wählen". */
+    /* Above a category's screen, below "Kategorie wählen". */
     z-index: 13;
     background: var(--md-surface);
     display: flex;

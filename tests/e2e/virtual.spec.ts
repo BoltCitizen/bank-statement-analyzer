@@ -1,9 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
-import { barAction, choosePeriod, deviceLine, expectLevel, openWith, picker, storeFiles } from './helpers';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { barAction, choosePeriod, deviceLine, expectLevel, mark, oldVirtual, openWith, picker, storeFiles } from './helpers';
 
-// "+ Virtuell" on a category's screen and the field "Kategorie" in the form (Vincent, 2026-12-11: "Im View einer
-// Kategorie will ich virtuelle Transaktionen hinzufügen können"; the field changeable, also on Start and when changing
-// one; the date not filled in).
+// "+ Umbuchung" (Vincent, 2026-12-26): the only virtual transactions that can be made: 0 € in all, made with at least
+// two parts, each with a Kategorie. On a category's screen the first part has that category; the date is not filled in.
 const TREE: [string, string][] = [
   ['Miete', 'Ausgaben › Wohnen › Miete'],
   ['Sport', 'Ausgaben › Freizeit › Sport'],
@@ -33,10 +32,10 @@ function csv(): Buffer {
   });
   return Buffer.from(head + rows.join('\n') + '\n');
 }
-async function open(page: Page) {
-  await openWith(page, files(), 'handy');
+async function open(page: Page, virtual: Record<string, string> = {}, shown = TREE.length) {
+  await openWith(page, { ...files(), ...virtual }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: csv() });
-  await expect(page.getByTestId('tx')).toHaveCount(TREE.length);
+  await expect(page.getByTestId('tx')).toHaveCount(shown);
 }
 /** A category's screen, opened from Auswertung's tree (the whole period, all levels open). */
 async function category(page: Page, name: string) {
@@ -51,42 +50,113 @@ async function category(page: Page, name: string) {
 const box = (page: Page, name: string) => picker(page).getByRole('group', { name: 'Ebene' }).getByRole('button', { name: new RegExp(`^([\\d.]+ )?${name}$`) });
 const lines = async (page: Page) => (await storeFiles(page))['log/handy.jsonl']!.trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>);
 
-test('"+ Virtuell" on a category\'s screen: the field holds that category, the date is empty; saved as one step with its manual category', async ({ page }) => {
+const rowsOf = (page: Page, text: string) => page.getByTestId('tx').filter({ hasText: text });
+const newForm = (page: Page) => page.getByRole('dialog', { name: 'Neue Umbuchung' });
+const part = (form: Locator, i: number) => form.getByTestId('split-part').nth(i);
+async function choose(page: Page, form: Locator, i: number, name: string) {
+  await part(form, i).getByTestId('category-field').click();
+  await picker(page).getByLabel('Suche').fill(name);
+  await picker(page).getByLabel('Suche').press('Enter');
+  await expect(picker(page)).toBeHidden();
+}
+/** The bar's "Aufteilen" for one part. */
+async function editTransfer(page: Page, row: Locator): Promise<Locator> {
+  await mark(row.getByRole('button').first());
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: /^Aufteilen/ }).click();
+  return page.getByRole('dialog', { name: 'Umbuchung bearbeiten' });
+}
+
+test('"+ Umbuchung" makes a transaction of 0 € with its parts in one step; changed and deleted as a whole', async ({ page }) => {
   await open(page);
-  const screen = await category(page, 'Kino');
-  await expect(screen.getByTestId('stat-tx')).toHaveCount(1);
-  await screen.getByTestId('stat-virtual').click();
-  const form = page.getByRole('dialog', { name: 'Neuer virtueller Umsatz' });
-  await expect(form.getByTestId('category-value')).toHaveText('Ausgaben › Freizeit › Kino');
-  await expect(form.getByLabel('Datum')).toHaveValue(''); // not filled in (Vincent, 2026-12-11)
-  await form.getByLabel('Betrag in €').fill('18');
-  await form.getByLabel('An').fill('Kino am Markt');
-  await expect(form.getByRole('status')).toHaveText('Datum fehlt.');
-  await expect(form.getByRole('button', { name: 'Speichern' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Virtuell', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Umbuchung', exact: true }).click();
+  const form = newForm(page);
+  const save = form.getByRole('button', { name: /^Speichern/ });
+  await expect(form.getByLabel('Datum')).toBeFocused();
+  await expect(form.getByLabel('Datum')).toHaveValue('');
+  await expect(form.getByTestId('split-part')).toHaveCount(2);
+  await expect(form.getByTestId('split-pct-0')).toHaveCount(0);
+  await expect(form.getByTestId('virtual-amount')).toHaveCount(0);
+  await expect(form.getByRole('button', { name: /^Löschen/ })).toHaveCount(0);
+  await expect(form.getByTestId('split-status')).toHaveText('Datum fehlt.');
   await form.getByLabel('Datum').fill('20.01.2026');
+  await form.getByLabel('Verwendungszweck').fill('Jobrad Januar');
+  await expect(form.getByTestId('split-status')).toHaveText('Anteil 1: Betrag fehlt oder ist keine Zahl.');
+  await form.getByTestId('split-amount-0').fill('50');
+  await expect(form.getByTestId('split-amount-1')).toHaveValue('−50,00'); // the rest
+  await expect(form.getByTestId('split-status')).toHaveText('Anteil 1: Kategorie fehlt.');
+  await choose(page, form, 0, 'Gehalt');
+  await expect(form.getByTestId('split-status')).toHaveText('Anteil 2: Kategorie fehlt.');
+  await expect(save).toBeDisabled();
+  await choose(page, form, 1, 'Sport');
+  await part(form, 1).getByRole('textbox', { name: 'Kommentar' }).fill('Leasing');
   const before = (await lines(page)).length;
-  await form.getByRole('button', { name: 'Speichern' }).click();
+  await save.click();
   await expect(form).toBeHidden();
-  await expect(screen.getByTestId('stat-tx')).toHaveCount(2);
-  await expect(screen.getByTestId('stat-tx').filter({ hasText: 'Kino am Markt' })).toContainText('−18,00 €');
-  // The transaction and its manual category in one step (one action): "Rückgängig" takes both back.
   const added = (await lines(page)).slice(before);
-  const virtual = added.find((l) => l.type === 'virtual')!;
-  const categorize = added.find((l) => l.type === 'categorize')!;
-  expect(categorize).toMatchObject({ tx: virtual.vid, category: 'Ausgaben › Freizeit › Kino', action: virtual.action });
-  await screen.getByRole('button', { name: 'Zurück' }).click();
-  await page.getByRole('button', { name: 'Rückgängig' }).click();
-  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Umsätze' }).click();
+  expect(new Set(added.map((l) => l.action)).size).toBe(1);
+  expect(added.find((l) => l.type === 'virtual')).toMatchObject({ cells: { 'Betrag (€)': '0,00', Verwendungszweck: 'Jobrad Januar', Buchungsdatum: '20.01.2026' } });
+
+  // Only the parts list, named "Umbuchung"; the whole one never does.
+  await expect(page.getByTestId('tx')).toHaveCount(TREE.length + 2);
+  const both = rowsOf(page, 'Jobrad Januar');
+  await expect(both).toHaveCount(2);
+  await expect(both.filter({ hasText: 'Gehalt' }).locator('[data-col="party"]')).toHaveText('Umbuchung');
+  await expect(both.filter({ hasText: 'Sport' })).toContainText('−50,00');
+  await expect(both.filter({ hasText: 'Sport' })).toContainText('Leasing');
+
+  // A part's details: Art "Umbuchung", no Gesamtbetrag, no Von/An.
+  await mark(both.first().getByRole('button').first());
+  await (await barAction(page, 'Details')).click();
+  const details = page.getByRole('dialog', { name: 'Umsatz' });
+  await expect(details.getByTestId('kind')).toHaveText('Umbuchung · 1 von 2');
+  await expect(details.getByTestId('part-total')).toHaveCount(0);
+  await expect(details.getByText('Zahlungspflichtige*r')).toHaveCount(0);
+  await details.getByRole('button', { name: 'Schließen' }).click();
+  await mark(both.first().getByRole('button').first());
+
+  const edit = await editTransfer(page, both.first());
+  await expect(edit.getByLabel('Datum')).toHaveValue('20.01.2026');
+  await expect(edit.getByTestId('split-status')).toHaveText('Löschen: Die Umbuchung mit allen Anteilen.');
+  await edit.getByLabel('Verwendungszweck').fill('Jobrad Februar');
+  await edit.getByTestId('split-amount-0').fill('60');
+  await edit.getByRole('button', { name: /^Speichern/ }).click();
+  await expect(edit).toBeHidden();
+  await expect(rowsOf(page, 'Jobrad Februar').filter({ hasText: '60,00' })).toHaveCount(2);
+
+  const again = await editTransfer(page, rowsOf(page, 'Jobrad Februar').first());
+  await again.getByRole('button', { name: /^Löschen/ }).click();
+  await expect(again).toBeHidden();
+  await expect(page.getByTestId('tx')).toHaveCount(TREE.length); // no 0 € one left behind
+  const undo = page.getByRole('button', { name: 'Rückgängig' });
+  await undo.click();
+  await expect(rowsOf(page, 'Jobrad Februar').filter({ hasText: 'Sport' })).toHaveCount(1);
+  await undo.click();
+  await expect(rowsOf(page, 'Jobrad Januar')).toHaveCount(2);
+  await undo.click();
   await expect(page.getByTestId('tx')).toHaveCount(TREE.length);
 });
 
-test('on an Oberkategorie the field starts empty and "Kategorie wählen" opens at its level; back returns to the form', async ({ page }) => {
+test('a category\'s screen gives its category to the first part; a level opens "Kategorie wählen" there', async ({ page }) => {
   await open(page);
-  const screen = await category(page, 'Freizeit');
-  await screen.getByTestId('stat-virtual').click();
-  const form = page.getByRole('dialog', { name: 'Neuer virtueller Umsatz' });
-  await expect(form.getByTestId('category-value')).toHaveText('Kategorie wählen');
-  await form.getByTestId('category-field').click();
+  let screen = await category(page, 'Kino');
+  await screen.getByTestId('stat-transfer').click();
+  const form = newForm(page);
+  await expect(part(form, 0).getByTestId('category-value')).toHaveText('Ausgaben › Freizeit › Kino');
+  await expect(part(form, 1).getByTestId('category-value')).toHaveText('Kategorie wählen');
+  await form.getByLabel('Datum').fill('20.01.2026');
+  await form.getByTestId('split-amount-0').fill('-18');
+  await choose(page, form, 1, 'Sport');
+  await form.getByRole('button', { name: /^Speichern/ }).click();
+  await expect(form).toBeHidden();
+  await expect(screen.getByTestId('stat-tx')).toHaveCount(2);
+  await expect(screen.getByTestId('stat-tx').filter({ hasText: 'Umbuchung' })).toContainText('−18,00 €');
+  await screen.getByRole('button', { name: 'Zurück' }).click();
+
+  screen = await category(page, 'Freizeit');
+  await screen.getByTestId('stat-transfer').click();
+  await expect(part(form, 0).getByTestId('category-value')).toHaveText('Kategorie wählen');
+  await part(form, 0).getByTestId('category-field').click();
   // Its sub-categories are the boxes of the open level.
   await expect(box(page, 'Kino')).toBeVisible();
   await expect(box(page, 'Miete')).toHaveCount(0);
@@ -97,54 +167,46 @@ test('on an Oberkategorie the field starts empty and "Kategorie wählen" opens a
   await page.keyboard.press('Escape');
   await expect(picker(page)).toBeHidden();
   await expect(form).toBeVisible();
-  await form.getByTestId('category-field').click();
+  await part(form, 0).getByTestId('category-field').click();
   await box(page, 'Sport').click();
-  await expect(picker(page)).toBeHidden();
-  await expect(form.getByTestId('category-value')).toHaveText('Ausgaben › Freizeit › Sport');
+  await expect(part(form, 0).getByTestId('category-value')).toHaveText('Ausgaben › Freizeit › Sport');
 });
 
-test('Start: the field "Kategorie" sets the manual category; "Ändern" shows it, "Ohne" takes it away', async ({ page }) => {
-  await open(page);
-  await page.getByRole('button', { name: 'Virtuell', exact: true }).click();
-  const form = page.getByRole('dialog', { name: 'Neuer virtueller Umsatz' });
-  await expect(form.getByTestId('category-value')).toHaveText('Kategorie wählen');
-  await expect(form.getByLabel('Datum')).toHaveValue('');
-  await form.getByLabel('Betrag in €').fill('5');
-  await form.getByLabel('Datum').fill('10.01.2026');
-  await form.getByLabel('Verwendungszweck').fill('Bargeld Kiosk');
-  await form.getByTestId('category-field').click();
-  await picker(page).getByLabel('Suche').fill('Kino');
-  await picker(page).getByLabel('Suche').press('Enter');
-  await expect(form.getByTestId('category-value')).toHaveText('Ausgaben › Freizeit › Kino');
-  await form.getByRole('button', { name: 'Speichern' }).click();
-  await expect(form).toBeHidden();
-  const row = page.getByTestId('tx').filter({ hasText: 'Bargeld Kiosk' });
-  await expect(row.locator('[data-col="category"]')).toContainText('Kino');
-
-  await row.getByRole('button').first().click();
+test('a split 0 € one from before is an Umbuchung, its An before the Verwendungszweck; a part\'s category can be changed, not deleted', async ({ page }) => {
+  const parts = [{ id: 's1', cents: 5000 }, { id: 's2', cents: -5000 }];
+  await open(page, oldVirtual('0,00', 'Januar', '10.01.2026', {
+    party: 'Muster Rad',
+    income: true,
+    lines: [{ type: 'split', tx: 'v_pc_2', parts }, { type: 'categorize', tx: 's1', category: 'Einnahmen › Gehalt', prev: null }, { type: 'categorize', tx: 's2', category: 'Ausgaben › Freizeit › Sport', prev: null }],
+  }), TREE.length + 2);
+  const sport = rowsOf(page, 'Muster Rad · Januar').filter({ hasText: 'Sport' });
+  await expect(sport.locator('[data-col="party"]')).toHaveText('Umbuchung');
+  await mark(sport.getByRole('button').first());
   await (await barAction(page, 'Kommentar')).click();
   const edit = page.getByRole('dialog', { name: /^Bearbeiten · 1/ });
-  await expect(edit.getByTestId('category-value')).toHaveText('Ausgaben › Freizeit › Kino');
-  await expect(edit.getByLabel('Datum')).toHaveValue('10.01.2026');
+  await expect(edit.getByRole('button', { name: /^Löschen/ })).toBeDisabled();
+  await expect(edit.getByRole('contentinfo')).toContainText('Anteile einer Umbuchung brauchen eine Kategorie.');
   await edit.getByTestId('category-field').click();
-  await picker(page).getByRole('button', { name: 'Ohne', exact: true }).click();
-  await expect(edit.getByTestId('category-value')).toHaveText('Ohne');
-  const before = (await lines(page)).length;
-  await edit.getByRole('button', { name: 'Speichern' }).click();
+  await expect(picker(page).getByLabel('Suche')).toBeVisible();
+  await expect(picker(page).getByRole('button', { name: 'Ohne', exact: true })).toHaveCount(0);
+  await picker(page).getByLabel('Suche').fill('Kino');
+  await picker(page).getByLabel('Suche').press('Enter');
+  await edit.getByRole('button', { name: /^Speichern/ }).click();
   await expect(edit).toBeHidden();
-  // Only the category changed: one categorize line, no new virtual line.
-  const added = (await lines(page)).slice(before).filter((l) => l.type === 'virtual' || l.type === 'categorize');
-  expect(added).toEqual([expect.objectContaining({ type: 'categorize', category: null })]);
-  await expect(row.locator('[data-col="category"]')).not.toContainText('Kino'); // no rule decides it
+  await expect(rowsOf(page, 'Muster Rad').filter({ hasText: 'Kino' })).toHaveCount(1);
+  const form = await editTransfer(page, rowsOf(page, 'Muster Rad').first());
+  await expect(form.getByLabel('Verwendungszweck')).toHaveValue('Muster Rad · Januar');
 });
 
 // Vincent, 2026-12-26: a long An, Verwendungszweck, Kommentar or Nachverfolgen shows over several lines and scrolls when space runs out.
 for (const name of ['An', 'Verwendungszweck', 'Kommentar', 'Nachverfolgen']) test(`a long text in ${name} wraps, the field grows up to a limit and then scrolls; it stays one line of text`, async ({ page }) => {
-  await open(page);
-  await page.getByRole('button', { name: 'Virtuell', exact: true }).click();
-  const form = page.getByRole('dialog', { name: 'Neuer virtueller Umsatz' });
+  await open(page, oldVirtual('-5,00', 'Bargeld Kiosk', '10.01.2026', { party: 'Laden' }), TREE.length + 1);
+  await mark(rowsOf(page, 'Bargeld Kiosk').getByRole('button').first());
+  await (await barAction(page, 'Bearbeiten')).click();
+  const form = page.getByRole('dialog', { name: /^Bearbeiten · 1/ });
   const field = form.getByRole('textbox', { name });
   const size = () => field.evaluate((el) => ({ box: el.clientHeight, text: el.scrollHeight, height: el.getBoundingClientRect().height }));
+  await field.fill('');
   const one = await size();
   expect(one.height).toBe((await form.getByLabel('Betrag in €').boundingBox())!.height);
   await field.fill('Bargeld Kiosk '.repeat(12).trim());
@@ -156,9 +218,11 @@ for (const name of ['An', 'Verwendungszweck', 'Kommentar', 'Nachverfolgen']) tes
   expect(many.height).toBeLessThan(260);
   expect(many.text).toBeGreaterThan(many.box);
 
-  await field.fill('Bargeld');
-  await field.press('Enter');
-  await expect(field).toHaveValue('Bargeld'); // no line break; nothing to save yet
+  if (name === 'An' || name === 'Verwendungszweck') {
+    await field.fill('Bargeld');
+    await field.press('Enter');
+    await expect(field).toHaveValue('Bargeld'); // no line break
+  }
   await field.fill('Bargeld\nKiosk');
   await expect(field).toHaveValue('Bargeld Kiosk');
   await form.getByLabel('Betrag in €').fill('5');

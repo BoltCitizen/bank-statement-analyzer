@@ -1,8 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { barAction, deviceLine, mark, openWith } from './helpers';
+import { barAction, deviceLine, mark, oldVirtual, openWith } from './helpers';
 
 // "Aufteilen" (Vincent, 2026-12-20): a transaction split into parts that each list as a transaction of their own, on
-// their own categories; no rule decides a part; a virtual one with 0 € splits the same way.
+// their own categories; no rule decides a part. Umbuchungen (virtual ones of 0 €): virtual.spec.ts.
 function files(): Record<string, string> {
   const rule = JSON.stringify({ type: 'rule', rule: 'r0', when: 'verwendungszweck contains "Miete"', category: 'Ausgaben › Wohnen', comment: '', pos: 0, id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', v: 5 });
   return { 'log/handy.jsonl': deviceLine('handy', 'Handy') + rule + '\n' };
@@ -13,10 +13,10 @@ function csv(): Buffer {
     '"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"\n';
   return Buffer.from(head + '"05.01.26";"05.01.26";"Gebucht";"Kim Muster";"Muster Wohnbau";"Miete Januar";"Ausgang";"DE0001";"-100,00";"";"";"KR1"\n' + '"06.01.26";"06.01.26";"Gebucht";"Kim Muster";"Muster Wohnbau";"Miete Garage";"Ausgang";"DE0001";"-40,00";"";"";"KR2"\n');
 }
-async function open(page: Page) {
-  await openWith(page, files(), 'handy');
+async function open(page: Page, virtual: Record<string, string> = {}) {
+  await openWith(page, { ...files(), ...virtual }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: csv() });
-  await expect(page.getByTestId('tx')).toHaveCount(2);
+  await expect(page.getByTestId('tx')).toHaveCount(Object.keys(virtual).length ? 3 : 2);
 }
 const row = (page: Page, text: string): Locator => page.getByTestId('tx').filter({ hasText: text });
 /** The bar's "Aufteilen" ("Aufteilen (X)" on the PC). */
@@ -91,36 +91,10 @@ test('a split booking lists as its parts, no rule decides them, the split can be
   await expect(page.getByTestId('tx')).toHaveCount(4);
 });
 
-test('a virtual one with 0 € splits into a plus and a minus part', async ({ page }) => {
-  await open(page);
-  await page.getByRole('button', { name: 'Virtuell', exact: true }).click();
-  const form = page.getByRole('dialog', { name: 'Neuer virtueller Umsatz' });
-  await form.getByLabel('Betrag in €').fill('0');
-  await form.getByLabel('Verwendungszweck').fill('Umbuchung');
-  await form.getByLabel('Datum').fill('10.01.2026');
-  await form.getByRole('button', { name: /^Speichern/ }).click();
-  await expect(form).toBeHidden();
-  await mark(row(page, 'Umbuchung').getByRole('button').first());
-  const d = await split(page);
-  await expect(d.getByTestId('split-pct-0')).toBeDisabled(); // no % of 0 €
-  await d.getByTestId('split-amount-0').fill('50');
-  await expect(d.getByTestId('split-amount-1')).toHaveValue('−50,00');
-  await d.getByRole('button', { name: /^Speichern/ }).click();
-  await expect(row(page, 'Umbuchung')).toHaveCount(2);
-  await expect(row(page, 'Umbuchung').filter({ hasText: '50,00' })).toHaveCount(2);
-});
-
 test('a split virtual one keeps its own fields in "Aufteilung bearbeiten"; a new Betrag moves the rest', async ({ page }) => {
   // Vincent, 2026-12-20: "Nachdem eine Virtuelle TA aufgeteilt wurde, kann ich die original virtuelle nicht mehr
   // bearbeiten" and "ein Anteil verhält sich normalerweise wie eine normale TA, d.h. auch das Bearbeiten Feld".
-  await open(page);
-  await page.getByRole('button', { name: 'Virtuell', exact: true }).click();
-  const form = page.getByRole('dialog', { name: 'Neuer virtueller Umsatz' });
-  await form.getByLabel('Betrag in €').fill('100');
-  await form.getByLabel('Verwendungszweck').fill('Bargeld Kiosk');
-  await form.getByLabel('Datum').fill('10.01.2026');
-  await form.getByRole('button', { name: /^Speichern/ }).click();
-  await expect(form).toBeHidden();
+  await open(page, oldVirtual('-100,00', 'Bargeld Kiosk', '10.01.2026'));
   await mark(row(page, 'Bargeld Kiosk').getByRole('button').first());
   let d = await split(page);
   await d.getByTestId('split-amount-0').fill('30');
@@ -154,40 +128,4 @@ test('a split virtual one keeps its own fields in "Aufteilung bearbeiten"; a new
   // One step: "Rückgängig" brings back both, the old fields and the old split.
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(row(page, 'Bargeld Kiosk').filter({ hasText: '70,00' })).toHaveCount(1);
-});
-
-test('a 0 € virtual one keeps "Einnahme", also once split', async ({ page }) => {
-  // Vincent, 2026-12-20: "Ein virtuelle TA mit Wert 0, eingespeichert als Einnahme, dann aufgeteilt. Wird immer
-  // automatisch wieder eine Ausgabe."
-  await open(page);
-  await page.getByRole('button', { name: 'Virtuell', exact: true }).click();
-  const form = page.getByRole('dialog', { name: 'Neuer virtueller Umsatz' });
-  await form.getByRole('radio', { name: 'Einnahme' }).click();
-  await form.getByLabel('Betrag in €').fill('0');
-  await form.getByLabel('Verwendungszweck').fill('Umbuchung');
-  await form.getByLabel('Datum').fill('10.01.2026');
-  await form.getByRole('button', { name: /^Speichern/ }).click();
-  await expect(form).toBeHidden();
-  const lines = await page.evaluate(() => (window as unknown as { __BSA_STORE__: { files: Map<string, string> } }).__BSA_STORE__.files.get('log/handy.jsonl')!);
-  expect(lines.trim().split('\n').map((l) => JSON.parse(l)).find((o) => o.type === 'virtual')).toMatchObject({ income: true });
-
-  await mark(row(page, 'Umbuchung').getByRole('button').first());
-  let d = await split(page);
-  await expect(d.getByRole('radio', { name: 'Einnahme' })).toHaveAttribute('aria-checked', 'true');
-  await d.getByTestId('split-amount-0').fill('50');
-  await d.getByRole('button', { name: /^Speichern/ }).click();
-  await expect(d).toBeHidden();
-  await expect(row(page, 'Umbuchung')).toHaveCount(2);
-
-  await mark(row(page, 'Umbuchung').first().getByRole('button').first());
-  d = await split(page);
-  await expect(d.locator('#split-title')).toHaveText('Aufteilung bearbeiten');
-  await expect(d.getByRole('radio', { name: 'Einnahme' })).toHaveAttribute('aria-checked', 'true');
-  // Changing only the text keeps the Richtung.
-  await d.getByLabel('Verwendungszweck').fill('Umbuchung Sparen');
-  await d.getByRole('button', { name: /^Speichern/ }).click();
-  await expect(d).toBeHidden();
-  await mark(row(page, 'Umbuchung Sparen').first().getByRole('button').first());
-  d = await split(page);
-  await expect(d.getByRole('radio', { name: 'Einnahme' })).toHaveAttribute('aria-checked', 'true');
 });

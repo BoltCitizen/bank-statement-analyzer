@@ -47,10 +47,10 @@ export const KEY = {
   /** CSV importieren, and "Importieren" when matches are asked (P since 2026-12-08). */
   importCsv: 'P',
   /**
-   * Virtuell: transactions entered by hand. "+ Virtuell" adds one; in selection mode the bar's "Virtuell" lists the
-   * selected ones to change or delete them, and "+ Virtuell" gives up the key (like "Überspringen").
+   * "+ Umbuchung" (Vincent, 2026-12-26; "+ Virtuell" with V before): the only transactions entered by hand. It has no
+   * key while transactions are marked.
    */
-  virtual: 'V',
+  transfer: 'H',
   /**
    * Geprüft (Vincent, 2026-12-08): the selection bar's action for the marked transactions; with no selection it checks the
    * focused row (TxTable), like a tap on its symbol. G since 2026-12-16 (Vincent: "Das G steht nicht für Geprüft"; F before).

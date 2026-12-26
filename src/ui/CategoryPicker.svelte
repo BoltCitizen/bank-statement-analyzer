@@ -7,6 +7,7 @@
   import { longpress } from '../lib/longpress';
   import CondText from './CondText.svelte';
   import CategoryName from './CategoryName.svelte';
+  import { isTransfer } from '../lib/transactions';
   let { app }: { app: App } = $props();
 
   // Also a whole one a rule splits, from a rule's preview (Vincent, 2026-12-20: it lists the originals).
@@ -50,7 +51,8 @@
       // "Art" (Vincent, 2026-12-20): Bank, Virtuell or Anteil; a part also says which one and the split one's amount.
       else if (key === 'source') {
         out.push({ label: c.label, value: `${v}${tx.part ? ` · ${tx.part.n} von ${tx.part.count}` : ''}`, testid: 'kind', key });
-        if (tx.part) out.push({ label: 'Gesamtbetrag', value: formatCents(tx.part.total), num: true, income: tx.part.total > 0, testid: 'part-total' });
+        // An Umbuchung's is always 0 €.
+        if (tx.part && !isTransfer(tx)) out.push({ label: 'Gesamtbetrag', value: formatCents(tx.part.total), num: true, income: tx.part.total > 0, testid: 'part-total' });
       }
       else out.push({ label: c.label, value: String(v ?? ''), num: key === 'iban', key });
     }

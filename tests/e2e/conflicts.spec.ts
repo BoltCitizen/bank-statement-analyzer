@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { barAction, categoryDialog, deviceLine, longPress, mark, openRule, openWith, picker } from './helpers';
+import { barAction, categoryDialog, deviceLine, longPress, mark, oldVirtual, openRule, openWith, picker } from './helpers';
 
 /** "Regel" in the bar: the list of the rules deciding the selected ones, then "Neue Regel" in it. */
 async function newRuleFromList(page: Page) {
@@ -18,10 +18,10 @@ const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB
 const OLD =
   JSON.stringify({ v: 4, id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r_old', when: 'verwendungszweck contains "Contract"', category: 'Einnahmen › Dividenden › Muster-AG', comment: 'Muster AG', pos: 0 }) + '\n';
 
-async function start(page: Page) {
-  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + OLD }, 'handy');
+async function start(page: Page, virtual: Record<string, string> = {}) {
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + OLD, ...virtual }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
-  await expect(page.getByTestId('tx')).toHaveCount(5);
+  await expect(page.getByTestId('tx')).toHaveCount(Object.keys(virtual).length ? 6 : 5);
 }
 
 /** Selects the four "Contract" bookings (rows 2 to 5, newest first). */
@@ -182,14 +182,7 @@ test('"Manuell" sets the category by hand and deletes it, with what follows in t
 });
 
 test('"Bearbeiten" shows the own fields only when all marked ones are virtual; the bar has no Löschen and no "Virtuell"', async ({ page }) => {
-  await start(page);
-  await page.getByRole('button', { name: 'Virtuell', exact: true }).click();
-  const form = page.getByRole('dialog', { name: 'Neuer virtueller Umsatz' });
-  await form.getByLabel('Betrag in €').fill('5');
-  await form.getByLabel('Verwendungszweck').fill('Bargeld Kiosk');
-  await form.getByLabel('Datum').fill('01.06.2026'); // empty at first (Vincent, 2026-12-11)
-  await form.getByRole('button', { name: 'Speichern' }).click();
-  await expect(page.getByTestId('tx')).toHaveCount(6);
+  await start(page, oldVirtual('-5,00', 'Bargeld Kiosk', '01.06.2026'));
   const rows = page.getByTestId('tx');
   await longPress(page, rows.filter({ hasText: 'Bargeld Kiosk' }).getByRole('button'));
   await mark(rows.filter({ hasText: 'VISA' }).getByRole('button'));

@@ -60,7 +60,7 @@
       else if (app.splitting) app.splitting = null; // below "Kategorie wählen", which opens from its rows
       else if (app.editing) {
         // Below "Kategorie wählen", which opens from it; after choosing, back to "Kategorie wählen" first.
-        if (!app.manualBack?.()) (app.editing = null), (app.virtualFrom = null);
+        if (!app.manualBack?.()) app.editing = null;
       }
       else if (app.filtering) app.filtering = null;
       else if (app.filtersOpen) app.filtersOpen = null; // below a column's filter, which opens from it

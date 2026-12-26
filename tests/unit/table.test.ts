@@ -169,22 +169,24 @@ describe('filters', () => {
     expect(Object.fromEntries(counts)).toEqual({ Ausgaben: 2, 'Ausgaben › Wohnen': 1, 'Ausgaben › Essen': 1, Einnahmen: 1 });
   });
 
-  it('Art: Bank, Virtuell, Anteil and "Virtuell · Anteil" (Vincent, 2026-12-20; was "Virtuell" Ja/Nein, before "Herkunft")', () => {
-    const part = (id: string, virtual: boolean) => ({ ...tx(id, '2026-05-02', 450, 'Bar'), virtual, part: { of: 'x', n: 1, count: 2, total: 900 } });
-    const list = [...rows, { ...tx('v', '2026-05-02', 900, 'Bar'), virtual: true }, part('p', false), part('q', true)];
+  it('Art: Bank, Anteil, Umbuchung (Vincent, 2026-12-26), and Virtuell and "Virtuell · Anteil" for older ones (2026-12-20; was "Virtuell" Ja/Nein, before "Herkunft")', () => {
+    const part = (id: string, virtual: boolean, total = 900) => ({ ...tx(id, '2026-05-02', 450, 'Bar'), virtual, part: { of: 'x', n: 1, count: 2, total } });
+    const list = [...rows, { ...tx('v', '2026-05-02', 900, 'Bar'), virtual: true }, part('p', false), part('q', true), part('u', true, 0)];
     const def = COLUMN.get('source')!;
     expect(def.label).toBe('Art');
-    expect(choiceValues(def, list, ctx)).toEqual(['Anteil', 'Bank', 'Virtuell', 'Virtuell · Anteil']);
+    expect(choiceValues(def, list, ctx)).toEqual(['Anteil', 'Bank', 'Umbuchung', 'Virtuell', 'Virtuell · Anteil']);
     const only = (values: string[]) => ids(applyView(list, setFilter(DEFAULT_VIEW, 'source', { kind: 'choice', values, none: false }), ctx));
     expect(only(['Virtuell'])).toEqual(['v']);
     expect(only(['Anteil'])).toEqual(['p']);
+    expect(only(['Umbuchung'])).toEqual(['u']);
     expect(only(['Virtuell · Anteil'])).toEqual(['q']);
     expect(only(['Bank'])).toHaveLength(rows.length);
   });
 
   it('a stored "Herkunft" or "Virtuell" filter becomes the Arten it meant', () => {
     const old = (values: string[]) => normalizeView({ ...DEFAULT_VIEW, filters: { source: { kind: 'choice', values, none: false } } }).filters.source;
-    expect(old(['Ja'])).toEqual({ kind: 'choice', values: ['Virtuell', 'Virtuell · Anteil'], none: false });
+    expect(old(['Ja'])).toEqual({ kind: 'choice', values: ['Virtuell', 'Virtuell · Anteil', 'Umbuchung'], none: false });
+    expect(old(['Virtuell · Anteil'])).toEqual({ kind: 'choice', values: ['Virtuell · Anteil', 'Umbuchung'], none: false });
     expect(old(['Nein'])).toEqual({ kind: 'choice', values: ['Bank', 'Anteil'], none: false });
     expect(old(['Auszug'])).toEqual({ kind: 'choice', values: ['Bank', 'Anteil'], none: false });
     expect(old(['Virtuell'])).toEqual({ kind: 'choice', values: ['Virtuell'], none: false });

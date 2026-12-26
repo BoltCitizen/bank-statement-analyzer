@@ -6,12 +6,14 @@
   import CategoryField from './CategoryField.svelte';
   import NoteField from './NoteField.svelte';
   import VirtualFields from './VirtualFields.svelte';
+  import DateField from './DateField.svelte';
+  import WrapInput from './WrapInput.svelte';
   import type { App, SplitInput, VirtualEdit } from '../lib/app.svelte';
   import { onMount, untrack } from 'svelte';
   import { formatCents, formatDate } from '../lib/format';
   import { nestedNew } from '../lib/vorgang';
   import { parseAmountInput } from '../lib/rules/chips';
-  import { counterparty, isIncome, virtualTransactions } from '../lib/transactions';
+  import { counterparty, isIncome, transferPurpose, virtualTransactions } from '../lib/transactions';
   /**
    * "Aufteilen" (Vincent, 2026-12-20): splits one transaction into parts, each listed as a transaction of its own, or
    * changes the split of the one a marked part belongs to ("Aufteilung bearbeiten"). One row per part with Betrag, %
@@ -23,16 +25,23 @@
    * A virtual one's own fields (Richtung, Betrag, Datum, Von/An, Verwendungszweck) stand here on top (Vincent,
    * 2026-12-20: a part behaves like any transaction in "Bearbeiten", so they can't be there); a new Betrag moves the
    * rest, and "Speichern" saves them with the split as one step.
+   * An Umbuchung (Vincent, 2026-12-26) is made and changed here too: a virtual one of 0 € that only holds its parts, so
+   * it is made with at least two. It has a Datum and one optional Verwendungszweck for all parts, no Richtung, Betrag,
+   * Von/An and no %; every part needs a Kategorie. "Löschen" deletes it with all its parts.
    */
   let { app }: { app: App } = $props();
 
   const tx = untrack(() => app.splitting!.tx);
+  /** "+ Umbuchung": a new one, with the category (or its level) of the screen it comes from. */
+  const isNew = !tx;
+  const from = untrack(() => app.splitting!);
   const st = untrack(() => app.folder!.state);
   const whole = untrack(() => st.transactions.get(tx) ?? virtualTransactions([st.virtual.get(tx)!].filter(Boolean))[0]);
   // A virtual one's own fields, as "Bearbeiten" has them for an unsplit one.
-  const isVirtual = untrack(() => st.virtual.has(tx));
+  const isVirtual = isNew || untrack(() => st.virtual.has(tx));
+  const isTransfer = isNew || (isVirtual && whole?.amountCents === 0);
   const plain = (c: number) => (Math.abs(c) / 100).toFixed(2).replace('.', ',');
-  const v0 = { income: !!whole && isIncome(whole), amount: plain(whole?.amountCents ?? 0), date: whole?.date ?? '', party: whole ? (whole.amountCents < 0 ? whole.payee : whole.payer) : '', purpose: whole?.purpose ?? '' };
+  const v0 = { income: !!whole && isIncome(whole), amount: plain(whole?.amountCents ?? 0), date: whole?.date ?? '', party: whole ? (whole.amountCents < 0 ? whole.payee : whole.payer) : '', purpose: whole ? (isTransfer ? transferPurpose(whole) : whole.purpose) : '' };
   let income = $state<boolean | undefined>(v0.income);
   let vAmount = $state(v0.amount);
   let vDate = $state(v0.date);
@@ -41,6 +50,8 @@
   const vValue = $derived(parseAmountInput(vAmount));
   const virtualEdit = $derived.by((): VirtualEdit | undefined => {
     if (!isVirtual) return undefined;
+    // Saved, one from before 2026-12-26 loses its Von/An, which the Verwendungszweck shows (transferPurpose).
+    if (isTransfer) return isNew || vDate !== v0.date || purpose !== v0.purpose ? { date: vDate, purpose, party: '' } : undefined;
     const out: VirtualEdit = {};
     if (income !== v0.income) out.income = income;
     if (vAmount !== v0.amount && vValue !== null) out.cents = Math.round(Math.abs(vValue) * 100);
@@ -50,7 +61,7 @@
     return Object.keys(out).length ? out : undefined;
   });
   const virtualProblem = $derived(
-    !isVirtual ? null : vValue === null ? 'Betrag fehlt oder ist keine Zahl.' : !vDate ? 'Datum fehlt.' : !party.trim() && !purpose.trim() ? 'Partei oder Verwendungszweck fehlt.' : null,
+    !isVirtual ? null : isTransfer ? (vDate ? null : 'Datum fehlt.') : vValue === null ? 'Betrag fehlt oder ist keine Zahl.' : !vDate ? 'Datum fehlt.' : !party.trim() && !purpose.trim() ? 'Partei oder Verwendungszweck fehlt.' : null,
   );
   // The amount the parts must add up to: a virtual one's as its fields read now.
   const total = $derived(isVirtual && vValue !== null ? Math.round(Math.abs(vValue) * 100) * (income ? 1 : -1) : (whole?.amountCents ?? 0));
@@ -101,7 +112,7 @@
           const comment = ownComment || spec?.note || '';
           return row({ id: p.id, amount: fmt(p.cents), pct: pctText(p.cents), auto: i === before.length - 1, category, category0: own, comment, comment0: ownComment, shownCategory: category, shownComment: comment });
         })
-      : [row({}), row({ auto: true })],
+      : [row({ category: from.category }), row({ auto: true })],
   );
 
   const fixedCents = $derived(rows.map((r) => (r.auto ? 0 : (centsOf(r.amount) ?? 0))));
@@ -159,6 +170,9 @@
     }
     if (mismatch) return `Summe ${formatCents(sum)} statt ${formatCents(total)}.`;
     if (parts.length < 2) return 'Mindestens zwei Anteile.';
+    // An Umbuchung moves money between categories, so each part needs one (Vincent, 2026-12-26).
+    const none = isTransfer ? rows.findIndex((r) => !r.category) : -1;
+    if (none >= 0) return `Anteil ${none + 1}: Kategorie fehlt.`;
     return nestedNew(rows.flatMap((r) => (r.vorgang && r.category ? [r.category] : [])));
   });
   // The parts as saved: the row holding the rest is left out while it is 0.
@@ -198,7 +212,9 @@
         : before
           ? changed
             ? ''
-            : 'Löschen: Der Umsatz steht wieder als einer da; was an den Anteilen gesetzt ist, fällt weg.'
+            : isTransfer
+              ? 'Löschen: Die Umbuchung mit allen Anteilen.'
+              : 'Löschen: Der Umsatz steht wieder als einer da; was an den Anteilen gesetzt ist, fällt weg.'
           : ''),
   );
   function openRule() {
@@ -222,20 +238,25 @@
     e.preventDefault();
     next.focus();
   }
-  onMount(() => document.querySelector<HTMLInputElement>('[data-testid="split-amount-0"]')?.focus());
+  // A new Umbuchung starts at its first field, the Datum.
+  let layer: HTMLElement;
+  onMount(() => layer.querySelector<HTMLInputElement>(isNew ? 'input' : '[data-testid="split-amount-0"]')?.focus());
 </script>
 
-<div class="layer" role="dialog" aria-modal="true" aria-labelledby="split-title" tabindex="-1" onkeydown={ontab}>
+<div class="layer" bind:this={layer} role="dialog" aria-modal="true" aria-labelledby="split-title" tabindex="-1" onkeydown={ontab}>
   <header>
     <button class="icon-btn" aria-label="Schließen" tabindex="-1" onclick={close}><Icon name="close" /></button>
-    <h1 id="split-title">{before ? 'Aufteilung bearbeiten' : 'Aufteilen'}</h1>
+    <h1 id="split-title">{isNew ? 'Neue Umbuchung' : isTransfer ? 'Umbuchung bearbeiten' : before ? 'Aufteilung bearbeiten' : 'Aufteilen'}</h1>
   </header>
   <div class="content">
-    {#if whole}
-      <section class="box" aria-label="Umsatz">
-        {#if isVirtual}
+    {#if whole || isNew}
+      <section class="box" aria-label={isTransfer ? 'Umbuchung' : 'Umsatz'}>
+        {#if isTransfer}
+          <DateField label="Datum" bind:value={vDate} />
+          <label class="field"><span>Verwendungszweck</span><WrapInput bind:value={purpose} placeholder="optional" /></label>
+        {:else if isVirtual}
           <VirtualFields bind:income bind:amount={vAmount} bind:date={vDate} bind:party bind:purpose />
-        {:else}
+        {:else if whole}
         <div class="row pair"><span>Datum</span><span class="num">{formatDate(whole.date)}</span></div>
         <div class="row pair"><span>{whole.amountCents < 0 ? 'An' : 'Von'}</span><span class="text">{counterparty(whole)}</span></div>
         <div class="row pair"><span>Betrag</span><span class="num" class:income={total > 0} data-testid="split-total">{formatCents(total)}</span></div>
@@ -252,7 +273,7 @@
           <h2>Anteil <span class="num">{i + 1}</span>{#if r.auto}<span class="muted">&nbsp;· Rest</span>{/if}</h2>
           <button class="icon-btn" aria-label="Anteil {i + 1} löschen" title="Anteil löschen" disabled={rows.length <= 2} onclick={() => removePart(i)}><Icon name="delete" /></button>
         </div>
-        <div class="fields">
+        <div class="fields" class:transfer={isTransfer}>
           <label class="field amount"
             ><span>Betrag in €</span><input
               class="num"
@@ -272,7 +293,7 @@
               }}
             /></label
           >
-          <label class="field pct"
+          {#if !isTransfer}<label class="field pct"
             ><span>%</span><input
               class="num"
               inputmode="decimal"
@@ -286,8 +307,8 @@
                 if (blank === `${r.n}:pct`) blank = null;
               }}
             /></label
-          >
-          <div class="category"><CategoryField {app} bind:category={r.category} bind:newVorgang={r.vorgang} key="" allowNone archived keep="Ohne Kategorie" /></div>
+          >{/if}
+          <div class="category"><CategoryField {app} bind:category={r.category} bind:newVorgang={r.vorgang} key="" allowNone={!isTransfer} archived keep={isTransfer ? '' : 'Ohne Kategorie'} level={from.level && i === 0 ? { node: from.level, text: '' } : undefined} /></div>
           <div class="comment"><NoteField label="Kommentar" bind:value={r.comment} /></div>
         </div>
       </section>
@@ -297,7 +318,7 @@
     </div>
   </div>
   <DialogFooter {status} bad={!!problem && mismatch} testid="split-status" full>
-    {#if before}
+    {#if before || (isTransfer && !isNew)}
       <button class="btn" aria-keyshortcuts={KEY.delete} disabled={app.busy || !!fromRule} onclick={() => app.deleteSplit(tx)}><Mn text="Löschen" k={KEY.delete} /></button>
     {/if}
     <button class="btn filled" aria-keyshortcuts={primary(KEY.save)} title="Strg+Enter" disabled={!changed || !!problem || app.busy} onclick={save}><Mn text="Speichern" k={KEY.save} /></button>
@@ -393,6 +414,9 @@
     }
     .fields {
       grid-template-columns: 9rem 6rem minmax(0, 1fr) minmax(0, 1fr);
+    }
+    .fields.transfer {
+      grid-template-columns: 9rem minmax(0, 1fr) minmax(0, 1fr);
     }
     .category,
     .comment {
