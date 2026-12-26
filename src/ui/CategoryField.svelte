@@ -41,7 +41,7 @@
     newVorgang?: boolean;
     /** Offer "Ohne" (clears the category). */
     allowNone?: boolean;
-    /** Offer closed Vorgänge after the chip "Abgeschlossene" (a manual category only: no rule may lead to them). */
+    /** Offer closed Vorgänge after the chip "Abgeschlossene" (a manual category only: no rule is newly led to them). */
     archived?: boolean;
     /** Open "Kategorie wählen" at once (the dialog is there to choose one). */
     autoOpen?: boolean;
