@@ -975,9 +975,10 @@ export class App {
    * or before the rule `before` (Vincent, 2026-12-08: so it decides what that rule decided); the rules from there on
    * move down in the same step. Its Nachverfolgen goes to every transaction it starts to categorize, now and later
    * (DataFolder.write, rules/followup.ts). `selected`: the "Nachverfolgen der Ausgewählten" of a new rule made from
-   * transactions (Vincent, 2026-12-09), for those only and in the same step, like the field in "Manuell".
+   * transactions (Vincent, 2026-12-09), for those only and in the same step, like the field in "Manuell". `vorgaenge`:
+   * the categories made with "Neuer Vorgang", the rule's own and its parts'.
    */
-  async saveRule(r: { rule: string; when: string; category: string; comment: string; note: string; followUp: string; split?: RuleSplitPart[]; before?: string | null; merged?: string[]; vorgang?: boolean; selected?: { ids: string[]; followUp: string | undefined } }): Promise<void> {
+  async saveRule(r: { rule: string; when: string; category: string; comment: string; note: string; followUp: string; split?: RuleSplitPart[]; before?: string | null; merged?: string[]; vorgaenge?: string[]; selected?: { ids: string[]; followUp: string | undefined } }): Promise<void> {
     // No rule leads into a closed Vorgang (Vincent, 2026-12-08); the editor says so before.
     if (this.archivedLevel(r.category) || r.split?.some((p) => p.category && this.archivedLevel(p.category))) return;
     await this.guard(async () => {
@@ -1010,8 +1011,8 @@ export class App {
         }
       }
       const line: NewEntry[] = same ? [] : [{ type: 'rule', rule, when: r.when, category, comment: r.comment, ...(r.note ? { note: r.note } : {}), ...(followUp ? { followUp } : {}), ...(split.length ? { split } : {}), pos }];
-      // "Neuer Vorgang" (a category the rule makes new): it becomes an open Vorgang in the same step.
-      const vorgang = r.vorgang && !same ? this.newVorgang(category) : [];
+      // "Neuer Vorgang" (a category the rule or one of its parts makes new): it becomes an open Vorgang in the same step.
+      const vorgang = same ? [] : [...new Set((r.vorgaenge ?? []).map((c) => canonicalCategory(c, this.knownCategories)))].flatMap((c) => this.newVorgang(c));
       await f.record([...line, ...moved, ...merged, ...vorgang, ...selected]);
       await this.saved();
     });
