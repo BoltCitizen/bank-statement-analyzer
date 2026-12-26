@@ -13,6 +13,7 @@
   import { formatCents, formatDate } from '../lib/format';
   import { parseAmountInput } from '../lib/rules/chips';
   import { partCents } from '../lib/rules/split';
+  import { nestedNew } from '../lib/vorgang';
   /**
    * "Aufteilung" of a rule (Vincent, 2026-12-20): the same rows as "Aufteilen" of one transaction (SplitDialog: Betrag,
    * %, Kategorie, Kommentar), plus Nachverfolgen, as the rule gives each part its own. A part has a fixed Betrag or a %
@@ -26,6 +27,7 @@
     app,
     parts,
     rest,
+    vorgaenge,
     example,
     onfinish,
     onclose,
@@ -33,10 +35,12 @@
     app: App;
     parts: RuleSplitPart[];
     rest: { category: string | undefined; note: string; followUp: string };
+    /** The categories chosen with "Neuer Vorgang" and not saved yet, the rest's too. */
+    vorgaenge: string[];
     /** The newest transaction the rule matches, to show what each part comes to; null without one. */
     example: Transaction | null;
-    /** The parts (empty: no split) and the rest's values. */
-    onfinish: (parts: RuleSplitPart[], rest: { category: string | undefined; note: string; followUp: string }) => void;
+    /** The parts (empty: no split), the rest's values and the new Vorgänge among their categories. */
+    onfinish: (parts: RuleSplitPart[], rest: { category: string | undefined; note: string; followUp: string }, vorgaenge: string[]) => void;
     onclose: () => void;
   } = $props();
 
@@ -63,6 +67,7 @@
     comment: string;
     followUp: string;
   }
+  const isNew = untrack(() => new Set(vorgaenge));
   let made = 0;
   const row = (p: RuleSplitPart = {}): Row => ({
     n: ++made,
@@ -70,12 +75,13 @@
     amount: p.cents !== undefined ? fmt(p.cents) : '',
     pct: p.pct !== undefined ? pctOut(p.pct) : '',
     category: p.category || undefined,
-    vorgang: false,
+    vorgang: !!p.category && isNew.has(p.category),
     comment: p.note ?? '',
     followUp: p.followUp ?? '',
   });
   let rows = $state<Row[]>(untrack(() => (parts.length ? parts.map((p, i) => row({ id: i + 1, ...p })) : [row()])));
   let restCategory = $state<string | null | undefined>(untrack(() => rest.category));
+  let restVorgang = $state(untrack(() => !!rest.category && isNew.has(rest.category)));
   let restNote = $state(untrack(() => rest.note));
   let restFollowUp = $state(untrack(() => rest.followUp));
 
@@ -99,13 +105,15 @@
       ...(r.followUp.trim() ? { followUp: r.followUp.trim() } : {}),
     };
   };
+  // The categories chosen with "Neuer Vorgang"; "Speichern" of the rule makes them Vorgänge.
+  const newOnes = () => [...rows.map((r) => (r.vorgang ? r.category : null)), restVorgang ? restCategory : null].filter((c): c is string => !!c);
   const out = $derived(rows.map(asPart));
   // What each part comes to for the example; the rest last.
   const preview = $derived(example && out.every(Boolean) ? partCents(out as RuleSplitPart[], total) : null);
 
   const problem = $derived.by(() => {
     for (let i = 0; i < rows.length; i++) if (!out[i]) return `Anteil ${i + 1}: Betrag oder % fehlt oder ist keine Zahl.`;
-    return null;
+    return nestedNew(newOnes());
   });
   const status = $derived(problem ?? 'Betrag: fest je Umsatz. %: Anteil je Umsatz. Der Rest bekommt, was übrig bleibt.');
 
@@ -113,8 +121,8 @@
     rows.push(row());
     queueMicrotask(() => document.querySelector<HTMLInputElement>(`[data-testid="rule-split-amount-${rows.length - 1}"]`)?.focus());
   }
-  const finish = () => !problem && onfinish(out as RuleSplitPart[], { category: restCategory ?? undefined, note: restNote, followUp: restFollowUp });
-  const end = () => onfinish([], { category: restCategory ?? undefined, note: restNote, followUp: restFollowUp });
+  const finish = () => !problem && onfinish(out as RuleSplitPart[], { category: restCategory ?? undefined, note: restNote, followUp: restFollowUp }, newOnes());
+  const end = () => onfinish([], { category: restCategory ?? undefined, note: restNote, followUp: restFollowUp }, restVorgang && restCategory ? [restCategory] : []);
   onMount(() => document.querySelector<HTMLInputElement>('[data-testid="rule-split-amount-0"]')?.focus());
 </script>
 
@@ -178,7 +186,7 @@
       <div class="fields">
         <label class="field amount"><span>Betrag in €</span><input class="num" disabled value={preview ? `≈ ${fmt(preview.at(-1)!)}` : 'Rest'} data-testid="rule-split-rest-amount" /></label>
         <label class="field pct"><span>%</span><input class="num" disabled value={preview && total ? `≈ ${pctOut((preview.at(-1)! / total) * 100)}` : ''} /></label>
-        <div class="category"><CategoryField {app} bind:category={restCategory} key="" allowNone keep="Ohne Kategorie" /></div>
+        <div class="category"><CategoryField {app} bind:category={restCategory} bind:newVorgang={restVorgang} key="" allowNone keep="Ohne Kategorie" /></div>
         <div class="comment"><NoteField label="Kommentar" bind:value={restNote} /></div>
         <div class="comment"><NoteField label="Nachverfolgen" bind:value={restFollowUp} /></div>
       </div>

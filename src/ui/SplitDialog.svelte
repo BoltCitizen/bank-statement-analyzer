@@ -9,8 +9,7 @@
   import type { App, SplitInput, VirtualEdit } from '../lib/app.svelte';
   import { onMount, untrack } from 'svelte';
   import { formatCents, formatDate } from '../lib/format';
-  import { CATEGORY_SEP, categoryKey } from '../lib/names';
-  import { nestedWith, noVorgangIn } from '../lib/vorgang';
+  import { nestedNew } from '../lib/vorgang';
   import { parseAmountInput } from '../lib/rules/chips';
   import { counterparty, isIncome, virtualTransactions } from '../lib/transactions';
   /**
@@ -160,13 +159,7 @@
     }
     if (mismatch) return `Summe ${formatCents(sum)} statt ${formatCents(total)}.`;
     if (parts.length < 2) return 'Mindestens zwei Anteile.';
-    // Two new Vorgänge of this window, one in the other: neither is there yet, so "Kategorie wählen" can't know.
-    const made = rows.flatMap((r) => (r.vorgang && r.category ? [r.category] : []));
-    for (const c of made) {
-      const above = nestedWith(c, new Map(made.map((m) => [categoryKey(m), { category: m, closed: false }]))).above[0];
-      if (above) return `„${c.split(CATEGORY_SEP).at(-1)}“: ${noVorgangIn(above)}.`;
-    }
-    return null;
+    return nestedNew(rows.flatMap((r) => (r.vorgang && r.category ? [r.category] : [])));
   });
   // The parts as saved: the row holding the rest is left out while it is 0.
   // A rule's split stays the rule's while its amounts and rows do (Vincent, 2026-12-20, "2 A"): then only what was
