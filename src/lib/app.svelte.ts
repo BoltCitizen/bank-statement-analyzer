@@ -9,7 +9,7 @@ import { isIncome, virtualTransactions, type Transaction } from './transactions'
 import type { State, TxState } from './log/merge';
 import type { NewEntry, RuleSplitPart } from './log/types';
 import { CATEGORY_SEP, canonicalCategory, categoryKey, joinCategory, normalizeName, parentOf } from './names';
-import { dropNumbers, knownCategoriesOf, levelOf, newCategoryNumbers, numbersOf, type Place } from './categorynumbers';
+import { dropNumbers, knownCategoriesOf, levelOf, newCategoryNumbers, numbersOf, usedVorgaenge, type Place } from './categorynumbers';
 import { vorgangLevel, type Vorgang } from './vorgang';
 import { mergePlan, within } from './catmerge';
 import { lockedNodes } from './catsearch';
@@ -643,7 +643,8 @@ export class App {
     this.ruleCounts = counts;
     this.knownCategories = st ? knownCategoriesOf(st) : [];
     this.categoryNumbers = st ? numbersOf(st, this.knownCategories) : new Map();
-    this.vorgaenge = st ? new Map(st.vorgaenge) : new Map();
+    // Without the marks older steps left on categories no longer in use; the next step deletes them (numberRepairs).
+    this.vorgaenge = st ? usedVorgaenge(st, this.categoryNumbers) : new Map();
     const checked = new Set<string>();
     for (const [tx, with_] of st?.checks ?? []) if (checkStateOf(with_, this.effective.get(tx)?.category ?? null, false) === 'yes') checked.add(tx);
     this.checked = checked;
@@ -1406,12 +1407,14 @@ export class App {
 
   /**
    * The open Vorgänge below one that keep it from closing, by name, so its screen can say it at the switch and lead
-   * there (Vincent, 2026-12-08: "Abschließen ist ausgegraut. Warum?").
+   * there (Vincent, 2026-12-08: "Abschließen ist ausgegraut. Warum?"). One without bookings, there only through a rule,
+   * has nothing to complete and doesn't block (Vincent, 2026-12-26); closing asks about its rule (closeWithRules).
    */
   closeBlockers(path: string): string[] {
-    return this.vorgaengeInside(path)
-      .filter((v) => !v.closed && categoryKey(v.category) !== categoryKey(path))
-      .map((v) => v.category);
+    const open = this.vorgaengeInside(path).filter((v) => !v.closed && categoryKey(v.category) !== categoryKey(path));
+    if (!open.length) return [];
+    const booked = [...new Set([...this.effective.values()].map((e) => categoryKey(e.category)))];
+    return open.filter(({ category }) => booked.some((k) => within(k, categoryKey(category)))).map((v) => v.category);
   }
 
   /** The transactions these rules decide now (their category comes from one of them, not from a manual choice). */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LOG_FORMAT } from '../../src/lib/log/types';
 import { categoryNumbers } from '../../src/lib/catsearch';
-import { dropNumbers, levelOf, numberRepairs, numbersOf } from '../../src/lib/categorynumbers';
+import { dropNumbers, levelOf, numberRepairs, numbersOf, usedVorgaenge } from '../../src/lib/categorynumbers';
 import { DataFolder } from '../../src/lib/folder';
 import { MemoryStore } from '../../src/lib/store/memory';
 import { categoryKey } from '../../src/lib/names';
@@ -168,6 +168,27 @@ describe('Vorgänge stand below the other categories of their level, sorted by N
     expect(numberRepairs(f.state)).toEqual([]);
     await f.record([{ type: 'categoryVorgang', category: 'Ausgaben › Urlaub › Hotel', state: null }]);
     expect(level(f)).toEqual(['Flug', 'Hotel', 'Rom 2026', 'Teneriffa 2025'].map((c) => `Ausgaben › Urlaub › ${c}`));
+  });
+
+  it('a Vorgang that loses its last use is none any more, in the same step (Vincent, 2026-12-26); undo restores it', async () => {
+    const f = await open();
+    const rom = categoryKey('Ausgaben › Urlaub › Rom 2026');
+    await f.categorize('t3', 'Ausgaben › Urlaub › Hotel');
+    expect(f.state.vorgaenge.has(rom)).toBe(false);
+    await f.undo();
+    expect(f.state.vorgaenge.get(rom)?.closed).toBe(false);
+    // Used again after it was gone, it is a plain category.
+    await f.categorize('t3', 'Ausgaben › Urlaub › Hotel');
+    await f.categorize('t3', 'Ausgaben › Urlaub › Rom 2026');
+    expect(f.state.vorgaenge.has(rom)).toBe(false);
+  });
+
+  it('a mark an older step left on a category that is gone counts for nothing, and the next step deletes it', async () => {
+    const f = await open();
+    const old = categoryKey('Ausgaben › Urlaub › Alt');
+    f.state.vorgaenge.set(old, { category: 'Ausgaben › Urlaub › Alt', closed: false });
+    expect([...usedVorgaenge(f.state, numbersOf(f.state)).values()].map((v) => v.category)).toEqual(['Ausgaben › Urlaub › Teneriffa 2025', 'Ausgaben › Urlaub › Rom 2026']);
+    expect(numberRepairs(f.state)).toEqual([{ type: 'categoryVorgang', category: 'Ausgaben › Urlaub › Alt', state: null }]);
   });
 
   it('numbers in a Name count as numbers, whatever order is stored', () => {
