@@ -1,6 +1,6 @@
 import type { Transaction } from './transactions';
 import { moveTo, type Where } from './order';
-import { counterparty } from './transactions';
+import { counterparty, isTransfer, TRANSFER } from './transactions';
 import { parseDate } from './dkb/statement';
 import { formatCents, formatDate } from './format';
 import { readRuleColumns, type RuleColumns } from './ruletable';
@@ -116,13 +116,13 @@ export const KIND_BANK = 'Bank';
 export const KIND_VIRTUAL = 'Virtuell';
 export const KIND_PART = 'Anteil';
 export const KIND_VIRTUAL_PART = 'Virtuell · Anteil';
-export const KINDS = [KIND_BANK, KIND_VIRTUAL, KIND_PART, KIND_VIRTUAL_PART];
-export const kindOf = (t: Pick<Transaction, 'virtual' | 'part'>): string => (t.part ? (t.virtual ? KIND_VIRTUAL_PART : KIND_PART) : t.virtual ? KIND_VIRTUAL : KIND_BANK);
+export const KINDS = [KIND_BANK, KIND_PART, TRANSFER, KIND_VIRTUAL, KIND_VIRTUAL_PART];
+export const kindOf = (t: Pick<Transaction, 'virtual' | 'part'>): string => (isTransfer(t) ? TRANSFER : t.part ? (t.virtual ? KIND_VIRTUAL_PART : KIND_PART) : t.virtual ? KIND_VIRTUAL : KIND_BANK);
 /**
  * What the column's filter stored before: until 2026-12-11 it was "Herkunft" ("Auszug" / "Virtuell"), until 2026-12-20
- * "Virtuell" ("Ja" / "Nein").
+ * "Virtuell" ("Ja" / "Nein"), until 2026-12-26 an Umbuchung's parts were "Virtuell · Anteil".
  */
-const OLD_SOURCE: Record<string, string[]> = { Auszug: [KIND_BANK, KIND_PART], Nein: [KIND_BANK, KIND_PART], Ja: [KIND_VIRTUAL, KIND_VIRTUAL_PART] };
+const OLD_SOURCE: Record<string, string[]> = { Auszug: [KIND_BANK, KIND_PART], Nein: [KIND_BANK, KIND_PART], Ja: [KIND_VIRTUAL, KIND_VIRTUAL_PART, TRANSFER], [KIND_VIRTUAL_PART]: [KIND_VIRTUAL_PART, TRANSFER] };
 
 const cell = (name: string) => (t: Transaction) => (t.row[name as keyof typeof t.row] ?? '').trim();
 
@@ -158,8 +158,8 @@ export const COLUMNS: ColumnDef[] = [
   // The table shows "Manuell" with its symbol and colour, set apart from rule names (Vincent, 2026-12-08).
   { key: 'rule', label: 'Regel', kind: 'choice', min: 7, grow: 1, get: (t, c) => c.rule(t) },
   { key: 'comment', label: 'Kommentar', kind: 'text', min: 8.5, grow: 3, get: (t, c) => c.comment(t) },
-  // "Art" (Vincent, 2026-12-20, was "Virtuell" with "Ja" / "Nein", before 2026-12-11 "Herkunft"): Bank, Virtuell,
-  // Anteil or "Virtuell · Anteil" as text. The key stays "source", so stored views keep the column, its width and sorting.
+  // "Art" (Vincent, 2026-12-20, was "Virtuell" with "Ja" / "Nein", before 2026-12-11 "Herkunft"): Bank, Anteil or
+  // Umbuchung as text (and, for virtual ones from before 2026-12-26, Virtuell or "Virtuell · Anteil"). The key stays "source", so stored views keep the column, its width and sorting.
   { key: 'source', label: 'Art', kind: 'choice', min: 6, grow: 0, always: true, get: kindOf },
 ];
 

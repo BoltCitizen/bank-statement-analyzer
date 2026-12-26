@@ -3,6 +3,21 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 export const deviceLine = (id: string, name: string, seq = 1) =>
   JSON.stringify({ v: 4, id: `${id}:${seq}`, device: id, seq, ts: '2026-01-01T10:00:00.000Z', action: `${id}:${seq}`, type: 'device', name }) + '\n';
 
+/**
+ * A virtual transaction from before 2026-12-26 (since then only an Umbuchung can be made in the app), as the log of
+ * another device: spread into openWith's files.
+ */
+export const oldVirtual = (amount: string, purpose: string, date: string, more: { party?: string; income?: boolean; lines?: Record<string, unknown>[] } = {}): Record<string, string> => ({
+  'log/pc.jsonl':
+    deviceLine('pc', 'PC') +
+    [
+      { type: 'virtual', vid: 'v_pc_2', cells: { Buchungsdatum: date, Verwendungszweck: purpose, 'Betrag (€)': amount, [amount.startsWith('-') ? 'Zahlungsempfänger*in' : 'Zahlungspflichtige*r']: more.party ?? '' }, comment: '', ...(more.income ? { income: true } : {}) },
+      ...(more.lines ?? []),
+    ]
+      .map((o, i) => JSON.stringify({ v: 5, id: `pc:${i + 2}`, device: 'pc', seq: i + 2, ts: '2026-01-01T10:00:09.000Z', action: 'pc:2', ...o }) + '\n')
+      .join(''),
+});
+
 /** Opens the test build with an in-memory data folder holding these files. */
 export async function openWith(page: Page, files: Record<string, string> = {}, device?: string): Promise<string[]> {
   const errors: string[] = [];
@@ -146,7 +161,8 @@ export async function choosePeriod(page: Page, name: string, set?: (screen: Loca
 export async function farPairs(page: Page, limit: number): Promise<string[]> {
   return page.evaluate((max) => {
     const skip =
-      'button,a,select,option,input,textarea,table,[role=table],[role=grid],[role=row],[role=toolbar],[role=navigation],[role=menu],[role=switch],[role=tablist]';
+      'button,a,select,option,input,textarea,table,[role=table],[role=grid],[role=row],[role=toolbar],[role=navigation],[role=menu],[role=switch],[role=tablist],label.field';
+    // (label.field: the name above an input, its value right under it, so two of them side by side are no pair.)
     // Dialogs on wide windows don't cover what lies below them: only the topmost layer counts.
     let root: Element = document.body;
     let z = -1;

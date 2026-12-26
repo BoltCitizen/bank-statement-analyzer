@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { barAction, deviceLine, openWith, storeFiles, openFilters, closeFilters, filterMarks } from './helpers';
+import { barAction, deviceLine, oldVirtual, openWith, storeFiles, openFilters, closeFilters, filterMarks } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 const RULE = JSON.stringify({ v: 4, id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r1', when: 'verwendungszweck contains "Contract"', category: 'Wohnen', comment: 'Miete', note: 'Kaution separat', pos: 0 }) + '\n';
@@ -218,13 +218,8 @@ test('phone: a header opens the column\'s own screen, its sorting above its filt
 });
 
 test('Art: Bank or Virtuell as text, its filter "Virtuell" shows only those (Vincent, 2026-12-20; was "Virtuell" Ja/Nein)', async ({ page }) => {
-  await start(page);
-  await page.getByRole('button', { name: 'Virtuell', exact: true }).click();
-  const form = page.getByRole('dialog', { name: 'Neuer virtueller Umsatz' });
-  await form.getByLabel('Betrag in €').fill('5');
-  await form.getByLabel('Verwendungszweck').fill('Bargeld Kiosk');
-  await form.getByLabel('Datum').fill('01.06.2026'); // empty at first (Vincent, 2026-12-11)
-  await form.getByRole('button', { name: 'Speichern' }).click();
+  await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + RULE, ...oldVirtual('-5,00', 'Bargeld Kiosk', '01.06.2026') }, 'handy');
+  await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
   await expect(page.getByTestId('tx')).toHaveCount(6);
   await page.getByRole('button', { name: 'Tabelle' }).click();
   const table = page.getByRole('dialog', { name: 'Tabelle' });

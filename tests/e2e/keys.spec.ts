@@ -385,6 +385,15 @@ test('M goes straight to "Kategorie wählen", with or without a category: Ctrl+E
   await expect(page.getByTestId('tx').filter({ hasText: 'Wohnen' })).toHaveCount(0);
 });
 
+test('H opens "Neue Umbuchung" with the cursor in its Datum (Vincent, 2026-12-26)', async ({ page }) => {
+  await page.keyboard.press('h');
+  const dialog = page.getByRole('dialog', { name: 'Neue Umbuchung' });
+  await expect(dialog.getByLabel('Datum')).toBeFocused();
+  unique(await letters(page));
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+});
+
 test('X opens "Aufteilen" for the marked one, with the cursor in the first Betrag; Alt+J adds a part (Vincent, 2026-12-20)', async ({ page }) => {
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Space');

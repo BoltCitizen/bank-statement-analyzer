@@ -100,14 +100,14 @@
   // The border between the box and the list on wide windows (SplitHandle), the same width as in Kategorisieren.
   let layoutEl = $state<HTMLElement | null>(null);
   const below = (p: string) => (p.startsWith(target + CATEGORY_SEP) ? p.slice(target.length + CATEGORY_SEP.length) : p.split(CATEGORY_SEP).at(-1));
-  // "+ Virtuell" (Vincent, 2026-12-11): a new virtual transaction with this category in its field "Kategorie". A level
+  // "+ Umbuchung" (Vincent, 2026-12-26; "+ Virtuell" since 2026-12-11): a new one with this category on its first part. A level
   // that can't be chosen ("Manuell" can't either: sub-categories below, not only Vorgänge) leaves the field empty and
   // opens "Kategorie wählen" there; "Ohne Kategorie" and the hidden Vorgänge give none.
   const locked = $derived(lockedNodes(app.categoryNumbers.keys(), (p) => !!app.vorgangState(p)));
-  function addVirtual() {
-    if (kept || !app.categoryNumbers.has(target)) return app.newVirtual();
-    if (locked.has(categoryKey(target))) return app.newVirtual({ level: target.split(CATEGORY_SEP) });
-    app.newVirtual({ category: target });
+  function addTransfer() {
+    if (kept || !app.categoryNumbers.has(target)) return app.newTransfer();
+    if (locked.has(categoryKey(target))) return app.newTransfer({ level: target.split(CATEGORY_SEP) });
+    app.newTransfer({ category: target });
   }
   const status = $derived(
     kept
@@ -222,9 +222,9 @@
           </p>
         {/if}
       {/if}
-      <!-- Adding stands above the list (App-Präferenzen), as on Start; during a selection V belongs to the bar. -->
+      <!-- Adding stands above the list (App-Präferenzen), as on Start. -->
       <div class="btns">
-        <button class="btn" aria-haspopup="dialog" aria-keyshortcuts={app.selection ? undefined : KEY.virtual} disabled={app.busy || !!app.selection} onclick={addVirtual} data-testid="stat-virtual"><Icon name="add" /><Mn text="Virtuell" k={app.selection ? '' : KEY.virtual} /></button>
+        <button class="btn" aria-haspopup="dialog" aria-keyshortcuts={app.selection ? undefined : KEY.transfer} disabled={app.busy || !!app.selection} onclick={addTransfer} data-testid="stat-transfer"><Icon name="add" /><Mn text="Umbuchung" k={app.selection ? '' : KEY.transfer} /></button>
       </div>
     </section>
     </div>

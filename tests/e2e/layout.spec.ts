@@ -53,6 +53,9 @@ for (const width of [1920, 900]) {
     await check(page, 'Aufteilen');
     await closeTop(page, 'Aufteilen');
     await page.keyboard.press('Escape');
+    await page.keyboard.press('h'); // "+ Umbuchung"
+    await check(page, 'Neue Umbuchung');
+    await closeTop(page, 'Neue Umbuchung');
 
     await nav('Kategorisieren');
     await check(page, 'Kategorisieren');

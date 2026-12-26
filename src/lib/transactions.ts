@@ -60,6 +60,7 @@ export function splitParts(list: Transaction[], splits: Map<string, SplitPart[]>
  * "Betrag (€)"); `specs` gives a rule's parts what they take from it (rules/split.ts).
  */
 export function partsOf(t: Transaction, parts: readonly SplitPart[], specs?: readonly RulePartSpec[]): Transaction[] {
+  if (t.virtual && t.amountCents === 0) t = transferWhole(t);
   return parts.map((p, i) => {
     const row = { ...t.row, 'Betrag (€)': (p.cents / 100).toFixed(2).replace('.', ',') };
     // A part against the split one's sign keeps its other party as its Name: payer and payee change places (a 0 € part
@@ -124,8 +125,27 @@ function addOnce(list: string[], v: string): void {
   if (!list.includes(v)) list.push(v);
 }
 
-/** The party shown for a transaction: whoever got the money for an expense, whoever paid for income. */
-export function counterparty(t: Pick<Transaction, 'amountCents' | 'payer' | 'payee' | 'purpose'>): string {
+/**
+ * "Umbuchung" (Vincent, 2026-12-26): a virtual transaction of 0 € that only holds its parts, which move money between
+ * categories. It never lists itself; this is one of its parts. It is the only virtual kind that can still be made.
+ */
+export const TRANSFER = 'Umbuchung';
+export const isTransfer = (t: Pick<Transaction, 'virtual' | 'part'>): boolean => !!t.virtual && t.part?.total === 0;
+
+/** An Umbuchung has no Von/An: what one from before 2026-12-26 had there shows before its Verwendungszweck, so nothing gets hidden. */
+export function transferPurpose(t: Pick<Transaction, 'payer' | 'payee' | 'purpose'>): string {
+  const all = [t.payer, t.payee, t.purpose].filter((x) => x && x.toLowerCase() !== TRANSFER.toLowerCase());
+  return [...new Set(all)].join(' · ');
+}
+
+function transferWhole(t: Transaction): Transaction {
+  const purpose = transferPurpose(t);
+  return { ...t, payer: '', payee: '', purpose, row: { ...t.row, 'Zahlungspflichtige*r': '', 'Zahlungsempfänger*in': '', Verwendungszweck: purpose } };
+}
+
+/** The party shown for a transaction: whoever got the money for an expense, whoever paid for income; "Umbuchung" for one. */
+export function counterparty(t: Pick<Transaction, 'amountCents' | 'payer' | 'payee' | 'purpose' | 'virtual' | 'part'>): string {
+  if (isTransfer(t)) return TRANSFER;
   return (t.amountCents < 0 ? t.payee : t.payer) || t.purpose;
 }
 

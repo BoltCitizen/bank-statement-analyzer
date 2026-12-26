@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DataFolder } from '../../src/lib/folder';
 import { MemoryStore } from '../../src/lib/store/memory';
+import { counterparty } from '../../src/lib/transactions';
 import { effectiveOf, transactionsOf } from '../../src/lib/rules/followup';
 
 async function folder() {
@@ -32,6 +33,20 @@ describe('Aufteilen (Vincent, 2026-12-20)', () => {
     await f.record([{ type: 'categorize', tx: 'p1', category: 'Essen', prev: null }]);
     expect(effectiveOf(f.state).get('p1')?.category).toBe('Essen');
     expect(effectiveOf(f.state).has('p2')).toBe(false);
+  });
+
+  it('an Umbuchung (virtual, 0 €) lists its parts named "Umbuchung"; an old Von/An shows in the Verwendungszweck', async () => {
+    const f = await folder();
+    const old = (vid: string, party: string, purpose: string) => ({ type: 'virtual' as const, vid, cells: { Buchungsdatum: '15.06.2026', 'Betrag (€)': '0,00', 'Zahlungspflichtige*r': party, Verwendungszweck: purpose }, comment: '' });
+    const split = (tx: string) => ({ type: 'split' as const, tx, parts: [{ id: `${tx}a`, cents: 50_00 }, { id: `${tx}b`, cents: -50_00 }] });
+    await f.record([old('v1', 'Muster Rad', 'Juni'), split('v1'), old('v2', 'Umbuchung', 'Juli'), split('v2')]);
+    const list = transactionsOf(f.state);
+    expect(list.map((t) => [t.id, counterparty(t), t.purpose, t.row['Verwendungszweck'], t.row['Zahlungspflichtige*r'], t.row['Zahlungsempfänger*in']]).sort()).toEqual([
+      ['v1a', 'Umbuchung', 'Muster Rad · Juni', 'Muster Rad · Juni', '', ''],
+      ['v1b', 'Umbuchung', 'Muster Rad · Juni', 'Muster Rad · Juni', '', ''],
+      ['v2a', 'Umbuchung', 'Juli', 'Juli', '', ''],
+      ['v2b', 'Umbuchung', 'Juli', 'Juli', '', ''],
+    ]);
   });
 
   it('no rule decides a part, though its fields match', async () => {
