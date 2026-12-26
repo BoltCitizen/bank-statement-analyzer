@@ -378,6 +378,11 @@ export class App {
    * Umsätze ("tx") keeps its filters in the stored view, the other lists for this session.
    */
   listFilters = $state.raw<Record<string, TableView['filters']>>({});
+  /**
+   * What is typed in each list's search over all fields (Vincent, 2026-12-26). For this session only: never written to the
+   * data folder or remembered over a reload (it can hold names from the bookings).
+   */
+  listSearch = $state.raw<Record<string, string>>({});
   private viewTimer: ReturnType<typeof setTimeout> | null = null;
   private writtenView = '';
 
@@ -1141,6 +1146,11 @@ export class App {
     this.setListFilter(m.list.list, m.key, f);
     if (m.fromDetails) this.picking = null;
     this.filtering = { list: m.list.list, rows: m.list.rows, key: m.key };
+  }
+
+  /** Sets a list's search (see listSearch). */
+  setListSearch(list: string, query: string): void {
+    this.listSearch = { ...this.listSearch, [list]: query };
   }
 
   /** Removes every filter of a list. */
