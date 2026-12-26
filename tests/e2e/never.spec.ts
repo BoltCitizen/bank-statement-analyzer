@@ -125,7 +125,7 @@ test('PC: only the rows scroll; the search and the head row "Kriterium" stay, as
   test.skip(test.info().project.name !== 'laptop', 'the phone scrolls the page');
   const many = Array.from({ length: 40 }, (_, i) => line({ type: 'groupIgnore', column: 'Verwendungszweck', value: `wort${String(i).padStart(2, '0')}` })).join('');
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + many }, 'handy');
-  await page.getByRole('button', { name: 'Einstellungen' }).click();
+  // Opening the app again in this window stays on Einstellungen, where beforeEach left it (Vincent, 2026-12-26).
   await page.getByTestId('neverGroup-link').click();
   const list = page.getByRole('region', { name: 'Nie gruppieren' });
   const box = list.locator('.table');

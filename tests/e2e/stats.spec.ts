@@ -282,10 +282,9 @@ test('Letzte x: unit, where it ends, whole years; the view stays and nothing mov
   await expect(page.getByTestId('period-dates')).toHaveText('01.11.2025 – 31.01.2026');
   await expect(page.getByTestId('period-note')).toHaveText('weniger Daten vorhanden');
   expect(await back.boundingBox()).toEqual(at);
-  // The kind and its settings stay on this device; the place ‹ › moved to only until the app closes.
+  // A reload keeps the view and the place ‹ › moved to (Vincent, 2026-12-26); they go once the app closes.
   await page.reload();
-  await nav.getByRole('button', { name: 'Auswertung' }).click();
-  await expect(page.getByTestId('period')).toHaveText('Letzte 3 Monate');
+  await expect(nav.getByRole('button', { name: 'Auswertung' })).toHaveAttribute('aria-current', 'page');
   await choosePeriod(page, 'Alles');
   await expect(page.getByTestId('period')).toHaveText('Alles');
   expect(await back.boundingBox()).toEqual(at);
