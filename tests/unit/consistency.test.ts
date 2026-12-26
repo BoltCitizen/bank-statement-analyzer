@@ -29,8 +29,10 @@ describe('consistency', () => {
     const users = files.filter((f) => f.src.includes('<NoteField')).map((f) => f.name).sort();
     expect(users).toEqual(['CategoryFields.svelte', 'RuleEditor.svelte', 'RuleSplitDialog.svelte', 'SplitDialog.svelte']);
     // "Verschiedene": the note fields, the own fields of virtual ones, and what applies in "Bearbeiten"'s Kategorie.
+    // Every long text wraps in the one input for it (Vincent, 2026-12-26).
+    expect(files.filter((f) => f.src.includes('<textarea')).map((f) => f.name)).toEqual(['WrapInput.svelte']);
     expect(files.filter((f) => f.src.includes("'Verschiedene'")).map((f) => f.name).sort()).toEqual(['EditDialog.svelte', 'NoteField.svelte', 'VirtualFields.svelte']);
-    expect(files.filter((f) => /<span>(Kommentar|Nachverfolgen|Notiz)<\/span>\s*<input/.test(f.src)).map((f) => f.name)).toEqual([]);
+    expect(files.filter((f) => /<span>(Kommentar|Nachverfolgen|Notiz)<\/span>\s*<(input|textarea|WrapInput)/.test(f.src)).map((f) => f.name)).toEqual([]);
   });
 
   it('no screen shows a category number; the order behind them is read, never printed (Vincent, 2026-12-11)', () => {

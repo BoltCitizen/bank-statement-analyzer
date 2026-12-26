@@ -4,6 +4,7 @@
   import { altLetter, keyScope, shortcutTarget } from '../lib/keys';
   import { KEY } from '../lib/shortcuts';
   import Mn from './Mn.svelte';
+  import WrapInput from './WrapInput.svelte';
   /**
    * A text field for several transactions at once: Kommentar and Nachverfolgen in "Manuell" and the rule editor, the
    * same everywhere (Vincent, 2026-12-09: Kommentar and Nachverfolgen behave alike). It shows what they share; emptied,
@@ -42,7 +43,7 @@
     onenter?: () => void;
   } = $props();
   const id = $props.id();
-  let input = $state<HTMLInputElement>();
+  let input = $state<HTMLTextAreaElement>();
   onMount(() => {
     if (focus) input?.focus();
   });
@@ -56,11 +57,10 @@
 <div class="field">
   <label for="{id}-in" aria-keyshortcuts={key}>{#if key}<Mn text={label} k={key} />{:else}{label}{/if}</label>
   <div class="wrap">
-    <input
-      bind:this={input}
+    <WrapInput
+      bind:el={input}
       id="{id}-in"
       bind:value
-      autocomplete="off"
       placeholder={mixed ? 'Verschiedene' : required ? undefined : 'optional'}
       aria-describedby={hint ? `${id}-hint` : undefined}
       oninput={() => (mixed = false)}
@@ -96,15 +96,14 @@
     flex-direction: column;
   }
   /* Room for the trailing icon always, so the text never moves when it comes or goes. */
-  .wrap input {
+  .wrap :global(textarea) {
     padding-right: 56px;
   }
-  /* Material trailing icon: 24 px in a 48 px touch target, inside the field's right edge. */
+  /* Material trailing icon: 24 px in a 48 px touch target, inside the field's right edge, on its first line however far it grows. */
   .trail {
     position: absolute;
     right: 4px;
-    top: 50%;
-    transform: translateY(-50%);
+    top: 4px;
     color: var(--md-on-surface-variant);
   }
   .trail:disabled {
