@@ -199,6 +199,21 @@ export function deeperOptions(query: string, known: readonly string[], numbers?:
 }
 
 /**
+ * The level "Kategorie wählen" opens at for the category now set (Vincent, 2026-12-26: "nicht vorne im Baum anfangen,
+ * sondern bei der aktuellen kategorie"): the one it stands on, so it shows among its siblings. Levels without a known
+ * category below them (a new category not saved yet, a hidden closed Vorgang) are left out.
+ */
+export function startLevel(category: string | null | undefined, known: readonly string[]): string[] {
+  const level = category ? category.split(CATEGORY_SEP).slice(0, -1) : [];
+  const below = (c: string) => {
+    const parts = c.split(CATEGORY_SEP);
+    return parts.length > level.length && level.every((l, i) => categoryKey(l) === categoryKey(parts[i]!));
+  };
+  while (level.length && !known.some(below)) level.pop();
+  return level;
+}
+
+/**
  * The categories (by key) that have a sub-category other than a Vorgang (Vincent, 2026-12-10: "Ein Knoten soll nicht als
  * Kategorie gewählt werden dürfen für Regeln und Manuell. Außer es sind nur Vorgänge unter dem Knoten"): "Manuell" and the
  * rule editor can't choose them, and the rule table marks a rule leading to one. paths: every category and level.

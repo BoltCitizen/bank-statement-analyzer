@@ -19,6 +19,7 @@
     archived = false,
     autoOpen = false,
     backToPicker = false,
+    at,
     level,
     focus = false,
     keep = '',
@@ -46,6 +47,8 @@
     autoOpen?: boolean;
     /** After choosing, the back gesture goes back to "Kategorie wählen" once ("Manuell", see app.manualBack). */
     backToPicker?: boolean;
+    /** The category that applies now while nothing is chosen (from a rule): "Kategorie wählen" opens at its level. */
+    at?: string;
     /** Where "Kategorie wählen" opens while nothing is chosen (a level that can't be chosen itself). */
     level?: SearchState;
   } = $props();
@@ -74,6 +77,7 @@
     chose = false;
     return (app.pickCategory = {
       current: category,
+      at: category === undefined ? at : undefined,
       allowNone,
       archived,
       vorgang: true,
