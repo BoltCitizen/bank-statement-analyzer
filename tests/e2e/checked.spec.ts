@@ -157,6 +157,7 @@ test('once its category changes it is gone, also when the category comes back; R
 
   // Löschen gives the rule's "Wohnen" back, the category it was checked with: the check stays gone.
   dialog = await manual();
+  await picker.getByRole('button', { name: 'Zurück' }).click();
   await dialog.getByRole('button', { name: 'Löschen', exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(rows(page).nth(4)).toContainText('Wohnen');

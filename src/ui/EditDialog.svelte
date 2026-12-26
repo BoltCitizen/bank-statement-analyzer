@@ -68,9 +68,8 @@
     const cats = new Set(ids.map((id) => app.effective.get(id)?.category));
     return cats.size === 1 ? [...cats][0] : undefined;
   });
-  // "Manuell" opens "Kategorie wählen" at once, unless they share a category set by hand: then "Löschen" may be the aim
-  // (as since 2026-12-08); the field has the focus then.
-  const autoOpen = open.focus === 'category' && typeof current !== 'string';
+  // "Manuell" always goes straight to "Kategorie wählen", also when they share a category set by hand (Vincent, 2026-12-26).
+  const autoOpen = open.focus === 'category';
   const categoryChanged = $derived(chosen !== undefined && chosen !== (isNew ? undefined : current));
 
   // Kommentar and Nachverfolgen: what they share, "Verschiedene" when theirs differ; emptied, they take theirs away.
