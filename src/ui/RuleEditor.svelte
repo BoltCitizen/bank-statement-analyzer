@@ -73,6 +73,9 @@
   let catExact = $state<string | null | undefined>(existing?.category ?? (draft?.category ? typedPath(draft.category) : null) ?? undefined);
   // Chosen with "Neuer Vorgang": saved, the rule's new category becomes an open Vorgang (Vincent, 2026-12-09).
   let newVorgang = $state(false);
+  // The same for the parts of its split (RuleSplitDialog).
+  let partVorgaenge = $state<string[]>([]);
+  const vorgaenge = $derived([...partVorgaenge, ...(newVorgang && catExact ? [catExact] : [])]);
   // The rule's own Name (stored as "comment", the Python app's rule_comment) and its Kommentar (Vincent, 2026-12-07: two fields).
   let comment = $state(existing?.comment ?? draft?.comment ?? '');
   // A new rule suggests its Name from the other party (never the account holder), else the group's Kriterium, else
@@ -382,7 +385,7 @@
   async function save() {
     // A rule that splits may leave every category open, the rest's too (Vincent, 2026-12-20): it only splits.
     if (!checked.when || (!catExact && !split.length)) return;
-    await app.saveRule({ rule: id, when: checked.when, category: catExact ?? '', comment: comment.trim(), note: note.trim(), followUp, split, before: place, vorgang: newVorgang, ...(merging ? { merged: merging.slice(1) } : {}), ...(selectedOpen ? { selected: { ids: selectedIds, followUp: selectedMixed ? undefined : selectedFollowUp } } : {}) });
+    await app.saveRule({ rule: id, when: checked.when, category: catExact ?? '', comment: comment.trim(), note: note.trim(), followUp, split, before: place, vorgaenge, ...(merging ? { merged: merging.slice(1) } : {}), ...(selectedOpen ? { selected: { ids: selectedIds, followUp: selectedMixed ? undefined : selectedFollowUp } } : {}) });
   }
 </script>
 
@@ -559,11 +562,11 @@
         <div class="parts">
           {#each split as p, i (i)}
             <span>Anteil <span class="num">{i + 1}</span></span>
-            <span class="cat">{#if p.category}<CategoryName {app} path={p.category} />{:else}<span class="muted">Ohne Kategorie</span>{/if}</span>
+            <span class="cat">{#if p.category}<CategoryName {app} path={p.category} newVorgang={partVorgaenge.includes(p.category)} />{:else}<span class="muted">Ohne Kategorie</span>{/if}</span>
             <span class="num amt">{fmtPart(p)}</span>
           {/each}
           <span>Anteil <span class="num">{split.length + 1}</span><span class="muted">&nbsp;· Rest</span></span>
-          <span class="cat">{#if catExact}<CategoryName {app} path={catExact} />{:else}<span class="muted">Ohne Kategorie</span>{/if}</span>
+          <span class="cat">{#if catExact}<CategoryName {app} path={catExact} {newVorgang} />{:else}<span class="muted">Ohne Kategorie</span>{/if}</span>
           <span class="num amt muted">Rest</span>
         </div>
         <p class="muted small">Jeder Umsatz der Regel wird so aufgeteilt; jeder Anteil hat seine Kategorie, seinen Kommentar und sein Nachverfolgen.</p>
@@ -967,11 +970,14 @@
       {app}
       parts={split}
       rest={{ category: catExact ?? undefined, note, followUp }}
+      {vorgaenge}
       {example}
       onclose={() => (splitOpen = false)}
-      onfinish={(parts, rest) => {
+      onfinish={(parts, rest, made) => {
         split = parts;
         catExact = rest.category;
+        newVorgang = !!rest.category && made.includes(rest.category);
+        partVorgaenge = made.filter((c) => parts.some((p) => p.category === c));
         note = rest.note;
         followUp = rest.followUp;
         splitOpen = false;

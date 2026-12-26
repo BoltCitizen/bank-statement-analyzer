@@ -50,6 +50,19 @@ export function nestedWith(path: string, vorgaenge: VorgangMap): { above: string
 export const noVorgangIn = (above: string): string => `Kein Vorgang im Vorgang „${above.split(CATEGORY_SEP).at(-1)}“ möglich`;
 
 /**
+ * Why the new Vorgänge of one window can't all be made: one would lie in another. Neither is there yet, so "Kategorie
+ * wählen" can't know. Null when they can.
+ */
+export function nestedNew(categories: readonly string[]): string | null {
+  const made = new Map(categories.map((c) => [categoryKey(c), { category: c, closed: false }]));
+  for (const c of categories) {
+    const above = nestedWith(c, made).above[0];
+    if (above) return `„${c.split(CATEGORY_SEP).at(-1)}“: ${noVorgangIn(above)}.`;
+  }
+  return null;
+}
+
+/**
  * How a category reads (CategoryName): split where its Vorgang starts, a closed one first, else the highest open one,
  * e.g. { head: "Ausgaben › Urlaub › ", tail: "Teneriffa 2026", closed: true }; null outside every Vorgang.
  */

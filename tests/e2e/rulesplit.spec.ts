@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { deviceLine, mark, openRule, openWith } from './helpers';
+import { deviceLine, mark, openRule, openWith, picker, storeFiles } from './helpers';
 
 // "Aufteilen per Regel" (Vincent, 2026-12-20): a rule decides the whole transaction and splits it into parts, each with
 // its own category; the rest has the rule's own. Changing the parts by hand makes a manual split; "Löschen" stays with
@@ -183,4 +183,39 @@ test('a rule that splits counts and lists the original transaction in its previe
   await rows.click();
   await preview.getByRole('button', { name: /^Details/ }).click();
   await expect(page.getByTestId('tx-category')).toContainText('aufgeteilt · 2 Anteile');
+});
+
+test('"Neuer Vorgang" for a part and for the rest: open Vorgänge once the rule is saved, in one step; not one in the other', async ({ page }) => {
+  await open(page);
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Regeln' }).click();
+  await openRule(page.getByTestId('rule').filter({ hasText: 'Gehalt' }).getByRole('button').first());
+  const editor = page.getByRole('dialog', { name: 'Regel 1' });
+  const box = editor.getByTestId('rule-split-box');
+  const w = page.getByRole('dialog', { name: 'Aufteilung der Regel' });
+  const make = async (place: Locator, path: string) => {
+    await place.getByTestId('category-field').click();
+    await picker(page).getByLabel('Suche').fill(path);
+    await picker(page).getByTestId('new-vorgang').click();
+  };
+  await box.getByRole('button', { name: /^Aufteilen/ }).click();
+  await make(w.getByTestId('rule-split-part'), 'Ausgaben > Fahrrad > Leasing 2026');
+  await make(w.getByTestId('rule-split-rest'), 'Ausgaben > Fahrrad > Leasing 2026 > Rate');
+  await expect(w.getByTestId('rule-split-status')).toHaveText('„Rate“: Kein Vorgang im Vorgang „Leasing 2026“ möglich.');
+  await expect(w.getByRole('button', { name: /^Fertig/ })).toBeDisabled();
+  await make(w.getByTestId('rule-split-rest'), 'Einnahmen > Gehalt > Bonus 2026');
+  await w.getByRole('button', { name: /^Fertig/ }).click();
+  await expect(box.locator('[data-vorgang="open"]')).toHaveText(['Leasing 2026', 'Bonus 2026']);
+  // Opened again before "Speichern", the window still knows them.
+  await box.getByRole('button', { name: /^Aufteilen/ }).click();
+  await expect(w.locator('[data-vorgang="open"]')).toHaveText(['Leasing 2026', 'Bonus 2026']);
+  await w.getByRole('button', { name: /^Fertig/ }).click();
+  await editor.getByRole('button', { name: /^Speichern/ }).click();
+  await expect(editor).toBeHidden();
+  const log = (await storeFiles(page))['log/handy.jsonl']!.trim().split('\n').map((l) => JSON.parse(l));
+  const marks = log.filter((l) => l.type === 'categoryVorgang');
+  expect(marks.map((l) => [l.category, l.state])).toEqual([
+    ['Ausgaben › Fahrrad › Leasing 2026', 'open'],
+    ['Einnahmen › Gehalt › Bonus 2026', 'open'],
+  ]);
+  expect(new Set([...marks, log.findLast((l) => l.type === 'rule')].map((l) => l.action)).size).toBe(1);
 });
