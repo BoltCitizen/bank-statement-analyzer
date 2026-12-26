@@ -13,6 +13,7 @@ import type { State } from './log/merge';
 import type { NewEntry } from './log/types';
 import { ruleCategories } from './rules/split';
 import { CATEGORY_SEP, categoryKey, joinCategory, parentOf } from './names';
+import type { Vorgang } from './vorgang';
 
 /** All categories in use, sorted: the manual ones and those of the rules. */
 export function knownCategoriesOf(st: State): string[] {
@@ -25,6 +26,12 @@ export function knownCategoriesOf(st: State): string[] {
 /** Full number of every category and level ("1.2") in a state. */
 export function numbersOf(st: State, known: readonly string[] = knownCategoriesOf(st)): Map<string, string> {
   return categoryNumbers(known, { stored: st.numbers, legacy: st.legacyCategories }, st.vorgaenge);
+}
+
+/** The Vorgänge whose category is still in use (numbers: numbersOf the same state); the others went with their last use. */
+export function usedVorgaenge(st: State, numbers: ReadonlyMap<string, string>): Map<string, Vorgang> {
+  const keys = new Set([...numbers.keys()].map(categoryKey));
+  return new Map([...st.vorgaenge].filter(([k]) => keys.has(k)));
 }
 
 /** Every level of a category: "A › B › C" → "A", "A › B", "A › B › C". */
@@ -52,11 +59,16 @@ function fixedKeys(st: State): Set<string> {
  * gaps): every category and level whose kept number differs gets its shown one. DataFolder.write adds them to every
  * step, before its own lines (gaps of older lines or of another device's step, so the step's numbers fit) and after
  * them (the gap a category leaves when the step takes its last use away), so "Rückgängig" brings the old numbers back.
+ * A Vorgang whose category is gone stops being one in the same way: no mark lives on unseen (Vincent, 2026-12-26: an
+ * empty one kept its Oberkategorie from closing).
  */
 export function numberRepairs(st: State): NewEntry[] {
   const kept = keptNumbers({ stored: st.numbers, legacy: st.legacyCategories });
   const out: NewEntry[] = [];
-  for (const [path, nr] of numbersOf(st)) {
+  const numbers = numbersOf(st);
+  const used = usedVorgaenge(st, numbers);
+  for (const [k, { category }] of st.vorgaenge) if (!used.has(k)) out.push({ type: 'categoryVorgang', category, state: null });
+  for (const [path, nr] of numbers) {
     const n = Number(nr.split('.').at(-1));
     if ((kept.get(categoryKey(path)) ?? null) !== n) out.push({ type: 'categoryNumber', category: path, n });
   }

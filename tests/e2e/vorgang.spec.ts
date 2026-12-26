@@ -314,3 +314,34 @@ test('the switches work during a selection and end it (Vincent, 2026-12-16: "die
   await mark(screen.getByTestId('stat-tx').first().getByRole('button').first());
   await expect(screen.getByTestId('closed-switch')).toBeEnabled();
 });
+
+// Vincent, 2026-12-26: "Sonstige" could not be closed because of an open Vorgang below it that had no bookings.
+const line = (seq: number, e: object) => JSON.stringify({ v: 5, id: `handy:${seq}`, device: 'handy', seq, ts: '2026-01-01T10:00:03.000Z', action: `handy:${seq}`, ...e }) + '\n';
+for (const [name, below] of [
+  ['left over from an older step', ''],
+  ['there only through a rule', line(4, { type: 'rule', rule: 'r_b', when: 'verwendungszweck contains "Nirgends"', category: 'Ausgaben › Wohnen › Leer', comment: '', pos: 1 })],
+] as const) {
+  test(`an open Vorgang without bookings, ${name}, doesn't keep the one above it from closing`, async ({ page }) => {
+    const vorgang = line(3, { type: 'categoryVorgang', category: 'Ausgaben › Wohnen › Leer', state: 'open' });
+    await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + rule + vorgang + below }, 'handy');
+    await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
+    await expect(page.getByTestId('tx')).toHaveCount(5);
+    await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+    await choosePeriod(page, 'Alles');
+    const rows = page.getByTestId('stat-row');
+    await rows.filter({ hasText: 'Ausgaben' }).first().getByRole('button', { name: 'Aufklappen: Ausgaben' }).click();
+    await rows.filter({ hasText: 'Wohnen' }).getByRole('button', { name: /^Wohnen/ }).click();
+    const wohnen = page.getByRole('dialog', { name: 'Wohnen' });
+    await wohnen.getByTestId('vorgang-switch').click();
+    await expect(wohnen.getByTestId('closed-switch')).toBeEnabled();
+    await expect(wohnen.getByTestId('vorgang-why')).toHaveCount(0);
+    // The rules leading there are asked about as always, the empty one's too.
+    await wohnen.getByTestId('closed-switch').click();
+    await page.getByRole('button', { name: 'Löschen und abschließen' }).click();
+    await expect(wohnen).toBeHidden();
+    await page.getByTestId('stats-vorgaenge').selectOption('all');
+    await expect(rows.locator('[data-vorgang="closed"]')).toHaveText('Wohnen');
+    const log = (await storeFiles(page))['log/handy.jsonl']!.trim().split('\n').map((l) => JSON.parse(l));
+    expect(log.filter((e) => e.type === 'categoryVorgang' && e.category.endsWith('Leer')).at(-1)).toMatchObject({ state: null });
+  });
+}
