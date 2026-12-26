@@ -42,9 +42,11 @@
    * earlier column opens or chooses there, like in the last one; a column's head goes to its level, as the path does. The path above the field then doesn't show, nothing
    * twice; once something is typed the list of matches takes the columns' place, as on the phone.
    * It opens at the category now set, not at the top (Vincent, 2026-12-26: "nicht vorne im Baum anfangen, sondern bei
-   * der aktuellen kategorie"): on its level, the category marked, also for ↑/↓ and Enter. Until a level is opened
-   * (start), typing still searches everywhere, as from the top (the path then says "Alle"), and back closes at once
-   * instead of climbing the levels nobody opened.
+   * der aktuellen kategorie"), and that category is the open level, so a sub-category or a Vorgang can be made below it
+   * at once (Vincent, 2026-12-26: "auch die Ebene direkt geöffnet um gleich unterkategorie oder vorgang zu machen").
+   * Until another level is opened (start), the search still finds every category, not only those below, a new one goes
+   * below the open level (a path typed with ">" counts from the top), Enter with nothing typed keeps the category, and
+   * back closes at once instead of climbing the levels nobody opened.
    * Knoten (sub-categories other than Vorgänge) read bold with the number of their sub-categories, on the phone as a
    * filled chip (Vincent, 2026-12-16, Frage 2 "B": violet with the tree symbol was hard to tell from grey).
    */
@@ -90,13 +92,16 @@
   // Closed Vorgänge only after the chip; it starts on when the current category is in one, so it can be seen.
   let showArchived = $state(untrack(() => archived && !!app.archivedLevel(now)));
   const known = $derived(showArchived ? app.knownCategories : app.knownCategories.filter((c) => !app.archivedLevel(c)));
-  let node = $state<string[]>(untrack(() => [...(resume?.node ?? startLevel(now, known))]));
-  // Still on the level of the category now set: typing leaves it and searches everywhere.
+  let node = $state<string[]>(untrack(() => [...(resume?.node ?? startLevel(now, known, !allowNew))]));
+  // Still on the level of the category now set: the search finds everywhere.
   let start = $state(untrack(() => (resume ? !!resume.start : node.length > 0)));
-  const level = $derived(start && text.trim() ? [] : node);
+  // The level a new one goes below: the open one; at the start a path typed with ">" counts from the top.
+  const level = $derived(start && /[>›]/.test(text) ? [] : node);
   // Every category and level, in their order (the boxes follow it).
   const order = $derived(app.categoryNumbers);
   const query = $derived(level.length ? `${level.join(' > ')} > ${text}` : text);
+  // What the search looks for: below the open level, at the start everywhere.
+  const wanted = $derived(start ? text : query);
   let input = $state<HTMLInputElement>();
   onMount(() => {
     input?.focus();
@@ -107,7 +112,8 @@
       return true;
     };
     // In a long list the category now set may stand below the visible part.
-    colsEl?.querySelector('.col:last-child .selected')?.scrollIntoView({ block: 'nearest' });
+    for (const el of colsEl?.querySelectorAll('.on, .selected') ?? []) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (colsEl) colsEl.scrollLeft = colsEl.scrollWidth;
     return () => (app.categoryUp = null);
   });
 
@@ -136,15 +142,16 @@
   const pickable = $derived(levels ? [...new Set([...known, ...[...order.keys()].filter((c) => showArchived || !app.archivedLevel(c))])] : known.filter((c) => !lockedNode(c)));
   // What the search finds: also the levels that can't be chosen, to open them.
   const found = $derived(levels ? pickable : [...pickable, ...[...order.keys()].filter((c) => lockedNode(c) && (showArchived || !app.archivedLevel(c)))]);
-  const exact = $derived(exactCategory(query, pickable));
+  // Named exactly, below the open level or (at the start) from the top: it is chosen, not made again.
+  const exact = $derived(exactCategory(query, pickable) ?? exactCategory(wanted, pickable));
   const matches = $derived(
     !text.trim()
       ? [] // nothing typed: no list, only the box
-      : searchCategories(query, found).slice(0, 60).map((m) => m.category),
+      : searchCategories(wanted, found).slice(0, 60).map((m) => m.category),
   );
   // With levels a level that is named exactly heads the list, so a tap can choose it.
   const offers = $derived(levels && exact && !matches.includes(exact) ? [exact, ...matches] : matches);
-  const similar = $derived(typed && !exact && text.trim() ? similarCategories(query, found).slice(0, 2) : []);
+  const similar = $derived(typed && !exact && text.trim() ? similarCategories(wanted, found).slice(0, 2) : []);
   const deeper = $derived(deeperOptions(query, known, order));
   // "Neue Kategorie": what is typed, under the open level, unless it exists.
   const fresh = $derived(allowNew && text.trim() && typed && !exact && !hidden && !lockedNode(typed) ? typed : null);
@@ -219,9 +226,10 @@
   });
   // The list below never repeats a box, nor the open level the path above shows (Vincent, 2026-12-10: "Nicht dass es
   // zweimal exakt das gleiche steht"; "eine geöffnete Kategorie ganz oben gezeigt und nochmal da drunter").
-  const inBox = $derived(new Set([...boxes.map((b) => b.path), here]));
+  // At the start the category now set is found like any other.
+  const inBox = $derived(new Set([...boxes.map((b) => b.path), ...(start ? [] : [here])]));
   const rows = $derived(blank ? [] : offers.filter((c) => !inBox.has(c)));
-  const hints = $derived(similar.filter((c) => !inBox.has(c)));
+  const hints = $derived(similar.filter((c) => !inBox.has(c) && !rows.includes(c)));
   function pick(c: string | null, asVorgang = false) {
     input?.blur();
     onpick(c, asVorgang, { node: $state.snapshot(node), text, start });
@@ -259,8 +267,7 @@
   let active = $state(-1);
   $effect(() => {
     void query;
-    // On the level of the category now set the keyboard starts at it.
-    active = untrack(() => (start && blank ? boxes.findIndex((b) => b.path === now) : -1));
+    active = -1;
   });
   $effect(() => {
     if (active >= 0) document.getElementById(`cs-opt-${active}`)?.scrollIntoView({ block: 'nearest' });
@@ -289,8 +296,13 @@
       return;
     }
     if (!((e.key === 'Tab' && text.trim()) || e.key === 'Enter')) return;
-    // Nothing typed: Enter takes the first box, the first thing shown.
+    // Nothing typed: Enter keeps the category now set, else takes the first box, the first thing shown.
     if (blank) {
+      if (start && now && pickable.includes(now)) {
+        e.preventDefault();
+        pick(now);
+        return;
+      }
       if (!options.length) return;
       e.preventDefault();
       activate(options[0]!);
@@ -305,7 +317,7 @@
   const noSel = (e: Event) => e.preventDefault();
 </script>
 
-<!-- On the phone the path stays while typing leaves the level of the category now set, so nothing moves. -->
+<!-- On the phone the path stays while a path typed from the top leaves the open level, so nothing moves. -->
 {#if (level.length || (node.length && !wide)) && !columns}
   <nav class="path" aria-label="Pfad" data-testid="category-path">
     {#if level.length}
@@ -328,7 +340,7 @@
   <input
     bind:this={input}
     bind:value={text}
-    placeholder={node.length && !start ? `In ${node.at(-1)} suchen oder neu` : 'Suche oder neu, Ebenen mit >'}
+    placeholder={node.length ? (start && allowNew ? `Überall suchen oder neu in ${node.at(-1)}` : start ? 'Überall suchen' : `In ${node.at(-1)} suchen oder neu`) : 'Suche oder neu, Ebenen mit >'}
     autocomplete="off"
     data-search
     role="combobox"

@@ -200,14 +200,16 @@ export function deeperOptions(query: string, known: readonly string[], numbers?:
 
 /**
  * The level "Kategorie wählen" opens at for the category now set (Vincent, 2026-12-26: "nicht vorne im Baum anfangen,
- * sondern bei der aktuellen kategorie"): the one it stands on, so it shows among its siblings. Levels without a known
- * category below them (a new category not saved yet, a hidden closed Vorgang) are left out.
+ * sondern bei der aktuellen kategorie"; "auch die Ebene direkt geöffnet um gleich unterkategorie oder vorgang zu
+ * machen"): the category itself, so a new one goes below it at once. With onlyParents (no new ones) a category without
+ * sub-categories has nothing to open: the level it stands on. Levels no known category is or lies below (a new category
+ * not saved yet, a hidden closed Vorgang) are left out.
  */
-export function startLevel(category: string | null | undefined, known: readonly string[]): string[] {
-  const level = category ? category.split(CATEGORY_SEP).slice(0, -1) : [];
+export function startLevel(category: string | null | undefined, known: readonly string[], onlyParents = false): string[] {
+  const level = category ? category.split(CATEGORY_SEP) : [];
   const below = (c: string) => {
     const parts = c.split(CATEGORY_SEP);
-    return parts.length > level.length && level.every((l, i) => categoryKey(l) === categoryKey(parts[i]!));
+    return parts.length >= level.length + (onlyParents ? 1 : 0) && level.every((l, i) => categoryKey(l) === categoryKey(parts[i]!));
   };
   while (level.length && !known.some(below)) level.pop();
   return level;

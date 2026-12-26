@@ -91,40 +91,49 @@ test('on the PC the levels stand side by side; an earlier column opens and choos
   await expect(categoryDialog(page).getByTestId('category-value')).toHaveText('Ausgaben › Lebensmittel');
 });
 
-test('"Kategorie wählen" opens at the current category, not at the top; typing still searches everywhere (Vincent, 2026-12-26)', async ({ page }) => {
+test('"Kategorie wählen" opens the current category as the level: new ones go below it, the search finds everywhere (Vincent, 2026-12-26)', async ({ page }) => {
   const pick = picker(page);
   const search = pick.getByLabel('Suche');
   const level = pick.getByRole('group', { name: 'Ebene' });
-  const box = (name: string) => level.getByRole('button', { name, exact: true });
   const dialog = categoryDialog(page);
-  // The category comes from a rule: "Manuell" opens at its level, the category marked.
+  const value = dialog.getByTestId('category-value');
+  const field = dialog.getByTestId('category-field');
+  // The category comes from a rule: "Manuell" opens it as the level.
   await mark(page.getByTestId('tx').filter({ hasText: 'Laden 0' }).getByRole('button'));
   await (await barAction(page, 'Manuell')).click();
-  await expectLevel(pick, ['Ausgaben', 'Wohnen']);
-  await expect(box('Miete').locator('..')).toHaveClass(/selected/);
-  await expect(box('Strom').locator('..')).not.toHaveClass(/selected/);
-  // Typing searches everywhere; emptied, the level is back.
+  await expectLevel(pick, ['Ausgaben', 'Wohnen', 'Miete']);
+  // On the PC it stands marked among its siblings in the column before.
+  if (test.info().project.name !== 'phone') await expect(pick.getByRole('group', { name: 'Wohnen' }).getByRole('button', { name: 'Miete', exact: true })).toHaveClass(/selected/);
+  // The search finds every category; emptied, the level is back.
   await search.fill('Lebens');
   await expect(pick.getByTestId('category-option').filter({ hasText: 'Lebensmittel' })).toBeVisible();
   await search.fill('');
-  await expectLevel(pick, ['Ausgaben', 'Wohnen']);
-  // The sibling is one tap away; the field then opens at the new choice.
-  await box('Strom').click();
-  await expect(dialog.getByTestId('category-value')).toHaveText('Ausgaben › Wohnen › Strom');
-  await dialog.getByTestId('category-field').click();
-  await expectLevel(pick, ['Ausgaben', 'Wohnen']);
-  await expect(box('Strom').locator('..')).toHaveClass(/selected/);
-  // Back closes at once while no level was opened; after one was, it goes up.
+  await expectLevel(pick, ['Ausgaben', 'Wohnen', 'Miete']);
+  // Enter with nothing typed keeps the category.
+  await search.press('Enter');
+  await expect(value).toHaveText('Ausgaben › Wohnen › Miete');
+  // Back closes at once while no other level was opened; after one was, it goes up.
+  await field.click();
   await page.goBack();
   await expect(pick).toBeHidden();
   await expect(dialog).toBeVisible();
-  await dialog.getByTestId('category-field').click();
+  await field.click();
   await toLevel(pick, 'Ausgaben');
   await page.goBack();
   await expectLevel(pick, []);
   await pick.getByRole('button', { name: 'Zurück' }).click();
-  await dialog.getByTestId('category-field').click();
-  // Enter takes the marked one, not the level's first.
-  await search.press('Enter');
-  await expect(dialog.getByTestId('category-value')).toHaveText('Ausgaben › Wohnen › Strom');
+  // A sibling: one tap up the path, then its box, the current one marked.
+  await field.click();
+  await toLevel(pick, 'Wohnen');
+  await expect(level.getByRole('button', { name: 'Miete', exact: true }).locator('..')).toHaveClass(/selected/);
+  await level.getByRole('button', { name: 'Strom', exact: true }).click();
+  await expect(value).toHaveText('Ausgaben › Wohnen › Strom');
+  // A new sub-category or Vorgang goes right below the current one; a path with ">" counts from the top.
+  await field.click();
+  await search.fill('Ausgaben > Neues');
+  await expect(pick.getByTestId('new-category')).toHaveText('Ausgaben › Neues');
+  await search.fill('Abschlag 2026');
+  await expect(pick.getByTestId('new-category')).toHaveText('Ausgaben › Wohnen › Strom › Abschlag 2026');
+  await pick.getByTestId('new-vorgang').click();
+  await expect(value).toHaveText('Ausgaben › Wohnen › Strom › Abschlag 2026');
 });
