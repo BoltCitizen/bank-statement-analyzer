@@ -22,8 +22,8 @@
    * "Löschen" deletes the category (his choice
    * "Zuordnungen entfernen", see app.deleteCategory). The switch "Vorgang" marks a sub-category as a Vorgang (Vincent,
    * 2026-12-08); the switch "Abgeschlossen" under it closes it once it is complete and opens it again (app.setVorgang);
-   * an open Vorgang below that keeps it from closing is named under them, leading there; rules leading here are deleted
-   * after a question (CloseVorgang). "+ Virtuell" adds a virtual transaction with this category (addVirtual). A row of
+   * an open Vorgang below that keeps it from closing is named under them, leading there; rules leading here stay
+   * (Vincent, 2026-12-26). "+ Virtuell" adds a virtual transaction with this category (addVirtual). A row of
    * Vorgänge that "Vorgänge" does not show holds their bookings and changes nothing.
    * It lists all its bookings, whatever the Zeitraum (Vincent, 2026-12-12: refunds after the Zeitraum's end were missing
    * from a Vorgang); the box on top shows them in the column "Alle" and, beside it, the Auswertung's Zeitraum (shown;
@@ -92,7 +92,7 @@
   const closeProblem = $derived(vstate === 'open' ? app.closeProblem(target) : null);
   // What keeps an open Vorgang from closing, named under "Abgeschlossen" and leading there (Vincent, 2026-12-08:
   // "Abschließen ist ausgegraut. Warum?").
-  // Rules leading here don't block: closing asks and deletes them (Vincent, 2026-12-08, CloseVorgang).
+  // Rules leading here don't block and stay (Vincent, 2026-12-26, reopen.ts).
   const blockers = $derived(vstate === 'open' ? app.closeBlockers(target) : []);
   // No Vorgang in another one (Vincent, 2026-12-26): what keeps this one from becoming a Vorgang, or, nested from before
   // or by two devices, what it is nested with, named under the switches and leading there.

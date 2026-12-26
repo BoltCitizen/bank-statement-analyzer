@@ -3,7 +3,8 @@
  * Teneriffa 2026", a refund still to come or money lent; "offen" while bookings are still missing, "abgeschlossen" once
  * it is complete. A closed one and everything below it count into its Oberkategorie in Auswertung without being shown
  * there (unless "Vorgänge" shows them), are not offered in "Kategorie wählen" (only "Manuell" shows them after the chip
- * "Abgeschlossene"), and no rule may lead to them. Only a sub-category can be a Vorgang: a top-level one has nothing to
+ * "Abgeschlossene"), and no rule is newly led to them; rules from before stay, and a new transaction one puts there with
+ * an import opens it again (Vincent, 2026-12-26: reopen.ts). Only a sub-category can be a Vorgang: a top-level one has nothing to
  * count into. No Vorgang lies in another one (Vincent, 2026-12-26: nestedWith). In the code "archived" means closed.
  */
 import { CATEGORY_SEP, categoryKey } from './names';

@@ -2,6 +2,8 @@
   import { KEY } from '../lib/shortcuts';
   import Mn from './Mn.svelte';
   import type { App } from '../lib/app.svelte';
+  import { CATEGORY_SEP } from '../lib/names';
+  import CategoryName from './CategoryName.svelte';
   import Icon from './Icon.svelte';
   import TxTable from './TxTable.svelte';
   import SelectionBar from './SelectionBar.svelte';
@@ -19,6 +21,8 @@
     if (r.missing) parts.push(`${r.missing} nicht mehr im Auszug`);
     return `${r.name}: ${parts.join(', ')}`;
   });
+  // Closed Vorgänge the import opened again (Vincent, 2026-12-26), as long as they are open: "Rückgängig" closes them.
+  const reopened = $derived((app.lastImport?.reopened ?? []).filter((v) => app.vorgangState(v.category) === 'open'));
 </script>
 
 <section class="box import">
@@ -29,7 +33,12 @@
     </div>
     <!-- The result has its place from the start, so nothing jumps: on the PC right beside the buttons, on the phone on its
          own line below them (Vincent, 2026-12-11). -->
-    <p class="muted result" role="status" title={result || undefined}>{result}</p>
+    <div class="result" role="status">
+      <p class="muted line" title={result || undefined}>{result}</p>
+      {#each reopened as v (v.category)}
+        <p data-testid="reopened">Vorgang „<CategoryName {app} path={v.category} name={v.category.split(CATEGORY_SEP).at(-1)} />“ wieder offen: {v.count === 1 ? '1 neuer Umsatz' : `${v.count} neue Umsätze`}</p>
+      {/each}
+    </div>
   </div>
   <input
     bind:this={input}
@@ -74,9 +83,13 @@
     .import .row {
       flex-wrap: nowrap;
     }
-    /* One line beside the buttons; a long result ends with "…", the whole of it in its tooltip. */
+    /* Two lines, the result and a reopened Vorgang, are as high as the buttons: the list below doesn't move. */
     .result {
       flex: 0 1 auto;
+      line-height: 20px;
+    }
+    /* One line beside the buttons; a long result ends with "…", the whole of it in its tooltip. */
+    .line {
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;

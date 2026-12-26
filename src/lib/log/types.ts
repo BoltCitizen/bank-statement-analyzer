@@ -201,7 +201,7 @@ export interface CategoryNumberEntry extends Base {
  * A sub-category marked as a Vorgang (Vincent, 2026-12-08: a holiday, a refund still to come, money lent), "offen"
  * (open) while bookings are still missing and "abgeschlossen" (closed) once it is complete. A closed one counts into its
  * Oberkategorie in Auswertung without being shown (unless "Vorgänge" shows it), "Kategorie wählen" offers it only in
- * "Manuell" after the chip "Abgeschlossene", and no rule may lead to it; its sub-categories are closed with it. The newest
+ * "Manuell" after the chip "Abgeschlossene", and no rule is newly led to it (reopen.ts); its sub-categories are closed with it. The newest
  * line per category (by key) wins; state null: no longer a Vorgang.
  */
 export interface CategoryVorgangEntry extends Base {

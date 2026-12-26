@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { barAction, categoryDialog, deviceLine, longPress, mark, openWith, picker, choosePeriod, storeFiles } from './helpers';
+import { barAction, categoryDialog, deviceLine, longPress, mark, openRule, openWith, picker, choosePeriod, storeFiles } from './helpers';
 
 // Vorgänge (Vincent, 2026-12-08): "Ausgaben › Urlaub › Teneriffa 2026" is marked as one, then closed when complete.
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
@@ -225,57 +225,58 @@ test('lists mark a Vorgang, open or closed; "Manuell" offers a closed one only a
   await expect(pick.getByRole('button', { name: 'Neue Kategorie' })).toBeDisabled();
 });
 
-test('closing a Vorgang that a rule leads to asks; "Löschen und abschließen" deletes the rule, its transactions stay as manual ones, one step', async ({ page }) => {
-  // Vincent, 2026-12-08: "Ich kann abschließen, aber dann … wird [die Regel] gelöscht", choice 2 with a question.
-  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+test('closing a Vorgang keeps the rules leading to it; a new transaction one of them puts there opens it again, with a notice (Vincent, 2026-12-26)', async ({ page }) => {
+  const nav = page.getByRole('navigation', { name: 'Ansichten' });
+  await nav.getByRole('button', { name: 'Auswertung' }).click();
   await choosePeriod(page, 'Alles');
   const rows = page.getByTestId('stat-row');
   await rows.filter({ hasText: 'Ausgaben' }).first().getByRole('button', { name: /^Aufklappen: Ausgaben$/ }).click();
   await rows.filter({ hasText: 'Wohnen' }).getByRole('button', { name: /Wohnen/ }).click();
   const wohnen = page.getByRole('dialog', { name: 'Wohnen' });
   await wohnen.getByTestId('vorgang-switch').click();
-  const before = (await storeFiles(page))['log/handy.jsonl']!;
+  // No question: it closes at once, and nothing but its mark is written.
   await wohnen.getByTestId('closed-switch').click();
-  const question = page.getByRole('dialog', { name: '„Wohnen“ abschließen?' });
-  await expect(question).toHaveText(/Regel 1 führt hierher\. Abschließen löscht sie; die 4 Umsätze, die sie zuordnen, bleiben, wo sie sind, manuell zugeordnet\./);
-  // "Abbrechen" changes nothing, nor does Escape.
-  await question.getByRole('button', { name: 'Abbrechen' }).click();
-  await expect(question).toBeHidden();
-  await expect(wohnen.getByTestId('closed-switch')).toHaveAttribute('aria-checked', 'false');
-  expect((await storeFiles(page))['log/handy.jsonl']).toBe(before);
-  await wohnen.getByTestId('closed-switch').click();
-  await expect(question).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(question).toBeHidden();
-  await expect(wohnen).toBeVisible();
-  expect((await storeFiles(page))['log/handy.jsonl']).toBe(before);
-
-  await wohnen.getByTestId('closed-switch').click();
-  // On the PC Ctrl+Enter confirms, like every dialog's primary button (its letter L, "Löschen").
-  if (test.info().project.name === 'laptop') {
-    await expect(question.getByRole('button', { name: 'Löschen und abschließen' })).toHaveAttribute('aria-keyshortcuts', 'Control+Enter L');
-    await page.keyboard.press('Control+Enter');
-  } else await question.getByRole('button', { name: 'Löschen und abschließen' }).click();
-  await expect(question).toBeHidden();
   await expect(wohnen).toBeHidden();
   await expect(rows.filter({ hasText: 'Wohnen' })).toHaveCount(0);
-  const log = (await storeFiles(page))['log/handy.jsonl']!.trim().split('\n').map((l) => JSON.parse(l));
-  const step = log.filter((l) => l.action === log.at(-1).action);
-  expect(step.filter((l) => l.type === 'categorize')).toHaveLength(4);
-  expect(step.filter((l) => l.type === 'categorize').every((l) => l.category === 'Ausgaben › Wohnen')).toBe(true);
-  expect(step.find((l) => l.type === 'rule')).toMatchObject({ rule: 'r_a', deleted: true });
-  expect(step.at(-1)).toMatchObject({ type: 'categoryVorgang', category: 'Ausgaben › Wohnen', state: 'closed' });
-  // The transactions keep their category, now set by hand.
-  const nav = page.getByRole('navigation', { name: 'Ansichten' });
+  const lines = async () => (await storeFiles(page))['log/handy.jsonl']!.trim().split('\n').map((l) => JSON.parse(l));
+  const log = await lines();
+  expect(log.filter((l) => l.action === log.at(-1).action)).toMatchObject([{ type: 'categoryVorgang', category: 'Ausgaben › Wohnen', state: 'closed' }]);
+
+  // The rule can still be changed; it keeps its closed category.
+  await nav.getByRole('button', { name: 'Regeln' }).click();
+  await openRule(page.getByTestId('rule').first().getByRole('button').first());
+  const editor = page.getByRole('dialog', { name: 'Regel 1' });
+  await expect(editor.getByTestId('category-value').locator('[data-vorgang="closed"]')).toHaveText('Wohnen');
+  await editor.getByRole('textbox', { name: 'Name' }).fill('Miete');
+  await editor.getByRole('button', { name: 'Speichern' }).click();
+  await expect(editor).toBeHidden();
+  await expect(page.getByTestId('rule').first()).toContainText('Miete');
+  // On the PC the double click left the rule selected, which locks the tabs.
+  if (test.info().project.name === 'laptop') await page.keyboard.press('Escape');
+
   await nav.getByRole('button', { name: 'Umsätze' }).click();
   const wohnenRows = page.getByTestId('tx').filter({ hasText: 'Wohnen' });
-  await expect(wohnenRows).toHaveCount(4);
   await expect(wohnenRows.locator('[data-vorgang="closed"]')).toHaveCount(4);
-  // One step: Rückgängig brings the rule back and opens the Vorgang again.
+  const top = async () => (await page.getByRole('region', { name: 'Umsätze' }).boundingBox())!.y;
+  const before = await top();
+  // A new one the rule doesn't take changes nothing; then one it takes.
+  const [head, first] = [FIXTURE.toString().split('\n').slice(0, 5).join('\n'), '"30.05.26";"30.05.26";"Gebucht";"Kim Muster";"Muster GmbH";'];
+  const add = (name: string, purpose: string, euros: number) =>
+    page.getByTestId('csv-input').setInputFiles({ name, mimeType: 'text/csv', buffer: Buffer.from(`${head}\n${first}"${purpose}";"Ausgang";"DE0000";"-${euros},00";"";"";""\n`) });
+  await add('b.csv', 'Kiosk', 7);
+  await expect(page.getByTestId('tx')).toHaveCount(6);
+  await expect(page.getByTestId('reopened')).toHaveCount(0);
+  await expect(wohnenRows.locator('[data-vorgang="closed"]')).toHaveCount(4);
+  await add('c.csv', 'Contract neu', 8);
+  await expect(page.getByTestId('reopened')).toHaveText('Vorgang „Wohnen“ wieder offen: 1 neuer Umsatz');
+  await expect(wohnenRows.locator('[data-vorgang="open"]')).toHaveCount(5);
+  // On the PC the notice fits beside the buttons, so the list doesn't move.
+  if (test.info().project.name === 'laptop') expect(await top()).toBe(before);
+
+  // One step with the import: Rückgängig closes it again, and the notice goes.
   await page.getByRole('button', { name: 'Rückgängig' }).click();
-  await expect(wohnenRows.locator('[data-vorgang="open"]')).toHaveCount(4);
-  await nav.getByRole('button', { name: 'Regeln' }).click();
-  await expect(page.getByTestId('rule-nr')).toHaveCount(1);
+  await expect(wohnenRows.locator('[data-vorgang="closed"]')).toHaveCount(4);
+  await expect(page.getByTestId('reopened')).toHaveCount(0);
 });
 
 test('the rule editor makes a new Vorgang too: "Neuer Vorgang" in "Kategorie wählen", saved with the rule', async ({ page }) => {
@@ -333,14 +334,13 @@ for (const [name, below] of [
     const wohnen = page.getByRole('dialog', { name: 'Wohnen' });
     await expect(wohnen.getByTestId('closed-switch')).toBeEnabled();
     await expect(wohnen.getByTestId('vorgang-why')).toHaveText(below ? ['Verschachtelt mit „Leer“: „Vorgang“ hier oder dort ausschalten.'] : []);
-    // The rules leading there are asked about as always, the empty one's too.
+    // The rules leading there stay (Vincent, 2026-12-26), so the empty one a rule leads to stays a Vorgang.
     await wohnen.getByTestId('closed-switch').click();
-    await page.getByRole('button', { name: 'Löschen und abschließen' }).click();
     await expect(wohnen).toBeHidden();
     await page.getByTestId('stats-vorgaenge').selectOption('all');
     await expect(rows.locator('[data-vorgang="closed"]')).toHaveText('Wohnen');
     const log = (await storeFiles(page))['log/handy.jsonl']!.trim().split('\n').map((l) => JSON.parse(l));
-    expect(log.filter((e) => e.type === 'categoryVorgang' && e.category.endsWith('Leer')).at(-1)).toMatchObject({ state: null });
+    expect(log.filter((e) => e.type === 'categoryVorgang' && e.category.endsWith('Leer')).at(-1)).toMatchObject({ state: below ? 'open' : null });
   });
 }
 

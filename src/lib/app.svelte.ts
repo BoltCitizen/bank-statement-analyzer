@@ -10,6 +10,7 @@ import type { State, TxState } from './log/merge';
 import type { NewEntry, RuleSplitPart, VirtualEntry } from './log/types';
 import { CATEGORY_SEP, canonicalCategory, categoryKey, joinCategory, normalizeName, parentOf } from './names';
 import { dropNumbers, knownCategoriesOf, levelOf, newCategoryNumbers, numbersOf, usedVorgaenge, type Place } from './categorynumbers';
+import type { Reopened } from './reopen';
 import { nestedWith, noVorgangIn, vorgangLevel, type Vorgang } from './vorgang';
 import { mergePlan, within } from './catmerge';
 import { lockedNodes } from './catsearch';
@@ -115,6 +116,8 @@ export interface ImportResult {
   relinked: number;
   missing: number;
   duplicateFile: boolean;
+  /** Closed Vorgänge its new transactions opened again, through rules (reopen.ts). */
+  reopened: Reopened[];
 }
 
 /** Where "Kategorie wählen" was left: the open level and the text typed below it. */
@@ -352,11 +355,6 @@ export class App {
   filtersOpen = $state.raw<TableList | null>(null);
   /** Auswertung: the category whose bookings are shown on their own screen (its row key, see Stats.svelte). */
   statOpen = $state<string | null>(null);
-  /**
-   * "Abgeschlossen" on a Vorgang that rules lead to: it waits for "Löschen und abschließen" in a question (Vincent,
-   * 2026-12-08, his choice 2 "aber mit Frage nach Bestätigung zum Löschen"; see closeWithRules).
-   */
-  confirmingClose = $state<string | null>(null);
   /** The category screens statOpen was opened from (openStatFrom), the last one on top: closing returns there. */
   statBack = $state.raw<string[]>([]);
   /** "Name ändern": the category whose Name is being changed (from its screen in Auswertung). */
@@ -734,7 +732,7 @@ export class App {
         throw e;
       }
       if (preview.duplicateFile) {
-        this.lastImport = { name: file.name, added: 0, known: preview.known, relinked: 0, missing: 0, duplicateFile: true };
+        this.lastImport = { name: file.name, added: 0, known: preview.known, relinked: 0, missing: 0, duplicateFile: true, reopened: [] };
         return;
       }
       if (preview.open.length) return void (this.pendingImport = preview);
@@ -962,6 +960,20 @@ export class App {
   }
 
   /**
+   * The closed Vorgang these categories of a rule would newly lead into, or null (Vincent, 2026-12-08). A rule that led
+   * there when it was closed stays (Vincent, 2026-12-26), so `rules` (the one edited, the ones merged into it) keep
+   * the categories they have.
+   */
+  newlyClosed(categories: readonly (string | null | undefined)[], rules: readonly string[]): string | null {
+    const had = new Set(this.rules.filter((r) => rules.includes(r.entry.rule)).flatMap((r) => ruleCategories(r.entry).map(categoryKey)));
+    for (const c of categories) {
+      const level = c && !had.has(categoryKey(c)) ? this.archivedLevel(c) : null;
+      if (level) return level;
+    }
+    return null;
+  }
+
+  /**
    * Saves the rule from the editor (rule "" = new). Saving without a change is no step. A new rule goes at the end,
    * or before the rule `before` (Vincent, 2026-12-08: so it decides what that rule decided); the rules from there on
    * move down in the same step. Its Nachverfolgen goes to every transaction it starts to categorize, now and later
@@ -970,8 +982,8 @@ export class App {
    * the categories made with "Neuer Vorgang", the rule's own and its parts'.
    */
   async saveRule(r: { rule: string; when: string; category: string; comment: string; note: string; followUp: string; split?: RuleSplitPart[]; before?: string | null; merged?: string[]; vorgaenge?: string[]; selected?: { ids: string[]; followUp: string | undefined } }): Promise<void> {
-    // No rule leads into a closed Vorgang (Vincent, 2026-12-08); the editor says so before.
-    if (this.archivedLevel(r.category) || r.split?.some((p) => p.category && this.archivedLevel(p.category))) return;
+    // No rule is newly led into a closed Vorgang; the editor says so before.
+    if (this.newlyClosed([r.category, ...(r.split ?? []).map((p) => p.category)], [r.rule, ...(r.merged ?? [])])) return;
     await this.guard(async () => {
       const f = this.folder!;
       const category = r.category ? canonicalCategory(r.category, this.knownCategories) : '';
@@ -1432,8 +1444,8 @@ export class App {
   /**
    * Why a category can't be closed, or null (Vincent, 2026-12-08): only a Vorgang, and only once every Vorgang below it
    * is closed ("damit man nicht aus Versehen etwas archiviert, was nicht archiviert sein soll"; its other sub-categories
-   * are parts of it and close with it). Rules leading to it or below never block: closing deletes them after a question
-   * (closeWithRules), so still no rule leads into a closed one.
+   * are parts of it and close with it). Rules leading to it or below never block and stay (Vincent, 2026-12-26): a new
+   * transaction one of them puts there with an import opens it again (reopen.ts).
    */
   closeProblem(path: string): string | null {
     if (this.vorgangState(path) !== 'open') return 'Nur ein offener Vorgang lässt sich abschließen.';
@@ -1444,48 +1456,13 @@ export class App {
   /**
    * The open Vorgänge below one that keep it from closing, by name, so its screen can say it at the switch and lead
    * there (Vincent, 2026-12-08: "Abschließen ist ausgegraut. Warum?"). One without bookings, there only through a rule,
-   * has nothing to complete and doesn't block (Vincent, 2026-12-26); closing asks about its rule (closeWithRules).
+   * has nothing to complete and doesn't block (Vincent, 2026-12-26).
    */
   closeBlockers(path: string): string[] {
     const open = this.vorgaengeInside(path).filter((v) => !v.closed && categoryKey(v.category) !== categoryKey(path));
     if (!open.length) return [];
     const booked = [...new Set([...this.effective.values()].map((e) => categoryKey(e.category)))];
     return open.filter(({ category }) => booked.some((k) => within(k, categoryKey(category)))).map((v) => v.category);
-  }
-
-  /** The transactions these rules decide now (their category comes from one of them, not from a manual choice). */
-  ruleTransactions(rules: Iterable<string>): string[] {
-    const ids = new Set(rules);
-    return [...this.effective].filter(([, e]) => !!e.rule && ids.has(e.rule)).map(([tx]) => tx);
-  }
-
-  /**
-   * Closes a Vorgang that rules lead to, after its question (Vincent, 2026-12-08: "Ich kann abschließen, aber dann …
-   * wird [die Regel] gelöscht", his choice 2): the rules leading to it or below are deleted and the transactions they
-   * decide keep their category as a manual one (with the rule's Kommentar unless they have their own). One step for
-   * "Rückgängig", which brings the rules back.
-   */
-  async closeWithRules(path: string): Promise<void> {
-    this.confirmingClose = null;
-    if (this.closeProblem(path)) return;
-    await this.guard(async () => {
-      const f = this.folder!;
-      const ids = new Set(this.categoryUse(path).rules);
-      const rules = f.state.rules.filter((r) => ids.has(r.rule));
-      const notes = new Map(rules.map((r) => [r.rule, r.note?.trim() ?? '']));
-      const entries: NewEntry[] = [];
-      for (const tx of this.ruleTransactions(ids)) {
-        const e = this.effective.get(tx)!;
-        const comment = f.state.comments.get(tx) || notes.get(e.rule!) || '';
-        entries.push({ type: 'categorize', tx, category: e.category, prev: f.state.tx.get(tx)?.by ?? null, ...(comment ? { comment } : {}) });
-      }
-      for (const x of rules) entries.push(ruleLine(x, { deleted: true }));
-      entries.push({ type: 'categoryVorgang', category: this.vorgaenge.get(categoryKey(path))?.category ?? path, state: 'closed' });
-      this.closeStat();
-      this.selection = null;
-      await f.record(entries);
-      await this.saved();
-    });
   }
 
   /**
@@ -1522,11 +1499,6 @@ export class App {
     const now = this.vorgangState(path);
     if (state === now) return;
     if (state === 'closed' ? this.closeProblem(path) : now !== 'closed' && this.vorgangProblem(path)) return;
-    // Rules lead there: the question first, then closeWithRules.
-    if (state === 'closed' && this.categoryUse(path).rules.length) {
-      this.confirmingClose = path;
-      return;
-    }
     if (state === null && now === 'closed') return;
     await this.guard(async () => {
       const f = this.folder!;
@@ -1582,7 +1554,6 @@ export class App {
    */
   moveProblem(path: string, parent: string): string | null {
     if (parent === path || parent.startsWith(path + CATEGORY_SEP)) return 'Eine Kategorie kann nicht unter sich selbst liegen.';
-    if (this.archivedLevel(parent) && this.categoryUse(path).rules.length) return 'Unter einen abgeschlossenen Vorgang nur ohne Regeln, die hierher führen.';
     const next = joinCategory(parent, path.split(CATEGORY_SEP).at(-1)!);
     const nested = parent === parentOf(path) ? null : this.nestingProblem(path, (c) => next + c.slice(path.length));
     return nested ?? this.takenProblem(path, next);
@@ -1678,8 +1649,8 @@ export class App {
   }
 
   /**
-   * Why a category can't be merged into target, or null: target exists and lies outside it, and no rule would then
-   * lead into a closed Vorgang and no Vorgang lie in another one (as with "Verschieben").
+   * Why a category can't be merged into target, or null: target exists and lies outside it, and no Vorgang
+   * would then lie in another one (as with "Verschieben"). Rules go along, into a closed Vorgang too.
    */
   mergeProblem(path: string, target: string): string | null {
     const key = categoryKey(path);
@@ -1688,7 +1659,6 @@ export class App {
     const into = this.existingCategory(target);
     if (!into) return `„${target}“ gibt es nicht.`;
     const { to, into: ends } = this.mergeMap(path, into);
-    if (this.rules.some((r) => ruleCategories(r.entry).some((c) => within(c, path) && this.archivedLevel(to(c))))) return 'In einen abgeschlossenen Vorgang nur ohne Regeln, die hierher führen.';
     return this.nestingProblem(path, (c) => (ends(c) ? null : to(c)));
   }
 
@@ -1867,8 +1837,9 @@ export class App {
   private async commit(p: ImportPreview, choices: (string | null)[]): Promise<void> {
     const plan = resolveOpen(p.plan, p.open, choices);
     const nothing = !plan.rows.length && !plan.relinked.length && !plan.booked.length;
+    let reopened: Reopened[] = [];
     if (!nothing) {
-      await this.folder!.import(plan);
+      reopened = await this.folder!.import(plan);
       await this.saved();
     }
     this.lastImport = {
@@ -1878,6 +1849,7 @@ export class App {
       relinked: plan.relinked.length,
       missing: p.missing.filter((t) => !plan.relinked.some((r) => r.id === t.id)).length,
       duplicateFile: false,
+      reopened,
     };
   }
 
