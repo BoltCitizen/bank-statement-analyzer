@@ -23,12 +23,15 @@ describe('category search', () => {
   });
 
   it('opens at the level of the category now set (Vincent, 2026-12-26)', () => {
-    expect(startLevel('Ausgaben › Wohnen › Miete', known)).toEqual(['Ausgaben', 'Wohnen']);
-    expect(startLevel('Ausgaben › Wohnen', known)).toEqual(['Ausgaben']);
+    expect(startLevel('Ausgaben › Wohnen › Miete', known)).toEqual(['Ausgaben', 'Wohnen', 'Miete']);
+    expect(startLevel('Ausgaben › Wohnen', known)).toEqual(['Ausgaben', 'Wohnen']);
+    // Where no new one can be made, a category without sub-categories has nothing to open.
+    expect(startLevel('Ausgaben › Wohnen › Miete', known, true)).toEqual(['Ausgaben', 'Wohnen']);
+    expect(startLevel('Ausgaben › Wohnen', known, true)).toEqual(['Ausgaben', 'Wohnen']);
     expect(startLevel('Ausgaben › Wohnen › Neu', known)).toEqual(['Ausgaben', 'Wohnen']);
-    // A level nothing known lies below (new and not saved, or hidden) is left out.
+    // A level no known category is or lies below (new and not saved, or hidden) is left out.
     expect(startLevel('Ausgaben › Reisen › Rom', known)).toEqual(['Ausgaben']);
-    expect(startLevel('Einnahmen', known)).toEqual([]);
+    expect(startLevel('Einnahmen', known)).toEqual(['Einnahmen']);
     expect(startLevel(null, known)).toEqual([]);
     expect(startLevel(undefined, known)).toEqual([]);
   });

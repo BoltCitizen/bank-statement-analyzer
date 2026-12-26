@@ -115,7 +115,7 @@ export interface ImportResult {
 export interface SearchState {
   node: string[];
   text: string;
-  /** The level is still the one of the category now set, not one that was opened: typing then searches everywhere. */
+  /** The level is still the one of the category now set, not one that was opened: typing then finds everywhere. */
   start?: boolean;
 }
 
