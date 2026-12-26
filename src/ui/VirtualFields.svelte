@@ -1,5 +1,6 @@
 <script lang="ts">
   import DateField from './DateField.svelte';
+  import WrapInput from './WrapInput.svelte';
   import { onMount } from 'svelte';
   /**
    * The own fields of virtual transactions in "Bearbeiten" (Vincent, 2026-12-17: for one or several marked virtual ones,
@@ -35,20 +36,6 @@
   } = $props();
   const id = $props.id();
   let amountEl = $state<HTMLInputElement>();
-  // The Verwendungszweck is one line of text that wraps in the field (Vincent, 2026-12-26: a long one shows over several
-  // lines and scrolls when space runs out; .field textarea in base.css): Enter makes no line break, a pasted one is a space.
-  function noBreak(e: InputEvent) {
-    if (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') e.preventDefault();
-  }
-  function typePurpose(e: Event & { currentTarget: HTMLTextAreaElement }) {
-    const el = e.currentTarget;
-    if (el.value.includes('\n')) {
-      const at = el.selectionStart;
-      el.value = el.value.replaceAll('\n', ' ');
-      el.setSelectionRange(at, at);
-    }
-    purpose = el.value;
-  }
   onMount(() => {
     if (focus) amountEl?.focus();
   });
@@ -80,5 +67,5 @@
   /></label
 >
 <DateField label="Datum" bind:value={date} placeholder={dateMixed ? 'Verschiedene' : undefined} />
-<label class="field"><span>{income === true ? 'Von' : income === false ? 'An' : 'Von / An'}</span><input bind:value={party} autocomplete="off" placeholder={partyMixed ? 'Verschiedene' : undefined} /></label>
-<label class="field"><span>Verwendungszweck</span><textarea rows="1" value={purpose} autocomplete="off" placeholder={purposeMixed ? 'Verschiedene' : undefined} onbeforeinput={noBreak} oninput={typePurpose}></textarea></label>
+<label class="field"><span>{income === true ? 'Von' : income === false ? 'An' : 'Von / An'}</span><WrapInput bind:value={party} placeholder={partyMixed ? 'Verschiedene' : undefined} /></label>
+<label class="field"><span>Verwendungszweck</span><WrapInput bind:value={purpose} placeholder={purposeMixed ? 'Verschiedene' : undefined} /></label>
