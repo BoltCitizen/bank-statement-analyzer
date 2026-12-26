@@ -1,6 +1,6 @@
 import { categoryKey } from '../../src/lib/names';
 import { describe, expect, it } from 'vitest';
-import { lockedNodes, deeperOptions, editDistance, exactCategory, pathParts, searchCategories, similarCategories, splitQuery, typedPath, categoryNumbers } from '../../src/lib/catsearch';
+import { lockedNodes, startLevel, deeperOptions, editDistance, exactCategory, pathParts, searchCategories, similarCategories, splitQuery, typedPath, categoryNumbers } from '../../src/lib/catsearch';
 
 const known = ['Ausgaben › Wohnen › Strom', 'Ausgaben › Wohnen › Miete', 'Ausgaben › Lebensmittel', 'Einnahmen › Gehalt', 'Ausgaben › Öpnv-Abo'];
 
@@ -20,6 +20,17 @@ describe('category search', () => {
     expect(searchCategories('opnv', known)[0]!.category).toBe('Ausgaben › Öpnv-Abo');
     expect(searchCategories('Lebensmitel', known)[0]!.category).toBe('Ausgaben › Lebensmittel');
     expect(searchCategories('xyz', known)).toEqual([]);
+  });
+
+  it('opens at the level of the category now set (Vincent, 2026-12-26)', () => {
+    expect(startLevel('Ausgaben › Wohnen › Miete', known)).toEqual(['Ausgaben', 'Wohnen']);
+    expect(startLevel('Ausgaben › Wohnen', known)).toEqual(['Ausgaben']);
+    expect(startLevel('Ausgaben › Wohnen › Neu', known)).toEqual(['Ausgaben', 'Wohnen']);
+    // A level nothing known lies below (new and not saved, or hidden) is left out.
+    expect(startLevel('Ausgaben › Reisen › Rom', known)).toEqual(['Ausgaben']);
+    expect(startLevel('Einnahmen', known)).toEqual([]);
+    expect(startLevel(null, known)).toEqual([]);
+    expect(startLevel(undefined, known)).toEqual([]);
   });
 
   it('matches typed levels in order', () => {

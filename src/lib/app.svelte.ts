@@ -113,6 +113,8 @@ export interface ImportResult {
 export interface SearchState {
   node: string[];
   text: string;
+  /** The level is still the one of the category now set, not one that was opened: typing then searches everywhere. */
+  start?: boolean;
 }
 
 export type Phase = 'loading' | 'unsupported' | 'pick' | 'permission' | 'device' | 'ready';
@@ -188,9 +190,10 @@ export class App {
   /**
    * The category search as its own screen for a form (rule editor): what is set now and who takes the pick. With vorgang
    * it offers "Neuer Vorgang", and onpick learns that the new category is to be an open Vorgang. resume opens it where it
-   * was left; onpick gets that place too.
+   * was left; onpick gets that place too. Without resume it opens at the level of current, else of at: the category
+   * that applies now without being set here (from a rule).
    */
-  pickCategory = $state.raw<{ current: string | null | undefined; allowNone?: boolean; noneLabel?: string; title?: string; archived?: boolean; allowNew?: boolean; levels?: boolean; vorgang?: boolean; resume?: SearchState; onpick: (category: string | null, vorgang?: boolean, state?: SearchState) => void } | null>(null);
+  pickCategory = $state.raw<{ current: string | null | undefined; at?: string; allowNone?: boolean; noneLabel?: string; title?: string; archived?: boolean; allowNew?: boolean; levels?: boolean; vorgang?: boolean; resume?: SearchState; onpick: (category: string | null, vorgang?: boolean, state?: SearchState) => void } | null>(null);
   /** Set by the open category search: goes up one level, false at the top (the back gesture then closes it). */
   categoryUp: (() => boolean) | null = null;
   /**

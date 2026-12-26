@@ -63,6 +63,11 @@
     const name = app.rules.find((r) => r.entry.rule === e.rule)?.entry.comment;
     return `${leaf} · Regel ${name ? `„${name}“` : app.ruleNumbers.get(e.rule)}`;
   });
+  // The category they all have now, from a rule too: "Kategorie wählen" opens at its level (Vincent, 2026-12-26).
+  const at = untrack(() => {
+    const cats = new Set(ids.map((id) => app.effective.get(id)?.category));
+    return cats.size === 1 ? [...cats][0] : undefined;
+  });
   // "Manuell" opens "Kategorie wählen" at once, unless they share a category set by hand: then "Löschen" may be the aim
   // (as since 2026-12-08); the field has the focus then.
   const autoOpen = open.focus === 'category' && typeof current !== 'string';
@@ -200,6 +205,7 @@
     <CategoryFields
       {app}
       bind:category={chosen}
+      {at}
       bind:newVorgang
       bind:comment
       bind:commentMixed

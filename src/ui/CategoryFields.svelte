@@ -26,12 +26,15 @@
     backToPicker = false,
     followUpHint = '',
     keep = '',
+    at,
     level,
     focus,
     children,
   }: {
     /** Grey in the empty Kategorie field: what applies now ("Bearbeiten"). */
     keep?: string;
+    /** The category that applies now while nothing is chosen (from a rule): "Kategorie wählen" opens at its level. */
+    at?: string;
     /** Where "Kategorie wählen" opens while nothing is chosen (a new virtual one from a level). */
     level?: SearchState;
     /** The field with the focus when it opens ("Bearbeiten": the bar's action that opened it). */
@@ -66,7 +69,7 @@
 </script>
 
 <section class="box" aria-label="Kategorie">
-  <CategoryField {app} bind:category bind:newVorgang {allowNone} {archived} {autoOpen} {backToPicker} {keep} {level} focus={focus === 'category' && !autoOpen} />
+  <CategoryField {app} bind:category bind:newVorgang {allowNone} {archived} {autoOpen} {backToPicker} {keep} {at} {level} focus={focus === 'category' && !autoOpen} />
   <NoteField label="Kommentar" bind:value={comment} bind:mixed={commentMixed} focus={focus === 'comment'} key={KEY.comment} />
   <NoteField label="Nachverfolgen" bind:value={followUp} bind:mixed={followUpMixed} hint={followUpHint} hintTestid="followup-hint" focus={focus === 'followUp'} key={KEY.followUp} />
   {@render children?.()}

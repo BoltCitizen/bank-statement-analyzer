@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { App, SearchState } from '../lib/app.svelte';
   import { CATEGORY_SEP, categoryKey } from '../lib/names';
-  import { deeperOptions, exactCategory, lockedNodes, pathParts, searchCategories, similarCategories, typedPath } from '../lib/catsearch';
+  import { deeperOptions, exactCategory, lockedNodes, pathParts, searchCategories, similarCategories, startLevel, typedPath } from '../lib/catsearch';
   import Icon from './Icon.svelte';
   import CategoryName from './CategoryName.svelte';
   import { WIDE_QUERY } from '../lib/table';
@@ -41,12 +41,17 @@
    * the open level's own list last; that last one is the box "Ebene", with the same buttons and keys. A tap in an
    * earlier column opens or chooses there, like in the last one; a column's head goes to its level, as the path does. The path above the field then doesn't show, nothing
    * twice; once something is typed the list of matches takes the columns' place, as on the phone.
+   * It opens at the category now set, not at the top (Vincent, 2026-12-26: "nicht vorne im Baum anfangen, sondern bei
+   * der aktuellen kategorie"): on its level, the category marked, also for ↑/↓ and Enter. Until a level is opened
+   * (start), typing still searches everywhere, as from the top (the path then says "Alle"), and back closes at once
+   * instead of climbing the levels nobody opened.
    * Knoten (sub-categories other than Vorgänge) read bold with the number of their sub-categories, on the phone as a
    * filled chip (Vincent, 2026-12-16, Frage 2 "B": violet with the tree symbol was hard to tell from grey).
    */
   let {
     app,
     current = undefined,
+    at = undefined,
     allowNone = true,
     noneLabel = 'Ohne',
     archived = false,
@@ -59,6 +64,8 @@
     app: App;
     /** The category now set, null = none, undefined = several. */
     current?: string | null | undefined;
+    /** With current undefined: the category that applies now (from a rule), to open at and to mark. */
+    at?: string;
     /** Offer "Ohne" (clears the category). */
     allowNone?: boolean;
     /** The words of that chip ("Oberste Ebene" when a parent is chosen). */
@@ -77,22 +84,30 @@
     onpick: (category: string | null, vorgang?: boolean, state?: SearchState) => void;
   } = $props();
   // The open level (its names) and what is typed below it.
-  let node = $state<string[]>(untrack(() => [...(resume?.node ?? [])]));
   let text = $state(untrack(() => resume?.text ?? ''));
+  // The category now set, marked wherever it shows.
+  const now = $derived(current === undefined ? at : current);
   // Closed Vorgänge only after the chip; it starts on when the current category is in one, so it can be seen.
-  let showArchived = $state(untrack(() => archived && !!app.archivedLevel(current)));
+  let showArchived = $state(untrack(() => archived && !!app.archivedLevel(now)));
   const known = $derived(showArchived ? app.knownCategories : app.knownCategories.filter((c) => !app.archivedLevel(c)));
+  let node = $state<string[]>(untrack(() => [...(resume?.node ?? startLevel(now, known))]));
+  // Still on the level of the category now set: typing leaves it and searches everywhere.
+  let start = $state(untrack(() => (resume ? !!resume.start : node.length > 0)));
+  const level = $derived(start && text.trim() ? [] : node);
   // Every category and level, in their order (the boxes follow it).
   const order = $derived(app.categoryNumbers);
-  const query = $derived(node.length ? `${node.join(' > ')} > ${text}` : text);
+  const query = $derived(level.length ? `${level.join(' > ')} > ${text}` : text);
   let input = $state<HTMLInputElement>();
   onMount(() => {
     input?.focus();
     app.categoryUp = () => {
-      if (!node.length) return false;
+      // Opened at the category now set and no level opened since: back leaves at once, as from the top.
+      if (start || !node.length) return false;
       open(node.slice(0, -1));
       return true;
     };
+    // In a long list the category now set may stand below the visible part.
+    colsEl?.querySelector('.col:last-child .selected')?.scrollIntoView({ block: 'nearest' });
     return () => (app.categoryUp = null);
   });
 
@@ -145,7 +160,7 @@
   });
   // The levels that have sub-categories here; "›" opens them, and any row when a new one can be made below it.
   const parents = $derived(new Set(pickable.flatMap((c) => c.split(CATEGORY_SEP).slice(0, -1).map((_, i, a) => a.slice(0, i + 1).join(CATEGORY_SEP)))));
-  const here = $derived(node.join(CATEGORY_SEP));
+  const here = $derived(level.join(CATEGORY_SEP));
   const canOpen = (c: string) => c !== here && (allowNew || parents.has(c));
   // Nothing typed: only the box; the list comes with the first character (Vincent, 2026-12-10).
   const blank = $derived(!text.trim());
@@ -209,11 +224,12 @@
   const hints = $derived(similar.filter((c) => !inBox.has(c)));
   function pick(c: string | null, asVorgang = false) {
     input?.blur();
-    onpick(c, asVorgang, { node: $state.snapshot(node), text });
+    onpick(c, asVorgang, { node: $state.snapshot(node), text, start });
   }
   function open(levels: string[]) {
     node = levels;
     text = '';
+    start = false;
   }
   /** "›" on a row: its category becomes the open level (the keyboard goes away, as with a level chip). */
   function openRow(c: string) {
@@ -243,7 +259,8 @@
   let active = $state(-1);
   $effect(() => {
     void query;
-    active = -1;
+    // On the level of the category now set the keyboard starts at it.
+    active = untrack(() => (start && blank ? boxes.findIndex((b) => b.path === now) : -1));
   });
   $effect(() => {
     if (active >= 0) document.getElementById(`cs-opt-${active}`)?.scrollIntoView({ block: 'nearest' });
@@ -261,7 +278,7 @@
       open(marked.path.split(CATEGORY_SEP));
       return;
     }
-    if (e.key === 'Backspace' && !text && node.length) {
+    if (e.key === 'Backspace' && !text && level.length) {
       e.preventDefault();
       open(node.slice(0, -1));
       return;
@@ -288,13 +305,18 @@
   const noSel = (e: Event) => e.preventDefault();
 </script>
 
-{#if node.length && !columns}
+<!-- On the phone the path stays while typing leaves the level of the category now set, so nothing moves. -->
+{#if (level.length || (node.length && !wide)) && !columns}
   <nav class="path" aria-label="Pfad" data-testid="category-path">
-    <button class="crumb" onmousedown={noSel} onclick={() => open([])}>Alle</button>
-    {#each node as name, i (i)}
+    {#if level.length}
+      <button class="crumb" onmousedown={noSel} onclick={() => open([])}>Alle</button>
+    {:else}
+      <span class="crumb here" aria-current="location">Alle</span>
+    {/if}
+    {#each level as name, i (i)}
       <span class="sep" aria-hidden="true">›</span>
-      {#if i < node.length - 1}
-        <button class="crumb" onmousedown={noSel} onclick={() => open(node.slice(0, i + 1))}>{name}</button>
+      {#if i < level.length - 1}
+        <button class="crumb" onmousedown={noSel} onclick={() => open(level.slice(0, i + 1))}>{name}</button>
       {:else}
         <span class="crumb here" aria-current="location">{name}</span>
       {/if}
@@ -306,7 +328,7 @@
   <input
     bind:this={input}
     bind:value={text}
-    placeholder={node.length ? `In ${node.at(-1)} suchen oder neu` : 'Suche oder neu, Ebenen mit >'}
+    placeholder={node.length && !start ? `In ${node.at(-1)} suchen oder neu` : 'Suche oder neu, Ebenen mit >'}
     autocomplete="off"
     data-search
     role="combobox"
@@ -344,12 +366,12 @@
 {#snippet row(b: Option, on: boolean, id: string | undefined, act: boolean)}
   {@const nd = isNode(b.path)}
   {#if b.pick && b.open}
-    <span class="crow split" class:on class:selected={current === b.path} class:active={act}>
+    <span class="crow split" class:on class:selected={now === b.path} class:active={act}>
       <button {id} class="name" onmousedown={noSel} onclick={() => pick(b.path)}><span class="label"><CategoryName {app} path={b.path} name={b.name} bare />{#if nd}<span class="count" aria-hidden="true">{countOf(b.path)}</span>{/if}</span></button>
       <button class="go" aria-label="Ebene öffnen: {b.name}" title="Ebene öffnen: {b.name}" data-testid="open-level" onmousedown={noSel} onclick={() => openRow(b.path)}>›</button>
     </span>
   {:else}
-    <button {id} class="crow" class:on class:selected={current === b.path} class:active={act} onmousedown={noSel} onclick={() => tapBox(b)}><span class="label"><CategoryName {app} path={b.path} name={b.name} bare />{#if nd}<span class="count" aria-hidden="true">{countOf(b.path)}</span>{/if}</span>{#if !b.pick}{' '}<span class="chev">›</span>{/if}</button>
+    <button {id} class="crow" class:on class:selected={now === b.path} class:active={act} onmousedown={noSel} onclick={() => tapBox(b)}><span class="label"><CategoryName {app} path={b.path} name={b.name} bare />{#if nd}<span class="count" aria-hidden="true">{countOf(b.path)}</span>{/if}</span>{#if !b.pick}{' '}<span class="chev">›</span>{/if}</button>
   {/if}
 {/snippet}
 {#if columns}
@@ -379,12 +401,12 @@
         {#each boxes as b, i (b.path)}
           {@const nd = isNode(b.path)}
           {#if b.pick && b.open}
-            <span class="lvl split" class:node={nd} class:selected={current === b.path} class:active={active === i}>
+            <span class="lvl split" class:node={nd} class:selected={now === b.path} class:active={active === i}>
               <button id="cs-opt-{i}" class="name" onmousedown={noSel} onclick={() => pick(b.path)}><CategoryName {app} path={b.path} name={b.name} bare />{#if nd}<span class="count" aria-hidden="true">{countOf(b.path)}</span>{/if}</button>
               <button class="go" aria-label="Ebene öffnen: {b.name}" title="Ebene öffnen: {b.name}" data-testid="open-level" onmousedown={noSel} onclick={() => openRow(b.path)}>›</button>
             </span>
           {:else}
-            <button id="cs-opt-{i}" class="lvl" class:node={nd} class:selected={current === b.path} class:active={active === i} onmousedown={noSel} onclick={() => tapBox(b)}><CategoryName {app} path={b.path} name={b.name} bare />{#if nd}<span class="count" aria-hidden="true">{countOf(b.path)}</span>{/if}{#if !b.pick}{' ›'}{/if}</button>
+            <button id="cs-opt-{i}" class="lvl" class:node={nd} class:selected={now === b.path} class:active={active === i} onmousedown={noSel} onclick={() => tapBox(b)}><CategoryName {app} path={b.path} name={b.name} bare />{#if nd}<span class="count" aria-hidden="true">{countOf(b.path)}</span>{/if}{#if !b.pick}{' ›'}{/if}</button>
           {/if}
         {/each}
       </div>
@@ -393,7 +415,7 @@
       <ul id="cs-options" aria-label="Kategorien">
         {#each rows as c, k (c)}
           {@const i = boxes.length + k}
-          <li class="row-item" class:selected={current === c}>
+          <li class="row-item" class:selected={now === c}>
             <button id="cs-opt-{i}" class="item" class:level={lockedNode(c)} data-testid="category-option" class:active={active === i} onmousedown={noSel} onclick={() => tapRow(c)}><span><CategoryName {app} path={c} /></span>{#if lockedNode(c)}<span class="chev"><Icon name="right" /></span>{/if}</button>
             {#if !lockedNode(c) && canOpen(c)}
               {@const name = c.split(CATEGORY_SEP).at(-1)}
