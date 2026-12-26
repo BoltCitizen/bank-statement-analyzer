@@ -27,6 +27,7 @@
   import RuleTransactions from './ui/RuleTransactions.svelte';
   import { isMainView, viewOf, type App } from './lib/app.svelte';
   import NeverList from './ui/NeverList.svelte';
+  import { saveScreen } from './lib/screen';
   import { tick } from 'svelte';
   import { KEY } from './lib/shortcuts';
   import { datePick } from './lib/datepick.svelte';
@@ -84,6 +85,11 @@
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
+  });
+
+  $effect(() => {
+    // A reload of this window shows the same screen again (App.restore; Vincent, 2026-12-26).
+    if (app.phase === 'ready') saveScreen(app.screen);
   });
 
   $effect(() => {
@@ -215,9 +221,11 @@
     document.querySelector('main')?.scrollTo(0, 0); // the PC scrolls main, not the window
   });
 
-  let layerOpen = false;
+  // After a reload the browser still has the layer's entry; the first run below closes it if its layer isn't reopened.
+  let layerOpen = history.state?.layer === 'open';
   let closingLayer = false;
   $effect(() => {
+    if (app.phase !== 'ready') return;
     // A full-screen layer gets a history entry, so the back gesture closes it.
     const open = isOpen();
     if (open && !layerOpen) history.pushState({ layer: 'open' }, '');

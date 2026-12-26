@@ -24,6 +24,7 @@ function createApp(): App {
     setDevice: async (id) => void (device = id),
     getSeq: async () => seq,
     setSeq: async (n) => void (seq = n),
+    alone: (run) => run(),
   };
   return new App(local, { store, name: 'Testordner' });
 }

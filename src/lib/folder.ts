@@ -33,6 +33,21 @@ const OWN_READ_RETRY_MS = 1000;
 export const NEWER_WRITE = 'Im Datenordner sind Daten einer neueren App-Version. Bitte die App aktualisieren, bis dahin speichert sie nichts.';
 export const OWN_STALE = 'Die eigene Log-Datei ist noch nicht aktuell. Bitte in ein paar Sekunden neu öffnen.';
 
+export const OTHER_WINDOW = 'Ein anderes Fenster hat gerade gespeichert. Bitte noch einmal versuchen.';
+export const OTHER_DEVICE = 'Ein anderes Fenster läuft als anderes Gerät. Bitte neu laden.';
+
+/**
+ * What the app's windows in this browser share. All of them write the same log as a whole file from memory, so a window
+ * that hasn't seen another one's lines would write over them: each write happens alone and only on the newest lines.
+ */
+export interface Windows {
+  /** Runs with no other window reading or writing the log. */
+  alone<T>(run: () => Promise<T>): Promise<T>;
+  /** The device this browser is now, and the highest seq any of its windows wrote. */
+  last(): Promise<{ device: string | undefined; seq: number }>;
+  wrote(seq: number): Promise<void>;
+}
+
 export interface FolderProblem {
   message: string;
 }
@@ -55,6 +70,8 @@ export class DataFolder {
   newer = false;
   /** Actions of this session, newest last, that "Rückgängig" can take back. */
   private undoStack: string[] = [];
+  /** The app's other windows, once this one is set up (App.use); null: none can write this log. */
+  windows: Windows | null = null;
 
   constructor(
     readonly store: FileStore,
@@ -174,9 +191,39 @@ export class DataFolder {
   private queue: Promise<unknown> = Promise.resolve();
 
   record(newEntries: NewEntry[], opts: { undoable?: boolean } = {}): Promise<string> {
-    const run = this.queue.then(() => this.write(newEntries, opts));
+    return this.next(async () => {
+      if (await this.behind()) throw new Error(OTHER_WINDOW);
+      const action = await this.write(newEntries, opts);
+      await this.windows?.wrote(this.seq);
+      return action;
+    });
+  }
+
+  /**
+   * Takes over what another window of this browser wrote meanwhile; true when there was something. Called before a
+   * step is worked out, so it builds on the newest state and never writes over the other window's lines.
+   */
+  catchUp(): Promise<boolean> {
+    return this.next(async () => {
+      const seq = await this.behind();
+      if (!seq) return false;
+      await this.load({ expectSeq: seq });
+      return true;
+    });
+  }
+
+  private next<T>(step: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(() => (this.windows ? this.windows.alone(step) : step()));
     this.queue = run.catch(() => undefined);
     return run;
+  }
+
+  /** The seq another window wrote that this one hasn't seen, or 0. */
+  private async behind(): Promise<number> {
+    if (!this.windows) return 0;
+    const { device, seq } = await this.windows.last();
+    if (device !== this.device) throw new Error(OTHER_DEVICE);
+    return seq > this.seq ? seq : 0;
   }
 
   private async write(newEntries: NewEntry[], opts: { undoable?: boolean }): Promise<string> {

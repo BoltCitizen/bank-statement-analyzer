@@ -1,9 +1,3 @@
-<script module lang="ts">
-  // Where ‹ › stand: kept while the app is open, so coming back to Auswertung shows the same period (Vincent,
-  // 2026-12-08: "Es soll bei der letzten Ansicht bleiben"). The kind of period and its settings are kept per device.
-  const session = { step: 0 };
-</script>
-
 <script lang="ts">
   import Icon from './Icon.svelte';
   import { untrack } from 'svelte';
@@ -40,10 +34,9 @@
 
   // The kind of period with the settings of "Letzte" and "Von–Bis" (Vincent, 2026-12-08); chosen on "Zeitraum".
   let choice = $state<PeriodChoice>(normalizeChoice(saved));
-  let step = $state(session.step);
-  $effect(() => {
-    session.step = step;
-  });
+  // Where ‹ › stand (app.periodStep): kept while the app is open, so coming back to Auswertung shows the same period
+  // (Vincent, 2026-12-08: "Es soll bei der letzten Ansicht bleiben"). The kind of period and its settings are kept per device.
+  const step = $derived(app.periodStep);
   /** Categories whose sub-categories are shown. */
   // Stored before 2026-12-16 (no sep): paths with "·" between the levels.
   let expanded = $state<Set<string>>(new Set((saved.expanded ?? []).map((p) => (saved.sep ? p : fromLegacy(p)))));
@@ -86,12 +79,12 @@
   const canOn = $derived(choice.kind !== 'all' && !!p.to && p.to < bookings.newest);
   function apply(c: PeriodChoice) {
     choice = c;
-    step = 0;
+    app.periodStep = 0;
     app.periodOpen = false;
   }
   // ‹ ›: Von–Bis takes the moved dates as its own, so its fields show them; the others keep a step until the app closes.
   function move(d: number) {
-    if (choice.kind !== 'range') return void (step += d);
+    if (choice.kind !== 'range') return void (app.periodStep += d);
     const q = choicePeriod(choice, bookings, d);
     choice.from = q.from!;
     choice.to = q.to!;
@@ -318,7 +311,7 @@
   <!-- The hint of "Letzte" on its own line under the dates, without brackets (Vincent, 2026-12-08). -->
   <small class="dates" class:flush={wide}><span data-testid="period-dates">{dates.range}</span>{#if dates.note}<span data-testid="period-note">{dates.note}</span>{/if}</small>
   {#if wide}
-    <PeriodChoices bind:c={choice} bind:nText {bookings} onchange={() => (step = 0)} />
+    <PeriodChoices bind:c={choice} bind:nText {bookings} onchange={() => (app.periodStep = 0)} />
   {/if}
   <!-- No "≈" and no "Saldo" (Vincent, 2026-12-08). -->
   <div class="row pair"><span>Einnahmen</span><span class="num income" data-testid="income">{formatCents(stats.income)}</span></div>
