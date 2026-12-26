@@ -3,8 +3,9 @@ import { mergeLogs, parseLog, type LogProblem, type State } from './log/merge';
 import { lastNumbers, newCategoryNumbers, numberRepairs } from './categorynumbers';
 import { changesCategories, checkRepairs } from './checked';
 import { changeRepairs } from './repairs';
-import { LOG_FORMAT, type LogEntry, type NewEntry } from './log/types';
+import { LOG_FORMAT, type ImportEntry, type LogEntry, type NewEntry } from './log/types';
 import { NEWER_FORMAT } from './log/format';
+import { reopenEntries, reopenedBy, type Reopened } from './reopen';
 import { ruleFollowUps, sameCategories } from './rules/followup';
 
 export const LOG_DIR = 'log';
@@ -282,9 +283,15 @@ export class DataFolder {
     return action;
   }
 
-  /** Writes a planned import (see importer.ts) as one undoable action. */
-  async import(plan: NewEntry): Promise<void> {
-    await this.record([plan]);
+  /**
+   * Writes a planned import (see importer.ts) as one undoable action. Closed Vorgänge that rules put its new
+   * transactions into open again in the same step (reopen.ts); they are returned, so the app can say so.
+   */
+  async import(plan: Omit<ImportEntry, 'id' | 'device' | 'seq' | 'ts' | 'action'>): Promise<Reopened[]> {
+    const closed = [...this.state.vorgaenge.values()].some((v) => v.closed);
+    const reopened = closed ? reopenedBy(this.preview([plan]), new Set(plan.rows.map((r) => r.id))) : [];
+    await this.record([plan, ...reopenEntries(reopened)]);
+    return reopened;
   }
 
   /** Adds or changes a rule (when must already be canonical). */

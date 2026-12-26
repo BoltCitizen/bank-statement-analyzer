@@ -199,11 +199,10 @@
   let layoutEl = $state<HTMLElement | null>(null);
   // Collapsed by default (Vincent, 2026-12-07); open, the shared table lists every match in the stored order.
 
-  // No rule leads into a closed Vorgang (Vincent, 2026-12-08: "Regeln können nichts mehr in eine archivierte
-  // Unterkategorie schieben"); "Kategorie wählen" doesn't offer them here, an older rule may still name one.
-  const archivedCat = $derived(app.archivedLevel(catExact));
-  const splitArchived = $derived(split.map((p) => (p.category ? app.archivedLevel(p.category) : null)).find(Boolean));
-  const problem = $derived(checked.message ?? (!catExact && !split.length ? 'Kategorie wählen.' : splitArchived ? `„${splitArchived.split(CATEGORY_SEP).at(-1)}“ ist ein abgeschlossener Vorgang: keine Regel dorthin.` : archivedCat ? `„${archivedCat.split(CATEGORY_SEP).at(-1)}“ ist ein abgeschlossener Vorgang: keine Regel dorthin.` : null));
+  // No rule is newly led into a closed Vorgang (Vincent, 2026-12-08), and "Kategorie wählen" doesn't offer them here; a
+  // rule that led there when it was closed stays and can be changed (Vincent, 2026-12-26).
+  const closedCat = $derived(app.newlyClosed([...split.map((p) => p.category), catExact], [id, ...(merging ?? [])]));
+  const problem = $derived(checked.message ?? (!catExact && !split.length ? 'Kategorie wählen.' : closedCat ? `„${closedCat.split(CATEGORY_SEP).at(-1)}“ ist ein abgeschlossener Vorgang: keine Regel dorthin.` : null));
   const problemBad = $derived(checked.states.includes('bad'));
   // A saved rule can be deleted here too (Vincent, 2026-12-08: like a manual category in "Manuell"); the footer says
   // before what that does, unless something is missing for "Speichern".
