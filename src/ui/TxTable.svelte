@@ -18,6 +18,8 @@
   import Icon from './Icon.svelte';
   import CategoryName from './CategoryName.svelte';
   import SelectAll from './SelectAll.svelte';
+  import ListSearch from './ListSearch.svelte';
+  import { searchMatches, searchText, searchWords } from '../lib/txsearch';
   import { ROW, rememberRow } from '../lib/keys';
   import { KEY } from '../lib/shortcuts';
   import { canCheck, type CheckState } from '../lib/checked';
@@ -76,7 +78,22 @@
   // "Nur diese Regel": a rule preview's own ones, when others match too.
   const scoped = $derived(scope ? all.filter((t) => scope.ids.has(t.id)) : all);
   const scopeChip = $derived(!!scope && scoped.length !== all.length);
-  const base = $derived(scopeChip && scope!.on ? scoped : all);
+  const scopedRows = $derived(scopeChip && scope!.on ? scoped : all);
+  // The search over all fields (Vincent, 2026-12-26) narrows before the column filters, so their value lists count only
+  // what it keeps. The rows' texts are built once, when a search starts, not with every letter.
+  const query = $derived(app.listSearch[list] ?? '');
+  const words = $derived(searchWords(query));
+  const searching = $derived(words.length > 0);
+  const texts = $derived(searching ? new Map(all.map((t) => [t.id, searchText(t, ctx)])) : null);
+  const base = $derived(texts ? scopedRows.filter((t) => searchMatches(texts.get(t.id) ?? '', words)) : scopedRows);
+  /** What the search hides leaves the selection, so no action touches a row that isn't shown (as in Regeln). */
+  function search(q: string) {
+    app.setListSearch(list, q);
+    if (!sel?.size || !setSel || !searching) return;
+    const on = new Set(rows.map((t) => t.id));
+    const rest = [...sel].filter((id) => on.has(id));
+    if (rest.length < sel.size) setSel(rest.length ? new Set(rest) : null);
+  }
   // No chip "Nachverfolgen" (Vincent, 2026-12-16: the column Kommentar filters by its source Nachverfolgen already).
   // A row checked or taken back while "Geprüft" filters goes at once (Vincent, 2026-12-11, his choice over keeping it
   // until the row is scrolled out or the view is left, knowing the rows below move up).
@@ -629,14 +646,15 @@
   {#if scopeChip || active.length}
     <div class="chips">
       {#if scopeChip}
-        <button class="chip" class:selected={scope!.on} aria-pressed={scope!.on} data-testid="scope-chip" onclick={() => scope!.set(!scope!.on)}>
-          {scope!.label} · <span class="num">{scoped.length}</span>
+        <button class="chip scope" class:selected={scope!.on} aria-pressed={scope!.on} data-testid="scope-chip" onclick={() => scope!.set(!scope!.on)}>
+          <span class="slabel">{scope!.label}</span><span class="sn">{" · "}<span class="num">{scoped.length}</span></span>
         </button>
       {/if}
       {#if !wide && active.length}
         <!-- The phone (Vincent, 2026-12-16: "Keine separate Filterzeile"): one button for the active filters; their own
              screen lists them, opens each and deletes them. The PC keeps a chip per filter, which costs no height there. -->
-        <button class="chip fbtn" data-testid="filters-button" onclick={() => (app.filtersOpen = { list, rows: base })}><Icon name="filter" />Filter · <span class="num">{active.length}</span></button>
+        <!-- The funnel and the number only: the search shares the room (Vincent, 2026-12-26). -->
+        <button class="chip fbtn" data-testid="filters-button" aria-label="Aktive Filter: {active.length}" onclick={() => (app.filtersOpen = { list, rows: base })}><Icon name="filter" /><span class="num">{active.length}</span></button>
       {:else}
       {#each active as f (f.def.key)}
         <span class="chip fchip" data-testid="filter-chip">
@@ -647,8 +665,9 @@
       {/if}
     </div>
   {/if}
+  {#if all.length}<span class="find" class:tight={scopeChip && !query}><ListSearch value={query} set={search} /></span>{/if}
   <span class="right">
-    <button class="icon-btn" aria-label="Tabelle" title="Spalten und Sortierung" onclick={() => (app.tableOpen = { list, rows: all })}><Icon name="columns" /></button>
+    <button class="icon-btn" aria-label="Tabelle" title="Spalten und Sortierung" onclick={() => (app.tableOpen = { list, rows: base })}><Icon name="columns" /></button>
   </span>
 </div>
 
@@ -669,7 +688,7 @@
           {@const eff = app.effective.get(t.id)}
           {@const check = checkAt >= 0 ? app.checkState(t.id) : null}
           <!-- Right-click on a cell (mouse only; a finger's long press marks a range): its menu "Filtern nach …" (Vincent, 2026-12-17). -->
-          <li data-testid={testid} class="row" style:grid-template-columns={grid.template} onpointerdown={() => (app.activeList = { list, rows: all })} oncontextmenu={(e) => cellMenu(e, t.id)}>
+          <li data-testid={testid} class="row" style:grid-template-columns={grid.template} onpointerdown={() => (app.activeList = { list, rows: base })} oncontextmenu={(e) => cellMenu(e, t.id)}>
             <button
               class="tx grid"
               style:grid-template-columns={grid.template}
@@ -737,7 +756,7 @@
           </li>
           {#if i === marker}<li class="more" aria-hidden="true" use:more></li>{/if}
         {:else}
-          <li class="muted empty">{all.length ? 'Kein Umsatz passt zu den Filtern.' : empty}</li>
+          <li class="muted empty">{!all.length ? empty : !searching ? 'Kein Umsatz passt zu den Filtern.' : active.length ? 'Kein Umsatz passt zu Suche und Filtern.' : 'Kein Umsatz passt zur Suche.'}</li>
         {/each}
       </ul>
     </div>
@@ -883,6 +902,12 @@
     flex: none;
     white-space: nowrap;
   }
+  .scope {
+    gap: 0;
+  }
+  .sn {
+    white-space: pre;
+  }
   /* The PC: "Alle", the chips, the count (pushed right), "Tabelle". */
   .lead {
     display: contents;
@@ -895,10 +920,17 @@
   .chips {
     order: 1;
   }
-  .right {
+  .find {
+    flex: 0 1 17rem;
+    min-width: 9rem;
     order: 3;
+    margin-left: auto;
   }
-  .tools:has(.count) .right {
+  .right {
+    order: 4;
+  }
+  .tools:has(.count) .find,
+  .find + .right {
     margin-left: 0;
   }
   /* The phone (compact window, as WIDE_QUERY; Vincent, 2026-12-16: no line of its own for the chips, vertical room
@@ -928,8 +960,35 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
+    /* The chips and the search share the room before "Tabelle"; while one types, the search has all of it. */
     .chips {
+      flex: 0 1 auto;
+    }
+    /* "Nur diese Regel" keeps its whole label: the empty search beside it is only its symbol until it is tapped, and the
+       chip's number is left out (the count stands under "Alle"). With a search typed the label ends with "…". */
+    .find.tight:not(:focus-within) {
+      flex: none;
+      width: 40px;
+      min-width: 0;
+    }
+    .sn {
+      display: none;
+    }
+    .chips > .scope {
+      flex: 0 1 auto;
+      min-width: 0;
+    }
+    .slabel {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .tools:has(.find:focus-within) .chips {
+      display: none;
+    }
+    .find {
       flex: 1 1 0;
+      min-width: 6rem;
+      margin-left: 0;
     }
     .right {
       margin-left: 0;
