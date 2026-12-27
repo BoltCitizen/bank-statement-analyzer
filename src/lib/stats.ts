@@ -2,6 +2,8 @@
  * Statistics: totals per category and period. Derived from the transactions
  * and their effective categories every time; nothing here is stored.
  */
+import { dates } from './dates.svelte';
+import { showDate } from './format';
 import { CATEGORY_SEP } from './names';
 import type { Effective } from './rules/apply';
 import type { Transaction } from './transactions';
@@ -38,7 +40,6 @@ function addMonths(iso: string, n: number): string {
   const d = Math.min(Number(iso.slice(8, 10)), new Date(Date.UTC(y, m + 1, 0)).getUTCDate());
   return `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
-export const dmy = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
 
 /** ISO week (Monday to Sunday) and the year it belongs to. */
 function isoWeek(iso: string): { week: number; year: number } {
@@ -105,7 +106,7 @@ export const LAST_ENDS: Record<LastUnit, LastEnd[]> = {
  * "voll" became "vollständig" (Vincent, 2026-12-08: what "voll" meant was unclear).
  */
 export function endLabel(end: LastEnd, b: Bookings): string {
-  return end === 'latest' ? `letzte Daten (${dmy(b.newest).slice(0, 6)})` : END_TERMS[end];
+  return end === 'latest' ? `letzte Daten (${dates.yearFirst ? b.newest : showDate(b.newest).slice(0, 6)})` : END_TERMS[end];
 }
 const END_TERMS: Record<Exclude<LastEnd, 'latest'>, string> = {
   day: 'letzter vollständiger Tag',
@@ -203,7 +204,7 @@ export function lastPeriod(spec: LastSpec, b: Bookings, step = 0): Period {
   const stop = addUnits(after, step * n, spec.unit);
   const from = addUnits(stop, -n, spec.unit);
   const last = addDays(stop, -1);
-  return { kind: 'last', from, to: last, label: `${dmy(from)}–${dmy(last)}`, ...(used !== undefined ? { used } : {}) };
+  return { kind: 'last', from, to: last, label: `${showDate(from)}–${showDate(last)}`, ...(used !== undefined ? { used } : {}) };
 }
 
 /**
@@ -217,15 +218,15 @@ export function endHelp(b: Bookings): { term: string; text: string }[] {
   return [
     {
       term: 'letzte Daten',
-      text: `Bis einschließlich zum Tag der neuesten Buchung, hier ${dmy(b.newest)}. Wurde an diesem Tag importiert, kann er unvollständig sein.`,
+      text: `Bis einschließlich zum Tag der neuesten Buchung, hier ${showDate(b.newest)}. Wurde an diesem Tag importiert, kann er unvollständig sein.`,
     },
     {
       term: END_TERMS.day,
-      text: `Der Tag der neuesten Buchung, außer an ihm wurde importiert: dann lief der Tag beim Herunterladen noch, und es zählt der Tag davor. Hier ${dmy(b.full)}.`,
+      text: `Der Tag der neuesten Buchung, außer an ihm wurde importiert: dann lief der Tag beim Herunterladen noch, und es zählt der Tag davor. Hier ${showDate(b.full)}.`,
     },
-    { term: END_TERMS.week, text: `Die letzte Woche (Montag bis Sonntag), für die deine Daten bis einschließlich Sonntag reichen. Hier ${dmy(week.from!)} – ${dmy(week.to!)}.` },
-    { term: END_TERMS.month, text: `Der letzte Monat, für den deine Daten bis einschließlich Monatsende reichen. Hier bis ${dmy(month)}.` },
-    { term: END_TERMS.year, text: `Das letzte Kalenderjahr, für das deine Daten bis einschließlich 31.12. reichen. Hier ${year.slice(0, 4)}.` },
+    { term: END_TERMS.week, text: `Die letzte Woche (Montag bis Sonntag), für die deine Daten bis einschließlich Sonntag reichen. Hier ${showDate(week.from!)} – ${showDate(week.to!)}.` },
+    { term: END_TERMS.month, text: `Der letzte Monat, für den deine Daten bis einschließlich Monatsende reichen. Hier bis ${showDate(month)}.` },
+    { term: END_TERMS.year, text: `Das letzte Kalenderjahr, für das deine Daten bis einschließlich 31. Dezember reichen. Hier ${year.slice(0, 4)}.` },
   ];
 }
 
@@ -235,7 +236,7 @@ export function rangePeriod(from: string, to: string, step = 0): Period {
   const len = (toDay(to) - toDay(from)) / DAY + 1;
   const f = fromDay(toDay(from) + step * len * DAY);
   const t = fromDay(toDay(to) + step * len * DAY);
-  return { kind: 'range', from: f, to: t, label: `${dmy(f)}–${dmy(t)}` };
+  return { kind: 'range', from: f, to: t, label: `${showDate(f)}–${showDate(t)}` };
 }
 
 /** The chosen kind of period with the settings of "Letzte" and "Von–Bis"; remembered per device. */
@@ -313,7 +314,7 @@ export function periodDates(c: PeriodChoice, p: Period, b: Bookings): { range: s
 }
 /** From – to of a period; "Alles" from the first to the newest booking. */
 export function periodRange(p: Period, b: Bookings): string {
-  return `${dmy(p.from ?? b.first)} – ${dmy(p.to ?? b.newest)}`;
+  return `${showDate(p.from ?? b.first)} – ${showDate(p.to ?? b.newest)}`;
 }
 /** What "Letzte" says when there are fewer bookings than asked for, else "". */
 export function periodNote(c: PeriodChoice, p: Period, b: Bookings): string {

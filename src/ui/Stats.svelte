@@ -14,7 +14,7 @@
   import PillSelect from './PillSelect.svelte';
   import SortToggle from './SortToggle.svelte';
   import CategoryName from './CategoryName.svelte';
-  import { formatCents, formatPercent } from '../lib/format';
+  import { formatCents, formatPercent, showDate } from '../lib/format';
   import { TreeReorder, type TreeRow } from './reorder.svelte';
   import { levelOf, type Place } from '../lib/categorynumbers';
   import { byVorgangName } from '../lib/catsearch';
@@ -390,7 +390,7 @@
               <span class="twist"></span>
             {/if}
             <button class="open" aria-haspopup="dialog" onclick={() => ((app.statBack = []), (app.statOpen = rowKey(r)))}>
-              <span class="name">{#if flat}<span class="lines" title={r.path}><span><CategoryName {app} path={r.path} name={r.name} /></span><span class="last" data-testid="stat-last">Letzte Buchung {lastOf(r)?.split('-').reverse().join('.') ?? '–'}</span></span>{:else}<span><CategoryName {app} path={r.path} name={r.name} mark={r.hidden} /></span>{/if}</span>
+              <span class="name">{#if flat}<span class="lines" title={r.path}><span><CategoryName {app} path={r.path} name={r.name} /></span><span class="last" data-testid="stat-last">Letzte Buchung {lastOf(r) ? showDate(lastOf(r)!) : '–'}</span></span>{:else}<span><CategoryName {app} path={r.path} name={r.name} mark={r.hidden} /></span>{/if}</span>
               <span class="num amount" class:income={r.cents > 0} data-testid="stat-value">{shown(r, parent)}</span>
             </button>
           </div>

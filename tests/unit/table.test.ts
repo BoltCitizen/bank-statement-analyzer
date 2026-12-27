@@ -377,3 +377,8 @@ describe('"Geprüft" (Vincent, 2026-12-08)', () => {
     expect(normalizeView({ ...DEFAULT_VIEW, columns: DEFAULT_VIEW.columns.filter((c) => c.key !== 'checked') }).columns[0]).toEqual({ key: 'checked', shown: true });
   });
 });
+
+it('keeps the Datumsformat with the table layout (Vincent, 2026-12-27)', () => {
+  expect(normalizeView({ ...DEFAULT_VIEW, yearFirst: true }).yearFirst).toBe(true);
+  expect('yearFirst' in normalizeView({ ...DEFAULT_VIEW })).toBe(false);
+});

@@ -70,6 +70,8 @@ export interface TableView {
   /** The rule table's columns (lib/ruletable.ts), wide windows and phones apart; unset = default. */
   ruleColumns?: RuleColumns;
   compactRuleColumns?: RuleColumns;
+  /** Dates as JJJJ-MM-TT in the whole app (Einstellungen, Vincent 2026-12-27); unset = TT.MM.JJJJ. */
+  yearFirst?: boolean;
 }
 
 export interface SortLevel {
@@ -268,6 +270,7 @@ export function normalizeView(raw: unknown): TableView {
   if (ruleColumns) out.ruleColumns = ruleColumns;
   const compactRuleColumns = readRuleColumns(v.compactRuleColumns);
   if (compactRuleColumns) out.compactRuleColumns = compactRuleColumns;
+  if (v.yearFirst === true) out.yearFirst = true;
   return out;
 }
 
@@ -459,8 +462,6 @@ export function activeFilters(view: TableView, filters: TableView['filters'] = v
   return view.columns.map((c) => ({ def: COLUMN.get(c.key)!, filter: filters[c.key] })).filter((x): x is { def: ColumnDef; filter: Filter } => isActive(x.filter));
 }
 
-const isoToDe = (iso: string) => formatDate(iso);
-
 /** Short text for a filter chip, e.g. "Betrag: absolut, ab 100,00 €". */
 export function filterLabel(def: ColumnDef, f: Filter): string {
   let what = '';
@@ -481,7 +482,7 @@ export function filterLabel(def: ColumnDef, f: Filter): string {
     if (f.max !== null) parts.push(`bis ${formatCents(f.max)}`);
     what = parts.join(', ');
   } else if (f.kind === 'date') {
-    what = [f.from ? `ab ${isoToDe(f.from)}` : '', f.to ? `bis ${isoToDe(f.to)}` : ''].filter(Boolean).join(' ');
+    what = [f.from ? `ab ${formatDate(f.from)}` : '', f.to ? `bis ${formatDate(f.to)}` : ''].filter(Boolean).join(' ');
   } else {
     const vals = [...f.values, ...(f.none ? ['Ohne'] : [])];
     what = vals.length > 2 ? `${vals.slice(0, 2).join(', ')} +${vals.length - 2}` : vals.join(', ');

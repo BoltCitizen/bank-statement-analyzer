@@ -8,6 +8,7 @@ import { FormatError } from './dkb/statement';
 import { isIncome, virtualTransactions, type Transaction } from './transactions';
 import type { State, TxState } from './log/merge';
 import type { NewEntry, RuleSplitPart, VirtualEntry } from './log/types';
+import { dates } from './dates.svelte';
 import { CATEGORY_SEP, canonicalCategory, categoryKey, joinCategory, normalizeName, parentOf } from './names';
 import { dropNumbers, knownCategoriesOf, levelOf, newCategoryNumbers, numbersOf, usedVorgaenge, type Place } from './categorynumbers';
 import type { Reopened } from './reopen';
@@ -507,6 +508,7 @@ export class App {
     this.deviceName = f.state.devices.get(f.device) ?? f.device;
     this.errors = errors;
     this.tableView = normalizeView(f.state.view);
+    dates.yearFirst = !!this.tableView.yearFirst;
     this.writtenView = JSON.stringify(this.tableView);
     f.windows = this.windows;
     this.sync();
@@ -610,7 +612,7 @@ export class App {
     this.effective = st ? effectiveOf(st) : new Map();
     // Only the rule's Kommentar: its Name has the column "Regel" (Vincent, 2026-12-08: "Regel: HVV" stood in both).
     const ruleComment = new Map(this.rules.map((r) => [r.entry.rule, r.entry.note]));
-    this.ruleNames = new Map(this.rules.map((r) => [r.entry.rule, r.entry.comment || whenLabel(r.entry.when)]));
+    this.ruleNames = this.namesOfRules();
     this.ruleNumbers = new Map(this.rules.map((r, i) => [r.entry.rule, i + 1]));
     this.ruleCreated = st ? new Map(st.ruleCreated) : new Map();
     const notes = new Map<string, NotePart[]>();
@@ -1179,6 +1181,27 @@ export class App {
     this.tableView = v;
     if (this.viewTimer) clearTimeout(this.viewTimer);
     this.viewTimer = setTimeout(() => void this.flushView(), 800);
+  }
+
+  /** How every date shows and is typed (Einstellungen, dates.svelte.ts); a view like the table layout, no step for "Rückgängig". */
+  setYearFirst(on: boolean): void {
+    if (on === dates.yearFirst) return;
+    const before = this.ruleNames;
+    dates.yearFirst = on;
+    this.ruleNames = this.namesOfRules();
+    // A rule without a Name goes by its condition, and a date in it now reads differently: the filters of the column
+    // "Regel" that name it follow, or they would find nothing.
+    const now = new Map([...before].map(([id, name]) => [name, this.ruleNames.get(id) ?? name]));
+    const renamed = (filters: TableView['filters']): TableView['filters'] =>
+      filters.rule?.kind === 'choice' ? { ...filters, rule: { ...filters.rule, values: filters.rule.values.map((v) => now.get(v) ?? v) } } : filters;
+    this.listFilters = Object.fromEntries(Object.entries(this.listFilters).map(([list, f]) => [list, renamed(f)]));
+    const { yearFirst: _, ...rest } = this.tableView;
+    this.setTableView({ ...rest, filters: renamed(rest.filters), ...(on ? { yearFirst: true } : {}) });
+  }
+
+  /** Each rule's Name, or its condition when it has none. */
+  private namesOfRules(): Map<string, string> {
+    return new Map(this.rules.map((r) => [r.entry.rule, r.entry.comment || whenLabel(r.entry.when)]));
   }
 
   /** Writes a changed table layout now (also when the page is hidden). */

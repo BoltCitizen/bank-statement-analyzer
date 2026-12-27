@@ -9,6 +9,8 @@
   import Icon from './Icon.svelte';
   import { GROUP_COLUMNS, groupColumnsOf, type GroupColumn } from '../lib/group';
   import { neverGroupItems } from '../lib/never';
+  import { DATE_PATTERN, dates } from '../lib/dates.svelte';
+  import { showBuilt } from '../lib/format';
   let { app, testBuild }: { app: App; testBuild: boolean } = $props();
   let input = $state<HTMLInputElement>();
   async function read() {
@@ -51,6 +53,15 @@
   </div>
 {/snippet}
 
+<!-- On top: switched back and forth, so it is two taps from every view (Vincent, 2026-12-27: "relativ schnell"). -->
+<section class="box">
+  <h2 id="date-format">Datumsformat</h2>
+  <div class="btns" role="radiogroup" aria-labelledby="date-format">
+    {#each [[false, DATE_PATTERN.dayFirst], [true, DATE_PATTERN.yearFirst]] as const as [v, label] (label)}
+      <button class="btn" class:filled={dates.yearFirst === v} role="radio" aria-checked={dates.yearFirst === v} onclick={() => app.setYearFirst(v)}>{label}</button>
+    {/each}
+  </div>
+</section>
 <section class="box">
   <h2>Gerät</h2>
   <div class="row pair"><span>Name</span><span>{app.deviceName}</span></div>
@@ -113,7 +124,7 @@
 <section class="box">
   <h2>App</h2>
   <div class="row pair"><span>Version</span><span class="num" data-testid="version">{__APP_VERSION__}</span></div>
-  <div class="row pair"><span>Erstellt</span><span class="num" data-testid="built">{__APP_BUILT__}</span></div>
+  <div class="row pair"><span>Erstellt</span><span class="num" data-testid="built">{showBuilt(__APP_BUILT__)}</span></div>
   <div class="row pair"><span>Commit</span><span class="num">{__APP_COMMIT__}</span></div>
 </section>
 

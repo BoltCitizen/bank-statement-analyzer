@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { App } from '../lib/app.svelte';
-  import { dmy, type StatRow } from '../lib/stats';
+  import { type StatRow } from '../lib/stats';
   import type { Transaction } from '../lib/transactions';
-  import { formatCents } from '../lib/format';
+  import { formatCents, showDate } from '../lib/format';
   import { KEY } from '../lib/shortcuts';
   import DialogFooter from './DialogFooter.svelte';
   import Icon from './Icon.svelte';
@@ -72,7 +72,7 @@
     }
     return { first, last };
   });
-  const day = (iso: string | null) => (iso ? dmy(iso) : '–');
+  const day = (iso: string | null) => (iso ? showDate(iso) : '–');
   // "Ohne Unterkategorie" stands for the bookings on its parent itself; "Ohne Kategorie" has nothing to delete.
   const only = $derived(!!row?.rest);
   const target = $derived(only ? path.slice(0, path.lastIndexOf(CATEGORY_SEP)) : path);

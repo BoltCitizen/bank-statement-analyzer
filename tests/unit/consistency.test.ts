@@ -69,6 +69,10 @@ describe('consistency', () => {
     for (const f of files) expect(f.src, f.name).not.toMatch(/type="date"|showPicker/);
   });
 
+  it('dates are written in format.ts only, so the chosen Datumsformat holds everywhere (Vincent, 2026-12-27)', () => {
+    for (const f of files) expect(f.src, f.name).not.toMatch(/reverse\(\)\.join\('\.'\)|toLocaleDateString/);
+  });
+
   it('one icon, one meaning: the funnel filters columns, "rule" is the rules, "label" Manuell, "list" the Umsätze view', () => {
     const users = (icon: string) => files.filter((f) => new RegExp(`(name="|icon: ')${icon}['"]`).test(f.src)).map((f) => f.name).sort();
     expect(users('filter')).toEqual(['FieldMenu.svelte', 'TableSettings.svelte', 'TxTable.svelte']); // "Filtern nach …" opens the column filter (2026-12-17)

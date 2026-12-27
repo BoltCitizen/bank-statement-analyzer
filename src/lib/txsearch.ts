@@ -3,6 +3,7 @@
  * word of the query must stand in some field, hidden columns included; case and accents are ignored, as in Regeln.
  */
 import { fold } from './catsearch';
+import { dates } from './dates.svelte';
 import { formatCents } from './format';
 import { COLUMNS, type ColumnKey, type RowContext } from './table';
 import type { Transaction } from './transactions';
@@ -10,10 +11,10 @@ import type { Transaction } from './transactions';
 /** Fixed marks rather than content: "ja" or "Bank" would find nearly every row. Their column filters do that. */
 const LEFT_OUT: ColumnKey[] = ['checked', 'source'];
 
-/** A date as it may be typed: 24.12.2026 and 24.12.26. */
+/** A date as it may be typed: 24.12.2026 and 24.12.26, and 2026-12-24 while dates show so. */
 function dateText(iso: string): string {
   const [y, m, d] = iso.split('-');
-  return y && m && d ? `${d}.${m}.${y}\n${d}.${m}.${y.slice(2)}` : '';
+  return y && m && d ? `${d}.${m}.${y}\n${d}.${m}.${y.slice(2)}${dates.yearFirst ? `\n${iso}` : ''}` : '';
 }
 
 /** An amount as shown and as typed, with a plain minus: -1.234,50 € and -1234,50. */
