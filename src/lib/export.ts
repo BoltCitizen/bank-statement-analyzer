@@ -1,8 +1,12 @@
 /**
- * Auswertung export as CSV, ODS and XLSX. ODS and XLSX are zip files of XML,
+ * Export as CSV, ODS and XLSX: Auswertung's tree, and the bookings of a category. ODS and XLSX are zip files of XML,
  * written here without a library (store-only zip, no compression).
  */
+import { dates } from './dates.svelte';
+import { showDate } from './format';
 import type { Stats, StatRow } from './stats';
+import { filterLabel, type ColumnDef, type Filter, type RowContext } from './table';
+import type { Transaction } from './transactions';
 
 export type ExportFormat = 'csv' | 'ods' | 'xlsx';
 
@@ -12,8 +16,8 @@ export const EXPORT_FORMATS: { format: ExportFormat; label: string; mime: string
   { format: 'xlsx', label: 'XLSX', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
 ];
 
-/** A cell: text, a number of euros (2 decimals), or a truth value (TRUE/FALSE, Vincent 2026-12-11). */
-export type Cell = string | { euros: number } | { bool: boolean };
+/** A cell: text, a number of euros (2 decimals), a truth value (TRUE/FALSE, Vincent 2026-12-11), or a date (ISO). */
+export type Cell = string | { euros: number } | { bool: boolean } | { date: string };
 export type Sheet = Cell[][];
 
 const euros = (cents: number): Cell => ({ euros: cents / 100 });
@@ -60,13 +64,78 @@ export function statsSheet(stats: Stats, mode: string, options: SheetOptions = {
   return rows;
 }
 
+/** A filter as the file names it: like its chip, but every date with its year, as the file is read later too. */
+function filterText(def: ColumnDef, f: Filter): string {
+  if (f.kind !== 'date') return filterLabel(def, f);
+  return `${def.label}: ${[f.from ? `ab ${showDate(f.from)}` : '', f.to ? `bis ${showDate(f.to)}` : ''].filter(Boolean).join(' ')}`;
+}
+
+/**
+ * A category's or Vorgang's bookings as its list shows them (Vincent, 2026-12-27): its rows in its order, its columns in
+ * theirs. The title block names what narrows them, so a filtered file can't pass for the whole category.
+ */
+export function txSheet(
+  path: string,
+  list: { rows: Transaction[]; columns: ColumnDef[]; filters: { def: ColumnDef; filter: Filter }[]; search: string },
+  ctx: RowContext,
+): Sheet {
+  const cell = (c: ColumnDef, t: Transaction): Cell => {
+    // One line per note, a follow-up with its date, as in the list.
+    if (c.key === 'comment') return ctx.notes(t).map((n) => [n.due ? showDate(n.due) : '', n.text].filter(Boolean).join(' · ')).filter(Boolean).join('\n');
+    const v = c.get(t, ctx);
+    if (c.kind === 'amount') return euros(Number(v));
+    return c.kind === 'date' && v ? { date: String(v) } : String(v);
+  };
+  return [
+    ['Kategorie', path],
+    ...list.filters.map(({ def, filter }) => ['Filter', filterText(def, filter)]),
+    ...(list.search ? [['Suche', list.search]] : []),
+    ['Umsätze', String(list.rows.length)],
+    ['Summe', euros(list.rows.reduce((s, t) => s + t.amountCents, 0))],
+    [],
+    list.columns.map((c) => c.label),
+    ...list.rows.map((t) => list.columns.map((c) => cell(c, t))),
+  ];
+}
+
+/** A cell as text, as CSV and the column widths need it. */
+function plain(c: Cell): string {
+  if (typeof c === 'string') return c;
+  if ('bool' in c) return c.bool ? 'TRUE' : 'FALSE';
+  if ('date' in c) return showDate(c.date);
+  return c.euros.toFixed(2).replace('.', ',');
+}
+
+/**
+ * Each column's width in characters: its longest line, within bounds (a date too wide for its column shows as ###).
+ * The title block's texts don't count: they run on over the empty cells beside them.
+ */
+function columnWidths(sheet: Sheet): number[] {
+  const out: number[] = [];
+  const blank = sheet.findIndex((r) => !r.length);
+  sheet.forEach((r, ri) =>
+    r.forEach((c, i) => {
+      const lines = ri < blank && typeof c === 'string' ? [] : plain(c).split('\n');
+      out[i] = Math.min(50, Math.max(out[i] ?? 10, ...lines.map((l) => l.length + 2)));
+    }),
+  );
+  return out;
+}
+
+/** Chrome drops a file name with an en dash, so only letters, digits, dots and hyphens stay. */
+export const exportName = (name: string): string => name.replace(/–/g, '-').replace(/[^\p{L}\p{N}.-]+/gu, ' ').trim();
+
 // ---------- CSV ----------
 
-/** Semicolons and decimal commas, with BOM, so LibreOffice and Excel (German) open it directly. */
+/**
+ * Semicolons and decimal commas, with BOM, so LibreOffice and Excel (German) open it directly. A text a spreadsheet would
+ * run as a formula (a Verwendungszweck is written by strangers) gets an apostrophe in front; ODS and XLSX mark text as such.
+ */
 export function toCsv(sheet: Sheet): string {
   const cell = (c: Cell) => {
-    if (typeof c !== 'string') return 'bool' in c ? (c.bool ? 'TRUE' : 'FALSE') : c.euros.toFixed(2).replace('.', ',');
-    return /[;"\r\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c;
+    if (typeof c !== 'string') return plain(c);
+    const s = /^[=+\-@\t]./.test(c) ? `'${c}` : c;
+    return /[;"\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return '﻿' + sheet.map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n';
 }
@@ -148,7 +217,8 @@ export function zip(files: { name: string; text: string }[]): Uint8Array {
   return out;
 }
 
-const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/** Escaped, without the control characters XML can't hold: one of them would make the whole file unreadable. */
+const xml = (s: string) => s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // ---------- XLSX ----------
 
@@ -158,12 +228,16 @@ function colName(i: number): string {
   return s;
 }
 
-export function toXlsx(sheet: Sheet): Uint8Array {
+/** Days since 1899-12-30, how a spreadsheet stores a date. */
+const serial = (iso: string): number => Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.UTC(1899, 11, 30)) / 86_400_000);
+
+export function toXlsx(sheet: Sheet, tab = 'Auswertung'): Uint8Array {
   const rows = sheet
     .map((r, ri) => {
       const cells = r
         .map((c, ci) => {
           const ref = `${colName(ci)}${ri + 1}`;
+          if (typeof c !== 'string' && 'date' in c) return `<c r="${ref}" s="2"><v>${serial(c.date)}</v></c>`;
           if (typeof c !== 'string') return 'bool' in c ? `<c r="${ref}" t="b"><v>${c.bool ? 1 : 0}</v></c>` : `<c r="${ref}" s="1"><v>${c.euros}</v></c>`;
           return c === '' ? '' : `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xml(c)}</t></is></c>`;
         })
@@ -183,7 +257,7 @@ export function toXlsx(sheet: Sheet): Uint8Array {
     },
     {
       name: 'xl/workbook.xml',
-      text: `${head}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Auswertung" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+      text: `${head}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${xml(tab)}" sheetId="1" r:id="rId1"/></sheets></workbook>`,
     },
     {
       name: 'xl/_rels/workbook.xml.rels',
@@ -191,24 +265,26 @@ export function toXlsx(sheet: Sheet): Uint8Array {
     },
     {
       name: 'xl/styles.xml',
-      // Style 1: built-in number format 4 ("#,##0.00").
-      text: `${head}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
+      // Style 1: built-in number format 4 ("#,##0.00"). Style 2: a date as the app shows it.
+      text: `${head}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="${dates.yearFirst ? 'yyyy\\-mm\\-dd' : 'dd\\.mm\\.yyyy'}"/></numFmts><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
     },
     {
       name: 'xl/worksheets/sheet1.xml',
-      text: `${head}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rows}</sheetData></worksheet>`,
+      text: `${head}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>${columnWidths(sheet).map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows}</sheetData></worksheet>`,
     },
   ]);
 }
 
 // ---------- ODS ----------
 
-export function toOds(sheet: Sheet): Uint8Array {
+export function toOds(sheet: Sheet, tab = 'Auswertung'): Uint8Array {
+  const widths = columnWidths(sheet);
   const rows = sheet
     .map((r) => {
       const cells = r
         .map((c) => {
-          if (typeof c === 'string') return c === '' ? '<table:table-cell/>' : `<table:table-cell office:value-type="string"><text:p>${xml(c)}</text:p></table:table-cell>`;
+          if (typeof c === 'string') return c === '' ? '<table:table-cell/>' : `<table:table-cell office:value-type="string">${c.split('\n').map((l) => `<text:p>${xml(l)}</text:p>`).join('')}</table:table-cell>`;
+          if ('date' in c) return `<table:table-cell table:style-name="ce3" office:value-type="date" office:date-value="${c.date}"><text:p>${showDate(c.date)}</text:p></table:table-cell>`;
           if ('bool' in c) return `<table:table-cell table:style-name="ce2" office:value-type="boolean" office:boolean-value="${c.bool}"><text:p>${c.bool ? 'TRUE' : 'FALSE'}</text:p></table:table-cell>`;
           return `<table:table-cell table:style-name="ce1" office:value-type="float" office:value="${c.euros}"><text:p>${c.euros.toFixed(2)}</text:p></table:table-cell>`;
         })
@@ -216,6 +292,9 @@ export function toOds(sheet: Sheet): Uint8Array {
       return `<table:table-row>${cells || '<table:table-cell/>'}</table:table-row>`;
     })
     .join('');
+  const [y, m, d] = ['<number:year number:style="long"/>', '<number:month number:style="long"/>', '<number:day number:style="long"/>'];
+  const sep = `<number:text>${dates.yearFirst ? '-' : '.'}</number:text>`;
+  const dateStyle = `<number:date-style style:name="N3">${(dates.yearFirst ? [y, m, d] : [d, m, y]).join(sep)}</number:date-style><style:style style:name="ce3" style:family="table-cell" style:data-style-name="N3"/>`;
   const ns =
     'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
   const head = '<?xml version="1.0" encoding="UTF-8"?>\n';
@@ -228,14 +307,14 @@ export function toOds(sheet: Sheet): Uint8Array {
     },
     {
       name: 'content.xml',
-      text: `${head}<office:document-content ${ns} office:version="1.2"><office:automatic-styles><number:number-style style:name="N1"><number:number number:decimal-places="2" number:min-decimal-places="2" number:min-integer-digits="1" number:grouping="true"/></number:number-style><style:style style:name="ce1" style:family="table-cell" style:data-style-name="N1"/><number:boolean-style style:name="N2"><number:boolean/></number:boolean-style><style:style style:name="ce2" style:family="table-cell" style:data-style-name="N2"/></office:automatic-styles><office:body><office:spreadsheet><table:table table:name="Auswertung">${rows}</table:table></office:spreadsheet></office:body></office:document-content>`,
+      text: `${head}<office:document-content ${ns} office:version="1.2"><office:automatic-styles><number:number-style style:name="N1"><number:number number:decimal-places="2" number:min-decimal-places="2" number:min-integer-digits="1" number:grouping="true"/></number:number-style><style:style style:name="ce1" style:family="table-cell" style:data-style-name="N1"/><number:boolean-style style:name="N2"><number:boolean/></number:boolean-style><style:style style:name="ce2" style:family="table-cell" style:data-style-name="N2"/>${dateStyle}${widths.map((w, i) => `<style:style style:name="co${i + 1}" style:family="table-column"><style:table-column-properties style:column-width="${(w * 0.2).toFixed(1)}cm"/></style:style>`).join('')}</office:automatic-styles><office:body><office:spreadsheet><table:table table:name="${xml(tab)}">${widths.map((_, i) => `<table:table-column table:style-name="co${i + 1}"/>`).join('')}${rows}</table:table></office:spreadsheet></office:body></office:document-content>`,
     },
   ]);
 }
 
 /** File content for a format. */
-export function exportFile(sheet: Sheet, format: ExportFormat): Blob {
+export function exportFile(sheet: Sheet, format: ExportFormat, tab?: string): Blob {
   const mime = EXPORT_FORMATS.find((f) => f.format === format)!.mime;
-  const data = format === 'csv' ? toCsv(sheet) : format === 'ods' ? toOds(sheet) : toXlsx(sheet);
+  const data = format === 'csv' ? toCsv(sheet) : format === 'ods' ? toOds(sheet, tab) : toXlsx(sheet, tab);
   return new Blob([data as BlobPart], { type: mime });
 }

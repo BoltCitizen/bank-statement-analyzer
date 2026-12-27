@@ -4,7 +4,8 @@ export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: true,
   reporter: 'line',
-  use: { baseURL: 'http://127.0.0.1:4173/', trace: 'off' },
+  // A UTF-8 locale: without one Chromium saves a file whose name has an umlaut as "download".
+  use: { baseURL: 'http://127.0.0.1:4173/', trace: 'off', launchOptions: { env: { ...process.env, LC_ALL: 'C.UTF-8' } as Record<string, string> } },
   projects: [
     { name: 'phone', use: { ...devices['Pixel 7'], browserName: 'chromium' } },
     { name: 'laptop', use: { ...devices['Desktop Chrome'] } },
