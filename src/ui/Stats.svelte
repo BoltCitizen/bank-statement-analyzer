@@ -5,7 +5,8 @@
   import { MEASURES, choicePeriod, computeStats, dataStart, lastFullDay, measureValue, normalizeChoice, period, periodDates, periodName, type Bookings, type Measure, type HideVorgaenge, type PeriodChoice, type StatRow } from '../lib/stats';
   import { VORGANG_SHOWS, hiddenLevel, lastDate, type VorgangShow } from '../lib/vorgang';
   import { CPI_SERIES, deflator, latestMonth, monthLabel } from '../lib/cpi';
-  import { EXPORT_FORMATS, exportFile, statsSheet, type ExportFormat } from '../lib/export';
+  import { statsSheet } from '../lib/export';
+  import ExportButtons from './ExportButtons.svelte';
   import SelectionBar from './SelectionBar.svelte';
   import StatCategory from './StatCategory.svelte';
   import PeriodLayer from './PeriodLayer.svelte';
@@ -51,7 +52,6 @@
   // "Nur unterste Ebene" (Vincent, 2026-12-11): the export holds only the leaves, whatever is open; the view stays.
   let leaves = $state(!!saved.leaves);
   let help = $state(false);
-  let exported = $state<ExportFormat | null>(null);
   let cpiInput = $state<HTMLInputElement>();
 
   $effect(() => {
@@ -191,23 +191,13 @@
     else next.add(path);
     return next;
   }
-  function download(format: ExportFormat) {
+  function sheet() {
     const mode = real && ref ? `Real, in Preisen von ${monthLabel(ref)}${(flat ? whole : stats).estimated ? ' (teils geschätzt)' : ''}` : 'Nominal';
     // What is shown is exported (Vincent, 2026-12-08): the Vorgänge "Vorgänge" shows, with "Nur Vorgänge" only those;
     // a closed category with its own total only, without its sub-categories. "Nur unterste Ebene" (Vincent,
     // 2026-12-11): only the leaves of that tree, whatever is open (with "Nur Vorgänge" the shown ones without any below).
     // "Nur Vorgänge" holds whole Vorgänge (Vincent, 2026-12-12), so its file reads "Alles", with the totals of all bookings.
-    const blob = exportFile(statsSheet(flat ? { ...whole, rows: vorgangRows } : stats, mode, { open: isOpen, leaves, flat }), format);
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    // Chrome drops a file name with an en dash, so only letters, digits, dots and hyphens stay.
-    a.download = `Auswertung ${leaves ? 'unterste Ebene ' : ''}${p.label.replace(/–/g, '-').replace(/[^\p{L}\p{N}.-]+/gu, ' ').trim()}.${format}`;
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-    exported = format;
-    setTimeout(() => exported === format && (exported = null), 2000);
+    return statsSheet(flat ? { ...whole, rows: vorgangRows } : stats, mode, { open: isOpen, leaves, flat });
   }
   async function importCpi() {
     const file = cpiInput?.files?.[0];
@@ -402,21 +392,15 @@
     </ul>
     </div>
   {/if}
-  <div class="export">
-    <span class="muted">Exportieren</span>
-    <!-- "Nur unterste Ebene" before the buttons: on the PC in their line, so the tree keeps its height (no wasted space,
-         Vincent 2026-12-11); on the phone on its own line above them. -->
-    <div class="btns">
+  <div class="export-box">
+    <ExportButtons {sheet} tab="Auswertung" name="Auswertung {leaves ? 'unterste Ebene ' : ''}{p.label}" disabled={!stats.rows.length}>
+      <!-- "Nur unterste Ebene" before the buttons: on the PC in their line, so the tree keeps its height (no wasted space,
+           Vincent 2026-12-11); on the phone on its own line above them. -->
       <div class="row pair leaves">
         <span id="stats-leaves">Nur unterste Ebene</span>
         <button class="switch" role="switch" aria-checked={leaves} aria-labelledby="stats-leaves" data-testid="stats-leaves" onclick={() => (leaves = !leaves)}><span class="handle"></span></button>
       </div>
-      {#each EXPORT_FORMATS as f (f.format)}
-        <button class="btn" disabled={!stats.rows.length} onclick={() => download(f.format)}>
-          {#if exported === f.format}<Icon name="check" /><span class="hidden-label">{f.label}</span>{:else}<Icon name="download" />{f.label}{/if}
-        </button>
-      {/each}
-    </div>
+    </ExportButtons>
   </div>
 </section>
 </div>
@@ -586,25 +570,17 @@
     gap: 8px;
     align-items: flex-start;
   }
-  .export {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+  .export-box {
     padding: 8px 16px 0;
   }
-  .export .leaves {
+  .leaves {
     flex: 1 0 100%;
   }
   @media (min-width: 600px) {
-    .export .leaves {
+    .leaves {
       flex: none;
       margin-right: 16px;
     }
-  }
-  .hidden-label {
-    visibility: hidden;
-    width: 0;
-    overflow: hidden;
   }
   p {
     margin: 0;

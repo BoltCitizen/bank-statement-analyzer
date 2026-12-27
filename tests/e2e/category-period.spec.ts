@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { barAction, categoryDialog, choosePeriod, deviceLine, longPress, openWith, picker } from './helpers';
+import { barAction, categoryDialog, choosePeriod, columnFilter, deviceLine, longPress, openWith, picker } from './helpers';
 
 /**
  * Vincent, 2026-12-12: of a Vorgang with three bills and two refunds, the two refunds, both "Geprüft", were missing from
@@ -129,4 +129,49 @@ test('on a wide window the box stands left and the bookings beside it (Vincent, 
   const footer = (await screen.getByTestId('statcat-status').boundingBox())!;
   expect(list.y + list.height).toBeGreaterThan(footer.y - 40);
   await expect(screen.getByTestId('split')).toBeVisible();
+});
+
+test('"Exportieren" saves the bookings as the list shows them: all, then filtered, searched and sorted (Vincent, 2026-12-27)', async ({ page }, info) => {
+  const rows = await start(page);
+  await rows.filter({ hasText: 'Einreichung 1' }).getByRole('button', { name: /Einreichung 1/ }).click();
+  const screen = page.getByRole('dialog', { name: 'Einreichung 1' });
+  const download = async (i: number) => {
+    // By position: for 2 s the button shows a check instead of its name.
+    const [file] = await Promise.all([page.waitForEvent('download'), screen.locator('.export').getByRole('button').nth(i).click()]);
+    const data = await (await file.createReadStream()).toArray().then((c) => Buffer.concat(c));
+    if (process.env.EXPORT_DIR) await file.saveAs(`${process.env.EXPORT_DIR}/${info.project.name}-${file.suggestedFilename()}`);
+    return { name: file.suggestedFilename(), lines: data.toString('utf8').replace(/^\uFEFF/, '').split('\r\n').filter(Boolean) };
+  };
+  // All five, though the Zeitraum holds three; newest first, as listed.
+  let { name, lines } = await download(0);
+  expect(name).toBe('Umsätze Ausgaben Gesundheit Einreichung 1.csv');
+  expect(lines.slice(0, 3)).toEqual(['Kategorie;Ausgaben › Gesundheit › Einreichung 1', 'Umsätze;5', 'Summe;-60,00']);
+  expect(lines[3]).toMatch(/^Geprüft;Datum;Name;Verwendungszweck;Betrag;Kategorie;/);
+  const purposes = () => lines.slice(lines.findIndex((l) => l.startsWith('Geprüft;')) + 1).map((l) => l.split(';')[3]);
+  expect(purposes()).toEqual(['Erstattung 2', 'Erstattung 1', 'Rechnung 3', 'Rechnung 2', 'Rechnung 1']);
+  expect(lines[4]).toMatch(/^Ja;08\.12\.2026;Kim Muster;Erstattung 2;40,00;Ausgaben › Gesundheit › Einreichung 1/);
+
+  // Searched, and filtered by the amount: only what is left, and the file says so.
+  await screen.getByTestId('list-search').fill('rechnung');
+  const filter = await columnFilter(page, screen, 'amount', 'Betrag');
+  await filter.getByLabel('Bis').fill('-40');
+  await page.keyboard.press('Enter');
+  await expect(screen.getByTestId('stat-tx')).toHaveCount(2);
+  ({ lines } = await download(0));
+  expect(lines.slice(0, 5)).toEqual(['Kategorie;Ausgaben › Gesundheit › Einreichung 1', 'Filter;Betrag: bis −40,00\u00a0€', 'Suche;rechnung', 'Umsätze;2', 'Summe;-150,00']);
+  expect(purposes()).toEqual(['Rechnung 2', 'Rechnung 1']);
+
+  // Sorted the other way: the file follows (the PC's click on the head).
+  if (info.project.name === 'laptop') {
+    await screen.getByTestId('th-date').getByRole('button').click();
+    await expect(screen.getByTestId('stat-tx').first()).toContainText('Rechnung 1');
+    ({ lines } = await download(0));
+    expect(purposes()).toEqual(['Rechnung 1', 'Rechnung 2']);
+  }
+  expect((await download(1)).name).toMatch(/\.ods$/);
+  expect((await download(2)).name).toMatch(/\.xlsx$/);
+
+  // Nothing left: nothing to export.
+  await screen.getByTestId('list-search').fill('gibtesnicht');
+  await expect(screen.locator('.export').getByRole('button').nth(1)).toBeDisabled();
 });

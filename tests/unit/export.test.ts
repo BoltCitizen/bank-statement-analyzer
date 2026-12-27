@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { crc32, statsSheet, toCsv, toOds, toXlsx, zip } from '../../src/lib/export';
+import { crc32, statsSheet, toCsv, toOds, toXlsx, txSheet, zip } from '../../src/lib/export';
 import { computeStats, period, type HideVorgaenge } from '../../src/lib/stats';
 import type { Effective } from '../../src/lib/rules/apply';
 import type { Transaction } from '../../src/lib/transactions';
+import { COLUMN, type RowContext } from '../../src/lib/table';
+import { dates } from '../../src/lib/dates.svelte';
 
 const tx = (id: string, date: string, cents: number): Transaction =>
   ({ id, date, amountCents: cents, keys: [], payer: '', payee: id, purpose: '', pending: false, row: {}, uids: [], files: [] }) as unknown as Transaction;
@@ -140,5 +142,47 @@ describe('export', () => {
     expect(ods).toContain('Wohnen &amp; Co');
     const xlsx = new TextDecoder().decode(toXlsx(sheet));
     expect(xlsx).toContain('<c r="B1" s="1"><v>-1200.5</v></c>');
+  });
+
+  it("a category's bookings: the list's rows, order and columns, with what narrows them named above (Vincent, 2026-12-27)", () => {
+    const ctx = { category: () => 'Ausgaben › Wohnen', rule: () => '', comment: () => '', checked: () => 'Ja', notes: (t: Transaction) => (t.id === 'a' ? [{ source: 'own', text: 'Notiz' }, { source: 'followUp', text: 'Fehlt', due: '2026-02-01' }] : []) } as RowContext;
+    const columns = (['checked', 'date', 'amount', 'category', 'comment'] as const).map((k) => COLUMN.get(k)!);
+    const filters = [{ def: COLUMN.get('date')!, filter: { kind: 'date', from: '2026-01-01', to: null } as const }];
+    const sheet = txSheet('Ausgaben › Wohnen', { rows: [T[1]!, T[0]!], columns, filters, search: 'miete' }, ctx);
+    expect(sheet).toEqual([
+      ['Kategorie', 'Ausgaben › Wohnen'],
+      ['Filter', 'Datum: ab 01.01.2026'],
+      ['Suche', 'miete'],
+      ['Umsätze', '2'],
+      ['Summe', { euros: -1210.49 }],
+      [],
+      ['Geprüft', 'Datum', 'Betrag', 'Kategorie', 'Kommentar'],
+      ['Ja', { date: '2026-01-06' }, { euros: -9.99 }, 'Ausgaben › Wohnen', ''],
+      ['Ja', { date: '2026-01-05' }, { euros: -1200.5 }, 'Ausgaben › Wohnen', 'Notiz\n01.02.2026 · Fehlt'],
+    ]);
+    // Nothing narrows it: nothing said.
+    expect(txSheet('A', { rows: [], columns, filters: [], search: '' }, ctx).slice(0, 2)).toEqual([['Kategorie', 'A'], ['Umsätze', '0']]);
+  });
+
+  it('dates: as the app shows them in the CSV, real dates in ODS and XLSX', () => {
+    const sheet = [[{ date: '2026-03-05' }]];
+    const read = (b: Uint8Array) => new TextDecoder().decode(b);
+    expect(toCsv(sheet)).toBe('\uFEFF05.03.2026\r\n');
+    expect(read(toXlsx(sheet, 'Umsätze'))).toContain('<c r="A1" s="2"><v>46086</v></c>');
+    expect(read(toXlsx(sheet, 'Umsätze'))).toContain('<sheet name="Umsätze"');
+    expect(read(toXlsx(sheet))).toContain('formatCode="dd\\.mm\\.yyyy"');
+    expect(read(toOds(sheet))).toContain('office:date-value="2026-03-05"');
+    dates.yearFirst = true;
+    try {
+      expect(toCsv(sheet)).toBe('\uFEFF2026-03-05\r\n');
+      expect(read(toXlsx(sheet))).toContain('formatCode="yyyy\\-mm\\-dd"');
+    } finally {
+      dates.yearFirst = false;
+    }
+  });
+
+  it('bank text is never a formula in the CSV and never breaks the XML', () => {
+    expect(toCsv([['=1+1', '-', { euros: -1 }]])).toBe("\uFEFF'=1+1;-;-1,00\r\n");
+    expect(new TextDecoder().decode(toXlsx([['a\u0002b']]))).toContain('>ab</t>');
   });
 });

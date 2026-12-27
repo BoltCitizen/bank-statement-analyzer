@@ -23,7 +23,7 @@
   import { ROW, rememberRow } from '../lib/keys';
   import { KEY } from '../lib/shortcuts';
   import { canCheck, type CheckState } from '../lib/checked';
-  import { COLUMN, MANUAL, NOTE_SOURCE, WIDE_QUERY, activeFilters, applyView, filterLabel, sortBy, sortChoices, fitWidths, freezeWidths, gridTemplate, withSomeWidths, isActive, moveColumn, setWidth, shownColumns, widthsOf, type ColumnDef, type ColumnKey, type OwnColumn, type RowContext, type TableView } from '../lib/table';
+  import { COLUMN, MANUAL, NOTE_SOURCE, WIDE_QUERY, activeFilters, applyView, filterLabel, sortBy, sortChoices, fitWidths, freezeWidths, gridTemplate, withSomeWidths, isActive, moveColumn, setWidth, shownColumns, widthsOf, type ColumnDef, type ColumnKey, type Filter, type OwnColumn, type RowContext, type TableView } from '../lib/table';
   import type { Transaction } from '../lib/transactions';
   let {
     app,
@@ -439,6 +439,11 @@
     const i = view.sort.findIndex((s) => s.key === key);
     return i < 0 ? null : { n: i + 1, desc: view.sort[i]!.desc, abs: !!view.sort[i]!.abs };
   };
+
+  /** What the list shows now, for its export (Vincent, 2026-12-27): every row, also those not built yet, filtered and sorted. */
+  export function current(): { rows: Transaction[]; columns: ColumnDef[]; filters: { def: ColumnDef; filter: Filter }[]; search: string } {
+    return { rows, columns: cols, filters: active, search: searching ? query.trim() : '' };
+  }
 
   // Drag and drop of column headers (mouse; on the phone the order is set under "Tabelle").
   let dragging = $state<ColumnKey | null>(null);

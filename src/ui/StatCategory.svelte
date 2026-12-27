@@ -4,12 +4,14 @@
   import type { Transaction } from '../lib/transactions';
   import { formatCents, showDate } from '../lib/format';
   import { KEY } from '../lib/shortcuts';
+  import { txSheet } from '../lib/export';
   import DialogFooter from './DialogFooter.svelte';
   import Icon from './Icon.svelte';
   import Mn from './Mn.svelte';
   import CategoryName from './CategoryName.svelte';
   import { lockedNodes } from '../lib/catsearch';
   import { CATEGORY_SEP, categoryKey } from '../lib/names';
+  import ExportButtons from './ExportButtons.svelte';
   import SelectionBar from './SelectionBar.svelte';
   import SplitHandle from './SplitHandle.svelte';
   import TxTable from './TxTable.svelte';
@@ -28,6 +30,8 @@
    * It lists all its bookings, whatever the Zeitraum (Vincent, 2026-12-12: refunds after the Zeitraum's end were missing
    * from a Vorgang); the box on top shows them in the column "Alle" and, beside it, the Auswertung's Zeitraum (shown;
    * none with "Alles", where both would be the same): "Links alle, rechts der ausgewählte Zeitraum".
+   * "Exportieren" saves the bookings as the list shows them (Vincent, 2026-12-27: "so, wie es gerade sortiert oder
+   * gefiltert ist"): all of them, whatever the Zeitraum, narrowed only by the list's own filters and search.
    * With "Real" (real: the index month) a line under the sums says that they are converted while the bookings below are
    * nominal (Vincent, 2026-12-11, his choice "Nur Hinweis bei Real": a Vorgang that adds up to 0 by hand showed a small
    * minus, since every booking takes its own month's index).
@@ -72,6 +76,7 @@
     }
     return { first, last };
   });
+  let list = $state<TxTable | null>(null);
   const day = (iso: string | null) => (iso ? showDate(iso) : '–');
   // "Ohne Unterkategorie" stands for the bookings on its parent itself; "Ohne Kategorie" has nothing to delete.
   const only = $derived(!!row?.rest);
@@ -226,10 +231,13 @@
       <div class="btns">
         <button class="btn" aria-haspopup="dialog" aria-keyshortcuts={app.selection ? undefined : KEY.transfer} disabled={app.busy || !!app.selection} onclick={addTransfer} data-testid="stat-transfer"><Icon name="add" /><Mn text="Umbuchung" k={app.selection ? '' : KEY.transfer} /></button>
       </div>
+      <!-- In the box, not under the list as in Auswertung: on the phone it would lie below every booking.
+           Greyed during a selection like the buttons around it: it takes every row shown, not the marked ones. -->
+      <ExportButtons sheet={() => txSheet(path, list!.current(), app.rowContext)} tab="Umsätze" name="Umsätze {path}" disabled={!!app.selection || !list?.current().rows.length} />
     </section>
     </div>
     <div class="txs fill">
-      <TxTable {app} rows={txs} ctx={app.rowContext} sel={app.selection} toggle={(id) => app.toggleSelected(id)} setSel={(n) => (app.selection = n)} testid="stat-tx" />
+      <TxTable bind:this={list} {app} rows={txs} ctx={app.rowContext} sel={app.selection} toggle={(id) => app.toggleSelected(id)} setSel={(n) => (app.selection = n)} testid="stat-tx" />
     </div>
     </div>
   </div>
