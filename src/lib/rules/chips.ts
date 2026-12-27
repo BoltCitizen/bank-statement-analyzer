@@ -3,6 +3,7 @@
  * brackets as words. Converts to and from the rule language (canonical text),
  * and says per token what is still open (grey) or wrong (red).
  */
+import { showDate } from '../format';
 import { NEGATED, fieldKind, type CmpOp, type Field, type Node, type TextOp } from './ast';
 import { RuleSyntaxError, parseCondition, renderNode } from './parse';
 import { counterparty, type Transaction } from '../transactions';
@@ -255,7 +256,7 @@ export function condParts(c: Cond): LabelPart[] {
   const vals = c.values.filter((v) => v !== '');
   if (!vals.length) return [{ text: `${head} …` }];
   const kind = fieldKind(c.field);
-  const show = (v: string) => (kind === 'text' ? `"${v}"` : kind === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split('-').reverse().join('.') : v);
+  const show = (v: string) => (kind === 'text' ? `"${v}"` : kind === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? showDate(v) : v);
   const parts: LabelPart[] = [{ text: `${head} ` }];
   vals.forEach((v, i) => {
     if (i) parts.push({ text: i === vals.length - 1 ? ' oder ' : ', ' });

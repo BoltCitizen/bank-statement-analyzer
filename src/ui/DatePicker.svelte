@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import { datePick, type DateRequest } from '../lib/datepick.svelte';
+  import { showDate } from '../lib/format';
   import { onMount, tick, untrack } from 'svelte';
   /**
    * "Datum wählen": the app's own calendar for every date field (Material's modal date picker; the phone's full screen
@@ -18,7 +19,6 @@
   const iso = (y: number, m: number, d: number) => `${y}-${pad(m + 1)}-${pad(d)}`;
   const now = new Date();
   const today = iso(now.getFullYear(), now.getMonth(), now.getDate());
-  const dmy = (d: string) => (d ? d.split('-').reverse().join('.') : '–');
   const inRange = (d: string) => (!req.min || d >= req.min) && (!req.max || d <= req.max);
   const clamp = (d: string) => (req.min && d < req.min ? req.min : req.max && d > req.max ? req.max : d);
   const parts = (d: string) => [Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10))] as const;
@@ -77,7 +77,7 @@
     <h1 id="date-title">Datum wählen</h1>
   </header>
   <div class="content">
-    <p class="now">{req.label}: <span class="num">{dmy(req.value)}</span></p>
+    <p class="now">{req.label}: <span class="num">{req.value ? showDate(req.value) : '–'}</span></p>
     <div class="btns">
       {#if req.first && req.last}
         <button class="btn" type="button" disabled={!inRange(req.first)} onclick={() => choose(req.first!)}>Erster verfügbarer Tag</button>

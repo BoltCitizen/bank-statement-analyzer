@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { dates } from '../../src/lib/dates.svelte';
 import type { NotePart, RowContext } from '../../src/lib/table';
 import type { Transaction } from '../../src/lib/transactions';
 import { searchMatches, searchText, searchWords } from '../../src/lib/txsearch';
@@ -14,7 +15,16 @@ const tx = {
 } as unknown as Transaction;
 const finds = (q: string, c = ctx()) => searchMatches(searchText(tx, c), searchWords(q));
 
+afterEach(() => void (dates.yearFirst = false));
+
 describe('searchText', () => {
+  it('finds a date as it shows: year first only while dates show so (Vincent, 2026-12-27)', () => {
+    expect(finds('2026-12-16')).toBe(false);
+    dates.yearFirst = true;
+    expect(finds('2026-12-16')).toBe(true);
+    expect(finds('2026-12-17')).toBe(true); // Wertstellung
+    expect(finds('16.12.2026')).toBe(true);
+  });
   it('finds a word in any field, hidden columns included', () => {
     for (const q of ['flug', 'Kim', '00001234', 'kr-77', 'gebucht']) expect(finds(q), q).toBe(true);
     expect(finds('iberia')).toBe(false);

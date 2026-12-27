@@ -2,7 +2,8 @@
   import DateField from './DateField.svelte';
   import Icon from './Icon.svelte';
   import { info } from '../lib/info.svelte';
-  import { LAST_ENDS, LAST_UNITS, choicePeriod, dmy, endHelp, endLabel, fitEnd, periodDates, type Bookings, type LastUnit, type PeriodChoice } from '../lib/stats';
+  import { showDate } from '../lib/format';
+  import { LAST_ENDS, LAST_UNITS, choicePeriod, endHelp, endLabel, fitEnd, periodDates, type Bookings, type LastUnit, type PeriodChoice } from '../lib/stats';
   /**
    * The choices of "Zeitraum" (Vincent, 2026-12-08): Alles, "Letzte x" with "Endet", Von–Bis, each with the value it
    * gives. The fields always stand there, so nothing moves, and using one chooses its row. One list for the screen
@@ -33,7 +34,7 @@
   function explain() {
     info.req = {
       title: 'Endet',
-      intro: '„Letzte“ zählt von diesem Tag an zurück. Es endet immer bei deinen Daten, nie beim heutigen Datum. Vollständig heißt: deine Daten reichen bis einschließlich zum letzten Tag (Sonntag, Monatsende, 31.12.).',
+      intro: '„Letzte“ zählt von diesem Tag an zurück. Es endet immer bei deinen Daten, nie beim heutigen Datum. Vollständig heißt: deine Daten reichen bis einschließlich zum letzten Tag (Sonntag, Monatsende, 31. Dezember).',
       items: endHelp(bookings),
     };
   }
@@ -58,7 +59,7 @@
   <label class="opt">
     <input type="radio" name="period-{uid}" value="all" aria-label="Alles" aria-describedby="{uid}-all" bind:group={c.kind} onchange={changed} />
     <span>Alles</span>
-    <span class="val num" id="{uid}-all">{dmy(bookings.first)} – {dmy(bookings.newest)}</span>
+    <span class="val num" id="{uid}-all">{showDate(bookings.first)} – {showDate(bookings.newest)}</span>
   </label>
   <div class="opt sub-head">
     <input id="{uid}-last" type="radio" name="period-{uid}" value="last" bind:group={c.kind} onchange={changed} />

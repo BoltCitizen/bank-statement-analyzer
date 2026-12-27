@@ -6,6 +6,7 @@
   import type { App } from '../lib/app.svelte';
   import { counterparty } from '../lib/transactions';
   import { formatCents, formatDate } from '../lib/format';
+  import { parseDate } from '../lib/dkb/statement';
   let { app }: { app: App } = $props();
   const open = $derived(app.pendingImport?.open ?? []);
   // undefined = not decided yet, null = new transaction, string = existing id
@@ -29,7 +30,7 @@
           <span>{o.raw['Zahlungsempfänger*in'] || o.raw['Zahlungspflichtige*r']}</span>
           <span class="num">{o.raw['Betrag (€)']} €</span>
         </div>
-        <span class="muted">{o.raw['Buchungsdatum']} · {o.raw['Verwendungszweck']}</span>
+        <span class="muted">{formatDate(parseDate(o.raw['Buchungsdatum'] ?? ''))} · {o.raw['Verwendungszweck']}</span>
         <div class="btns">
           {#each o.candidates as c (c.id)}
             <button
