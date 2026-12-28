@@ -21,6 +21,8 @@ import {
   noteParts,
   notePasses,
   fitWidths,
+  isAutoWidth,
+  setAutoWidth,
   FIT_FLOOR,
   noteValues,
   otherFiltersPass,
@@ -381,4 +383,13 @@ describe('"Geprüft" (Vincent, 2026-12-08)', () => {
 it('keeps the Datumsformat with the table layout (Vincent, 2026-12-27)', () => {
   expect(normalizeView({ ...DEFAULT_VIEW, yearFirst: true }).yearFirst).toBe(true);
   expect('yearFirst' in normalizeView({ ...DEFAULT_VIEW })).toBe(false);
+});
+
+it('"Breiten automatisch" is kept per window size and leaves the widths set by hand (Vincent, 2026-12-28)', () => {
+  const v = normalizeView({ ...DEFAULT_VIEW, widths: { purpose: 20 } });
+  const on = normalizeView(JSON.parse(JSON.stringify(setAutoWidth(v, true))));
+  expect([isAutoWidth(on), isAutoWidth(on, true)]).toEqual([true, false]);
+  expect(isAutoWidth(normalizeView(setAutoWidth(v, true, true)), true)).toBe(true);
+  expect(on.widths).toEqual({ purpose: 20 });
+  expect(setAutoWidth(on, false)).toEqual(v);
 });

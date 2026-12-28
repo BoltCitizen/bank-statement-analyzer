@@ -61,6 +61,12 @@ export interface TableView {
   widths: Partial<Record<ColumnKey, number>>;
   /** Widths for compact windows (phones), their own like the columns; unset = none set. */
   compactWidths?: Partial<Record<ColumnKey, number>>;
+  /**
+   * "Breiten automatisch" (Vincent, 2026-12-28), wide windows and phones apart like the widths: every list works
+   * out its widths itself (autowidth.ts); the ones set by hand stay stored and hold again once it is off. Unset = off.
+   */
+  autoWidths?: boolean;
+  compactAutoWidths?: boolean;
   /** Kategorisieren on a wide window: width of the left column (Info, Gruppe, Regel) in rem, dragged by hand. */
   split?: number;
   /** Kategorisieren: the Info box is folded to its head line. */
@@ -270,6 +276,8 @@ export function normalizeView(raw: unknown): TableView {
   if (ruleColumns) out.ruleColumns = ruleColumns;
   const compactRuleColumns = readRuleColumns(v.compactRuleColumns);
   if (compactRuleColumns) out.compactRuleColumns = compactRuleColumns;
+  if (v.autoWidths === true) out.autoWidths = true;
+  if (v.compactAutoWidths === true) out.compactAutoWidths = true;
   if (v.yearFirst === true) out.yearFirst = true;
   return out;
 }
@@ -308,6 +316,12 @@ export function widthsOf(view: TableView, compact = false): TableView['widths'] 
 }
 function withWidths(view: TableView, compact: boolean, widths: TableView['widths']): TableView {
   return compact ? { ...view, compactWidths: widths } : { ...view, widths };
+}
+/** "Breiten automatisch" of a size class. */
+export const isAutoWidth = (view: TableView, compact = false): boolean => !!(compact ? view.compactAutoWidths : view.autoWidths);
+export function setAutoWidth(view: TableView, on: boolean, compact = false): TableView {
+  const { [compact ? 'compactAutoWidths' : 'autoWidths']: _, ...rest } = view;
+  return on ? { ...rest, [compact ? 'compactAutoWidths' : 'autoWidths']: true } : rest;
 }
 const toWidth = (rem: number) => Math.max(MIN_WIDTH, Math.round(rem * 10) / 10);
 
