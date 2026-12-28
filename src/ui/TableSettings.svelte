@@ -2,7 +2,7 @@
   import DialogFooter from './DialogFooter.svelte';
   import { untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
-  import { COLUMN, COLUMNS, DEFAULT_VIEW, MAX_SORT, WIDE_QUERY, columnsOf, defaultDesc, isActive, placeColumns, resetWidths, toggleColumn, widthsOf, type ColumnKey } from '../lib/table';
+  import { COLUMN, COLUMNS, DEFAULT_VIEW, MAX_SORT, WIDE_QUERY, columnsOf, defaultDesc, isActive, isAutoWidth, placeColumns, resetWidths, setAutoWidth, toggleColumn, widthsOf, type ColumnKey } from '../lib/table';
   import Icon from './Icon.svelte';
   import { Reorder } from './reorder.svelte';
   import SortToggle from './SortToggle.svelte';
@@ -37,6 +37,8 @@
   // change is behind this screen, so the button shows a check for 2 s (App-Präferenzen); "doesn't fit" stays below it.
   let fitNote = $state('');
   let fitted = $state(false);
+  // "Breiten automatisch" (Vincent, 2026-12-28): while on, the lists set the widths, so both buttons rest.
+  const auto = $derived(isAutoWidth(view, compact));
   let fitTimer: ReturnType<typeof setTimeout> | undefined;
   function fitScreen() {
     const ok = app.fitters.get(list)?.() ?? true;
@@ -131,9 +133,22 @@
       <p class="muted">{compact ? 'Für schmale Fenster (Handy), getrennt vom großen Fenster. Passen sie nicht nebeneinander, wischt die Tabelle seitwärts.' : 'Für große Fenster, getrennt vom Handy.'}</p>
       <!-- The width actions sit with the columns, not in the footer: three buttons there took four lines on the phone. -->
       {#if !forRules}
+      <div class="row pair">
+        <span id="auto-widths">Breiten automatisch für geringste Höhe</span>
+        <button
+          class="switch"
+          role="switch"
+          aria-checked={auto}
+          aria-labelledby="auto-widths"
+          onclick={() => {
+            fitNote = '';
+            app.setTableView(setAutoWidth(view, !auto, compact));
+          }}><span class="handle"></span></button
+        >
+      </div>
       <div class="widths">
-        <button class="btn fit" aria-label="An Bildschirm anpassen" disabled={!rows.length} onclick={fitScreen}><span class:hide={fitted}>An Bildschirm anpassen</span><span class:hide={!fitted} aria-hidden={!fitted}><Icon name="check" /></span></button>
-        <button class="btn" disabled={!Object.keys(widthsOf(view, compact)).length} onclick={() => app.setTableView(resetWidths(view, compact))}>Spaltenbreiten zurücksetzen</button>
+        <button class="btn fit" aria-label="An Bildschirm anpassen" disabled={auto || !rows.length} onclick={fitScreen}><span class:hide={fitted}>An Bildschirm anpassen</span><span class:hide={!fitted} aria-hidden={!fitted}><Icon name="check" /></span></button>
+        <button class="btn" disabled={auto || !Object.keys(widthsOf(view, compact)).length} onclick={() => app.setTableView(resetWidths(view, compact))}>Spaltenbreiten zurücksetzen</button>
       </div>
       {#if fitNote}<p class="muted" role="status">{fitNote}</p>{/if}
       {/if}

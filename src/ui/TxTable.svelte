@@ -14,7 +14,7 @@
   import { formatCents, formatDate } from '../lib/format';
   import { longpress } from '../lib/longpress';
   import { explorerSelect, listKey, markRange, modsOf, type Mods } from '../lib/range';
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import Icon from './Icon.svelte';
   import CategoryName from './CategoryName.svelte';
   import SelectAll from './SelectAll.svelte';
@@ -23,7 +23,10 @@
   import { ROW, rememberRow } from '../lib/keys';
   import { KEY } from '../lib/shortcuts';
   import { canCheck, type CheckState } from '../lib/checked';
-  import { COLUMN, MANUAL, NOTE_SOURCE, WIDE_QUERY, activeFilters, applyView, filterLabel, sortBy, sortChoices, fitWidths, freezeWidths, gridTemplate, withSomeWidths, isActive, moveColumn, setWidth, shownColumns, widthsOf, type ColumnDef, type ColumnKey, type Filter, type OwnColumn, type RowContext, type TableView } from '../lib/table';
+  import { COLUMN, MANUAL, NOTE_SOURCE, WIDE_QUERY, activeFilters, applyView, filterLabel, sortBy, sortChoices, fitWidths, freezeWidths, gridTemplate, withSomeWidths, isActive, isAutoWidth, FIT_FLOOR, moveColumn, setWidth, shownColumns, widthsOf, type ColumnDef, type ColumnKey, type Filter, type OwnColumn, type RowContext, type TableView } from '../lib/table';
+  import { dates } from '../lib/dates.svelte';
+  import { categoryKey } from '../lib/names';
+  import { autoWidths, type AutoColumn, type AutoText } from '../lib/autowidth';
   import type { Transaction } from '../lib/transactions';
   let {
     app,
@@ -257,6 +260,7 @@
   let inDialog = $state(false);
   let barH = $state(0); // the list's own scroll bars (PC), which "Nach oben" keeps clear of
   let barW = $state(0);
+  let boxW = $state(0); // the room for the columns; 0 while hidden
   function hscroll(node: HTMLElement) {
     inDialog = !!node.closest('[role="dialog"]');
     const measure = () => {
@@ -264,6 +268,7 @@
       hmax = Math.max(node.scrollWidth - node.clientWidth, 0);
       barH = node.offsetHeight - node.clientHeight;
       barW = node.offsetWidth - node.clientWidth;
+      boxW = node.clientWidth;
     };
     const ro = new ResizeObserver(measure);
     ro.observe(node);
@@ -434,7 +439,10 @@
     const at = !wide ? 0 : cols.findIndex((c) => c.key === 'category') + 1 || cols.length;
     return [...shared.slice(0, at), ...own.columns.map((c): Col => ({ own: true, c })), ...shared.slice(at)];
   });
-  const grid = $derived(gridTemplate(layout.map((x) => x.c), widthsOf(view, !wide)));
+  // "Breiten automatisch" (Vincent, 2026-12-28): the widths this list works out for its rows (optimize, below).
+  const auto = $derived(isAutoWidth(view, !wide));
+  let autoW = $state.raw<Record<string, number> | null>(null);
+  const grid = $derived(gridTemplate(layout.map((x) => x.c), auto && autoW ? autoW : widthsOf(view, !wide)));
   const sortLevel = (key: ColumnKey) => {
     const i = view.sort.findIndex((s) => s.key === key);
     return i < 0 ? null : { n: i + 1, desc: view.sort[i]!.desc, abs: !!view.sort[i]!.abs };
@@ -507,6 +515,13 @@
     if (px) app.setTableView(setWidth(frozen(view), key, px / remPx() + 0.5, !wide));
   }
 
+  const SYMBOL = 20; // a note's or "Manuell"'s symbol with its gap, in px
+  const CHECK = 32; // the "Geprüft" symbol's button
+  /** A cell's font for measuring; `font` itself is empty where numbers have their own shapes (font-variant-numeric). */
+  const fontOf = (s: CSSStyleDeclaration) => `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+  /** What a box leaves for the columns themselves: without the gaps, the padding and the room after the last one, in px. */
+  const columnRoom = (box: number) => box - remPx() * Math.max(0, layout.length - 1) - 32 - (parseFloat(getComputedStyle(rootEl!).getPropertyValue('--trail')) || 0);
+
   // "An Bildschirm anpassen" in "Tabelle" (Vincent, 2026-12-08): what each shown column needs, its header and the content
   // of every row of the list (not only the rows built), then widths that fill the table's box (fitWidths).
   function fit(): boolean {
@@ -514,8 +529,6 @@
     const rem = remPx();
     const g = document.createElement('canvas').getContext('2d')!;
     const range = document.createRange();
-    const SYMBOL = 20; // a note's or "Manuell"'s symbol with its gap, in px
-    const CHECK = 32; // the "Geprüft" symbol's button
     const need: Partial<Record<ColumnKey, number>> = {};
     for (const c of cols) {
       let px = 0;
@@ -527,7 +540,7 @@
       }
       const sample = (c.key === 'comment' ? tableEl.querySelector('.tx .ntext') : null) ?? tableEl.querySelector(`.tx [data-col="${c.key}"]`);
       if (sample) {
-        g.font = getComputedStyle(sample).font;
+        g.font = fontOf(getComputedStyle(sample));
         const w = (s: string) => (s ? g.measureText(s).width : 0);
         for (const t of rows) {
           if (c.key === 'checked') px = Math.max(px, CHECK);
@@ -538,11 +551,84 @@
       }
       need[c.key] = px / rem + 0.5;
     }
-    const avail = scrollEl.clientWidth / rem - 2 - Math.max(0, layout.length - 1) - (own?.columns.reduce((s, c) => s + c.min, 0) ?? 0);
+    const avail = columnRoom(scrollEl.clientWidth) / rem - (own?.columns.reduce((s, c) => s + c.min, 0) ?? 0);
     const r = fitWidths(cols, need, avail);
     app.setTableView(withSomeWidths(view, r.widths, !wide));
     return r.fits;
   }
+
+  // "Breiten automatisch": what each cell shows, measured in its column's font, then the widths with which all rows
+  // together are the least high (autowidth.ts). Every row counts, not only those built. Again whenever the rows, their
+  // content, the columns or the room change; it runs before the browser paints, so nothing jumps after showing.
+  function cellTexts(x: Col, t: Transaction): AutoText[] {
+    if (x.own) return x.c.lines(t).map((l) => ({ text: l.text, lead: l.icon ? SYMBOL : 0 }));
+    const c = x.c;
+    if (c.key === 'checked') return [];
+    if (c.key === 'comment') return ctx.notes(t).map((n) => ({ text: `${n.due ? `${formatDate(n.due)} · ` : ''}${n.text}`, lead: SYMBOL }));
+    if (c.key === 'rule' && app.effective.get(t.id) && !app.effective.get(t.id)!.rule) return [{ text: MANUAL, lead: SYMBOL }];
+    // A Knoten's name has a padding (CategoryName).
+    if (c.key === 'category') return [{ text: `${text(c, t)}${app.categories.get(t.id)?.conflict ? ' ⚠' : ''}`, lead: app.categoryNodes.has(categoryKey(text(c, t))) ? 8 : 0 }];
+    return [{ text: text(c, t) }];
+  }
+  const canvas = document.createElement('canvas').getContext('2d')!;
+  const measured = new Map<string, Map<string, number>>(); // by font: the pieces of text measured so far
+  let optimized = ''; // what the widths were last worked out for: a tap on "Geprüft" changes nothing here and costs nothing
+  function optimize(box: number): void {
+    const row = tableEl?.querySelector<HTMLElement>('.tx');
+    if (!row || !rootEl) return;
+    const rem = remPx();
+    const range = document.createRange();
+    const columns = layout.map((x): AutoColumn => {
+      const key = x.c.key;
+      const style = getComputedStyle(row.querySelector(`[data-col="${key}"]`)!);
+      const font = fontOf(style);
+      if (!measured.has(font)) {
+        measured.set(font, new Map());
+        // A font loads when the first text in it shows; until then the measure is another font's.
+        if (!document.fonts.check(font)) void document.fonts.load(font).then(() => (measured.clear(), (optimized = ''), fontsLoaded++));
+      }
+      const known = measured.get(font)!;
+      const sort = rootEl!.querySelector(`.th[data-col="${key}"] .sort`);
+      let head = 0;
+      if (sort && key !== 'checked') {
+        range.selectNodeContents(sort);
+        head = range.getBoundingClientRect().width;
+        // A header cut short shows less than its name needs.
+        const label = sort.querySelector<HTMLElement>('.label');
+        if (label) head += label.scrollWidth - label.clientWidth;
+      }
+      return {
+        key,
+        fixed: !x.c.grow,
+        grow: x.c.grow,
+        head: key === 'checked' ? x.c.min * rem : head + 2, // "Geprüft" shows its symbol only
+        min: x.c.min * rem,
+        line: parseFloat(style.lineHeight),
+        measure: (s) => {
+          let w = known.get(s);
+          if (w === undefined) {
+            if (canvas.font !== font) canvas.font = font;
+            known.set(s, (w = canvas.measureText(s).width));
+          }
+          return w;
+        },
+        cells: rows.map((t) => cellTexts(x, t)),
+      };
+    });
+    const now = untrack(() => autoW);
+    const state = JSON.stringify([box, rem, columns]);
+    if (now && state === optimized) return;
+    optimized = state;
+    const keep = now && Object.fromEntries(Object.entries(now).map(([k, w]) => [k, w * rem]));
+    const next = autoWidths(columns, { box: columnRoom(box), step: rem / 2, floor: FIT_FLOOR * rem, rowMin: 48, rowPad: 16, keep });
+    autoW = Object.fromEntries(Object.entries(next).map(([k, w]) => [k, Math.floor((w / rem) * 100) / 100]));
+  }
+  let fontsLoaded = $state(0);
+  $effect(() => {
+    void [dates.yearFirst, fontsLoaded, view.sort]; // what the cells and headers show beyond what optimize reads
+    if (!auto) autoW = null;
+    else if (boxW && tableEl) optimize(boxW);
+  });
   $effect(() => {
     const l = list;
     app.fitters.set(l, fit);
@@ -621,6 +707,10 @@
           {#if c.key === 'checked'}<span class="label icon"><Icon name="check" /><span class="vh">{c.label}</span></span>{:else}<span class="label">{c.label}</span>{/if}
           {#if lvl}<span class="mark" data-testid="sort-{c.key}">{#if lvl.abs}<span>|</span>{/if}<Icon name={lvl.desc ? 'down' : 'up'} />{#if lvl.abs}<span>|</span>{/if}{#if view.sort.length > 1}<span class="num">{lvl.n}</span>{/if}</span>{/if}
         </button>
+        {#if auto}
+        <!-- "Breiten automatisch": only the line, nothing to drag. -->
+        <span class="resize auto" draggable="false"></span>
+        {:else}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <span
           class="resize"
@@ -630,6 +720,7 @@
           onpointerdown={(e) => startResize(e, c.key)}
           ondblclick={() => autoWidth(c.key)}
         ></span>
+        {/if}
       </div>
       {/if}
     {/each}
@@ -1251,6 +1342,9 @@
     width: 2px;
     background: var(--md-outline-variant);
     border-radius: 1px;
+  }
+  .resize.auto {
+    pointer-events: none;
   }
   .resize:hover::after {
     background: var(--md-primary);
