@@ -31,10 +31,11 @@ import { moveTo, type Where } from './order';
 import { evaluate } from './rules/evaluate';
 import type { Node } from './rules/ast';
 import { DEFAULT_GROUP_SETTINGS, suggestCondition, type GroupColumn, type GroupMode, type GroupSettings } from './group';
-import type { RuleSort } from './ruletable';
+import { RULE_FIELD, RULE_FIELDS, activeRuleFilters, nextRuleSort, type RuleFilters, type RuleKey, type RuleSort } from './ruletable';
+import { listTable, type ListTable } from './listtable';
 import { UNCATEGORIZED } from './stats';
 import { CpiFormatError, mergeCpi, parseCpiCsv, type Cpi } from './cpi';
-import { COLUMN, DEFAULT_VIEW, MAIN_LIST, MANUAL, fieldFilter, noteParts, noteText, normalizeView, setFilter, type NotePart, type NoteSource, type ColumnKey, type Filter, type RowContext, type TableList, type TableView } from './table';
+import { COLUMN, COLUMNS, DEFAULT_VIEW, MAIN_LIST, MANUAL, activeFilters, fieldFilter, noteParts, noteText, normalizeView, setFilter, sortBy, sortChoices, withFilter, type SortLevel, type NotePart, type NoteSource, type ColumnKey, type Filter, type RowContext, type TableList, type TableView } from './table';
 
 /** The field "Bearbeiten" opens with the focus in: the bar's action that opened it. */
 export type EditFocus = 'window' | 'category' | 'comment' | 'followUp';
@@ -301,8 +302,13 @@ export class App {
   /** The search in Regeln and its chip "Ohne Name"; kept for the session, never stored. */
   ruleQuery = $state('');
   ruleNoName = $state(false);
-  /** Every rule table sorted by its rules' Umsätze (Vincent, 2026-12-29); '' = the rules' order. For the session, never stored. */
-  ruleSort = $state<RuleSort>('');
+  /**
+   * How every rule table is sorted (Vincent, 2026-12-29), like the transaction lists share one sorting; empty = the rules'
+   * order. For the session, never stored: only the view, the rules keep the order they apply in.
+   */
+  ruleSort = $state.raw<RuleSort>([]);
+  /** Each rule table's filters, by its name; for the session, like the filters of every list but Umsätze. */
+  ruleFilters = $state.raw<Record<string, RuleFilters>>({});
   /** What every list shows for a transaction's Kategorie, Regel and Kommentar: one place for all of them. */
   readonly rowContext: RowContext = {
     category: (t) => this.effective.get(t.id)?.category ?? '',
@@ -345,7 +351,7 @@ export class App {
    * Column whose filter is being edited, in this list. `sort`: the phone's screen of a column header (Vincent,
    * 2026-12-11), its sorting above its filter.
    */
-  filtering = $state.raw<(TableList & { key: ColumnKey; sort?: boolean }) | null>(null);
+  filtering = $state.raw<(TableList & { key: ColumnKey | RuleKey; sort?: boolean }) | null>(null);
   /**
    * The list the user last worked in (a row pressed or opened, TxTable): where "Filtern nach …" from the details filters.
    */
@@ -354,7 +360,7 @@ export class App {
    * The menu of a cell or a details field (Vincent, 2026-12-17: right-click on the PC, a long press on a details field):
    * "Filtern nach …" opens that column's filter in that list, filled in from the field (fieldFilter).
    */
-  fieldMenu = $state.raw<{ x: number; y: number; key: ColumnKey; tx: string; list: TableList; sources?: NoteSource[]; fromDetails?: boolean } | null>(null);
+  fieldMenu = $state.raw<{ x: number; y: number; key: ColumnKey | RuleKey; /** The row: a transaction, or a rule in a rule table. */ tx: string; list: TableList; sources?: NoteSource[]; fromDetails?: boolean } | null>(null);
   /** The phone's screen "Aktive Filter" of this list (Vincent, 2026-12-16), opened by "Filter · N" in its head row. */
   filtersOpen = $state.raw<TableList | null>(null);
   /** Auswertung: the category whose bookings are shown on their own screen (its row key, see Stats.svelte). */
@@ -1145,27 +1151,76 @@ export class App {
     this.listFilters = { ...this.listFilters, [list]: setFilter({ ...this.tableView, filters: this.filtersOf(list) }, key, f).filters };
   }
 
+  /** Sorts every rule table; the mode "Reihenfolge" shows the rules' own order, so sorting ends it. */
+  setRuleSort(sort: RuleSort): void {
+    this.ruleSort = sort;
+    if (sort.length && this.sorting === 'rules') this.sorting = null;
+  }
+
+  /** A list's sorting and filters for the screens every list shares, transactions or rules (listtable.ts). */
+  listTable(l: TableList): ListTable {
+    if (l.rules) {
+      return listTable({
+        fields: RULE_FIELDS,
+        rows: l.rules,
+        ctx: null,
+        filters: () => this.ruleFilters[l.list] ?? {},
+        setFilter: (key, f) => (this.ruleFilters = { ...this.ruleFilters, [l.list]: withFilter<RuleKey>(this.ruleFilters[l.list] ?? {}, key as RuleKey, f) }),
+        active: () => activeRuleFilters(this.ruleFilters[l.list] ?? {}),
+        sort: () => this.ruleSort,
+        setSort: (sort) => this.setRuleSort(sort as RuleSort),
+        cycle: (key, add) => this.setRuleSort(nextRuleSort(this.ruleSort, key as RuleKey, add)),
+        natural: 'Reihenfolge der Regeln',
+        date: (r) => r.created,
+      });
+    }
+    return listTable({
+      fields: COLUMNS,
+      rows: l.rows,
+      ctx: this.rowContext,
+      filters: () => this.filtersOf(l.list),
+      setFilter: (key, f) => this.setListFilter(l.list, key as ColumnKey, f),
+      active: () => activeFilters(this.tableView, this.filtersOf(l.list)),
+      sort: () => this.tableView.sort,
+      setSort: (sort) => this.setTableView({ ...this.tableView, sort: sort as SortLevel[] }),
+      cycle: (key, add) => {
+        const choices = sortChoices(COLUMN.get(key as ColumnKey)!);
+        const level = this.tableView.sort.find((s) => s.key === key);
+        const i = level ? choices.findIndex((c) => c.desc === level.desc && c.abs === !!level.abs) : -1;
+        this.setTableView(sortBy(this.tableView, key as ColumnKey, choices[(i + 1) % choices.length]!, add));
+      },
+      date: (t) => t.date,
+    });
+  }
+
+  /** What "Filtern nach …" on a field would filter by; null where there is nothing (an empty text, amount or date). */
+  menuFilter(m: NonNullable<App['fieldMenu']>): Filter | null {
+    if (m.list.rules) {
+      const row = m.list.rules.find((r) => r.id === m.tx);
+      const def = RULE_FIELD.get(m.key as RuleKey);
+      return row && def ? fieldFilter(def, row, null) : null;
+    }
+    const t = this.transactions.find((x) => x.id === m.tx);
+    const def = COLUMN.get(m.key as ColumnKey);
+    return t && def ? fieldFilter(def, t, this.rowContext, m.sources) : null;
+  }
+
   /**
    * "Filtern nach …" (Vincent, 2026-12-17): replaces the column's filter in that list with the field's value and opens the
    * filter, which applies at once like every filter; from the details they close, so the list shows behind it.
    */
   /** Opens the menu of a field, unless it is empty and there is nothing to filter by (an empty text, amount or date). */
   openFieldMenu(m: NonNullable<App['fieldMenu']>): void {
-    const t = this.transactions.find((x) => x.id === m.tx);
-    const def = COLUMN.get(m.key);
-    this.fieldMenu = t && def && fieldFilter(def, t, this.rowContext, m.sources) ? m : null;
+    this.fieldMenu = this.menuFilter(m) ? m : null;
   }
 
   filterFrom(m: NonNullable<App['fieldMenu']>): void {
-    const t = this.transactions.find((x) => x.id === m.tx);
-    const def = COLUMN.get(m.key);
+    const f = this.menuFilter(m);
     this.fieldMenu = null;
-    if (!t || !def) return;
-    const f = fieldFilter(def, t, this.rowContext, m.sources);
     if (!f) return;
-    this.setListFilter(m.list.list, m.key, f);
+    this.listTable(m.list).setFilter(m.key, f);
     if (m.fromDetails) this.picking = null;
-    this.filtering = { list: m.list.list, rows: m.list.rows, key: m.key };
+    this.filtering = { ...m.list, key: m.key };
   }
 
   /** Sets a list's search (see listSearch). */
@@ -1190,6 +1245,7 @@ export class App {
   setYearFirst(on: boolean): void {
     if (on === dates.yearFirst) return;
     const before = this.ruleNames;
+    const conditions = this.rules.map((r) => whenLabel(r.entry.when));
     dates.yearFirst = on;
     this.ruleNames = this.namesOfRules();
     // A rule without a Name goes by its condition, and a date in it now reads differently: the filters of the column
@@ -1198,6 +1254,11 @@ export class App {
     const renamed = (filters: TableView['filters']): TableView['filters'] =>
       filters.rule?.kind === 'choice' ? { ...filters, rule: { ...filters.rule, values: filters.rule.values.map((v) => now.get(v) ?? v) } } : filters;
     this.listFilters = Object.fromEntries(Object.entries(this.listFilters).map(([list, f]) => [list, renamed(f)]));
+    // The same for conditions ticked in a rule table's filter "Bedingung".
+    const reads = new Map(this.rules.map((r, i) => [conditions[i]!, whenLabel(r.entry.when)]));
+    this.ruleFilters = Object.fromEntries(
+      Object.entries(this.ruleFilters).map(([list, f]) => [list, f.when?.kind === 'text' && f.when.values ? { ...f, when: { ...f.when, values: f.when.values.map((v) => reads.get(v) ?? v) } } : f]),
+    );
     const { yearFirst: _, ...rest } = this.tableView;
     this.setTableView({ ...rest, filters: renamed(rest.filters), ...(on ? { yearFirst: true } : {}) });
   }

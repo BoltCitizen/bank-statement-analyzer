@@ -76,7 +76,7 @@
       </section>
       <section class="box list fill" aria-label="Regeln dieser Umsätze">
         {#if rules.length}
-          <RuleTable {app} {rules} sel={chosen} setSel={(next) => (chosen = next)} ondelete={(id) => app.deleteRules(new Set([id]), false)} />
+          <RuleTable {app} list="tx-rules" {rules} sel={chosen} setSel={(next) => (chosen = next)} ondelete={(id) => app.deleteRules(new Set([id]), false)} />
         {:else}
           <p class="muted">{empty}</p>
         {/if}

@@ -3,7 +3,7 @@ import { moveTo, type Where } from './order';
 import { counterparty, isTransfer, TRANSFER } from './transactions';
 import { parseDate } from './dkb/statement';
 import { formatCents, formatDate } from './format';
-import { readRuleColumns, type RuleColumns } from './ruletable';
+import { readRuleColumns, type RuleColumns, type RuleRow } from './ruletable';
 import { CATEGORY_SEP } from './names';
 import { compareCategories } from './catsearch';
 
@@ -32,7 +32,8 @@ export type ColumnKey =
   | 'comment'
   | 'source';
 
-export type Kind = 'date' | 'text' | 'amount' | 'choice';
+/** `number`: a plain count (only the rule table: its number and its Umsätze). */
+export type Kind = 'date' | 'text' | 'amount' | 'number' | 'choice';
 
 export type Filter =
   /**
@@ -47,6 +48,7 @@ export type Filter =
    * `normalizeView` reads those (`legacyAmount`).
    */
   | { kind: 'amount'; abs: boolean; min: number | null; max: number | null }
+  | { kind: 'number'; min: number | null; max: number | null }
   | { kind: 'date'; from: string | null; to: string | null }
   | { kind: 'choice'; values: string[]; none: boolean };
 
@@ -81,6 +83,11 @@ export interface TableView {
   yearFirst?: boolean;
 }
 
+export interface AnySortLevel {
+  key: string;
+  desc: boolean;
+  abs?: boolean;
+}
 export interface SortLevel {
   key: ColumnKey;
   desc: boolean;
@@ -104,17 +111,27 @@ export interface RowContext {
   checked(t: Transaction): string;
 }
 
-export interface ColumnDef {
-  key: ColumnKey;
+/**
+ * What sorting and filtering need to know of a column, whatever its rows are: the transactions here, the rules in
+ * lib/ruletable.ts (Vincent, 2026-12-29: rules sort and filter like the transactions).
+ */
+export interface FieldDef<T, C> {
+  key: string;
   label: string;
   kind: Kind;
+  /** Value for sorting, filtering and (text) display. */
+  get(t: T, ctx: C): string | number;
+  /** Never empty, so its filter has no "Ohne". */
+  always?: boolean;
+  /** The column's notes one by one, each with where it comes from: its filter also narrows by source. */
+  notes?(t: T, ctx: C): NotePart[];
+}
+
+export interface ColumnDef extends FieldDef<Transaction, RowContext> {
+  key: ColumnKey;
   /** Smallest width in rem and share of the rest (0 = fixed). */
   min: number;
   grow: number;
-  /** Value for sorting, filtering and (text) display. */
-  get(t: Transaction, ctx: RowContext): string | number;
-  /** Never empty, so its filter has no "Ohne". */
-  always?: boolean;
 }
 
 /**
@@ -166,7 +183,7 @@ export const COLUMNS: ColumnDef[] = [
   // Which rule gave the category, or "Manuell" (Vincent, 2026-12-07: filter for every manual categorization).
   // The table shows "Manuell" with its symbol and colour, set apart from rule names (Vincent, 2026-12-08).
   { key: 'rule', label: 'Regel', kind: 'choice', min: 7, grow: 1, get: (t, c) => c.rule(t) },
-  { key: 'comment', label: 'Kommentar', kind: 'text', min: 8.5, grow: 3, get: (t, c) => c.comment(t) },
+  { key: 'comment', label: 'Kommentar', kind: 'text', min: 8.5, grow: 3, get: (t, c) => c.comment(t), notes: (t, c) => c.notes(t) },
   // "Art" (Vincent, 2026-12-20, was "Virtuell" with "Ja" / "Nein", before 2026-12-11 "Herkunft"): Bank, Anteil or
   // Umbuchung as text (and, for virtual ones from before 2026-12-26, Virtuell or "Virtuell · Anteil"). The key stays "source", so stored views keep the column, its width and sorting.
   { key: 'source', label: 'Art', kind: 'choice', min: 6, grow: 0, always: true, get: kindOf },
@@ -184,10 +201,10 @@ export const MAIN_LIST = 'tx';
 
 /** A transaction list that opened "Tabelle" or a column filter: its name and its rows (for the filter's choices). */
 export interface TableList {
-  /** "Tabelle" of the rule table: only its columns (lib/ruletable.ts). */
-  rules?: boolean;
   list: string;
   rows: Transaction[];
+  /** A rule table (then `rows` is empty): its rows, with its own columns, sorting and filters (lib/ruletable.ts). */
+  rules?: RuleRow[];
 }
 
 /** Window size class: compact is the phone (App-Präferenzen: below 600 × 480 px). */
@@ -403,6 +420,7 @@ export function resetWidths(view: TableView, compact = false): TableView {
 export function emptyFilter(kind: Kind): Filter {
   if (kind === 'text') return { kind, text: '' };
   if (kind === 'amount') return { kind, abs: false, min: null, max: null };
+  if (kind === 'number') return { kind, min: null, max: null };
   if (kind === 'date') return { kind, from: null, to: null };
   return { kind, values: [], none: false };
 }
@@ -413,15 +431,16 @@ export function emptyFilter(kind: Kind): Filter {
  * (an empty one "Ohne"), Kommentar its notes ticked (none: "ohne" for every source). `sources`: only these notes (the details' "Kommentar" and
  * "Nachverfolgen" are one column). Null where there is nothing to filter by (an empty text, amount or date).
  */
-export function fieldFilter(def: ColumnDef, t: Transaction, ctx: RowContext, sources?: NoteSource[]): Filter | null {
-  if (def.key === 'comment') {
-    const parts = ctx.notes(t).filter((n) => !sources?.length || sources.includes(n.source));
+export function fieldFilter<T, C>(def: FieldDef<T, C>, t: T, ctx: C, sources?: NoteSource[]): Filter | null {
+  if (def.notes) {
+    const parts = def.notes(t, ctx).filter((n) => !sources?.length || sources.includes(n.source));
     const values = [...new Set(parts.map((n) => n.text).filter(Boolean))];
     if (!parts.length) return sources?.length ? null : { kind: 'text', text: '', without: [...NOTE_SOURCES] };
     return { kind: 'text', text: '', ...(sources?.length ? { sources: [...sources] } : {}), ...(values.length ? { values } : {}) };
   }
   const v = def.get(t, ctx);
   if (def.kind === 'amount') return typeof v === 'number' ? { kind: 'amount', abs: false, min: v, max: v } : null;
+  if (def.kind === 'number') return typeof v === 'number' ? { kind: 'number', min: v, max: v } : null;
   const s = String(v ?? '').trim();
   if (def.kind === 'date') return s ? { kind: 'date', from: s, to: s } : null;
   if (def.kind === 'choice') return s ? { kind: 'choice', values: [s], none: false } : { kind: 'choice', values: [], none: true };
@@ -431,7 +450,7 @@ export function fieldFilter(def: ColumnDef, t: Transaction, ctx: RowContext, sou
 export function isActive(f: Filter | undefined): f is Filter {
   if (!f) return false;
   if (f.kind === 'text') return f.text.trim() !== '' || !!f.sources?.length || !!f.without?.length || !!f.values?.length;
-  if (f.kind === 'amount') return f.min !== null || f.max !== null;
+  if (f.kind === 'amount' || f.kind === 'number') return f.min !== null || f.max !== null;
   if (f.kind === 'date') return !!f.from || !!f.to;
   return f.values.length > 0 || f.none;
 }
@@ -439,13 +458,13 @@ export function isActive(f: Filter | undefined): f is Filter {
 const fold = (s: string) => s.toLocaleLowerCase('de-DE');
 
 /** Category matches a chosen one itself or as a sub-category ("A › B" matches "A"). */
-function choiceMatches(key: ColumnKey, value: string, f: Extract<Filter, { kind: 'choice' }>): boolean {
+function choiceMatches(key: string, value: string, f: Extract<Filter, { kind: 'choice' }>): boolean {
   if (!value) return f.none;
   return f.values.some((v) => value === v || (key === 'category' && value.startsWith(v + CATEGORY_SEP)));
 }
 
-export function passes(def: ColumnDef, f: Filter, t: Transaction, ctx: RowContext): boolean {
-  if (f.kind === 'text' && def.key === 'comment') return notePasses(f, ctx.notes(t));
+export function passes<T, C>(def: FieldDef<T, C>, f: Filter, t: T, ctx: C): boolean {
+  if (f.kind === 'text' && def.notes) return notePasses(f, def.notes(t, ctx));
   const v = def.get(t, ctx);
   if (f.kind === 'text') {
     const text = fold(String(v));
@@ -462,6 +481,7 @@ export function passes(def: ColumnDef, f: Filter, t: Transaction, ctx: RowContex
     if (f.max !== null && n > f.max) return false;
     return true;
   }
+  if (f.kind === 'number') return v !== '' && (f.min === null || Number(v) >= f.min) && (f.max === null || Number(v) <= f.max);
   if (f.kind === 'date') {
     const d = String(v);
     if (!d) return false;
@@ -478,7 +498,7 @@ export function activeFilters(view: TableView, filters: TableView['filters'] = v
 }
 
 /** Short text for a filter chip, e.g. "Betrag: absolut, ab 100,00 €". */
-export function filterLabel(def: ColumnDef, f: Filter): string {
+export function filterLabel(def: { label: string }, f: Filter): string {
   let what = '';
   if (f.kind === 'text') {
     const vals = f.values ?? [];
@@ -496,6 +516,8 @@ export function filterLabel(def: ColumnDef, f: Filter): string {
     if (f.min !== null) parts.push(`ab ${formatCents(f.min)}`);
     if (f.max !== null) parts.push(`bis ${formatCents(f.max)}`);
     what = parts.join(', ');
+  } else if (f.kind === 'number') {
+    what = f.min !== null && f.min === f.max ? String(f.min) : [f.min !== null ? `ab ${f.min}` : '', f.max !== null ? `bis ${f.max}` : ''].filter(Boolean).join(' ');
   } else if (f.kind === 'date') {
     what = [f.from ? `ab ${formatDate(f.from)}` : '', f.to ? `bis ${formatDate(f.to)}` : ''].filter(Boolean).join(' ');
   } else {
@@ -509,7 +531,7 @@ export function filterLabel(def: ColumnDef, f: Filter): string {
  * How many rows each value of a choice filter would keep (Vincent, 2026-12-18: the count beside every value, as in
  * Kommentar): a category counts its sub-categories too, as its filter takes them.
  */
-export function choiceCounts(def: ColumnDef, rows: Transaction[], ctx: RowContext): Map<string, number> {
+export function choiceCounts<T, C>(def: FieldDef<T, C>, rows: T[], ctx: C): Map<string, number> {
   const out = new Map<string, number>();
   const add = (v: string) => out.set(v, (out.get(v) ?? 0) + 1);
   for (const t of rows) {
@@ -528,7 +550,7 @@ export function choiceCounts(def: ColumnDef, rows: Transaction[], ctx: RowContex
  * The values to tick in a text column's filter (Vincent, 2026-12-18: "Name" lists its entries like Kommentar): every
  * value in use, case ignored, most used first, with how often it occurs.
  */
-export function textValues(def: ColumnDef, rows: Transaction[], ctx: RowContext): { text: string; n: number }[] {
+export function textValues<T, C>(def: FieldDef<T, C>, rows: T[], ctx: C): { text: string; n: number }[] {
   const count = new Map<string, { text: string; n: number }>();
   for (const t of rows) {
     const text = String(def.get(t, ctx) ?? '').trim();
@@ -542,7 +564,7 @@ export function textValues(def: ColumnDef, rows: Transaction[], ctx: RowContext)
 }
 
 /** Values to offer in a choice filter: every value in use, for categories also their parents. */
-export function choiceValues(def: ColumnDef, rows: Transaction[], ctx: RowContext): string[] {
+export function choiceValues<T, C>(def: FieldDef<T, C>, rows: T[], ctx: C): string[] {
   const out = new Set<string>();
   for (const t of rows) {
     const v = String(def.get(t, ctx));
@@ -560,9 +582,9 @@ export function choiceValues(def: ColumnDef, rows: Transaction[], ctx: RowContex
 
 const collator = new Intl.Collator('de', { sensitivity: 'base', numeric: true });
 
-/** Newest and largest first by default for dates and amounts, A–Z for text. */
-export function defaultDesc(def: ColumnDef): boolean {
-  return def.kind === 'date' || def.kind === 'amount';
+/** Newest and largest first by default for dates and amounts (and a rule's most Umsätze), A–Z for text. */
+export function defaultDesc(def: { key: string; kind: Kind }): boolean {
+  return def.kind === 'date' || def.kind === 'amount' || def.key === 'count';
 }
 
 function compareValues(a: string | number, b: string | number): number {
@@ -571,8 +593,13 @@ function compareValues(a: string | number, b: string | number): number {
 }
 
 export function rowComparator(view: TableView, ctx: RowContext): (a: Transaction, b: Transaction) => number {
-  const levels = (view.sort.length ? view.sort : DEFAULT_VIEW.sort).map((s) => ({ def: COLUMN.get(s.key)!, desc: s.desc, abs: !!s.abs }));
-  const value = (def: ColumnDef, abs: boolean, t: Transaction) => {
+  const byLevels = levelComparator((view.sort.length ? view.sort : DEFAULT_VIEW.sort).map((s) => ({ def: COLUMN.get(s.key)!, desc: s.desc, abs: !!s.abs })), ctx);
+  return (a, b) => byLevels(a, b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
+/** By sort levels, the first deciding; 0 when all are equal. */
+export function levelComparator<T, C>(levels: { def: FieldDef<T, C>; desc: boolean; abs?: boolean }[], ctx: C): (a: T, b: T) => number {
+  const value = (def: FieldDef<T, C>, abs: boolean | undefined, t: T) => {
     const v = def.get(t, ctx);
     return abs && typeof v === 'number' ? Math.abs(v) : v;
   };
@@ -587,7 +614,7 @@ export function rowComparator(view: TableView, ctx: RowContext): (a: Transaction
       const c = compareValues(va, vb);
       if (c) return desc ? -c : c;
     }
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+    return 0;
   };
 }
 
@@ -602,7 +629,10 @@ export function applyView(rows: Transaction[], view: TableView, ctx: RowContext,
  * the column's own filter doesn't narrow its list, so a ticked value can be unticked and others added.
  */
 export function otherFiltersPass(rows: Transaction[], view: TableView, ctx: RowContext, filters: TableView['filters'], key: ColumnKey): Transaction[] {
-  const others = activeFilters(view, filters).filter((x) => x.def.key !== key);
+  return withoutOwn(rows, activeFilters(view, filters), ctx, key);
+}
+export function withoutOwn<T, C>(rows: T[], active: { def: FieldDef<T, C>; filter: Filter }[], ctx: C, key: string): T[] {
+  const others = active.filter((x) => x.def.key !== key);
   return others.length ? rows.filter((t) => others.every(({ def, filter }) => passes(def, filter, t, ctx))) : rows;
 }
 
@@ -616,7 +646,7 @@ export interface SortChoice {
 }
 
 /** Both directions; the amount also by its absolute value ("Absolut", as in "Tabelle"). */
-export function sortChoices(def: ColumnDef): SortChoice[] {
+export function sortChoices(def: { kind: Kind }): SortChoice[] {
   const both: SortChoice[] = [
     { label: 'Aufsteigend sortieren', short: 'Aufsteigend', desc: false, abs: false },
     { label: 'Absteigend sortieren', short: 'Absteigend', desc: true, abs: false },
@@ -626,7 +656,7 @@ export function sortChoices(def: ColumnDef): SortChoice[] {
 }
 
 /** Whether the view sorts by the column in that way, at any level. */
-export function sortsBy(view: TableView, key: ColumnKey, c: Pick<SortChoice, 'desc' | 'abs'>): boolean {
+export function sortsBy(view: { sort: AnySortLevel[] }, key: string, c: Pick<SortChoice, 'desc' | 'abs'>): boolean {
   return view.sort.some((s) => s.key === key && s.desc === c.desc && !!s.abs === c.abs);
 }
 
@@ -636,11 +666,13 @@ export function sortsBy(view: TableView, key: ColumnKey, c: Pick<SortChoice, 'de
  */
 export function sortBy(view: TableView, key: ColumnKey, c: Pick<SortChoice, 'desc' | 'abs'>, add = false): TableView {
   const level: SortLevel = c.abs ? { key, desc: c.desc, abs: true } : { key, desc: c.desc };
-  if (!add) return { ...view, sort: [level] };
-  const i = view.sort.findIndex((s) => s.key === key);
-  if (i >= 0) return { ...view, sort: view.sort.map((s, j) => (j === i ? level : s)) };
-  if (view.sort.length >= MAX_SORT) return view;
-  return { ...view, sort: [...view.sort, level] };
+  const sort = withLevel(view.sort, level, add);
+  return sort === view.sort ? view : { ...view, sort };
+}
+export function withLevel<L extends AnySortLevel>(sort: L[], level: L, add: boolean): L[] {
+  if (!add) return [level];
+  if (sort.some((s) => s.key === level.key)) return sort.map((s) => (s.key === level.key ? level : s));
+  return sort.length >= MAX_SORT ? sort : [...sort, level];
 }
 
 // ---------- Columns ----------
@@ -671,10 +703,13 @@ export function toggleColumn(view: TableView, key: ColumnKey, compact = false): 
 }
 
 export function setFilter(view: TableView, key: ColumnKey, f: Filter | null): TableView {
-  const filters = { ...view.filters };
+  return { ...view, filters: withFilter(view.filters, key, f) };
+}
+export function withFilter<K extends string>(all: Partial<Record<K, Filter>>, key: K, f: Filter | null): Partial<Record<K, Filter>> {
+  const filters = { ...all };
   if (f && isActive(f)) filters[key] = f;
   else delete filters[key];
-  return { ...view, filters };
+  return filters;
 }
 
 // ---------- Comment ----------
@@ -797,10 +832,10 @@ export function notePasses(f: Extract<Filter, { kind: 'text' }>, all: NotePart[]
  * The notes to tick in the Kommentar filter: every text of the chosen sources (none = all), most used first, with the
  * sources it comes from (Vincent, 2026-12-18: their symbols beside it), in NOTE_SOURCES order.
  */
-export function noteValues(rows: Transaction[], ctx: RowContext, sources: NoteSource[] = []): { text: string; n: number; sources: NoteSource[] }[] {
+export function noteValues<T>(rows: T[], notes: (t: T) => NotePart[], sources: NoteSource[] = []): { text: string; n: number; sources: NoteSource[] }[] {
   const count = new Map<string, { text: string; n: number; from: Set<NoteSource> }>();
   for (const t of rows)
-    for (const n of ctx.notes(t)) {
+    for (const n of notes(t)) {
       if (!n.text || (sources.length && !sources.includes(n.source))) continue;
       const k = fold(n.text);
       const c = count.get(k);

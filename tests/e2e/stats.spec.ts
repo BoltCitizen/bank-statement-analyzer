@@ -934,7 +934,7 @@ test('no name wraps while the window has room, and opening a category moves no v
   expect(await wrapped()).toEqual([]);
   await page.getByTestId('stats-only-vorgaenge').click();
   await expect(rows).toHaveCount(1);
-  expect(await wrapped()).toEqual([]);
+  await expect.poll(wrapped).toEqual([]); // the width is measured a frame after the rows change
   // The value stays beside the name, on one line and inside the box.
   const [name, value, box] = await Promise.all([rows.locator('.name > span'), page.getByTestId('stat-value'), page.locator('.tree')].map((l) => l.boundingBox()));
   expect(value!.x).toBeGreaterThanOrEqual(name!.x + name!.width);

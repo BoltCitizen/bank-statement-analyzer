@@ -308,11 +308,11 @@ describe('comment column', () => {
     const notes = new Map([['a', nuts], ['b', nuts], ['c', ruleNuts]]);
     const c = { ...ctx, notes: (t: Transaction) => notes.get(t.id) ?? [] };
     const list = ['a', 'b', 'c'].map((id) => tx(id, '2026-01-01', -1, 'X'));
-    expect(noteValues(list, c)).toEqual([{ text: 'Nuts', n: 2, sources: ['followUp'] }, { text: 'Nuts Abo', n: 1, sources: ['rule'] }, { text: 'V', n: 1, sources: ['followUp'] }]);
-    expect(noteValues(list, c, ['followUp'])).toEqual([{ text: 'Nuts', n: 2, sources: ['followUp'] }, { text: 'V', n: 1, sources: ['followUp'] }]);
+    expect(noteValues(list, c.notes)).toEqual([{ text: 'Nuts', n: 2, sources: ['followUp'] }, { text: 'Nuts Abo', n: 1, sources: ['rule'] }, { text: 'V', n: 1, sources: ['followUp'] }]);
+    expect(noteValues(list, c.notes, ['followUp'])).toEqual([{ text: 'Nuts', n: 2, sources: ['followUp'] }, { text: 'V', n: 1, sources: ['followUp'] }]);
     // One text from several sources: one entry with every source's symbol (Vincent, 2026-12-18).
     const both = new Map<string, { source: 'own' | 'followUp'; text: string }[]>([['a', nuts], ['b', [{ source: 'own' as const, text: 'nuts' }]]]);
-    expect(noteValues(list, { ...ctx, notes: (t: Transaction) => both.get(t.id) ?? [] })).toEqual([{ text: 'Nuts', n: 2, sources: ['own', 'followUp'] }]);
+    expect(noteValues(list, (t) => both.get(t.id) ?? [])).toEqual([{ text: 'Nuts', n: 2, sources: ['own', 'followUp'] }]);
     expect(filterLabel(COLUMN.get('comment')!, { kind: 'text', text: 'ab', sources: ['followUp'], values: ['Nuts'] })).toBe('Kommentar: Nachverfolgen, Nuts, „ab“');
   });
 });

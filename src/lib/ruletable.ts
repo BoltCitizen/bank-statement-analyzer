@@ -4,14 +4,17 @@ import { parseCondition } from './rules/parse';
 import type { CompiledRule } from './rules/apply';
 import type { Aspect } from './rules/cleanup';
 import type { RuleSuggestion } from './suggest';
+import { whenLabel } from './rules/chips';
+import { isActive, levelComparator, passes, withLevel, type FieldDef, type Filter } from './table';
 
 /**
  * The table of rules, the same in Regeln, in the selection's list "Regel" and in "Bereinigen" (Vincent, 2026-12-09:
  * "Überall dieselbe Regeltabelle"): a column for every part of a rule, among them its number. No columns for the
  * transactions (Vincent, 2026-12-09: "Umsätze, Letzter Umsatz nicht"): a button with their count at the end of each row
  * opens them. Which columns show, and in which order, is set under "Tabelle", kept apart for phone and laptop like the
- * transactions' columns. The rows stand in the rules' order (the first matching rule decides), or by the number of their
- * transactions (`sortSections`, Vincent, 2026-12-29), which only changes the view, never the order the rules apply in.
+ * transactions' columns. The rows stand in the rules' order (the first matching rule decides), or sorted by any column or
+ * the number of their transactions, and filter like the transactions (`viewSections`, Vincent, 2026-12-29); both only
+ * change the view, never the order the rules apply in.
  */
 export type RuleColumnKey = 'nr' | 'name' | 'when' | 'category' | 'note' | 'followUp' | 'created';
 
@@ -123,23 +126,78 @@ export interface RuleSection {
   suggestions?: Map<string, RuleSuggestion>;
 }
 
-/** By the count at the end of each row: most first, fewest first, or '' (the rules' order). */
-export type RuleSort = '' | 'desc' | 'asc';
+/** What a rule table sorts and filters by: its columns and the count at the end of each row. */
+export type RuleKey = RuleColumnKey | 'count';
 
-/** A click on the head "Umsätze": most first, then fewest, then the rules' order again (Vincent, 2026-12-29). */
-export const nextRuleSort = (s: RuleSort): RuleSort => (s === '' ? 'desc' : s === 'desc' ? 'asc' : '');
+/** A rule's values as its row shows them. */
+export interface RuleRow {
+  /** The rule's id (a proposal's key). */
+  id: string;
+  /** Its place in the order, from 1; '' for a proposal. */
+  nr: number | '';
+  name: string;
+  when: string;
+  category: string;
+  note: string;
+  followUp: string;
+  /** JJJJ-MM-TT, or ''. */
+  created: string;
+  /** Its number of transactions. */
+  count: number;
+}
+
+export type RuleField = FieldDef<RuleRow, null> & { key: RuleKey };
+
+const field = (key: RuleKey, label: string, kind: RuleField['kind']): RuleField => ({ key, label, kind, get: (r) => r[key] });
+const KINDS: Record<RuleColumnKey, RuleField['kind']> = { nr: 'number', name: 'text', when: 'text', category: 'choice', note: 'text', followUp: 'text', created: 'date' };
+
+/** Every column as sorting and filters see it, "Umsätze" (the count buttons' head) last, as in the row. */
+export const RULE_FIELDS: RuleField[] = [...RULE_COLUMNS.map((c) => field(c.key, c.label, KINDS[c.key])), field('count', 'Umsätze', 'number')];
+export const RULE_FIELD = new Map(RULE_FIELDS.map((f) => [f.key, f]));
+
+/** Sort levels, the first decides; none: the rules' order. */
+export type RuleSort = { key: RuleKey; desc: boolean }[];
+export type RuleFilters = Partial<Record<RuleKey, Filter>>;
+
+export const activeRuleFilters = (filters: RuleFilters): { def: RuleField; filter: Filter }[] =>
+  RULE_FIELDS.map((def) => ({ def, filter: filters[def.key] })).filter((x): x is { def: RuleField; filter: Filter } => isActive(x.filter));
 
 /**
- * The sections with their rows sorted by count, each section for itself. The rules of a finding stay together, in their
- * order; the finding goes by its first rule, the one found. The same count keeps the order as it was.
+ * A click on a head: ascending, descending, then the rules' order again (Vincent, 2026-12-29, for "Umsätze", which starts
+ * with the most). `add` (Shift): as a further level, or this level's next way, the last one taking it out.
  */
-export function sortSections(sections: RuleSection[], sort: RuleSort, count: (rule: string, section: RuleSection) => number): RuleSection[] {
-  if (!sort) return sections;
-  const way = sort === 'desc' ? -1 : 1;
-  return sections.map((s) => {
-    const of = (g: RuleGroup) => (g.rules[0] ? count(g.rules[0].entry.rule, s) : 0);
-    return { ...s, groups: [...s.groups].sort((a, b) => way * (of(a) - of(b))) };
-  });
+export function nextRuleSort(sort: RuleSort, key: RuleKey, add = false): RuleSort {
+  const ways = key === 'count' ? [true, false] : [false, true];
+  const now = sort.find((s) => s.key === key);
+  const next = ways[now ? ways.indexOf(now.desc) + 1 : 0];
+  if (next === undefined) return add ? sort.filter((s) => s.key !== key) : [];
+  return withLevel(sort, { key, desc: next }, add);
+}
+
+/** A rule as sorting and filters see it. */
+export function ruleRow(r: CompiledRule, nr: number | undefined, created: string | undefined, count: number): RuleRow {
+  const e = r.entry;
+  return { id: e.rule, nr: nr ?? '', name: e.comment ?? '', when: whenLabel(e.when), category: e.category ?? '', note: e.note ?? '', followUp: e.followUp ?? '', created: created?.slice(0, 10) ?? '', count };
+}
+
+/**
+ * The sections as shown: filtered, then sorted, each section for itself. The rules of a finding stay together, in their
+ * order: it stays whole when one of its rules passes the filters, and sorts by its first rule, the one found. Equal ones
+ * keep the order as it was; a section with nothing left goes.
+ */
+export function viewSections(sections: RuleSection[], sort: RuleSort, filters: RuleFilters, row: (r: CompiledRule, s: RuleSection) => RuleRow): RuleSection[] {
+  const active = activeRuleFilters(filters);
+  if (!sort.length && !active.length) return sections;
+  const compare = levelComparator(sort.map((s) => ({ def: RULE_FIELD.get(s.key)!, desc: s.desc })), null);
+  return sections
+    .map((s) => {
+      const kept = s.groups
+        .map((g) => ({ g, rows: g.rules.map((r) => row(r, s)) }))
+        .filter(({ rows }) => rows.some((r) => active.every(({ def, filter }) => passes(def, filter, r, null))));
+      if (sort.length) kept.sort((a, b) => compare(a.rows[0]!, b.rows[0]!));
+      return { ...s, groups: kept.map((x) => x.g) };
+    })
+    .filter((s) => s.groups.length);
 }
 
 /**

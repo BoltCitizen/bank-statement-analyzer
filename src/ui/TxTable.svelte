@@ -19,6 +19,8 @@
   import CategoryName from './CategoryName.svelte';
   import SelectAll from './SelectAll.svelte';
   import ListSearch from './ListSearch.svelte';
+  import HeadButton from './HeadButton.svelte';
+  import FilterChips from './FilterChips.svelte';
   import { searchMatches, searchText, searchWords } from '../lib/txsearch';
   import { ROW, rememberRow } from '../lib/keys';
   import { KEY } from '../lib/shortcuts';
@@ -128,36 +130,9 @@
     onScroll();
     return { destroy: stop };
   }
-  // A column's screen gets the rows "Nur diese Regel" leaves; its value lists drop what the other filters hide.
-  const openFilter = (key: ColumnKey) => (app.filtering = { list, rows: base, key });
-
-  // A column header (Vincent, 2026-12-16: "Ein Click toggelt durch die Sortierung"): on the PC a click sorts by the
-  // column alone, each further click takes its next way (aufsteigend, absteigend; the amount also absolut), with Shift
-  // as a further level; a right-click (mouse; Vincent, 2026-12-18: "rechts Klick auf Spaltenkopf filtern, nicht
-  // Doppelklick") or Alt+↓ opens the column's own screen, its sorting above its filter, as a tap does on the phone (a
-  // sub-menu is a screen there). A double click is just two clicks. The headers have no funnel ("nur das Symbol
-  // stört"): a filtered column's name is in colour.
-  const openColumn = (key: ColumnKey) => (app.filtering = { list, rows: base, key, sort: true });
-  let headPointer = '';
-  function headClick(e: MouseEvent, key: ColumnKey) {
-    if (!wide) return void openColumn(key);
-    const choices = sortChoices(COLUMN.get(key)!);
-    const level = app.tableView.sort.find((s) => s.key === key);
-    const i = level ? choices.findIndex((c) => c.desc === level.desc && c.abs === !!level.abs) : -1;
-    app.setTableView(sortBy(app.tableView, key, choices[(i + 1) % choices.length]!, e.shiftKey));
-  }
-  function headMenu(e: MouseEvent, key: ColumnKey) {
-    e.preventDefault();
-    const kind = (e as PointerEvent).pointerType || headPointer;
-    if (!wide || (kind && kind !== 'mouse')) return;
-    openColumn(key);
-  }
-  function headKey(e: KeyboardEvent, key: ColumnKey) {
-    if (wide && e.altKey && e.key === 'ArrowDown') {
-      e.preventDefault();
-      openColumn(key);
-    }
-  }
+  // The column heads and the filter chips (HeadButton, FilterChips) work on this list; a column's screen gets the rows
+  // "Nur diese Regel" and the search leave, its value lists drop what the other filters hide.
+  const source = $derived({ list, rows: base });
 
   // A tap marks or unmarks the row (Vincent, 2026-12-08, chosen over Material's "tap opens": in this app one marks
   // almost always). A long press marks a range (Vincent, 2026-12-10): every row from the one tapped last to the pressed
@@ -692,21 +667,7 @@
         }}
         ondragend={() => (dragging = dragOver = null)}
       >
-        <button
-          class="sort"
-          class:filtered={isActive(filters[c.key])}
-          title={wide ? `${c.key === 'checked' ? `${c.label} · ` : ''}Klick: sortieren · Rechtsklick: sortieren und filtern` : c.key === 'checked' ? `${c.label} · sortieren und filtern` : 'Sortieren und filtern'}
-          aria-haspopup={wide ? undefined : 'dialog'}
-          aria-keyshortcuts={wide ? 'Alt+ArrowDown' : undefined}
-          onpointerdown={(e) => (headPointer = e.pointerType)}
-          onclick={(e) => headClick(e, c.key)}
-          oncontextmenu={(e) => headMenu(e, c.key)}
-          onkeydown={(e) => headKey(e, c.key)}
-        >
-          <!-- "Geprüft" as its symbol only, the rows' check without its circle (Vincent, 2026-12-11). -->
-          {#if c.key === 'checked'}<span class="label icon"><Icon name="check" /><span class="vh">{c.label}</span></span>{:else}<span class="label">{c.label}</span>{/if}
-          {#if lvl}<span class="mark" data-testid="sort-{c.key}">{#if lvl.abs}<span>|</span>{/if}<Icon name={lvl.desc ? 'down' : 'up'} />{#if lvl.abs}<span>|</span>{/if}{#if view.sort.length > 1}<span class="num">{lvl.n}</span>{/if}</span>{/if}
-        </button>
+        <HeadButton {app} {source} key={c.key} {wide} symbol={c.key === 'checked'} />
         {#if auto}
         <!-- "Breiten automatisch": only the line, nothing to drag. -->
         <span class="resize auto" draggable="false"></span>
@@ -745,19 +706,7 @@
           <span class="slabel">{scope!.label}</span><span class="sn">{" · "}<span class="num">{scoped.length}</span></span>
         </button>
       {/if}
-      {#if !wide && active.length}
-        <!-- The phone (Vincent, 2026-12-16: "Keine separate Filterzeile"): one button for the active filters; their own
-             screen lists them, opens each and deletes them. The PC keeps a chip per filter, which costs no height there. -->
-        <!-- The funnel and the number only: the search shares the room (Vincent, 2026-12-26). -->
-        <button class="chip fbtn" data-testid="filters-button" aria-label="Aktive Filter: {active.length}" onclick={() => (app.filtersOpen = { list, rows: base })}><Icon name="filter" /><span class="num">{active.length}</span></button>
-      {:else}
-      {#each active as f (f.def.key)}
-        <span class="chip fchip" data-testid="filter-chip">
-          <button class="flabel" onclick={() => openFilter(f.def.key)}>{filterLabel(f.def, f.filter)}</button>
-          <button class="ficon" aria-label="Filter entfernen: {f.def.label}" onclick={() => app.setListFilter(list, f.def.key, null)}><Icon name="delete" /></button>
-        </span>
-      {/each}
-      {/if}
+      <FilterChips {app} {source} {wide} />
     </div>
   {/if}
   {#if all.length}<span class="find" class:tight={scopeChip && !query}><ListSearch value={query} set={search} /></span>{/if}
@@ -940,43 +889,6 @@
     gap: 8px;
     margin-left: auto;
     white-space: nowrap;
-  }
-  .fchip {
-    display: inline-flex;
-    align-items: center;
-    padding: 0;
-    overflow: hidden;
-  }
-  .fchip button {
-    border: none;
-    background: transparent;
-    font: inherit;
-    color: inherit;
-    cursor: pointer;
-    min-height: 30px;
-  }
-  .fbtn {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-  }
-  .fbtn :global(svg) {
-    width: 18px;
-    height: 18px;
-    fill: currentColor;
-  }
-  .flabel {
-    padding: 0 4px 0 12px;
-  }
-  .ficon {
-    display: grid;
-    place-items: center;
-    padding: 0 8px;
-  }
-  .ficon :global(svg) {
-    width: 18px;
-    height: 18px;
-    fill: currentColor;
   }
   /* The chips stay in the one head row: what doesn't fit scrolls sideways (Material's chip row), so the row never
      grows a line and nothing below moves when "Alle" turns into "3 ausgewählt" (2026-12-09). */
@@ -1363,59 +1275,6 @@
   }
   .th.over {
     box-shadow: inset 3px 0 0 var(--md-primary);
-  }
-  .th button {
-    border: none;
-    background: transparent;
-    font: inherit;
-    color: inherit;
-    cursor: pointer;
-  }
-  .sort {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    min-width: 0;
-    min-height: var(--md-touch);
-    padding: 0;
-    text-align: left;
-  }
-  .sort .label {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .mark {
-    display: inline-flex;
-    align-items: center;
-    color: var(--md-primary);
-    font-size: 0.75rem;
-  }
-  .mark :global(svg),
-  .label.icon :global(svg) {
-    width: 18px;
-    height: 18px;
-    fill: currentColor;
-    flex: none;
-  }
-  .label.icon {
-    display: grid;
-  }
-  .label.icon :global(svg) {
-    width: 24px;
-    height: 24px;
-  }
-  /* A filtered column: its name in colour, as the funnel did. */
-  .sort.filtered .label {
-    color: var(--md-primary);
-  }
-  .vh {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
   .tx.grid {
     min-height: 48px;

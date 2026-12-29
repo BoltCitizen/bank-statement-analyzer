@@ -9,15 +9,18 @@
   import { RULE_COLUMN, placeRuleColumns, resetRuleColumns, ruleColumnsOf, toggleRuleColumn } from '../lib/ruletable';
   let { app }: { app: App } = $props();
 
-  // The rule table has its "Tabelle" too (Vincent, 2026-12-09: "Überall dieselbe Regeltabelle"): only its columns,
-  // since its rows keep the rules' order and it has no filters.
+  // The rule table has its "Tabelle" too (Vincent, 2026-12-09: "Überall dieselbe Regeltabelle"), with its own sorting and
+  // filters (Vincent, 2026-12-29); it has no widths.
   const forRules = untrack(() => !!app.tableOpen!.rules);
 
   // Changes apply at once; they are a view, not data, so "Rückgängig" does not take them back.
   const view = $derived(app.tableView);
   // The list that opened it: the filters here are that list's own (see App.listFilters).
-  const { list, rows } = untrack(() => app.tableOpen!);
-  const filters = $derived(app.filtersOf(list));
+  const source = untrack(() => app.tableOpen!);
+  const { list, rows } = source;
+  const table = untrack(() => app.listTable(source));
+  const filters = $derived(table.filters());
+  const sort = $derived(table.sort());
   // Columns are kept per window size: the phone has its own choice (Vincent, 2026-12-07).
   const wideQuery = window.matchMedia(WIDE_QUERY);
   let compact = $state(!wideQuery.matches);
@@ -28,9 +31,10 @@
   });
   const columns = $derived(forRules ? ruleColumnsOf(view, compact) : columnsOf(view, compact));
   const label = (key: string) => (forRules ? RULE_COLUMN.get(key as never)!.label : COLUMN.get(key as ColumnKey)!.label);
-  const unsorted = $derived(COLUMNS.filter((c) => !view.sort.some((s) => s.key === c.key)));
+  const unsorted = $derived(table.heads.filter((c) => !sort.some((s) => s.key === c.key)));
   // Widths have their own button, so this reset leaves them alone.
   const isDefault = $derived(
+    forRules ? !(compact ? view.compactRuleColumns : view.ruleColumns) && !sort.length && !Object.keys(filters).length :
     JSON.stringify([view.columns, view.sort]) === JSON.stringify([DEFAULT_VIEW.columns, DEFAULT_VIEW.sort]) && !view.compactColumns && !Object.keys(filters).length,
   );
   // "An Bildschirm anpassen" (Vincent, 2026-12-08): the shown columns fill the window, by what their content needs. The
@@ -48,21 +52,25 @@
     fitTimer = setTimeout(() => (fitted = false), 2000);
   }
   function reset() {
+    if (forRules) {
+      app.setTableView(resetRuleColumns(view, compact));
+      app.setRuleSort([]);
+      app.ruleFilters = { ...app.ruleFilters, [list]: {} };
+      return;
+    }
     const { compactColumns: _, ...rest } = view;
     app.setTableView({ ...rest, columns: structuredClone(DEFAULT_VIEW.columns), sort: structuredClone(DEFAULT_VIEW.sort) });
     app.clearListFilters(list);
   }
 
   function addSort(key: string) {
-    const def = COLUMN.get(key as ColumnKey);
-    if (!def) return;
-    app.setTableView({ ...view, sort: [...view.sort, { key: def.key, desc: defaultDesc(def) }].slice(0, MAX_SORT) });
+    table.setSort([...sort, { key, desc: defaultDesc(table.head(key)) }].slice(0, MAX_SORT));
   }
   function turn(i: number) {
-    app.setTableView({ ...view, sort: view.sort.map((s, j) => (j === i ? { ...s, desc: !s.desc } : s)) });
+    table.setSort(sort.map((s, j) => (j === i ? { ...s, desc: !s.desc } : s)));
   }
   function toggleAbs(i: number) {
-    app.setTableView({ ...view, sort: view.sort.map((s, j) => (j === i ? (s.abs ? { key: s.key, desc: s.desc } : { ...s, abs: true }) : s)) });
+    table.setSort(sort.map((s, j) => (j === i ? (s.abs ? { key: s.key, desc: s.desc } : { ...s, abs: true }) : s)));
   }
   // The columns' order: in the mode "Reihenfolge", dragged by the grip on the left, or ↑/↓ on it (like the rules in
   // Regeln and the categories in Auswertung, Vincent 2026-12-08). Closing "Tabelle" ends the mode.
@@ -80,7 +88,7 @@
     reorder.settle();
   });
   function removeSort(i: number) {
-    app.setTableView({ ...view, sort: view.sort.filter((_, j) => j !== i) });
+    table.setSort(sort.filter((_, j) => j !== i));
   }
 </script>
 
@@ -90,29 +98,28 @@
     <h1 id="table-title">Tabelle</h1>
   </header>
   <div class="content" bind:this={contentEl}>
-    {#if !forRules}
     <section class="box" aria-labelledby="sort-title">
       <h2 id="sort-title">Sortierung</h2>
       <ol class="levels">
-        {#each view.sort as s, i (s.key)}
+        {#each sort as s, i (s.key)}
           <li class="level" data-testid="sort-level">
             <span class="num n">{i + 1}.</span>
-            <span class="grow label">{COLUMN.get(s.key)!.label}</span>
+            <span class="grow label">{table.head(s.key).label}</span>
             {#if s.key === 'amount'}
               <button class="chip" class:selected={s.abs} aria-pressed={!!s.abs} onclick={() => toggleAbs(i)}>Absolut</button>
             {/if}
-            <button class="icon-btn" aria-label="{COLUMN.get(s.key)!.label}: {s.desc ? 'absteigend' : 'aufsteigend'}" title={s.desc ? 'Absteigend' : 'Aufsteigend'} onclick={() => turn(i)}>
+            <button class="icon-btn" aria-label="{table.head(s.key).label}: {s.desc ? 'absteigend' : 'aufsteigend'}" title={s.desc ? 'Absteigend' : 'Aufsteigend'} onclick={() => turn(i)}>
               <Icon name={s.desc ? 'down' : 'up'} />
             </button>
-            <button class="icon-btn" aria-label="Sortierung entfernen: {COLUMN.get(s.key)!.label}" onclick={() => removeSort(i)}><Icon name="delete" /></button>
+            <button class="icon-btn" aria-label="Sortierung entfernen: {table.head(s.key).label}" onclick={() => removeSort(i)}><Icon name="delete" /></button>
           </li>
         {:else}
-          <li class="muted">Nach Datum, neueste zuerst.</li>
+          <li class="muted">{table.natural ?? 'Nach Datum, neueste zuerst'}.</li>
         {/each}
       </ol>
-      {#if view.sort.length < MAX_SORT}
+      {#if sort.length < MAX_SORT}
         <label class="field">
-          <span>{view.sort.length ? 'Danach sortieren nach' : 'Sortieren nach'}</span>
+          <span>{sort.length ? 'Danach sortieren nach' : 'Sortieren nach'}</span>
           <select
             value=""
             onchange={(e) => {
@@ -126,7 +133,6 @@
         </label>
       {/if}
     </section>
-    {/if}
 
     <section class="box" aria-labelledby="cols-title">
       <div class="row"><h2 id="cols-title">Spalten</h2><SortToggle {app} list="columns" /></div>
@@ -171,20 +177,14 @@
                   fitNote = ''; // about the columns shown before
                   app.setTableView(forRules ? toggleRuleColumn(view, c.key as never, compact) : toggleColumn(view, c.key as ColumnKey, compact));
                 }} />{def.label}</label>
-            {#if !forRules}
-              <button class="icon-btn fbtn" class:active={isActive(filters[c.key as ColumnKey])} aria-label="Filter {def.label}" onclick={() => (app.filtering = { list, rows, key: c.key as ColumnKey })}><Icon name="filter" /></button>
-            {/if}
+            <button class="icon-btn fbtn" class:active={isActive(filters[c.key])} aria-label="Filter {def.label}" onclick={() => (app.filtering = { ...source, key: c.key })}><Icon name="filter" /></button>
           </li>
         {/each}
       </ul>
     </section>
   </div>
   <DialogFooter>
-    {#if forRules}
-      <button class="btn" disabled={!(compact ? view.compactRuleColumns : view.ruleColumns)} onclick={() => app.setTableView(resetRuleColumns(view, compact))}>Spalten zurücksetzen</button>
-    {:else}
-      <button class="btn" disabled={isDefault} onclick={reset}>Spalten, Sortierung und Filter zurücksetzen</button>
-    {/if}
+    <button class="btn" disabled={isDefault} onclick={reset}>Spalten, Sortierung und Filter zurücksetzen</button>
   </DialogFooter>
 </div>
 
