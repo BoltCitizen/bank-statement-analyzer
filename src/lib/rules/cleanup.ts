@@ -16,13 +16,14 @@ import { parseCondition, renderNode } from './parse';
  * - none: the condition matches no transaction ("Trifft nichts").
  * - shadowed: it matches, but earlier rules or manual categories take every match ("Entscheidet nichts"); not when
  *   manual ones of its own category would be its own without their manual choice ("Manuell wie Regel" lists them).
- * - redundant: without it, every transaction it decides gets the same category from later rules ("Überflüssig").
- * - exception: as redundant, but a later rule would give some of them another category ("Ausnahme").
+ * - redundant: without it, every transaction it decides gets the same category from later rules ("Überflüssig"). One whose
+ *   transactions a later rule would give another category is an exception on purpose, so it isn't listed (Vincent,
+ *   2026-12-29).
  * - nearly: same category, the conditions differ in one part only, e.g. the IBAN ("Fast gleich").
  * - similar: Name or searched texts share a rare word, one begins like the other (Budni, Budnikowski) or they differ
  *   by a letter or two ("Ähnlich"); with different categories they are listed apart ("Ähnlich, aber andere Kategorie").
  */
-export type CheckKey = 'none' | 'shadowed' | 'redundant' | 'exception' | 'nearly' | 'similar' | 'similarOther';
+export type CheckKey = 'none' | 'shadowed' | 'redundant' | 'nearly' | 'similar' | 'similarOther';
 
 /**
  * `by`: where the finding is about its first rule only, the line over the others, saying what they do to it (Vincent,
@@ -33,7 +34,6 @@ export const CHECKS: { key: CheckKey; label: string; by?: string }[] = [
   { key: 'none', label: 'Trifft nichts' },
   { key: 'shadowed', label: 'Entscheidet nichts', by: 'Entschieden von' },
   { key: 'redundant', label: 'Überflüssig', by: 'Abgedeckt von' },
-  { key: 'exception', label: 'Ausnahme', by: 'Sonst entschieden von' },
   { key: 'nearly', label: 'Fast gleich' },
   { key: 'similar', label: 'Ähnlich' },
   { key: 'similarOther', label: 'Ähnlich, aber andere Kategorie' },
@@ -134,17 +134,15 @@ export function findCleanups(input: CleanupInput): Finding[] {
     const later = rules.slice(order.get(id)! + 1);
     const takers = new Set<string>();
     let covered = true;
-    let same = true;
     for (const i of mine) {
       const t = later.find((x) => matchedHas(matched, x.entry.rule, i));
-      if (!t) {
+      if (!t || !sameCategory(t.entry.category, r.entry.category)) {
         covered = false;
         break;
       }
       takers.add(t.entry.rule);
-      if (!sameCategory(t.entry.category, r.entry.category)) same = false;
     }
-    if (covered) add(same ? 'redundant' : 'exception', [id, ...sortByOrder(takers, order)]);
+    if (covered) add('redundant', [id, ...sortByOrder(takers, order)]);
   }
 
   // "Fast gleich": same category, all parts but one the same. A rule's parts without one of them is a key; two rules
