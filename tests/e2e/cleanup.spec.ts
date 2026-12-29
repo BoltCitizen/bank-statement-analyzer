@@ -220,11 +220,10 @@ test('"Regel möglich" proposes rules from manual categories: Umsätze, editor, 
   const screen = page.getByRole('dialog', { name: 'Bereinigen' });
   await expect(screen.getByTestId('cleanup-section')).toHaveText(['Regel möglich · 1']);
   const proposal = screen.getByTestId('cleanup-rule');
-  // The most stable field the two share; no number and no trash icon, as it is no rule yet.
+  // The most stable field the two share; no number, as it is no rule yet.
   await expect(proposal.locator('[data-col="when"]')).toHaveText('Mandatsreferenz ist "MREF-1010101"');
   await expect(proposal.locator('[data-col="category"]')).toHaveText('Wohnen');
   await expect(proposal.getByTestId('rule-nr')).toHaveText('');
-  await expect(proposal.getByRole('button', { name: /Regel löschen/ })).toHaveCount(0);
   // Its count: what the condition matches, on their own screen. They open on "Nur diese Regel" (Vincent, 2026-12-11):
   // at the end, where "Übernehmen" puts it, it decides the two without category; off, the manual ones show too.
   await expect(proposal.getByTestId('rule-count')).toHaveText('4');
@@ -277,7 +276,8 @@ test('"Regel möglich" proposes rules from manual categories: Umsätze, editor, 
   await page.getByRole('button', { name: 'Einstellungen' }).click();
   await page.getByTestId('neverSuggest-link').click();
   await expect(page.getByTestId('never')).toHaveText(['Mandatsreferenz ist "mref-1010101"']);
-  await page.getByRole('button', { name: /Löschen:.*mref-1010101/ }).click();
+  await page.getByTestId('never').getByRole('button').click();
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Löschen' }).click();
   await expect(page.getByTestId('never')).toHaveCount(0);
 });
 
