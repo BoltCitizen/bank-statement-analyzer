@@ -10,7 +10,8 @@ import type { RuleSuggestion } from './suggest';
  * "Überall dieselbe Regeltabelle"): a column for every part of a rule, among them its number. No columns for the
  * transactions (Vincent, 2026-12-09: "Umsätze, Letzter Umsatz nicht"): a button with their count at the end of each row
  * opens them. Which columns show, and in which order, is set under "Tabelle", kept apart for phone and laptop like the
- * transactions' columns; the rows keep the rules' order (the first matching rule decides), so there is no sorting.
+ * transactions' columns. The rows stand in the rules' order (the first matching rule decides), or by the number of their
+ * transactions (`sortSections`, Vincent, 2026-12-29), which only changes the view, never the order the rules apply in.
  */
 export type RuleColumnKey = 'nr' | 'name' | 'when' | 'category' | 'note' | 'followUp' | 'created';
 
@@ -118,6 +119,25 @@ export interface RuleSection {
    * key): no number and no trash icon; a tap opens the editor filled in, the count their transactions.
    */
   suggestions?: Map<string, RuleSuggestion>;
+}
+
+/** By the count at the end of each row: most first, fewest first, or '' (the rules' order). */
+export type RuleSort = '' | 'desc' | 'asc';
+
+/** A click on the head "Umsätze": most first, then fewest, then the rules' order again (Vincent, 2026-12-29). */
+export const nextRuleSort = (s: RuleSort): RuleSort => (s === '' ? 'desc' : s === 'desc' ? 'asc' : '');
+
+/**
+ * The sections with their rows sorted by count, each section for itself. The rules of a finding stay together, in their
+ * order; the finding goes by its first rule, the one found. The same count keeps the order as it was.
+ */
+export function sortSections(sections: RuleSection[], sort: RuleSort, count: (rule: string, section: RuleSection) => number): RuleSection[] {
+  if (!sort) return sections;
+  const way = sort === 'desc' ? -1 : 1;
+  return sections.map((s) => {
+    const of = (g: RuleGroup) => (g.rules[0] ? count(g.rules[0].entry.rule, s) : 0);
+    return { ...s, groups: [...s.groups].sort((a, b) => way * (of(a) - of(b))) };
+  });
 }
 
 /**
