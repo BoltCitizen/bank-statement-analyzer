@@ -800,7 +800,7 @@
             >
               {#each layout as x (x.c.key)}
                 {#if x.own}
-                  <!-- The list's own column: one line per value with its symbol; what differs from the other side is reddish. -->
+                  <!-- The list's own column: one line per value with its symbol; what differs from the other side is filled. -->
                   <span class="td note" data-col={x.c.key}>
                     {#each x.c.lines(t) as l, j (j)}
                       <span class="nline" class:diff={l.diff} data-diff={l.diff ? '' : undefined}>{#if l.icon}<span class="src" role="img" aria-label={l.label} title={l.label}><Icon name={l.icon} /></span>{/if}<span class="ntext">{l.text}</span></span>
@@ -1472,8 +1472,9 @@
   }
   /* What differs between the two sides of a list's own columns (Bereinigen), like the rule table's cells. */
   .nline.diff {
-    background: var(--md-error-container);
-    color: var(--md-on-error-container);
+    background: var(--diff-bg);
+    color: var(--md-on-surface);
+    box-shadow: var(--diff-ring);
     border-radius: var(--md-shape-field);
     padding: 1px 6px;
     margin: 1px -6px;

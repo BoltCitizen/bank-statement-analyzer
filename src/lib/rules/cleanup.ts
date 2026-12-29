@@ -24,11 +24,16 @@ import { parseCondition, renderNode } from './parse';
  */
 export type CheckKey = 'none' | 'shadowed' | 'redundant' | 'exception' | 'nearly' | 'similar' | 'similarOther';
 
-export const CHECKS: { key: CheckKey; label: string }[] = [
+/**
+ * `by`: where the finding is about its first rule only, the line over the others, saying what they do to it (Vincent,
+ * 2026-12-29: "sind alle angezeigten Regeln überflüssig oder ist immer die erste oder die zweite …?"). Without it the
+ * rules of a finding are equals, and none of them is the one to delete.
+ */
+export const CHECKS: { key: CheckKey; label: string; by?: string }[] = [
   { key: 'none', label: 'Trifft nichts' },
-  { key: 'shadowed', label: 'Entscheidet nichts' },
-  { key: 'redundant', label: 'Überflüssig' },
-  { key: 'exception', label: 'Ausnahme' },
+  { key: 'shadowed', label: 'Entscheidet nichts', by: 'Entschieden von' },
+  { key: 'redundant', label: 'Überflüssig', by: 'Abgedeckt von' },
+  { key: 'exception', label: 'Ausnahme', by: 'Sonst entschieden von' },
   { key: 'nearly', label: 'Fast gleich' },
   { key: 'similar', label: 'Ähnlich' },
   { key: 'similarOther', label: 'Ähnlich, aber andere Kategorie' },
@@ -184,15 +189,20 @@ function sortByOrder(ids: Iterable<string>, order: Map<string, number>): string[
   return [...ids].sort((a, b) => order.get(a)! - order.get(b)!);
 }
 
-/** What differs from the first rule of a finding; "Fast gleich" marks its differing parts on every rule instead. */
+/**
+ * What differs from the first rule of a finding; "Fast gleich" marks its differing parts on every rule instead. Where
+ * the finding is about its first rule only (`by`), another Name says nothing and looked like a warning on the rule that
+ * stays (Vincent, 2026-12-29), so it isn't marked there.
+ */
 function marksOf(group: CompiledRule[], check: CheckKey): Map<string, Set<Aspect>> {
   const first = group[0]!.entry;
+  const directed = CHECKS.some((c) => c.key === check && c.by);
   const marks = new Map<string, Set<Aspect>>();
   group.forEach((r, k) => {
     const m = new Set<Aspect>();
     if (k) {
       const e = r.entry;
-      if (e.comment.trim() !== first.comment.trim()) m.add('name');
+      if (!directed && e.comment.trim() !== first.comment.trim()) m.add('name');
       if (!sameCategory(e.category, first.category)) m.add('category');
       if ((e.note ?? '').trim() !== (first.note ?? '').trim()) m.add('note');
       if ((e.followUp ?? '').trim() !== (first.followUp ?? '').trim()) m.add('followUp');

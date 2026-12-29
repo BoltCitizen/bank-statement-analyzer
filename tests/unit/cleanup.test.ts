@@ -71,9 +71,9 @@ describe('Bereinigen: rules (Vincent, 2026-12-09)', () => {
     );
     expect(of('redundant')).toEqual([['r_1', 'r_3']]);
     expect(of('exception')).toEqual([['r_2', 'r_3']]);
-    // Differences to the found rule are marked on the rule that takes over: Name, Kommentar, Nachverfolgen.
+    // Differences to the found rule are marked on the rule that takes over: Kommentar, Nachverfolgen; not its Name (Vincent, 2026-12-29).
     const red = found.find((x) => x.check === 'redundant')!;
-    expect([...red.marks.get('r_3')!].sort()).toEqual(['followUp', 'name', 'note']);
+    expect([...red.marks.get('r_3')!].sort()).toEqual(['followUp', 'note']);
     expect([...red.marks.get('r_1')!]).toEqual([]);
     const exc = found.find((x) => x.check === 'exception')!;
     expect(exc.marks.get('r_3')!.has('category')).toBe(true);

@@ -29,7 +29,8 @@
    * wie die Umsatzlisten"): a click selects only that rule, Ctrl+click takes one in or out, Shift+click the range; a
    * double click or Enter opens it in the editor. In Regeln, in the mode
    * "Reihenfolge", a grip on the left sorts (reorder.svelte.ts). "Bereinigen" shows sections of groups: the rules of a
-   * group stand under each other, what differs reddish.
+   * group stand under each other, what differs on a filled background; where only the first one is the found rule, a line over the others says
+   * what they do to it (`RuleSection.by`).
    */
   let {
     app,
@@ -205,6 +206,10 @@
             {@const id = r.entry.rule}
             {@const proposal = s.suggestions?.get(id)}
             {@const txs = countOf(id, s)}
+            {#if s.by && ri === 1}
+              <!-- Only the rule above is the found one (Vincent, 2026-12-29); those below stay. -->
+              <li class="by" data-testid="cleanup-by"><span>{s.by}</span></li>
+            {/if}
             <li
               data-testid={testid}
               data-key={id}
@@ -321,6 +326,20 @@
   li.in-group:not(.group-start) {
     border-top-style: dashed;
   }
+  /* What the rules below do to the found one above; in view also when the table is swiped sideways. */
+  li.by {
+    border-top-style: dashed;
+    padding: 8px 16px 0;
+    font: var(--md-label-large);
+    color: var(--md-on-surface-variant);
+  }
+  li.by > span {
+    position: sticky;
+    left: 16px;
+  }
+  li.by + li {
+    border-top-width: 0;
+  }
   .scroll {
     overflow-x: auto;
   }
@@ -401,8 +420,9 @@
   }
   /* What differs within a group of "Bereinigen" (Vincent, 2026-12-09: "mit den Unterschieden kenntlich"). */
   .td.diff {
-    background: var(--md-error-container);
-    color: var(--md-on-error-container);
+    background: var(--diff-bg);
+    color: var(--md-on-surface);
+    box-shadow: var(--diff-ring);
     border-radius: var(--md-shape-field);
     padding: 2px 6px;
     margin: -2px -6px;

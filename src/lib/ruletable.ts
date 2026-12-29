@@ -103,7 +103,7 @@ export function ruleGrid(cols: RuleColumnDef[]): { template: string; minRem: num
 /** "Bereinigen": the rules of one finding, shown under each other (Vincent, 2026-12-09). */
 export interface RuleGroup {
   rules: CompiledRule[];
-  /** Per rule: the columns to mark reddish (rules/cleanup.ts). */
+  /** Per rule: the columns to mark (rules/cleanup.ts). */
   marks?: Map<string, Set<Aspect>>;
   /** Per rule: the parts of its condition to mark. */
   parts?: Map<string, Set<number>>;
@@ -114,6 +114,8 @@ export interface RuleSection {
   key: string;
   title: string;
   groups: RuleGroup[];
+  /** The line between a finding's first rule, the one the check is about, and the others (`CHECKS`). */
+  by?: string;
   /**
    * "Regel möglich" (Vincent, 2026-12-10): rows that are proposals, not rules yet, by their row's id (the proposal's
    * key): no number and no trash icon; a tap opens the editor filled in, the count their transactions.

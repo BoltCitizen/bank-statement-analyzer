@@ -702,7 +702,7 @@ export interface OwnLine {
   /** Read out for the symbol. */
   label: string;
   text: string;
-  /** Differs from the other side: reddish (Bereinigen, Vincent 2026-12-09). */
+  /** Differs from the other side: marked (Bereinigen, Vincent 2026-12-09). */
   diff?: boolean;
 }
 
