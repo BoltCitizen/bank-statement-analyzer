@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { deviceLine, longPress, mark, openRule, openWith, picker } from './helpers';
+import { deviceLine, longPress, mark, openRule, openWith, picker, ruleFilter, sortRules } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 const rule = (seq: number, id: string, when: string, category: string, pos: number) =>
@@ -14,31 +14,96 @@ async function start(page: Page, log = '') {
   await expect(page.getByRole('heading', { name: 'Regeln', level: 1 })).toBeVisible();
 }
 
-test('the head "Umsätze" sorts the rules by their number, only the view; "Reihenfolge" ends it', async ({ page }) => {
-  await start(
-    page,
-    rule(2, 'r_none', 'verwendungszweck contains "Nirgends"', 'A', 0) + rule(3, 'r_rent', 'verwendungszweck contains "Contract"', 'B', 1) + rule(4, 'r_visa', 'verwendungszweck contains "VISA"', 'C', 2),
-  );
+const sortable = () =>
+  rule(2, 'r_none', 'verwendungszweck contains "Nirgends"', 'Wohnen', 0) + rule(3, 'r_rent', 'verwendungszweck contains "Contract"', 'Auto', 1) + rule(4, 'r_visa', 'verwendungszweck contains "VISA"', 'Karte', 2);
+
+test('every head sorts the rules, only the view; "Reihenfolge" ends it', async ({ page }) => {
+  await start(page, sortable());
   const counts = page.getByTestId('rule-count');
   const numbers = page.getByTestId('rule-nr');
-  const head = page.getByTestId('rule-sort');
   await expect(counts).toHaveText(['0', '4', '1']);
-  const place = await head.boundingBox();
-  await head.click();
-  await expect(counts).toHaveText(['4', '1', '0']);
-  await expect(numbers).toHaveText(['2', '3', '1']); // the rules keep their numbers: the order they apply in
-  expect(await head.boundingBox()).toEqual(place);
-  await expect(page.getByRole('columnheader', { name: 'Umsätze' })).toHaveAttribute('aria-sort', 'descending');
-  await head.click();
-  await expect(counts).toHaveText(['0', '1', '4']);
-  await head.click();
-  await expect(numbers).toHaveText(['1', '2', '3']);
-  await head.click();
+  if (page.viewportSize()!.width >= 600) {
+    // The PC: a click each (Vincent, 2026-12-29): most, fewest, the rules' order; nothing moves.
+    const head = page.getByTestId('rth-count').getByRole('button');
+    const { x, y } = (await head.boundingBox())!;
+    await head.click();
+    await expect(counts).toHaveText(['4', '1', '0']);
+    await expect(numbers).toHaveText(['2', '3', '1']); // the rules keep their numbers: the order they apply in
+    expect(await head.boundingBox()).toMatchObject({ x, y });
+    await expect(page.getByRole('columnheader', { name: 'Umsätze' })).toHaveAttribute('aria-sort', 'descending');
+    await head.click();
+    await expect(counts).toHaveText(['0', '1', '4']);
+    await head.click();
+    await expect(numbers).toHaveText(['1', '2', '3']);
+    await page.getByTestId('rth-category').getByRole('button').click();
+    await expect(numbers).toHaveText(['2', '3', '1']);
+    await page.getByTestId('rth-nr').getByRole('button').click();
+    await page.getByTestId('rth-nr').getByRole('button').click();
+    await expect(numbers).toHaveText(['3', '2', '1']);
+  } else {
+    await sortRules(page, page, 'count', 'Umsätze', 'Absteigend');
+    await expect(numbers).toHaveText(['2', '3', '1']);
+    await sortRules(page, page, 'count', 'Umsätze', 'Reihenfolge der Regeln');
+    await expect(numbers).toHaveText(['1', '2', '3']);
+    await sortRules(page, page, 'nr', 'Nr.', 'Absteigend');
+    await expect(numbers).toHaveText(['3', '2', '1']);
+  }
   await page.getByTestId('sort-toggle').click();
   await expect(numbers).toHaveText(['1', '2', '3']);
-  await expect(head).toBeDisabled();
-  await page.getByTestId('sort-toggle').click();
+  await expect(page.getByTestId('rth-count').getByRole('button')).toBeDisabled();
+  // Sorting in "Tabelle" ends the mode, as it shows the rules' own order.
+  await page.getByRole('button', { name: 'Tabelle' }).click();
+  const table = page.getByRole('dialog', { name: 'Tabelle' });
+  await expect(table.getByText('Reihenfolge der Regeln.')).toBeVisible();
+  await table.getByLabel('Sortieren nach').selectOption({ label: 'Umsätze' });
+  await table.getByLabel('Danach sortieren nach').selectOption({ label: 'Name' });
+  await expect(table.getByTestId('sort-level')).toHaveCount(2);
+  await table.getByRole('button', { name: 'Schließen' }).click();
+  await expect(page.getByTestId('sort-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await expect(numbers).toHaveText(['2', '3', '1']);
+  await page.getByRole('button', { name: 'Tabelle' }).click();
+  await table.getByRole('button', { name: 'Spalten, Sortierung und Filter zurücksetzen' }).click();
+  await table.getByRole('button', { name: 'Schließen' }).click();
   await expect(numbers).toHaveText(['1', '2', '3']);
+});
+
+test('every column of the rules filters like a transaction list; what a filter hides leaves the selection', async ({ page }) => {
+  await start(page, sortable());
+  const wide = page.viewportSize()!.width >= 600;
+  const numbers = page.getByTestId('rule-nr');
+  const category = await ruleFilter(page, page, 'category', 'Kategorie');
+  await expect(category.getByRole('list', { name: 'Werte' }).getByRole('button')).toHaveText([/Auto\s*1/, /Karte\s*1/, /Wohnen\s*1/]);
+  await category.getByRole('list', { name: 'Werte' }).getByRole('button', { name: /Auto/ }).click();
+  await category.getByRole('list', { name: 'Werte' }).getByRole('button', { name: /Wohnen/ }).click();
+  await category.getByRole('button', { name: 'Schließen' }).click();
+  await expect(numbers).toHaveText(['1', '2']);
+  await expect(page.getByTestId('rules-shown')).toHaveText('2 von 3');
+  await page.getByRole('checkbox', { name: 'Alle markieren' }).check();
+  await expect(page.getByTestId('selected-count')).toHaveText('2');
+  const count = await ruleFilter(page, page, 'count', 'Umsätze');
+  await count.getByLabel('Bis').fill('x');
+  await expect(count.getByText('Keine ganze Zahl')).toBeVisible();
+  await count.getByLabel('Bis').fill('0');
+  await count.getByRole('button', { name: 'Schließen' }).click();
+  await expect(numbers).toHaveText(['1']);
+  await expect(page.getByTestId('selected-count')).toHaveText('1');
+  if (wide) {
+    await expect(page.getByTestId('filter-chip')).toHaveText(['Kategorie: Auto, Wohnen', 'Umsätze: bis 0']);
+    await page.getByRole('button', { name: 'Filter entfernen: Umsätze' }).click();
+    await page.getByRole('button', { name: 'Filter entfernen: Kategorie' }).click();
+  } else {
+    await page.getByTestId('filters-button').click();
+    const active = page.getByRole('dialog', { name: 'Aktive Filter' });
+    await expect(active.getByTestId('active-filter')).toHaveText(['Kategorie: Auto, Wohnen', 'Umsätze: bis 0']);
+    await active.getByRole('button', { name: 'Alle löschen' }).click();
+  }
+  await expect(numbers).toHaveText(['1', '2', '3']);
+  if (!wide) return;
+  // The PC: a right-click on a cell filters by its value, as in the transactions.
+  await page.getByTestId('rule').nth(1).locator('[data-col="category"]').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /Filtern nach „Auto“/ }).click();
+  await page.getByRole('dialog', { name: 'Filter · Kategorie' }).getByRole('button', { name: 'Schließen' }).click();
+  await expect(numbers).toHaveText(['2']);
 });
 
 test('builds a rule in the chip line and it categorizes', async ({ page }) => {

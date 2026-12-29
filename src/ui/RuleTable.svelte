@@ -6,10 +6,12 @@
   import { whenLabel } from '../lib/rules/chips';
   import { formatDate } from '../lib/format';
   import { WIDE_QUERY } from '../lib/table';
-  import { nextRuleSort, ruleGrid, shownRuleColumns, sortSections, type RuleGroup, type RuleSection } from '../lib/ruletable';
+  import { ruleGrid, ruleRow, shownRuleColumns, viewSections, type RuleKey, type RuleRow, type RuleGroup, type RuleSection } from '../lib/ruletable';
   import CondText from './CondText.svelte';
   import CategoryName from './CategoryName.svelte';
   import SelectAll from './SelectAll.svelte';
+  import HeadButton from './HeadButton.svelte';
+  import FilterChips from './FilterChips.svelte';
   import { longpress } from '../lib/longpress';
   import { explorerSelect, listKey, markRange, modsOf, type Mods } from '../lib/range';
   import { RULE_ROW, rememberRow } from '../lib/keys';
@@ -21,9 +23,9 @@
    * The one table of rules (Vincent, 2026-12-09: "Überall dieselbe Regeltabelle"): in Regeln, in the selection's list
    * "Regel" and in "Bereinigen". A column for every part of a rule (Nr., Name, Bedingung, Kategorie, Kommentar,
    * Nachverfolgen, Angelegt), chosen and ordered under "Tabelle"; at the end of each row a button with the number of
-   * transactions the rule decides opens them on their own screen (Vincent, 2026-12-09), usable while rules are selected;
-   * the head "Umsätze" over them sorts by that number, only the view (Vincent, 2026-12-29). No trash icon in the rows:
-   * "Löschen" acts on the selection only (Vincent, 2026-12-29: "Wir haben Löschen zweimal"). A tap opens the rule in the editor; a long press or "Alle"
+   * transactions the rule decides opens them on their own screen (Vincent, 2026-12-09), usable while rules are selected; no
+   * trash icon: "Löschen" acts on the selection only (Vincent, 2026-12-29: "Wir haben Löschen zweimal"). Every head, "Umsätze" over those buttons too, sorts and
+   * filters like in the transaction lists (Vincent, 2026-12-29: HeadButton, FilterChips), only the view. A tap opens the rule in the editor; a long press or "Alle"
    * selects (Material), then a tap toggles and a long press marks every rule from the one tapped last to the pressed one
    * (lib/range.ts). On the PC the mouse and the keys select like in every transaction list (Vincent, 2026-12-13: "Ganz
    * wie die Umsatzlisten"): a click selects only that rule, Ctrl+click takes one in or out, Shift+click the range; a
@@ -41,6 +43,7 @@
     total,
     tools,
     testid = 'rule',
+    list = testid,
     scroll = true,
   }: {
     app: App;
@@ -57,6 +60,8 @@
     /** The list's chips in the head row, after "Alle". */
     tools?: Snippet;
     testid?: string;
+    /** Names the list: the key of its filters (app.ruleFilters). */
+    list?: string;
     /**
      * On the PC the rows scroll inside the table, under its head row, which stays (Vincent, 2026-12-11; the box has
      * `fill`). false: as long as its rows, for a box that holds more (Bereinigen).
@@ -66,13 +71,33 @@
 
   // The number at the end of a row: what the rule decides; a proposal decides nothing yet, so what its condition matches.
   const countOf = (id: string, s: RuleSection) => s.suggestions?.get(id)?.matches.length ?? app.ruleCounts.get(id) ?? 0;
-  // The head "Umsätze" sorts the view by it (Vincent, 2026-12-29); "Reihenfolge" needs the rules' order, so it ends it.
+  const all = $derived<RuleSection[]>(sections ?? [{ key: '', title: '', groups: rules.map((r) => ({ rules: [r] })) }]);
+  // A rule as sorting and filters see it. Only the view: the rules keep the order they apply in (Vincent, 2026-12-29).
+  const rowOf = (r: CompiledRule, s: RuleSection): RuleRow => ruleRow(r, app.ruleNumbers.get(r.entry.rule), app.ruleCreated.get(r.entry.rule), countOf(r.entry.rule, s));
+  // Each rule once, also when "Bereinigen" shows it in several findings: the filters' value lists count rules.
+  const rows = $derived([...new Map(all.flatMap((s) => s.groups.flatMap((g) => g.rules.map((r) => [r.entry.rule, rowOf(r, s)] as const)))).values()]);
+  const source = $derived({ list, rows: [], rules: rows });
+  // "Reihenfolge" needs the rules' order, so it ends the sorting.
   $effect(() => {
-    if (sortable) app.ruleSort = '';
+    if (sortable) app.ruleSort = [];
   });
-  const sort = $derived(sortable ? '' : app.ruleSort);
-  const shown = $derived(sortSections(sections ?? [{ key: '', title: '', groups: rules.map((r) => ({ rules: [r] })) }], sort, countOf));
+  const shown = $derived(viewSections(all, sortable ? [] : app.ruleSort, app.ruleFilters[list] ?? {}, rowOf));
   const ids = $derived([...new Set(shown.flatMap((s) => s.groups.flatMap((g) => g.rules.map((r) => r.entry.rule))))]);
+  // What the search or a filter hides leaves the selection, so an action never touches a rule that isn't shown.
+  $effect(() => {
+    if (!sel?.size) return;
+    const rest = ids.filter((id) => sel.has(id));
+    if (rest.length < sel.size) setSel(rest.length ? new Set(rest) : null);
+  });
+  // A cell's menu "Filtern nach …" on a right-click, as in the transaction lists (Vincent, 2026-12-17; mouse only).
+  function cellMenu(e: MouseEvent, id: string) {
+    const kind = (e as PointerEvent).pointerType || pointer;
+    e.preventDefault();
+    if (kind && kind !== 'mouse') return;
+    const el = e.target instanceof Element ? e.target : null;
+    const key = (el?.closest('[data-testid="rule-count"]') ? 'count' : el?.closest<HTMLElement>('[data-col]')?.dataset.col) as RuleKey | undefined;
+    if (key) app.openFieldMenu({ x: e.clientX, y: e.clientY, key, tx: id, list: source });
+  }
   const count = $derived(ids.length);
 
   // Columns are kept per window size, like the transactions' (Vincent, 2026-12-07).
@@ -155,16 +180,28 @@
   // A rule leading to a category with sub-categories (other than Vorgänge) is marked, as no rule may choose one now; it
   // stays as it is (Vincent, 2026-12-10: "Regel mit Knoten wird in der Regelliste hervorgehoben, auch beim Bereinigen").
   const locked = $derived(lockedNodes(app.categoryNumbers.keys(), (p) => !!app.vorgangState(p)));
+  const ariaSort = (key: RuleKey) => (app.ruleSort[0]?.key === key ? (app.ruleSort[0].desc ? 'descending' : 'ascending') : undefined);
   const marked = (g: RuleGroup, id: string, a: Aspect | undefined) => !!a && !!g.marks?.get(id)?.has(a) && a !== 'when';
 </script>
 
-<div class="listhead">
-  <SelectAll {ids} {sel} {setSel} />
+{#snippet howmany()}
+  {#if count !== (total ?? rows.length)}<span class="muted num count-of" data-testid="rules-shown">{count} von {total ?? rows.length}</span>{/if}
+{/snippet}
+
+<div class="listhead" class:phone={!wide}>
+  <!-- The phone: the count small under "Alle", which keeps the width of "999 ausgewählt", as in the transaction lists. -->
+  <span class="lead">
+    <SelectAll {ids} {sel} {setSel} />
+    {#if !wide}{@render howmany()}{/if}
+  </span>
   <!-- On the right, so nothing moves when "Alle" turns into "3 ausgewählt" (Vincent, 2026-12-07). -->
   <span class="right">
-    {#if total !== undefined && count !== total}<span class="muted num" data-testid="rules-shown">{count} von {total}</span>{/if}
-    {#if tools}<span class="chips">{@render tools()}</span>{/if}
-    <button class="icon-btn" aria-label="Tabelle" title="Spalten" onclick={() => (app.tableOpen = { rules: true, list: 'rules', rows: [] })}><Icon name="columns" /></button>
+    {#if wide}
+      <span class="filters"><FilterChips {app} {source} {wide} /></span>
+      {@render howmany()}
+    {/if}
+    {#if tools || !wide}<span class="chips">{#if !wide}<FilterChips {app} {source} {wide} />{/if}{@render tools?.()}</span>{/if}
+    <button class="icon-btn" aria-label="Tabelle" title="Spalten und Sortierung" onclick={() => (app.tableOpen = source)}><Icon name="columns" /></button>
   </span>
 </div>
 <div class="scroll" class:fixed={wide && scroll} class:overflow={tableW > scrollW + 1} bind:clientWidth={scrollW}>
@@ -172,14 +209,10 @@
     <div class="row head" role="row">
       {#if sortable}<span class="gripcell"></span>{/if}
       <div class="cells">
-        {#each cols as c (c.key)}<span class="th" role="columnheader" data-testid="rth-{c.key}">{c.label}</span>{/each}
+        {#each cols as c (c.key)}<span class="th" role="columnheader" aria-sort={ariaSort(c.key)} data-testid="rth-{c.key}"><HeadButton {app} {source} key={c.key} {wide} disabled={sortable} /></span>{/each}
       </div>
-      <!-- The head of the count buttons sorts by them, only the view (Vincent, 2026-12-29): most, fewest, the rules' order. -->
-      <span class="ends" role="columnheader" aria-sort={sort ? (sort === 'desc' ? 'descending' : 'ascending') : undefined}>
-        <button class="sort" data-testid="rule-sort" title="Nach Anzahl sortieren" disabled={sortable} onclick={() => (app.ruleSort = nextRuleSort(app.ruleSort))}
-          >Umsätze<span class="mark">{#if sort}<Icon name={sort === 'desc' ? 'down' : 'up'} />{/if}</span></button
-        >
-      </span>
+      <!-- The head of the count buttons (Vincent, 2026-12-29). -->
+      <span class="ends" role="columnheader" aria-sort={ariaSort('count')} data-testid="rth-count"><span class="counthead"><HeadButton {app} {source} key="count" {wide} disabled={sortable} /></span></span>
     </div>
     <ul bind:this={listEl} class:dragging={!!reorder.dragging} class:dropping={reorder.dropping}>
       {#each shown as s (s.key)}
@@ -201,7 +234,8 @@
               class:lifted={reorder.dragging === id}
               style:transform={reorder.shift(id) ? `translateY(${reorder.shift(id)}px)` : null}
             >
-              <div class="row">
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <div class="row" onpointerdown={(e) => (pointer = e.pointerType)} oncontextmenu={(e) => cellMenu(e, id)}>
                 {#if sortable}
                   <button
                     class="icon-btn grip"
@@ -219,7 +253,6 @@
                   class:selected={sel?.has(id)}
                   data-rule={id}
                   use:longpress={() => range(id)}
-                  onpointerdown={(e) => (pointer = e.pointerType)}
                   onclick={(e) => click(e, id)}
                   ondblclick={() => pointer === 'mouse' && open(id)}
                   onkeydown={(e) => rowKey(e, id)}
@@ -268,6 +301,7 @@
           {/each}
         {/each}
       {/each}
+      {#if !count && rows.length}<li class="muted none">Keine Regel passt zu den Filtern.</li>{/if}
     </ul>
   </div>
 </div>
@@ -347,9 +381,6 @@
   }
   .th {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .rule {
     min-height: 56px;
@@ -413,37 +444,13 @@
   .overflow .ends {
     border-left: 1px solid var(--md-outline-variant);
   }
-  /* "Umsätze" over the count buttons; the arrow's room is always there, so nothing moves. */
-  .sort {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    min-height: var(--md-touch);
+  /* "Umsätze" stands over the count buttons' left edge. */
+  .counthead {
     margin-right: auto;
-    padding: 0 0 0 12px;
-    border: none;
-    background: transparent;
-    font: inherit;
-    color: inherit;
-    cursor: pointer;
+    padding-left: 12px;
   }
-  .sort:disabled {
-    cursor: default;
-    opacity: 0.38;
-  }
-  .sort:focus-visible {
-    outline: 2px solid var(--md-primary);
-    outline-offset: -2px;
-  }
-  .sort .mark {
-    display: inline-flex;
-    width: 18px;
-    color: var(--md-primary);
-  }
-  .sort .mark :global(svg) {
-    width: 18px;
-    height: 18px;
-    fill: currentColor;
+  .none {
+    padding: 16px;
   }
   .count {
     align-self: center;
@@ -501,6 +508,20 @@
     min-width: 0;
     white-space: nowrap;
   }
+  /* The active filters stay in one row: what doesn't fit scrolls sideways, as in the transaction lists. */
+  .filters {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .filters > :global(.chip) {
+    flex: none;
+    white-space: nowrap;
+  }
   /* "Alle" and the count at the head of the list (Vincent, 2026-12-07: no bar on top, nothing moves). */
   /* One row like every list's head (nothing stacks); the chips wrap among themselves on a narrow window. */
   .chips {
@@ -518,5 +539,27 @@
     gap: 4px 8px;
     min-height: 48px;
     padding: 0 8px 0 16px;
+  }
+  .lead {
+    display: contents;
+  }
+  .phone {
+    padding-left: 12px;
+  }
+  .phone .lead {
+    display: grid;
+    grid-template-rows: 22px 16px;
+    align-content: center;
+    flex: none;
+    width: 8.25rem;
+    min-height: var(--md-touch);
+  }
+  .phone .lead > :global(.all) {
+    min-height: 22px;
+  }
+  .phone .count-of {
+    grid-row: 2;
+    margin-left: 28px;
+    font: var(--md-label-medium);
   }
 </style>

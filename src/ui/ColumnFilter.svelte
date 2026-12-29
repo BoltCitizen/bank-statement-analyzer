@@ -3,7 +3,8 @@
   import DialogFooter from './DialogFooter.svelte';
   import { onMount, untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
-  import { COLUMN, NOTE_SOURCE, WIDE_QUERY, NOTE_SOURCES, choiceCounts, choiceValues, emptyFilter, isActive, noteValues, otherFiltersPass, textValues, sortBy, sortChoices, sortsBy, type Filter, type NoteSource } from '../lib/table';
+  import { NOTE_SOURCE, WIDE_QUERY, NOTE_SOURCES, emptyFilter, isActive, sortChoices, sortsBy, type Filter, type NoteSource } from '../lib/table';
+  import { only } from '../lib/listtable';
   import { parseAmountInput } from '../lib/rules/chips';
   import { KEY } from '../lib/shortcuts';
   import Icon from './Icon.svelte';
@@ -12,22 +13,24 @@
 
   // Changes apply at once, like sorting and columns.
   // Each list filters its own rows (see App.listFilters).
-  const { key, list, rows, sort } = untrack(() => app.filtering!);
-  const def = COLUMN.get(key)!;
+  const { key, sort, ...source } = untrack(() => app.filtering!);
+  // The list's own columns, sorting and filters: transactions or rules (lib/listtable.ts).
+  const table = untrack(() => app.listTable(source));
+  const def = table.head(key);
   // A column header tapped on the phone opens this screen with the column's sorting above its filter (Vincent,
   // 2026-12-11: a sub-menu is a screen of its own there); on the PC a double click on the header or Alt+↓ opens it (Vincent, 2026-12-16), a click there sorts.
   const choices = sort ? sortChoices(def) : [];
-  const start = untrack(() => app.filtersOf(list)[key]);
+  const start = untrack(() => table.filters()[key]);
   // Value lists and counts show only what the other filters leave (Vincent, 2026-12-18: "wie in Excel").
-  const pool = untrack(() => otherFiltersPass(rows, app.tableView, app.rowContext, app.filtersOf(list), key));
+  const pool = untrack(() => table.values(key));
   let f = $state<Filter>(start ? structuredClone(start) : emptyFilter(def.kind));
   function apply() {
-    app.setListFilter(list, key, $state.snapshot(f) as Filter);
+    table.setFilter(key, $state.snapshot(f) as Filter);
   }
   // The text field has the cursor at once, like Nachverfolgen's Notiz (autofocus does nothing when a button had the focus).
   let textInput = $state<HTMLInputElement>();
   // Kommentar is mostly ticked from its list, so the keyboard stays closed there (App-Präferenzen).
-  const isNote = key === 'comment';
+  const isNote = def.isNote;
   // From a header on the phone the keyboard stays closed too: it is opened to sort as often as to filter. On the PC a
   // click sorts, so its screen is opened mostly to filter.
   onMount(() => {
@@ -61,17 +64,29 @@
     apply();
   }
 
+  // Number (a rule's number, its Umsätze): whole numbers; what isn't one stays in the field and is not applied.
+  let fromText = $state(f.kind === 'number' ? String(f.min ?? '') : '');
+  let toText = $state(f.kind === 'number' ? String(f.max ?? '') : '');
+  const noNumber = (s: string) => s.trim() !== '' && !/^\d+$/.test(s.trim());
+  function setNumber() {
+    if (f.kind !== 'number') return;
+    const read = (s: string) => (s.trim() ? Number(s) : null);
+    if (!noNumber(fromText)) f.min = read(fromText);
+    if (!noNumber(toText)) f.max = read(toText);
+    apply();
+  }
+
   // Kommentar (Vincent, 2026-12-08: only the follow-ups noted "Nuts"): its sources as chips (none = all), then the notes
   // of those sources to tick, most used first, each with its sources' symbols (Vincent, 2026-12-18), narrowed by
   // "Enthält"; a ticked note stays listed to untick it. Every text column lists its values the same way, with their
   // count (Vincent, 2026-12-18: "Name" like Kommentar).
   const low = (v: string) => v.toLocaleLowerCase('de-DE');
   const isTicked = (text: string) => f.kind === 'text' && !!f.values?.some((v) => low(v) === low(text));
-  const plain = untrack(() => (def.kind === 'text' && !isNote ? textValues(def, pool, app.rowContext) : []));
+  const plain = untrack(() => (def.kind === 'text' && !isNote ? pool.texts() : []));
   type Entry = { text: string; n: number; sources?: NoteSource[] };
   const noteList = $derived.by((): Entry[] => {
     if (f.kind !== 'text') return [];
-    const all: Entry[] = isNote ? noteValues(pool, app.rowContext, f.sources?.length ? f.sources : NOTE_SOURCES.filter((x) => !f.without?.includes(x))) : plain;
+    const all: Entry[] = isNote ? pool.notes(f.sources?.length ? f.sources : NOTE_SOURCES.filter((x) => !f.without?.includes(x))) : plain;
     const words = low(f.text).split(/\s+/).filter(Boolean);
     const shown = all.filter((n) => isTicked(n.text) || words.every((w) => low(n.text).includes(w)));
     const gone = (f.values ?? []).filter((v) => !all.some((n) => low(n.text) === low(v))).map((text) => ({ text, n: 0 }));
@@ -106,12 +121,10 @@
   // Choice: search with suggestions, chosen values as chips.
   let query = $state('');
   // The first and the newest date of the list, for "Erster/Letzter verfügbarer Tag" in the calendar.
-  const dates = rows.map((t) => t.date).sort();
-  const first = dates[0];
-  const last = dates.at(-1);
-  const values = $derived(def.kind === 'choice' ? choiceValues(def, pool, app.rowContext) : []);
+  const { first, last } = untrack(() => (def.kind === 'date' ? pool.dates() : {}));
+  const values = untrack(() => (def.kind === 'choice' ? pool.choices() : []));
   // How many rows each value keeps (Vincent, 2026-12-18).
-  const counts = untrack(() => (def.kind === 'choice' ? choiceCounts(def, pool, app.rowContext) : new Map<string, number>()));
+  const counts = untrack(() => (def.kind === 'choice' ? pool.counts() : new Map<string, number>()));
   const offered = $derived.by(() => {
     if (f.kind !== 'choice') return [];
     const chosen = f.values;
@@ -144,9 +157,13 @@
         <h2 id="sort-head">Sortieren</h2>
         <div class="btns" role="radiogroup" aria-labelledby="sort-head">
           {#each choices as c (c.label)}
-            {@const on = sortsBy(app.tableView, key, c)}
-            <button class="btn" class:filled={on} role="radio" aria-checked={on} onclick={() => app.setTableView(sortBy(app.tableView, key, c))}><Icon name={c.desc ? 'down' : 'up'} />{c.short}</button>
+            {@const on = sortsBy({ sort: table.sort() }, key, c)}
+            <button class="btn" class:filled={on} role="radio" aria-checked={on} onclick={() => table.setSort(only(key, c))}><Icon name={c.desc ? 'down' : 'up'} />{c.short}</button>
           {/each}
+          {#if table.natural}
+            {@const on = !table.sort().length}
+            <button class="btn" class:filled={on} role="radio" aria-checked={on} onclick={() => table.setSort([])}>{table.natural}</button>
+          {/if}
         </div>
       </section>
     {/if}
@@ -213,6 +230,12 @@
           <label class="field"><span>Betrag bis in €</span><input class="num" inputmode="decimal" bind:value={maxText} oninput={setAmount} aria-invalid={badMax} placeholder="unbegrenzt" autocomplete="off" /></label>
         </div>
         <p class="problem" role="status">{badMin || badMax ? 'Kein Betrag, wird nicht angewendet.' : ''}</p>
+      {:else if f.kind === 'number'}
+        <div class="pair">
+          <label class="field"><span>Ab</span><input bind:this={textInput} class="num" inputmode="numeric" bind:value={fromText} oninput={setNumber} aria-invalid={noNumber(fromText)} placeholder="unbegrenzt" autocomplete="off" /></label>
+          <label class="field"><span>Bis</span><input class="num" inputmode="numeric" bind:value={toText} oninput={setNumber} aria-invalid={noNumber(toText)} placeholder="unbegrenzt" autocomplete="off" /></label>
+        </div>
+        <p class="problem" role="status">{noNumber(fromText) || noNumber(toText) ? 'Keine ganze Zahl, wird nicht angewendet.' : ''}</p>
       {:else if f.kind === 'date'}
         <div class="pair">
           <DateField label="Ab" value={f.from ?? ''} {first} {last} onchange={(v) => { if (f.kind === 'date') f.from = v || null; apply(); }} />
@@ -266,7 +289,7 @@
     </section>
   </div>
   <DialogFooter>
-    <button class="btn" disabled={!isActive(app.filtersOf(list)[key])} onclick={() => (app.setListFilter(list, key, null), close())}><Icon name="delete" />Filter entfernen</button>
+    <button class="btn" disabled={!isActive(table.filters()[key])} onclick={() => (table.setFilter(key, null), close())}><Icon name="delete" />Filter entfernen</button>
   </DialogFooter>
 </div>
 
