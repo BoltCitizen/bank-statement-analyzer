@@ -1,6 +1,6 @@
 import { tick } from 'svelte';
 import type { Where } from '../lib/order';
-import { levelOf, type Place } from '../lib/categorynumbers';
+import { levelOf } from '../lib/categorynumbers';
 import { CATEGORY_SEP, joinCategory, parentOf } from '../lib/names';
 
 /**
@@ -249,9 +249,10 @@ export interface TreeRow {
   expanded: boolean;
 }
 
-/** Where a dragged category would land, while dragging: the place, its level and the gap it opens. */
+/** Where a dragged category would land, while dragging: the Oberkategorie, its level and the gap it opens. */
 export interface TreeTarget {
-  place: Place;
+  /** The Oberkategorie it would go below ('' = the top level). */
+  parent: string;
   depth: number;
   /** Why it can't go there, or null. */
   problem: string | null;
@@ -267,12 +268,12 @@ const LEVEL_STEP = 32;
 const LEVEL_INDENT = 16;
 
 /**
- * Sorting the category tree in Auswertung by its grip (Vincent, 2026-12-08: "per Drag and Drop verschieben … auch in
+ * Moving categories in the tree of Auswertung by their grip (Vincent, 2026-12-08: "per Drag and Drop verschieben … auch in
  * den anderen Ast"), on the phone and the PC alike, with the plumbing of the flat lists. A category goes with its
- * shown sub-categories as one block; the others move aside. Up and down choose the gap, sideways the level: right one
- * step (32 px) goes a level deeper, left one higher, within what fits there (after a collapsed Oberkategorie, a level
- * deeper puts it at its end). On the keyboard the grip takes ↑/↓ (a place among the shown siblings), ← (out of its
- * Oberkategorie, right after it) and → (into the category above, at its end).
+ * shown sub-categories as one block below another Oberkategorie; its place there comes from its Name (Vincent,
+ * 2026-12-29). Up and down choose the gap, sideways the level: right one step (32 px) goes a level deeper, left one
+ * higher, within what fits there. On the keyboard the grip takes ← (out of its Oberkategorie) and → (into the next
+ * category above that has sub-categories).
  */
 export class TreeReorder extends Reorder {
   /** Where the dragged category would land now (null: nowhere, it goes back). */
@@ -282,16 +283,16 @@ export class TreeReorder extends Reorder {
 
   private info: (key: string) => TreeRow;
   private numbers: () => ReadonlyMap<string, string>;
-  private problem: (path: string, place: Place) => string | null;
-  private onplace: (path: string, place: Place) => Promise<void> | void;
+  private problem: (path: string, parent: string) => string | null;
+  private onplace: (path: string, parent: string) => Promise<void> | void;
   private onproblem: (problem: string) => void;
 
   constructor(opts: {
     list: () => HTMLElement | null | undefined;
     info: (key: string) => TreeRow;
     numbers: () => ReadonlyMap<string, string>;
-    problem: (path: string, place: Place) => string | null;
-    onplace: (path: string, place: Place) => Promise<void> | void;
+    problem: (path: string, parent: string) => string | null;
+    onplace: (path: string, parent: string) => Promise<void> | void;
     onproblem: (problem: string) => void;
   }) {
     super(opts.list, () => undefined);
@@ -377,27 +378,12 @@ export class TreeReorder extends Reorder {
     if (!levels.length) return null;
     const depth = levels.reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a));
     const parent = parentAt(depth)!;
-    let after: string | null = null;
-    if (above?.path && depth === above.depth + 1 && !above.expanded) {
-      // After a collapsed Oberkategorie, a level deeper: at its end.
-      after = levelOf(this.numbers(), parent).filter((c) => c !== me.path).at(-1) ?? null;
-    } else {
-      for (let j = gap - 1; j >= 0; j--) {
-        const row = this.info(r.keys[others[j]!]!);
-        if (row.depth < depth) break;
-        if (row.depth === depth && row.path && row.path !== me.path) {
-          after = row.path;
-          break;
-        }
-      }
-    }
-    const place = { parent, after };
     const listTop = (this.list()?.getBoundingClientRect().top ?? 0) + this.scrollTop();
     const a = gap > 0 ? others[gap - 1]! : null;
     const gapTop = a === null ? r.rects[Math.min(r.from, others[0] ?? r.from)]!.top : r.rects[a]!.top + r.rects[a]!.h - (a > r.from ? height : 0);
     // Put back where it was: no problem, whatever hidden siblings lie between it and the shown one above.
     const still = gap === r.from && parent === parentOf(me.path!);
-    return { place, depth, problem: still ? null : this.problem(me.path!, place), top: gapTop - listTop, height, indent: (depth - me.depth) * LEVEL_INDENT };
+    return { parent, depth, problem: still ? null : this.problem(me.path!, parent), top: gapTop - listTop, height, indent: (depth - me.depth) * LEVEL_INDENT };
   }
 
   protected override async drop(r: NonNullable<Reorder['run']>): Promise<void> {
@@ -405,7 +391,9 @@ export class TreeReorder extends Reorder {
     const path = this.info(r.keys[r.from]!).path;
     if (!t || !path) return;
     if (t.problem) return this.onproblem(t.problem);
-    await this.onplace(path, t.place);
+    // Put back where it was.
+    if (t.parent === parentOf(path)) return;
+    await this.onplace(path, t.parent);
   }
 
   protected override reset(): void {
@@ -415,11 +403,11 @@ export class TreeReorder extends Reorder {
   }
 
   /**
-   * ↑/↓/←/→ on a category's grip: a place up or down among its shown siblings, out of its Oberkategorie (right after
-   * it), or into the shown sibling above (at its end). The grip keeps the focus.
+   * ←/→ on a category's grip: out of its Oberkategorie, or into the next shown sibling above that has
+   * sub-categories. The grip keeps the focus.
    */
   async treeKey(e: KeyboardEvent, key: string): Promise<void> {
-    if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (!['ArrowLeft', 'ArrowRight'].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     e.preventDefault();
     const me = this.info(key);
     if (this.run || this.dropping || !me.path) return;
@@ -428,35 +416,22 @@ export class TreeReorder extends Reorder {
     const name = path.split(CATEGORY_SEP).at(-1)!;
     const keys = this.rows().map((r) => r.dataset.key!);
     const from = keys.indexOf(key);
-    const block = this.block(key);
-    const sibling = (start: number, step: number): string | null => {
-      for (let i = start; i >= 0 && i < keys.length; i += step) {
-        const row = this.info(keys[i]!);
-        if (row.depth < me.depth) return null;
-        if (row.depth === me.depth) return row.path;
-      }
-      return null;
-    };
-    const level = (p: string) => levelOf(this.numbers(), p).filter((c) => c !== path);
-    let place: Place | null = null;
-    if (e.key === 'ArrowUp') {
-      const prev = sibling(from - 1, -1);
-      if (prev) place = { parent, after: level(parent)[level(parent).indexOf(prev) - 1] ?? null };
-    } else if (e.key === 'ArrowDown') {
-      const next = sibling(from + block.length, 1);
-      if (next) place = { parent, after: next };
-    } else if (e.key === 'ArrowLeft') {
-      if (parent) place = { parent: parentOf(parent), after: parent };
+    let to: string | null = null;
+    if (e.key === 'ArrowLeft') {
+      if (parent) to = parentOf(parent);
     } else {
-      const prev = sibling(from - 1, -1);
-      if (prev && levelOf(this.numbers(), prev).length) place = { parent: prev, after: level(prev).at(-1) ?? null };
+      // The next shown sibling above that has sub-categories.
+      for (let i = from - 1; i >= 0 && this.info(keys[i]!).depth >= me.depth && to === null; i--) {
+        const row = this.info(keys[i]!);
+        if (row.depth === me.depth && row.path && levelOf(this.numbers(), row.path).length) to = row.path;
+      }
     }
-    if (!place) return;
-    const problem = this.problem(path, place);
+    if (to === null) return;
+    const problem = this.problem(path, to);
     if (problem) return this.onproblem(problem);
-    await this.onplace(path, place);
+    await this.onplace(path, to);
     await tick();
-    const moved = joinCategory(place.parent, name);
+    const moved = joinCategory(to, name);
     this.rows().find((r) => r.dataset.key === moved)?.querySelector<HTMLElement>('[data-grip]')?.focus();
   }
 }

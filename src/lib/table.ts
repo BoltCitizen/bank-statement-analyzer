@@ -5,6 +5,7 @@ import { parseDate } from './dkb/statement';
 import { formatCents, formatDate } from './format';
 import { readRuleColumns, type RuleColumns } from './ruletable';
 import { CATEGORY_SEP } from './names';
+import { compareCategories } from './catsearch';
 
 /**
  * The "Umsätze" table: which columns show in which order, how rows are sorted
@@ -552,7 +553,7 @@ export function choiceValues(def: ColumnDef, rows: Transaction[], ctx: RowContex
       for (let i = 1; i < parts.length; i++) out.add(parts.slice(0, i).join(CATEGORY_SEP));
     }
   }
-  return [...out].sort((a, b) => a.localeCompare(b, 'de'));
+  return [...out].sort(compareCategories);
 }
 
 // ---------- Sorting ----------

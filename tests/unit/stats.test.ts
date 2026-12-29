@@ -43,7 +43,7 @@ describe('order', () => {
     const s = computeStats(T, e, period('all', '2026-01-01'), '2026-12-31', undefined, numbers);
     expect(s.rows.map((r) => r.name)).toEqual(['Ausgaben', 'Einnahmen', 'Ohne Kategorie']);
     expect(s.rows[0]!.children.map((r) => r.name)).toEqual(['Wohnen', 'Bank', 'Ohne Unterkategorie']);
-    // Without numbers: by the size of the total, as before.
+    // Without numbers: by Name.
     expect(computeStats(T, e, period('all', '2026-01-01'), '2026-12-31').rows[0]!.name).toBe('Ausgaben');
   });
 
@@ -196,11 +196,11 @@ describe('statistics', () => {
       ['Ohne Kategorie', 350000, 1],
     ]);
     expect(s.rows[0]!.children.map((r) => [r.name, r.cents, r.perMonth])).toEqual([
-      ['Wohnen', -400000, -33333],
       ['Karte', -2829, -236],
+      ['Wohnen', -400000, -33333],
     ]);
     expect(s.rows[1]!.children[0]).toMatchObject({ path: 'Ohne Kategorie › Einnahmen', depth: 1 });
-    expect(s.rows[0]!.children[0]!.transactions.map((t) => t.id)).toEqual(['b', 'a']);
+    expect(s.rows[0]!.children[1]!.transactions.map((t) => t.id)).toEqual(['b', 'a']);
   });
 
   it('bookings on a category with sub-categories go to its own "Ohne Unterkategorie", so the children add up', () => {
@@ -210,15 +210,15 @@ describe('statistics', () => {
     const ausgaben = s.rows.find((r) => r.path === 'Ausgaben')!;
     expect(ausgaben).toMatchObject({ cents: -407829, count: 4, transactions: [] });
     expect(ausgaben.children.map((r) => [r.path, r.cents, r.count, !!r.rest])).toEqual([
+      ['Ausgaben › Karte', -2829, 1, false],
       ['Ausgaben › Wohnen', -400000, 2, false],
       ['Ausgaben › Ohne Unterkategorie', -5000, 1, true],
-      ['Ausgaben › Karte', -2829, 1, false],
     ]);
     expect(ausgaben.children.reduce((sum, r) => sum + r.cents, 0)).toBe(ausgaben.cents);
-    expect(ausgaben.children[1]!.transactions.map((t) => t.id)).toEqual(['e']);
+    expect(ausgaben.children[2]!.transactions.map((t) => t.id)).toEqual(['e']);
     // A leaf keeps its bookings; no "Ohne Unterkategorie" without sub-categories.
-    expect(ausgaben.children[0]!.children).toEqual([]);
-    expect(ausgaben.children[0]!.transactions.map((t) => t.id)).toEqual(['b', 'a']);
+    expect(ausgaben.children[1]!.children).toEqual([]);
+    expect(ausgaben.children[1]!.transactions.map((t) => t.id)).toEqual(['b', 'a']);
   });
 
   it('a running period counts up to today; "Alles" from first to last booking', () => {

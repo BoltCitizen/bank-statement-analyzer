@@ -5,6 +5,7 @@
 import { dates } from './dates.svelte';
 import { showDate } from './format';
 import { CATEGORY_SEP } from './names';
+import { compareCategories } from './catsearch';
 import type { Effective } from './rules/apply';
 import type { Transaction } from './transactions';
 
@@ -393,7 +394,7 @@ export function monthsBetween(start: string, end: string): number {
  * Oberkategorie of the hidden level, in its child HIDDEN_ROW when it has
  * other sub-categories, else as its own.
  * Only categories with bookings in the period have a row (Vincent, 2026-12-11: those without are hidden again).
- * Rows are sorted by the categories' order (numbers), else by the size of their total.
+ * Rows are sorted by the categories' order (numbers), else by Name.
  */
 export function computeStats(
   transactions: Iterable<Transaction>,
@@ -402,7 +403,7 @@ export function computeStats(
   today: string = new Date().toISOString().slice(0, 10),
   /** Given: all amounts in prices of its reference month ("Real"). */
   deflate?: Deflate,
-  /** The categories' order as numbers ("1.2", never shown): siblings are sorted by it (Vincent, 2026-12-08), else by the size of their total. */
+  /** The categories' order as numbers ("1.2", never shown): siblings are sorted by it, else by Name. */
   numbers?: ReadonlyMap<string, string>,
   /** Hides Vorgänge ("Vorgänge" in Auswertung, Vincent 2026-12-08). */
   hide?: HideVorgaenge,
@@ -483,7 +484,7 @@ export function computeStats(
       }
       else if (k) r.transactions.push(...k.transactions);
     }
-    rows.sort((a, b) => byNumber(a, b, numbers) || Math.abs(b.cents) - Math.abs(a.cents) || a.name.localeCompare(b.name, 'de'));
+    rows.sort((a, b) => byNumber(a, b, numbers) || Number(!!a.rest) - Number(!!b.rest) || compareCategories(a.name, b.name) || a.cents - b.cents);
     for (const r of rows) {
       r.perMonth = Math.round(r.cents / months);
       r.transactions.sort((a, b) => (a.date === b.date ? a.amountCents - b.amountCents : a.date < b.date ? 1 : -1));
@@ -495,8 +496,7 @@ export function computeStats(
 }
 
 /**
- * Siblings in the categories' order, compared part by part as numbers ("1.9" before "1.10"; Vincent, 2026-12-08:
- * "nach Nummer sortiert", the order stays without the numbers since 2026-12-11). Rows without one ("Ohne Kategorie",
+ * Siblings in the categories' order (by Name, the Vorgänge last), compared part by part as numbers ("1.9" before "1.10"). Rows without one ("Ohne Kategorie",
  * "Ohne Unterkategorie") come after them.
  */
 function byNumber(a: StatRow, b: StatRow, numbers?: ReadonlyMap<string, string>): number {

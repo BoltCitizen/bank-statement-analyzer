@@ -9,7 +9,7 @@
   /**
    * "Name ändern" (Vincent, 2026-12-08: names keep case and spaces; 2026-12-11: no numbers, "Name & Nummer ändern"
    * before): a new Name for the category's level. Its manual categorizations, rules and notes, and those of its
-   * sub-categories, move along in one step (app.renameCategory); it keeps its place on the level.
+   * sub-categories, move along in one step (app.renameCategory).
    */
   let { app }: { app: App } = $props();
 

@@ -3,7 +3,7 @@
   import { untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { MEASURES, choicePeriod, computeStats, dataStart, lastFullDay, measureValue, normalizeChoice, period, periodDates, periodName, type Bookings, type Measure, type HideVorgaenge, type PeriodChoice, type StatRow } from '../lib/stats';
-  import { VORGANG_SHOWS, hiddenLevel, lastDate, type VorgangShow } from '../lib/vorgang';
+  import { VORGANG_SHOWS, hiddenLevel, type VorgangShow } from '../lib/vorgang';
   import { CPI_SERIES, deflator, latestMonth, monthLabel } from '../lib/cpi';
   import { statsSheet } from '../lib/export';
   import ExportButtons from './ExportButtons.svelte';
@@ -15,10 +15,10 @@
   import PillSelect from './PillSelect.svelte';
   import SortToggle from './SortToggle.svelte';
   import CategoryName from './CategoryName.svelte';
-  import { formatCents, formatPercent, showDate } from '../lib/format';
+  import { formatCents, formatPercent } from '../lib/format';
   import { TreeReorder, type TreeRow } from './reorder.svelte';
-  import { levelOf, type Place } from '../lib/categorynumbers';
-  import { byVorgangName } from '../lib/catsearch';
+  import { levelOf } from '../lib/categorynumbers';
+  import { byParentThenName } from '../lib/catsearch';
   import { CATEGORY_SEP, fromLegacy, joinCategory } from '../lib/names';
   let { app }: { app: App } = $props();
 
@@ -46,7 +46,7 @@
   let measure = $state<Measure>(MEASURES.some(([m]) => m === saved.measure) ? saved.measure! : 'total');
   // "Vorgänge" (Vincent, 2026-12-08): which Vorgänge stand on their own in the tree; the others count into their
   // Oberkategorie (by default the closed ones). The export follows it. "Nur Vorgänge" lists just the shown ones, flat,
-  // with their last booking: what is still open, at a glance.
+  // with their whole path: what is still open, at a glance.
   let vorgangShow = $state<VorgangShow>(VORGANG_SHOWS.find(([v]) => v === saved.vorgaenge)?.[0] ?? 'open');
   let onlyVorgaenge = $state(!!saved.onlyVorgaenge);
   // "Nur unterste Ebene" (Vincent, 2026-12-11): the export holds only the leaves, whatever is open; the view stays.
@@ -120,12 +120,12 @@
   );
   const deflate = $derived(real && ref ? deflator(app.cpi, ref) : undefined);
   const stats = $derived(computeStats(app.transactions, app.effective, p, undefined, deflate, app.categoryNumbers, hide));
-  // "Reihenfolge" (Vincent, 2026-12-08): the whole tree is open and every category has its grip on the left, where the
-  // arrow to open it stands otherwise; the sums stay, as they matter for the order. Without the mode, no grips.
+  // "Verschieben" (Vincent, 2026-12-08): the whole tree is open and every category has its grip on the left, where the
+  // arrow to open it stands otherwise; the sums stay. Without the mode, no grips.
   const sorting = $derived(app.sorting === 'categories');
   const isOpen = (r: StatRow) => r.children.length > 0 && (sorting || expanded.has(r.path));
-  // "Nur Vorgänge": the Vorgänge the tree shows, flat, sorted by Name (Vincent, 2026-12-22), not while
-  // "Reihenfolge" orders the tree.
+  // "Nur Vorgänge": the Vorgänge the tree shows, flat, sorted by Oberkategorie, then by Name (Vincent, 2026-12-29),
+  // not while "Verschieben" shows the whole tree.
   const flat = $derived(onlyVorgaenge && vorgangShow !== 'none' && !sorting && app.vorgaenge.size > 0);
   // All bookings, whatever the Zeitraum (Vincent, 2026-12-12: refunds after the Zeitraum's end were missing from a
   // Vorgang): a category's screen lists them all and shows the Zeitraum beside them; "Nur Vorgänge" shows whole Vorgänge
@@ -142,10 +142,8 @@
       }
     };
     if (flat) walk(whole.rows);
-    return out.sort((a, b) => byVorgangName(a.path, b.path));
+    return out.sort((a, b) => byParentThenName(a.path, b.path));
   });
-  // The last booking of a Vorgang and everything under it.
-  const lastOf = (r: StatRow): string | null => lastDate([...r.transactions.map((t) => t.date), ...r.children.map(lastOf).filter((d): d is string => !!d)]);
   // Each shown row with the category above it (null at the top), for "% der Oberkategorie".
   const visible = $derived.by(() => {
     const out: { r: StatRow; parent: StatRow | null }[] = [];
@@ -160,7 +158,7 @@
     return out;
   });
   // "Alle aufklappen" and "Alle zuklappen" (Vincent, 2026-12-08): every category of the tree that has sub-categories.
-  // Each is greyed out when it would change nothing: in "Reihenfolge", where the whole tree is open anyway, and with "Nur
+  // Each is greyed out when it would change nothing: in "Verschieben", where the whole tree is open anyway, and with "Nur
   // Vorgänge", a flat list.
   const nodes = $derived.by(() => {
     const out: string[] = [];
@@ -223,11 +221,12 @@
   const openedShown = $derived(
     app.statOpen && p.kind !== 'all' && p.from && p.to ? { row: find((openHidden ? unhidden(p) : stats).rows, app.statOpen), from: p.from, to: p.to } : null,
   );
-  // Leaving Auswertung closes them and ends "Reihenfolge".
+  // Leaving Auswertung closes them and ends "Verschieben".
   $effect(() => () => ((app.statOpen = null), (app.statBack = []), (app.periodOpen = false), app.sorting === 'categories' && (app.sorting = null)));
 
   // Dragging a category by its grip (Vincent, 2026-12-08: "per Drag and Drop verschieben", on the phone too), in the
-  // mode "Reihenfolge": on its level or into another branch (app.dropCategory); the dashed slot shows where it goes.
+  // mode "Verschieben": into another branch (app.moveCategory); on its level the Name decides its place (Vincent,
+  // 2026-12-29). The dashed slot shows where it goes.
   let treeEl = $state<HTMLElement>();
   const rowsByKey = $derived(new Map(visible.map(({ r }) => [rowKey(r), r])));
   /** A row's category (null for "Ohne Kategorie" and "Ohne Unterkategorie", which can't be dragged). */
@@ -238,13 +237,13 @@
     const path = categoryOf(r);
     return { path, at: r.path, depth: r.depth, node: !!path && levelOf(app.categoryNumbers, path).length > 0, expanded: isOpen(r) };
   }
-  async function place(path: string, to: Place) {
-    const next = joinCategory(to.parent, path.split(CATEGORY_SEP).at(-1)!);
-    await app.dropCategory(path, to);
+  async function place(path: string, parent: string) {
+    const next = joinCategory(parent, path.split(CATEGORY_SEP).at(-1)!);
+    await app.moveCategory(path, parent);
     // The open sub-categories go along, and the Oberkategorie it went into opens, so it stays in view after the mode.
     const moved = (e: string) => (e === path || e.startsWith(path + CATEGORY_SEP) ? next + e.slice(path.length) : e);
     const open = new Set([...expanded].map(moved));
-    const parts = to.parent ? to.parent.split(CATEGORY_SEP) : [];
+    const parts = parent ? parent.split(CATEGORY_SEP) : [];
     parts.forEach((_, i) => open.add(parts.slice(0, i + 1).join(CATEGORY_SEP)));
     expanded = open;
   }
@@ -366,7 +365,7 @@
                 class="icon-btn twist grip"
                 data-grip
                 aria-label="Verschieben: {r.name}"
-                title="Ziehen, oder ↑/↓/←/→"
+                title="Ziehen, oder ←/→"
                 disabled={app.busy}
                 onpointerdown={(e) => reorder.grab(e, key)}
                 onkeydown={(e) => reorder.treeKey(e, key)}
@@ -380,7 +379,7 @@
               <span class="twist"></span>
             {/if}
             <button class="open" aria-haspopup="dialog" onclick={() => ((app.statBack = []), (app.statOpen = rowKey(r)))}>
-              <span class="name">{#if flat}<span class="lines" title={r.path}><span><CategoryName {app} path={r.path} name={r.name} /></span><span class="last" data-testid="stat-last">Letzte Buchung {lastOf(r) ? showDate(lastOf(r)!) : '–'}</span></span>{:else}<span><CategoryName {app} path={r.path} name={r.name} mark={r.hidden} /></span>{/if}</span>
+              <span class="name">{#if flat}<span><CategoryName {app} path={r.path} /></span>{:else}<span><CategoryName {app} path={r.path} name={r.name} mark={r.hidden} /></span>{/if}</span>
               <span class="num amount" class:income={r.cents > 0} data-testid="stat-value">{shown(r, parent)}</span>
             </button>
           </div>
@@ -610,7 +609,7 @@
     flex: none;
     max-width: 100%;
   }
-  /* The phone: "Reihenfolge" beside "Nur Vorgänge", the pair "aufklappen"/"zuklappen" on its own line below. */
+  /* The phone: "Verschieben" beside "Nur Vorgänge", the pair "aufklappen"/"zuklappen" on its own line below. */
   @container (max-width: 599px) {
     .bar > .tools {
       display: contents;
@@ -643,16 +642,6 @@
       overflow: hidden;
       clip-path: inset(50%);
     }
-  }
-  /* "Nur Vorgänge": the Vorgang, and under it its last booking (the whole path is its title). */
-  .lines {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-  .last {
-    font-size: var(--text-secondary);
-    color: var(--md-on-surface-variant);
   }
   ul {
     position: relative;

@@ -111,13 +111,13 @@ test('a Vorgang is closed with the switch "Abgeschlossen": hidden in Auswertung,
   expect(new Set(bar.map((c) => `${c.height} ${c.radius}`)).size).toBe(1);
   if (view.width >= 600) expect(new Set(bar.map((c) => c.top)).size).toBe(1);
   await page.setViewportSize(view);
-  // "Nur Vorgänge": just the Vorgänge, flat, with their last booking.
+  // "Nur Vorgänge": just the Vorgänge, flat, with their path.
   await page.getByTestId('stats-only-vorgaenge').click();
   await expect(rows).toHaveCount(1);
   // A flat list: nothing to open or close.
   await expect(page.getByTestId('expand-all')).toBeDisabled();
   await expect(page.getByTestId('collapse-all')).toBeDisabled();
-  await expect(trip.getByTestId('stat-last')).toHaveText(/^Letzte Buchung \d\d\.\d\d\.\d{4}$/);
+  await expect(trip.locator('.name')).toHaveText(/ › Teneriffa 2026$/);
   await trip.getByRole('button', { name: /Teneriffa 2026/ }).click();
   await expect(screen.getByTestId('closed-switch')).toHaveAttribute('aria-checked', 'true');
   await expect(screen.getByTestId('vorgang-switch')).toHaveAttribute('aria-checked', 'true');

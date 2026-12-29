@@ -98,11 +98,11 @@ describe('Auswertung with Vorgänge hidden (Vincent, 2026-12-08: they count into
     const urlaub = s.rows[0]!.children[0]!;
     expect(urlaub.cents).toBe(-125000);
     expect(urlaub.children.map((r) => [r.name, r.cents, r.count, !!r.rest, r.hidden ?? null])).toEqual([
-      [HIDDEN_ROW.closed, -90000, 3, true, 'closed'],
       ['Mallorca 2027', -30000, 1, false, null],
+      [HIDDEN_ROW.closed, -90000, 3, true, 'closed'],
       [NO_SUBCATEGORY, -5000, 1, true, null],
     ]);
-    expect(urlaub.children[0]!.path).toBe(`Ausgaben › Urlaub › ${HIDDEN_ROW.closed}`);
+    expect(urlaub.children[1]!.path).toBe(`Ausgaben › Urlaub › ${HIDDEN_ROW.closed}`);
     expect(urlaub.children.reduce((sum, r) => sum + r.cents, 0)).toBe(urlaub.cents);
   });
 
@@ -110,6 +110,6 @@ describe('Auswertung with Vorgänge hidden (Vincent, 2026-12-08: they count into
     const none = computeStats(T.slice(0, 4), eff, all, '2026-12-31', undefined, undefined, hide('none', 'both'));
     expect(none.rows[0]!.children[0]).toMatchObject({ path: 'Ausgaben › Urlaub', cents: -120000, children: [] });
     const both = computeStats(T, eff, all, '2026-12-31');
-    expect(both.rows[0]!.children[0]!.children.map((r) => r.name)).toEqual(['Teneriffa 2026', 'Mallorca 2027']);
+    expect(both.rows[0]!.children[0]!.children.map((r) => r.name)).toEqual(['Mallorca 2027', 'Teneriffa 2026']);
   });
 });
