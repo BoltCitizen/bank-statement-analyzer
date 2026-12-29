@@ -14,6 +14,33 @@ async function start(page: Page, log = '') {
   await expect(page.getByRole('heading', { name: 'Regeln', level: 1 })).toBeVisible();
 }
 
+test('the head "Umsätze" sorts the rules by their number, only the view; "Reihenfolge" ends it', async ({ page }) => {
+  await start(
+    page,
+    rule(2, 'r_none', 'verwendungszweck contains "Nirgends"', 'A', 0) + rule(3, 'r_rent', 'verwendungszweck contains "Contract"', 'B', 1) + rule(4, 'r_visa', 'verwendungszweck contains "VISA"', 'C', 2),
+  );
+  const counts = page.getByTestId('rule-count');
+  const numbers = page.getByTestId('rule-nr');
+  const head = page.getByTestId('rule-sort');
+  await expect(counts).toHaveText(['0', '4', '1']);
+  const place = await head.boundingBox();
+  await head.click();
+  await expect(counts).toHaveText(['4', '1', '0']);
+  await expect(numbers).toHaveText(['2', '3', '1']); // the rules keep their numbers: the order they apply in
+  expect(await head.boundingBox()).toEqual(place);
+  await expect(page.getByRole('columnheader', { name: 'Umsätze' })).toHaveAttribute('aria-sort', 'descending');
+  await head.click();
+  await expect(counts).toHaveText(['0', '1', '4']);
+  await head.click();
+  await expect(numbers).toHaveText(['1', '2', '3']);
+  await head.click();
+  await page.getByTestId('sort-toggle').click();
+  await expect(numbers).toHaveText(['1', '2', '3']);
+  await expect(head).toBeDisabled();
+  await page.getByTestId('sort-toggle').click();
+  await expect(numbers).toHaveText(['1', '2', '3']);
+});
+
 test('builds a rule in the chip line and it categorizes', async ({ page }) => {
   await start(page);
   await page.getByRole('button', { name: 'Neue Regel' }).click();
