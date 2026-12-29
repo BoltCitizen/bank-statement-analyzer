@@ -157,6 +157,22 @@
     walk(stats.rows, null);
     return out;
   });
+  // The name column is as wide as the longest name on one line, so none wraps while the window has room (Vincent,
+  // 2026-12-29: "kein Zeilenumbruch"). Measured over every row, open or not: opening a category moves no value.
+  const sizing = $derived.by(() => {
+    if (flat) return visible;
+    const out: typeof visible = [];
+    const walk = (rows: StatRow[], parent: StatRow | null) => {
+      for (const r of rows) {
+        out.push({ r, parent });
+        walk(r.children, r);
+      }
+    };
+    walk(stats.rows, null);
+    return out;
+  });
+  let nameW = $state(0);
+  let valueW = $state(0);
   // "Alle aufklappen" and "Alle zuklappen" (Vincent, 2026-12-08): every category of the tree that has sub-categories.
   // Each is greyed out when it would change nothing: in "Verschieben", where the whole tree is open anyway, and with "Nur
   // Vorgänge", a flat list.
@@ -177,6 +193,7 @@
   const expandAll = () => (expanded = new Set([...expanded, ...nodes]));
   const collapseAll = () => (expanded = new Set());
   const measureLabel = $derived(MEASURES.find(([m]) => m === measure)![1]);
+  const valueLabel = $derived(measure === 'total' ? 'Summe' : measureLabel);
   function shown(r: StatRow, parent: StatRow | null): string {
     const v = measureValue(r, parent, flat ? whole : stats, measure);
     if (v === null) return '–';
@@ -352,8 +369,13 @@
       </div>
     </div>
     <!-- On the PC the tree scrolls in its box under its column heads, which stay (Vincent, 2026-12-11). -->
-    <div class="tree">
-    <div class="head"><span></span><span>Kategorie</span><span>{measure === 'total' ? 'Summe' : measureLabel}</span></div>
+    <div class="tree" class:flat style:--name-need="{nameW + 1}px" style:--value-need="{valueW + 1}px">
+    <!-- Only for measuring (texts as attributes: nothing to read or find). -->
+    <div class="sizers" aria-hidden="true">
+      <div class="sizer" bind:offsetWidth={nameW}>{#each sizing as { r } (rowKey(r))}<div data-text={flat ? r.path : r.name} style="--depth: {flat ? 0 : r.depth}"></div>{/each}</div>
+      <div class="sizer" bind:offsetWidth={valueW}><div class="label" data-text={valueLabel}></div>{#each sizing as { r, parent } (rowKey(r))}<div class="num amount" data-text={shown(r, parent)}></div>{/each}</div>
+    </div>
+    <div class="head"><span></span><span>Kategorie</span><span>{valueLabel}</span></div>
     <ul bind:this={treeEl} class:dragging={!!reorder.dragging} class:dropping={reorder.dropping}>
       {#each visible as { r, parent } (rowKey(r))}
         {@const key = rowKey(r)}
@@ -375,7 +397,7 @@
               <button class="icon-btn twist" aria-label="{expanded.has(r.path) ? 'Zuklappen' : 'Aufklappen'}: {r.name}" aria-expanded={expanded.has(r.path)} onclick={() => (expanded = toggle(expanded, r.path))}>
                 <Icon name={expanded.has(r.path) ? 'expand' : 'right'} />
               </button>
-            {:else}
+            {:else if !flat}
               <span class="twist"></span>
             {/if}
             <button class="open" aria-haspopup="dialog" onclick={() => ((app.statBack = []), (app.statOpen = rowKey(r)))}>
@@ -649,12 +671,42 @@
     margin: 0;
     padding: 0;
   }
+  .tree {
+    --twist: 40px;
+    --tree-pad: 8px;
+  }
+  /* "Nur Vorgänge" has no arrows: their column goes to the paths, which start in line with the bar above. */
+  .tree.flat {
+    --twist: 0px;
+    --tree-pad: 4px;
+  }
+  .sizers {
+    position: relative;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+  }
+  .sizer {
+    position: absolute;
+    width: max-content;
+    font-weight: 700;
+  }
+  .sizer > :not(.num, .label) {
+    padding: 0 8px 0 calc(var(--depth) * 16px + min(var(--depth), 1) * 2px);
+  }
+  .sizer > .label {
+    font: var(--md-label-large);
+  }
+  .sizer > ::before {
+    content: attr(data-text);
+    white-space: nowrap;
+  }
   .head {
     display: grid;
-    grid-template-columns: 40px minmax(0, 1fr) auto;
+    grid-template-columns: var(--twist) minmax(0, 1fr) auto;
     gap: 12px;
     align-items: center;
-    padding: 0 16px 0 8px;
+    padding: 0 16px 0 var(--tree-pad);
   }
   /* The grip stands where the arrow does, so no name moves when the mode starts. It takes the finger at once (no
      scrolling), and no menu on a long press (as in Regeln). */
@@ -704,7 +756,7 @@
   .cat {
     display: flex;
     align-items: center;
-    padding-left: 8px;
+    padding-left: var(--tree-pad);
     border-left: calc(min(var(--depth), 1) * 2px) solid var(--md-outline-variant);
   }
   .twist {
@@ -756,22 +808,23 @@
     font-size: var(--text-amount);
     text-align: right;
   }
-  /* Wide windows: the value stands right after a name column of fixed width, not at the far edge (Vincent,
-     2026-12-08: "schwer zuzuordnen"). Each row's name column is shorter by its indent, so the values line up at every
-     depth; when the window is too narrow for that, they go to the right edge as on the phone. */
+  /* Wide windows: the value stands right after the name column, not at the far edge (Vincent, 2026-12-08: "schwer
+     zuzuordnen"). That column is 24rem, or as wide as the longest name needs on one line (Vincent, 2026-12-29). Each
+     row's name column is shorter by its indent, so the values line up at every depth; when the window is too narrow
+     for that, the values take only the width they need and stand at the right edge as on the phone. */
   @media (min-width: 600px) {
-    .list {
-      --name-w: 24rem;
-      --value-w: 10rem;
+    .tree {
+      --name-w: max(24rem, var(--name-need));
+      --value-w: minmax(var(--value-need), 10rem);
     }
     li {
       --indent: calc(var(--depth) * 16px + min(var(--depth), 1) * 2px);
     }
     .head {
-      grid-template-columns: 40px min(var(--name-w), 100% - 64px - var(--value-w)) var(--value-w);
+      grid-template-columns: var(--twist) min(var(--name-w), 100% - 24px - var(--twist) - var(--value-need)) var(--value-w);
     }
     .open {
-      grid-template-columns: min(var(--name-w) - var(--indent), 100% - 12px - var(--value-w)) var(--value-w);
+      grid-template-columns: min(var(--name-w) - var(--indent), 100% - 12px - var(--value-need)) var(--value-w);
     }
   }
 </style>
