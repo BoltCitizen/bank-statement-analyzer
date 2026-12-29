@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { barAction, categoryDialog, deviceLine, longPress, mark, openRule, openWith, ruleFilter, sortRules, picker, storeFiles } from './helpers';
 
 // "Bereinigen" for rules (Vincent, 2026-12-09): one list in sections per check, similar rules under each other with
-// what differs reddish, each rule's Umsätze on their own screen, Löschen and Zusammenführen as one step each.
+// what differs marked, each rule's Umsätze on their own screen, Löschen and Zusammenführen as one step each.
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 const rule = (seq: number, id: string, when: string, category: string, comment: string, pos: number) =>
   JSON.stringify({ v: 4, id: `handy:${seq}`, device: 'handy', seq, ts: `2026-01-01T10:00:0${seq}.000Z`, action: `handy:${seq}`, type: 'rule', rule: id, when, category, comment, pos }) + '\n';
@@ -31,6 +31,10 @@ test('Bereinigen lists the checks in sections; a rule\'s Umsätze open on their 
   // Trifft nichts: the new IBAN; Entscheidet nichts: "Firma", VISA takes its one match; Überflüssig: VISA, "Firma" would
   // give the same category; Fast gleich: the two rent rules, the found one first, its IBAN differs.
   await expect(rows).toHaveText([/Miete neu/, /Firma.*Karte/, /VISA.*Karte/, /VISA/, /Firma/, /Miete alt/, /Miete neu/]);
+  // Only the first rule of these findings is the found one: a line over the others says so (Vincent, 2026-12-29).
+  await expect(screen.locator('[data-testid="cleanup-by"], [data-testid="cleanup-rule"]')).toHaveText([/Miete neu/, /Firma/, 'Entschieden von', /VISA/, /VISA/, 'Abgedeckt von', /Firma/, /Miete alt/, /Miete neu/]);
+  // Another Name isn't marked there: it looked like a warning on the rule that stays.
+  await expect(rows.nth(4).locator('[data-col="name"]')).not.toHaveClass(/diff/);
   // "Umsätze" sorts within each section; the rules of a finding stay together, the found one first (Vincent, 2026-12-29).
   await sortRules(page, screen, 'count', 'Umsätze', 'Absteigend');
   await expect(rows).toHaveText([/Miete neu/, /Firma.*Karte/, /VISA.*Karte/, /VISA/, /Firma/, /Miete alt/, /Miete neu/]);
@@ -116,8 +120,8 @@ test('I opens Bereinigen from Regeln, Escape closes it; U and L act on the selec
 });
 
 // "Manuell wie Regel" (Vincent, 2026-12-09): manual categorizations a rule already gives the same category, the last
-// section, with the columns "Manuell" and "Regel" and what differs between them reddish; Löschen keeps follow-ups.
-test('"Manuell wie Regel" lists manual categories a rule gives too, with differences reddish; Löschen is one step', async ({ page }) => {
+// section, with the columns "Manuell" and "Regel" and what differs between them marked; Löschen keeps follow-ups.
+test('"Manuell wie Regel" lists manual categories a rule gives too, with differences marked; Löschen is one step', async ({ page }) => {
   const rent = JSON.stringify({ v: 4, id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r_rent', when: 'verwendungszweck contains "Contract"', category: 'Wohnen', comment: 'Vermieter', note: 'Miete', pos: 0 }) + '\n';
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + rent }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });

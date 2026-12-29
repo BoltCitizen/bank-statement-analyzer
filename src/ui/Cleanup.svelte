@@ -16,7 +16,7 @@
   import { suggestionRow } from '../lib/ruletable';
   /**
    * "Bereinigen" (Vincent, 2026-12-09), from Regeln: one list, the rule table in a section per check (rules/cleanup.ts),
-   * the rules of a finding under each other with what differs reddish ("Sind zwei Regeln z.B. ähnlich stehen sie
+   * the rules of a finding under each other with what differs marked ("Sind zwei Regeln z.B. ähnlich stehen sie
    * untereinander, mit den Unterschieden kenntlich"). Nothing goes by itself (App-Präferenzen): the rules are selected
    * like in every rule list (a long press, then taps; a tap without selection opens the editor, which returns here), and
    * "Löschen" or "Zusammenführen" act on them, each one step for "Rückgängig". The footer says before what Löschen does.
@@ -57,6 +57,7 @@
     CHECKS.map((c): RuleSection => ({
       key: c.key,
       title: c.label,
+      by: c.by,
       groups: findings.filter((f) => f.check === c.key).map((f) => ({ rules: f.rules.map((id) => byId.get(id)!).filter(Boolean), marks: f.marks, parts: f.parts })),
     }))
       .concat(proposalSection)
@@ -65,7 +66,7 @@
 
   // "Manuell wie Regel" (Vincent, 2026-12-09), the last section: manual categorizations a rule already gives the same
   // category, in the shared table with two columns of their own, "Manuell" and "Regel" (his choice), what differs between
-  // them reddish: Kommentar, and whether there is a Nachverfolgen and its note.
+  // them marked: Kommentar, and whether there is a Nachverfolgen and its note.
   const covered = $derived.by(() => {
     void app.rules;
     void app.effective;
@@ -75,7 +76,7 @@
   });
   const coveredBy = $derived(new Map(covered.map((c) => [c.tx, c])));
   const txRows = $derived(app.transactions.filter((t) => coveredBy.has(t.id)));
-  // Each side's Kommentar and Nachverfolgen; a value only the other side has shows as "kein …" here, both reddish.
+  // Each side's Kommentar and Nachverfolgen; a value only the other side has shows as "kein …" here, both marked.
   function side(c: Covered | undefined, which: 'manual' | 'rule'): OwnLine[] {
     if (!c) return [];
     const mine = which === 'manual' ? c.manual : c.byRule;

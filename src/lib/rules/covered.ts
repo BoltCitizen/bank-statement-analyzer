@@ -7,7 +7,7 @@ import { effectiveCategories, type CompiledRule } from './apply';
 /**
  * Bereinigen, "Manuell wie Regel" (Vincent, 2026-12-09): manual categorizations that a rule already gives the same
  * category. Deleting one of them leaves the category as it is; what differs between the manual entry and the rule
- * (Kommentar, Nachverfolgen) is shown reddish first, so the choice to delete is his.
+ * (Kommentar, Nachverfolgen) is shown marked first, so the choice to delete is his.
  */
 
 type Notes = { comments?: Map<string, string>; followUps?: Map<string, string> };
@@ -28,7 +28,7 @@ export interface Covered {
   manual: Side;
   /** The rule's Kommentar and Nachverfolgen. */
   byRule: Side;
-  /** What differs between the two sides: shown reddish. */
+  /** What differs between the two sides: shown marked. */
   differs: { comment: boolean; followUp: boolean };
 }
 

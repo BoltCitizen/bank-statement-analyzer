@@ -56,6 +56,9 @@
   --md-chip-height: 32px;
   --md-field-height: 56px;
   --md-touch: 48px;
+  /* What differs between compared rows (Bereinigen): neutral, never red, which means an error (Vincent, 2026-12-29). */
+  --diff-bg: var(--md-surface-container-highest);
+  --diff-ring: inset 0 0 0 1px var(--md-outline-variant);
   /* A label and its value stay together (Vincent, 2026-12-08: not "Umsätze" at the far left and "16" at the far
      right): a pair is at most this wide, about the phone's width, so the PC shows it as the phone does. */
   --pair-w: 24rem;

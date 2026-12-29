@@ -60,7 +60,7 @@ describe('Bereinigen: rules (Vincent, 2026-12-09)', () => {
     expect(of('shadowed')).toEqual([['r_2']]);
   });
 
-  it('separates superfluous rules (same category later) from exceptions (other category later)', async () => {
+  it('finds superfluous rules (same category later), not exceptions (other category later): they are meant (Vincent, 2026-12-29)', async () => {
     const { of, found } = await setup(
       [line('Muster Markt', 'Wocheneinkauf', '-35'), line('Muster Markt', 'Pfand', '3'), line('Muster Markt', 'Einkauf', '-20')],
       [
@@ -70,19 +70,16 @@ describe('Bereinigen: rules (Vincent, 2026-12-09)', () => {
       ],
     );
     expect(of('redundant')).toEqual([['r_1', 'r_3']]);
-    expect(of('exception')).toEqual([['r_2', 'r_3']]);
-    // Differences to the found rule are marked on the rule that takes over: Name, Kommentar, Nachverfolgen.
+    expect(found.some((x) => x.rules[0] === 'r_2')).toBe(false);
+    // Differences to the found rule are marked on the rule that takes over: Kommentar, Nachverfolgen; not its Name (Vincent, 2026-12-29).
     const red = found.find((x) => x.check === 'redundant')!;
-    expect([...red.marks.get('r_3')!].sort()).toEqual(['followUp', 'name', 'note']);
+    expect([...red.marks.get('r_3')!].sort()).toEqual(['followUp', 'note']);
     expect([...red.marks.get('r_1')!]).toEqual([]);
-    const exc = found.find((x) => x.check === 'exception')!;
-    expect(exc.marks.get('r_3')!.has('category')).toBe(true);
   });
 
   it('does not list a rule when deleting it would leave some of its transactions without a category', async () => {
     const { of } = await setup([line('Muster Markt', 'Wocheneinkauf', '-35'), line('Anderer Markt', 'Wocheneinkauf', '-10'), line('Muster Markt', 'Einkauf', '-20')], [['r_1', 'v Wocheneinkauf', 'Lebensmittel'], ['r_2', 'ze "Muster Markt"', 'Lebensmittel']]);
     expect(of('redundant')).toEqual([]);
-    expect(of('exception')).toEqual([]);
   });
 
   it('finds rules of one category that differ in one part only, e.g. a changed IBAN ("Fast gleich")', async () => {

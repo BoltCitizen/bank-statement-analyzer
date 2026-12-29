@@ -3,7 +3,7 @@
    * A rule condition or group Kriterium as text, the same everywhere (Vincent, 2026-12-07):
    * field and comparison in the secondary colour, the values (texts in quotes) highlighted.
    * "big": the group's headline, where the value is one step larger.
-   * "marks": the parts joined by UND (their index) that differ from another rule ("Bereinigen", Vincent 2026-12-09), reddish.
+   * "marks": the parts joined by UND (their index) that differ from another rule ("Bereinigen", Vincent 2026-12-09), filled.
    */
   import { toTokens, whenParts, WORD_LABELS, type LabelPart } from '../lib/rules/chips';
   import { partsOf } from '../lib/rules/cleanup';
@@ -54,7 +54,8 @@
   }
   /* What differs from the other rules of a group in "Bereinigen" (the same colour as a differing cell). */
   .diff {
-    background: var(--md-error-container);
+    background: var(--diff-bg);
+    box-shadow: var(--diff-ring);
     border-radius: 4px;
     padding: 0 2px;
     box-decoration-break: clone;
@@ -62,6 +63,6 @@
   }
   .diff .rest,
   .diff .value {
-    color: var(--md-on-error-container);
+    color: var(--md-on-surface);
   }
 </style>
