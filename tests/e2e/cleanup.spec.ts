@@ -31,6 +31,11 @@ test('Bereinigen lists the checks in sections; a rule\'s Umsätze open on their 
   // Trifft nichts: the new IBAN; Entscheidet nichts: "Firma", VISA takes its one match; Überflüssig: VISA, "Firma" would
   // give the same category; Fast gleich: the two rent rules, the found one first, its IBAN differs.
   await expect(rows).toHaveText([/Miete neu/, /Firma.*Karte/, /VISA.*Karte/, /VISA/, /Firma/, /Miete alt/, /Miete neu/]);
+  // "Umsätze" sorts within each section; the rules of a finding stay together, the found one first (Vincent, 2026-12-29).
+  await screen.getByTestId('rule-sort').click();
+  await expect(rows).toHaveText([/Miete neu/, /Firma.*Karte/, /VISA.*Karte/, /VISA/, /Firma/, /Miete alt/, /Miete neu/]);
+  await screen.getByTestId('rule-sort').click();
+  await screen.getByTestId('rule-sort').click();
   const nearly = rows.nth(6);
   await expect(nearly.locator('[data-col="name"]')).toHaveClass(/diff/);
   await expect(nearly.locator('[data-col="category"]')).not.toHaveClass(/diff/);

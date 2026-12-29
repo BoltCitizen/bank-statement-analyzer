@@ -31,6 +31,7 @@ import { moveTo, type Where } from './order';
 import { evaluate } from './rules/evaluate';
 import type { Node } from './rules/ast';
 import { DEFAULT_GROUP_SETTINGS, suggestCondition, type GroupColumn, type GroupMode, type GroupSettings } from './group';
+import type { RuleSort } from './ruletable';
 import { UNCATEGORIZED } from './stats';
 import { CpiFormatError, mergeCpi, parseCpiCsv, type Cpi } from './cpi';
 import { COLUMN, DEFAULT_VIEW, MAIN_LIST, MANUAL, fieldFilter, noteParts, noteText, normalizeView, setFilter, type NotePart, type NoteSource, type ColumnKey, type Filter, type RowContext, type TableList, type TableView } from './table';
@@ -300,6 +301,8 @@ export class App {
   /** The search in Regeln and its chip "Ohne Name"; kept for the session, never stored. */
   ruleQuery = $state('');
   ruleNoName = $state(false);
+  /** Every rule table sorted by its rules' Umsätze (Vincent, 2026-12-29); '' = the rules' order. For the session, never stored. */
+  ruleSort = $state<RuleSort>('');
   /** What every list shows for a transaction's Kategorie, Regel and Kommentar: one place for all of them. */
   readonly rowContext: RowContext = {
     category: (t) => this.effective.get(t.id)?.category ?? '',

@@ -6,7 +6,7 @@
   import { whenLabel } from '../lib/rules/chips';
   import { formatDate } from '../lib/format';
   import { WIDE_QUERY } from '../lib/table';
-  import { ruleGrid, shownRuleColumns, type RuleGroup, type RuleSection } from '../lib/ruletable';
+  import { nextRuleSort, ruleGrid, shownRuleColumns, sortSections, type RuleGroup, type RuleSection } from '../lib/ruletable';
   import CondText from './CondText.svelte';
   import CategoryName from './CategoryName.svelte';
   import SelectAll from './SelectAll.svelte';
@@ -22,7 +22,8 @@
    * "Regel" and in "Bereinigen". A column for every part of a rule (Nr., Name, Bedingung, Kategorie, Kommentar,
    * Nachverfolgen, Angelegt), chosen and ordered under "Tabelle"; at the end of each row a button with the number of
    * transactions the rule decides opens them on their own screen (Vincent, 2026-12-09), and the trash icon; both stay
-   * usable while rules are selected and act on their own row. A tap opens the rule in the editor; a long press or "Alle"
+   * usable while rules are selected and act on their own row; the head "Umsätze" over them sorts by that number, only the
+   * view (Vincent, 2026-12-29). A tap opens the rule in the editor; a long press or "Alle"
    * selects (Material), then a tap toggles and a long press marks every rule from the one tapped last to the pressed one
    * (lib/range.ts). On the PC the mouse and the keys select like in every transaction list (Vincent, 2026-12-13: "Ganz
    * wie die Umsatzlisten"): a click selects only that rule, Ctrl+click takes one in or out, Shift+click the range; a
@@ -66,7 +67,14 @@
     scroll?: boolean;
   } = $props();
 
-  const shown = $derived<RuleSection[]>(sections ?? [{ key: '', title: '', groups: rules.map((r) => ({ rules: [r] })) }]);
+  // The number at the end of a row: what the rule decides; a proposal decides nothing yet, so what its condition matches.
+  const countOf = (id: string, s: RuleSection) => s.suggestions?.get(id)?.matches.length ?? app.ruleCounts.get(id) ?? 0;
+  // The head "Umsätze" sorts the view by it (Vincent, 2026-12-29); "Reihenfolge" needs the rules' order, so it ends it.
+  $effect(() => {
+    if (sortable) app.ruleSort = '';
+  });
+  const sort = $derived(sortable ? '' : app.ruleSort);
+  const shown = $derived(sortSections(sections ?? [{ key: '', title: '', groups: rules.map((r) => ({ rules: [r] })) }], sort, countOf));
   const ids = $derived([...new Set(shown.flatMap((s) => s.groups.flatMap((g) => g.rules.map((r) => r.entry.rule))))]);
   const count = $derived(ids.length);
 
@@ -178,7 +186,12 @@
       <div class="cells">
         {#each cols as c (c.key)}<span class="th" role="columnheader" data-testid="rth-{c.key}">{c.label}</span>{/each}
       </div>
-      <span class="ends"></span>
+      <!-- The head of the count buttons sorts by them, only the view (Vincent, 2026-12-29): most, fewest, the rules' order. -->
+      <span class="ends" role="columnheader" aria-sort={sort ? (sort === 'desc' ? 'descending' : 'ascending') : undefined}>
+        <button class="sort" data-testid="rule-sort" title="Nach Anzahl sortieren" disabled={sortable} onclick={() => (app.ruleSort = nextRuleSort(app.ruleSort))}
+          >Umsätze<span class="mark">{#if sort}<Icon name={sort === 'desc' ? 'down' : 'up'} />{/if}</span></button
+        >
+      </span>
     </div>
     <ul bind:this={listEl} class:dragging={!!reorder.dragging} class:dropping={reorder.dropping}>
       {#each shown as s (s.key)}
@@ -191,6 +204,7 @@
           {#each g.rules as r, ri (r.entry.rule)}
             {@const id = r.entry.rule}
             {@const proposal = s.suggestions?.get(id)}
+            {@const txs = countOf(id, s)}
             <li
               data-testid={testid}
               data-key={id}
@@ -252,12 +266,12 @@
                   <!-- Its transactions on their own screen (Vincent, 2026-12-09: "Knopf mit Anzahl in jeder Zeile"); the back arrow returns here. -->
                   {#if proposal}
                     <!-- A proposal decides nothing yet: the count is what its condition matches (Vincent, 2026-12-10). -->
-                    <button class="btn count" data-testid="rule-count" aria-label="Umsätze der neuen Regel: {proposal.matches.length}" title="Umsätze ansehen" onclick={() => (app.ruleTxOpen = proposal)}
-                      ><Icon name="list" /><span class="num">{proposal.matches.length}</span></button
+                    <button class="btn count" data-testid="rule-count" aria-label="Umsätze der neuen Regel: {txs}" title="Umsätze ansehen" onclick={() => (app.ruleTxOpen = proposal)}
+                      ><Icon name="list" /><span class="num">{txs}</span></button
                     >
                   {:else}
-                    <button class="btn count" data-testid="rule-count" aria-label="Umsätze von Regel {app.ruleNumbers.get(id) ?? ''}: {app.ruleCounts.get(id) ?? 0}" title="Umsätze ansehen" onclick={() => (app.ruleTxOpen = id)}
-                      ><Icon name="list" /><span class="num">{app.ruleCounts.get(id) ?? 0}</span></button
+                    <button class="btn count" data-testid="rule-count" aria-label="Umsätze von Regel {app.ruleNumbers.get(id) ?? ''}: {txs}" title="Umsätze ansehen" onclick={() => (app.ruleTxOpen = id)}
+                      ><Icon name="list" /><span class="num">{txs}</span></button
                     >
                   {/if}
                   <!-- While sorting the grip takes the trash icon's room, so the rows keep their width and their text its lines.
@@ -418,6 +432,38 @@
   }
   .overflow .ends {
     border-left: 1px solid var(--md-outline-variant);
+  }
+  /* "Umsätze" over the count buttons; the arrow's room is always there, so nothing moves. */
+  .sort {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    min-height: var(--md-touch);
+    margin-right: auto;
+    padding: 0 0 0 12px;
+    border: none;
+    background: transparent;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+  }
+  .sort:disabled {
+    cursor: default;
+    opacity: 0.38;
+  }
+  .sort:focus-visible {
+    outline: 2px solid var(--md-primary);
+    outline-offset: -2px;
+  }
+  .sort .mark {
+    display: inline-flex;
+    width: 18px;
+    color: var(--md-primary);
+  }
+  .sort .mark :global(svg) {
+    width: 18px;
+    height: 18px;
+    fill: currentColor;
   }
   .spacer {
     width: 40px;
