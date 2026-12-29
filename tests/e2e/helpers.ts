@@ -107,6 +107,21 @@ export async function columnFilter(page: Page, scope: Locator | Page, key: strin
   return page.getByRole('dialog', { name: label, exact: true });
 }
 
+/** The same of a rule table's column ("count": its "Umsätze"). */
+export async function ruleFilter(page: Page, scope: Locator | Page, key: string, label: string): Promise<Locator> {
+  const head = scope.getByTestId(`rth-${key}`).getByRole('button');
+  if ((page.viewportSize()?.width ?? 0) >= 600) await head.click({ button: 'right' });
+  else await head.click();
+  return page.getByRole('dialog', { name: label, exact: true });
+}
+
+/** Sorts a rule table by a column through its screen; "Reihenfolge der Regeln" ends the sorting. */
+export async function sortRules(page: Page, scope: Locator | Page, key: string, label: string, way: string): Promise<void> {
+  const screen = await ruleFilter(page, scope, key, label);
+  await screen.getByRole('radio', { name: way, exact: true }).click();
+  await screen.getByRole('button', { name: 'Schließen' }).click();
+}
+
 /** "Kategorie wählen", the category's own screen above the Kategorie dialog or the rule editor. */
 export const picker = (page: Page): Locator => page.getByRole('dialog', { name: 'Kategorie wählen' });
 /** The "Manuell" dialog for the selection (its category set by hand). */

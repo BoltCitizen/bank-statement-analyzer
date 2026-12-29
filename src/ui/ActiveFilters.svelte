@@ -3,23 +3,25 @@
   import Icon from './Icon.svelte';
   import { untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
-  import { activeFilters, filterLabel } from '../lib/table';
+  import { filterLabel, type ColumnKey } from '../lib/table';
+  import type { RuleKey } from '../lib/ruletable';
   let { app }: { app: App } = $props();
 
   /**
    * The phone's "Filter · N" in a list's head row (Vincent, 2026-12-16: "Keine separate Filterzeile. In der Zeile von
    * 'Alle' könnte ein Knopf sein, der die aktiven Filter zeigt und schnell löschen kann"): a screen of its own listing
    * the list's active filters. A tap on one opens its column's filter, its trash icon deletes it, "Alle löschen" deletes
-   * all; with none left the screen closes. Each list filters its own rows (see App.listFilters).
+   * all; with none left the screen closes. Each list filters its own rows (see App.listFilters). Rule tables use it too.
    */
-  const { list, rows } = untrack(() => app.filtersOpen!);
-  const active = $derived(activeFilters(app.tableView, app.filtersOf(list)));
+  const source = untrack(() => app.filtersOpen!);
+  const table = untrack(() => app.listTable(source));
+  const active = $derived(table.active());
   const close = () => (app.filtersOpen = null);
   $effect(() => {
     if (!active.length) untrack(close);
   });
   function clearAll() {
-    for (const f of active) app.setListFilter(list, f.def.key, null);
+    for (const f of active) table.setFilter(f.def.key, null);
     close();
   }
 </script>
@@ -34,8 +36,8 @@
       <ul class="list" aria-label="Aktive Filter">
         {#each active as f (f.def.key)}
           <li data-testid="active-filter">
-            <button class="item" onclick={() => (app.filtering = { list, rows, key: f.def.key })}>{filterLabel(f.def, f.filter)}</button>
-            <button class="icon-btn" aria-label="Filter entfernen: {f.def.label}" onclick={() => app.setListFilter(list, f.def.key, null)}><Icon name="delete" /></button>
+            <button class="item" onclick={() => (app.filtering = { ...source, key: f.def.key as ColumnKey | RuleKey })}>{filterLabel(f.def, f.filter)}</button>
+            <button class="icon-btn" aria-label="Filter entfernen: {f.def.label}" onclick={() => table.setFilter(f.def.key, null)}><Icon name="delete" /></button>
           </li>
         {/each}
       </ul>

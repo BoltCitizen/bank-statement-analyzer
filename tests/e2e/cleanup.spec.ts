@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { barAction, categoryDialog, deviceLine, longPress, mark, openRule, openWith, picker, storeFiles } from './helpers';
+import { barAction, categoryDialog, deviceLine, longPress, mark, openRule, openWith, ruleFilter, sortRules, picker, storeFiles } from './helpers';
 
 // "Bereinigen" for rules (Vincent, 2026-12-09): one list in sections per check, similar rules under each other with
 // what differs reddish, each rule's Umsätze on their own screen, Löschen and Zusammenführen as one step each.
@@ -32,10 +32,17 @@ test('Bereinigen lists the checks in sections; a rule\'s Umsätze open on their 
   // give the same category; Fast gleich: the two rent rules, the found one first, its IBAN differs.
   await expect(rows).toHaveText([/Miete neu/, /Firma.*Karte/, /VISA.*Karte/, /VISA/, /Firma/, /Miete alt/, /Miete neu/]);
   // "Umsätze" sorts within each section; the rules of a finding stay together, the found one first (Vincent, 2026-12-29).
-  await screen.getByTestId('rule-sort').click();
+  await sortRules(page, screen, 'count', 'Umsätze', 'Absteigend');
   await expect(rows).toHaveText([/Miete neu/, /Firma.*Karte/, /VISA.*Karte/, /VISA/, /Firma/, /Miete alt/, /Miete neu/]);
-  await screen.getByTestId('rule-sort').click();
-  await screen.getByTestId('rule-sort').click();
+  // A finding stays whole when one of its rules passes the filter; sections with nothing left go.
+  const count = await ruleFilter(page, screen, 'count', 'Umsätze');
+  await count.getByLabel('Ab').fill('4');
+  await count.getByRole('button', { name: 'Schließen' }).click();
+  await expect(sections).toHaveText(['Fast gleich · 1']);
+  await expect(rows).toHaveText([/Miete alt/, /Miete neu/]);
+  const reset = await ruleFilter(page, screen, 'count', 'Umsätze');
+  await reset.getByRole('radio', { name: 'Reihenfolge der Regeln' }).click();
+  await reset.getByRole('button', { name: 'Filter entfernen' }).click();
   const nearly = rows.nth(6);
   await expect(nearly.locator('[data-col="name"]')).toHaveClass(/diff/);
   await expect(nearly.locator('[data-col="category"]')).not.toHaveClass(/diff/);
