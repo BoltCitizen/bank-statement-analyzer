@@ -49,7 +49,7 @@
   {#if app.rules.length === 0}
     <p class="muted">Noch keine Regeln.</p>
   {:else}
-    <RuleTable {app} list="rules" rules={shown} total={app.rules.length} sortable={app.sorting === 'rules'} {sel} setSel={(n) => (app.selection = n)} ondelete={(id) => app.deleteRules(new Set([id]))}>
+    <RuleTable {app} list="rules" rules={shown} total={app.rules.length} sortable={app.sorting === 'rules'} {sel} setSel={(n) => (app.selection = n)}>
       {#snippet tools()}
         <button class="chip" class:selected={app.ruleNoName} aria-pressed={app.ruleNoName} onclick={() => (app.ruleNoName = !app.ruleNoName)}>Ohne Name</button>
         <SortToggle {app} list="rules" />

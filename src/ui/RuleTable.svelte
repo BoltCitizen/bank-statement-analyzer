@@ -23,8 +23,8 @@
    * The one table of rules (Vincent, 2026-12-09: "Überall dieselbe Regeltabelle"): in Regeln, in the selection's list
    * "Regel" and in "Bereinigen". A column for every part of a rule (Nr., Name, Bedingung, Kategorie, Kommentar,
    * Nachverfolgen, Angelegt), chosen and ordered under "Tabelle"; at the end of each row a button with the number of
-   * transactions the rule decides opens them on their own screen (Vincent, 2026-12-09), and the trash icon; both stay
-   * usable while rules are selected and act on their own row. Every head, "Umsätze" over those buttons too, sorts and
+   * transactions the rule decides opens them on their own screen (Vincent, 2026-12-09), usable while rules are selected; no
+   * trash icon: "Löschen" acts on the selection only (Vincent, 2026-12-29: "Wir haben Löschen zweimal"). Every head, "Umsätze" over those buttons too, sorts and
    * filters like in the transaction lists (Vincent, 2026-12-29: HeadButton, FilterChips), only the view. A tap opens the rule in the editor; a long press or "Alle"
    * selects (Material), then a tap toggles and a long press marks every rule from the one tapped last to the pressed one
    * (lib/range.ts). On the PC the mouse and the keys select like in every transaction list (Vincent, 2026-12-13: "Ganz
@@ -39,7 +39,6 @@
     sections,
     sel,
     setSel,
-    ondelete,
     sortable = false,
     total,
     tools,
@@ -54,8 +53,6 @@
     sections?: RuleSection[];
     sel: Set<string> | null;
     setSel: (next: Set<string> | null) => void;
-    /** The trash icon of one rule. */
-    ondelete: (rule: string) => void;
     /** The mode "Reihenfolge": the grip to drag a rule to another place (Regeln only: the whole order is there). */
     sortable?: boolean;
     /** Rules before the list's search and filter: "x von y" when fewer are shown. */
@@ -158,15 +155,6 @@
     setSel(next.sel);
     anchor = next.sel ? next.anchor : null;
   }
-  /** The trash icon deletes its own rule, also while others are selected; it leaves the selection. */
-  function drop(id: string) {
-    if (sel?.has(id)) {
-      const next = new Set(sel);
-      next.delete(id);
-      setSel(next.size ? next : null);
-    }
-    ondelete(id);
-  }
   let pointer = '';
   const click = (e: MouseEvent, id: string) => (pointer === 'mouse' ? pick(id, modsOf(e)) : tap(id));
   const rowsOf = () => [...(listEl?.querySelectorAll<HTMLElement>(RULE_ROW) ?? [])];
@@ -186,7 +174,7 @@
       to.focus();
     }
   }
-  // Wider than the window (the phone): the table scrolls sideways under the count and trash, which a line sets apart.
+  // Wider than the window (the phone): the table scrolls sideways under the count, which a line sets apart.
   let scrollW = $state(0);
   let tableW = $state(0);
   // A rule leading to a category with sub-categories (other than Vorgänge) is marked, as no rule may choose one now; it
@@ -217,7 +205,7 @@
   </span>
 </div>
 <div class="scroll" class:fixed={wide && scroll} class:overflow={tableW > scrollW + 1} bind:clientWidth={scrollW}>
-  <div class="table" bind:clientWidth={tableW} style:min-width="calc({grid.minRem}rem + {sortable ? 48 : 0}px + 152px)" style:--cols={grid.template}>
+  <div class="table" bind:clientWidth={tableW} style:min-width="calc({grid.minRem}rem + {sortable ? 48 : 0}px + 120px)" style:--cols={grid.template}>
     <div class="row head" role="row">
       {#if sortable}<span class="gripcell"></span>{/if}
       <div class="cells">
@@ -307,13 +295,6 @@
                       ><Icon name="list" /><span class="num">{txs}</span></button
                     >
                   {/if}
-                  <!-- While sorting the grip takes the trash icon's room, so the rows keep their width and their text its lines.
-                       A proposal has nothing to delete. -->
-                  {#if !sortable && !proposal}
-                    <button class="icon-btn" aria-label="Regel löschen: {whenLabel(r.entry.when)}" title="Regel löschen" disabled={app.busy} onclick={() => drop(id)}><Icon name="delete" /></button>
-                  {:else}
-                    <span class="spacer"></span>
-                  {/if}
                 </span>
               </div>
             </li>
@@ -374,7 +355,7 @@
   .listhead {
     flex: none;
   }
-  /* No gap (the global .row has one): a marked row is coloured without a break up to its trash. */
+  /* No gap (the global .row has one): a marked row is coloured without a break up to its end. */
   .row {
     display: flex;
     align-items: stretch;
@@ -444,20 +425,19 @@
   .error {
     color: var(--md-error);
   }
-  /* The count button and the trash stay at the right edge while the table scrolls sideways on the phone. */
+  /* The count button stays at the right edge while the table scrolls sideways on the phone. */
   .ends {
     flex: none;
-    width: 136px;
+    width: 104px;
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 4px;
     padding-right: 8px;
     position: sticky;
-    right: 0;
+    right: -1px; /* a hair over the edge: on fractional pixels the text under it showed there */
     background: var(--md-surface-container-low);
   }
-  /* A selected row is coloured to its end, the sticky buttons included. */
+  /* A selected row is coloured to its end, the sticky button included. */
   .row:has(.rule.selected) .ends {
     background: var(--md-secondary-container);
   }
@@ -472,10 +452,6 @@
   .none {
     padding: 16px;
   }
-  .spacer {
-    width: 40px;
-    flex: none;
-  }
   .count {
     align-self: center;
     min-width: 72px;
@@ -486,9 +462,6 @@
     width: 18px;
     height: 18px;
     fill: currentColor;
-    flex: none;
-  }
-  .ends > .icon-btn {
     flex: none;
   }
   /* While dragging the others move aside (App-Präferenzen); not while the list takes its new order. */

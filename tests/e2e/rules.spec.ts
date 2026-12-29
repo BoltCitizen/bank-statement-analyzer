@@ -218,8 +218,6 @@ test('every rule has its number; in "Reihenfolge" the grip drags it to another p
   const g = (await rows.first().getByRole('button', { name: /^Verschieben/ }).boundingBox())!;
   const nr = (await page.getByTestId('rule-nr').first().boundingBox())!;
   expect(g.x + g.width).toBeLessThanOrEqual(nr.x);
-  // The grip takes the trash icon's room: the rows keep their width.
-  await expect(page.getByRole('button', { name: /^Regel löschen/ })).toHaveCount(0);
   // The first match decides: moved before "Contract", "Betrag < 0" decides all five.
   await drag(page, 1, 0);
   await expect(rows).toHaveText([/Betrag < 0.*Sonstiges.*5/, /Contract.*Wohnen.*0/, /VISA.*Karte.*0/]);
@@ -341,11 +339,14 @@ test('a tap opens a stored rule with its chips', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Rückgängig' })).toBeEnabled(); // the import is still undoable; saving unchanged added no step
 });
 
-test('the trash icon next to a rule deletes just that rule', async ({ page }) => {
+test('a rule is deleted only through the selection: no trash icon in its row (Vincent, 2026-12-29)', async ({ page }) => {
   await start(page, rule(2, 'r_a', 'verwendungszweck contains "Contract"', 'Wohnen', 0) + rule(3, 'r_b', 'betrag > 0', 'Einkommen', 1));
   const rows = page.getByTestId('rule');
   await expect(rows).toHaveCount(2);
-  await rows.first().getByRole('button', { name: /^Regel löschen/ }).click();
+  // The rule itself and its count button, nothing else.
+  await expect(rows.first().getByRole('button')).toHaveCount(2);
+  await longPress(page, rows.first().locator('button.rule'));
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Löschen' }).click();
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText('Betrag > 0');
   await page.getByRole('button', { name: 'Rückgängig' }).click();
@@ -455,9 +456,8 @@ test('rules: after a long press selects, a long press on another rule marks the 
   await cell(0).click({ modifiers: ['ControlOrMeta'] });
   await expect.poll(marked).toEqual([0, 1, 2, 3]);
   await expect(page.getByRole('dialog', { name: /^Regel/ })).toHaveCount(0);
-  // The count and the trash stay usable while rules are selected.
+  // The count stays usable while rules are selected.
   await expect(rows.nth(0).getByTestId('rule-count')).toBeEnabled();
-  await expect(rows.nth(0).getByRole('button', { name: /^Regel löschen/ })).toBeEnabled();
   // A double click opens the one rule its first click selected.
   await cell(2).dblclick();
   const editor = page.getByRole('dialog', { name: 'Regel 3' });
