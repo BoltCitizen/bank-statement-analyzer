@@ -3,7 +3,7 @@ import { deviceLine, longPress, openWith } from './helpers';
 
 /*
  * "Nie gruppieren" and "Nie vorschlagen" as pages of their own under Einstellungen (Vincent, 2026-12-11): opened from a
- * row at the end of "Gruppieren nach" and "Neue Regel", built like Regeln (search, a row per Kriterium with its trash,
+ * row at the end of "Gruppieren nach" and "Neue Regel", built like Regeln (search, a row per Kriterium,
  * a tap marks, "Löschen" in the bar), the list narrow on wide windows.
  */
 let seq = 1;
@@ -79,8 +79,8 @@ test('"Nie gruppieren": search, a tap marks, a long press marks a range, "Lösch
   await expect(rows.nth(1).getByRole('button').first()).toHaveAttribute('aria-pressed', 'true');
   await expect(rows.nth(2).getByRole('button').first()).toHaveAttribute('aria-pressed', 'true');
   expect(await top()).toBe(before);
-  // The row's trash stays usable while marking (on the PC a click marks; 2026-12-13) and acts on its own row only.
-  await expect(rows.nth(0).getByRole('button', { name: /^Löschen:/ })).toBeEnabled();
+  // No trash icon in the rows (Vincent, 2026-12-29): "Löschen" in the bar is the one way.
+  await expect(rows.nth(0).getByRole('button')).toHaveCount(1);
   if (test.info().project.name !== 'phone') {
     // PC, like a file explorer (Vincent, 2026-12-13): a click selects only that row, Shift+click the range.
     await rows.nth(3).getByRole('button').first().click();
@@ -110,15 +110,13 @@ test('"Nie gruppieren": search, a tap marks, a long press marks a range, "Lösch
   await expect(page.getByRole('heading', { name: 'Nie gruppieren' })).toBeVisible();
 });
 
-test('on wide windows the list stays narrow, so the trash stands next to its Kriterium', async ({ page }) => {
+test('on wide windows the list stays narrow', async ({ page }) => {
   test.skip(test.info().project.name !== 'laptop', 'the phone is narrower than the list');
   await page.setViewportSize({ width: 1920, height: 1000 });
   await page.getByTestId('neverGroup-link').click();
   const row = page.getByTestId('never').first();
   const box = (await row.boundingBox())!;
   expect(box.width).toBeLessThanOrEqual(40 * 16);
-  const trash = (await row.getByRole('button', { name: /^Löschen:/ }).boundingBox())!;
-  expect(trash.x + trash.width).toBeLessThanOrEqual(box.x + box.width);
 });
 
 test('PC: only the rows scroll; the search and the head row "Kriterium" stay, as in Regeln (Vincent, 2026-12-11)', async ({ page }) => {

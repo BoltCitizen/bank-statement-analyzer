@@ -1,6 +1,6 @@
 /**
  * "Nie gruppieren" and "Nie vorschlagen" as their own screens under Einstellungen (Vincent, 2026-12-11): each entry is a
- * Kriterium, listed like the rules in Regeln (search, one row each, trash, marking). Both lists are built the same.
+ * Kriterium, listed like the rules in Regeln (search, one row each, marking). Both lists are built the same.
  */
 import { fold } from './catsearch';
 import { GROUP_COLUMNS, groupCondition, type GroupColumn } from './group';

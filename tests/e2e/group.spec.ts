@@ -176,7 +176,8 @@ test('"Überspringen" hides a group for the session, "Nie gruppieren" for good (
   await link.click();
   await expect(page.getByRole('heading', { name: 'Nie gruppieren' })).toBeVisible();
   await expect(page.getByTestId('never')).toHaveText([/usher/]);
-  await page.getByRole('button', { name: /Löschen:.*usher/ }).click();
+  await page.getByTestId('never').getByRole('button', { name: /usher/ }).click();
+  await page.getByRole('toolbar', { name: 'Aktionen für die Auswahl' }).getByRole('button', { name: 'Löschen' }).click();
   await expect(page.getByTestId('never')).toHaveCount(0);
   await page.getByRole('button', { name: 'Zurück' }).click();
   await expect(link).toHaveText(/Nie gruppieren\s*0/);

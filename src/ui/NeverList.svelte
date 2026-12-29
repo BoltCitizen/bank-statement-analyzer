@@ -13,11 +13,11 @@
   import { reserve } from '../lib/selbar';
   /**
    * "Nie gruppieren" and "Nie vorschlagen", each its own page under Einstellungen, built the same (Vincent, 2026-12-11:
-   * "Ja, beide gleich gebaut"; "Wie Regeln"): a search, then one row per Kriterium with the trash icon on its right. A
+   * "Ja, beide gleich gebaut"; "Wie Regeln"): a search, then one row per Kriterium. A
    * tap marks, a long press marks a range (lib/range.ts); on the PC the mouse and the keys select like in every list, like
-   * a file explorer (Vincent, 2026-12-13). "Löschen" in the bar deletes the marked ones; the trash icon its own row, also
-   * while others are marked; every delete is one step for "Rückgängig". On wide windows the list stays narrow, so the trash
-   * stands next to its Kriterium (Vincent, 2026-12-11: "Seite, Liste schmal").
+   * a file explorer (Vincent, 2026-12-13). "Löschen" in the bar deletes the marked ones, one step for "Rückgängig"; no trash
+   * icon in the rows (Vincent, 2026-12-29, as in Regeln). On wide windows the list stays narrow (Vincent, 2026-12-11:
+   * "Seite, Liste schmal").
    */
   let { app, kind }: { app: App; kind: 'group' | 'suggest' } = $props();
 
@@ -77,15 +77,6 @@
       to.focus();
     }
   }
-  /** The trash icon deletes its own entry, also while others are marked; it leaves the selection. */
-  function drop(id: string) {
-    if (sel?.has(id)) {
-      const next = new Set(sel);
-      next.delete(id);
-      setSel(next.size ? next : null);
-    }
-    remove([id]);
-  }
 </script>
 
 <section class="box">
@@ -109,7 +100,6 @@
     <div class="table narrow">
       <div class="row head" role="row">
         <div class="cells"><span class="th" role="columnheader">Kriterium</span></div>
-        <span class="ends"></span>
       </div>
       <ul bind:this={listEl}>
         {#each shown as it (it.key)}
@@ -130,9 +120,6 @@
               >
                 <span class="td"><CondText when={it.when} /></span>
               </button>
-              <span class="ends">
-                <button class="icon-btn" aria-label="Löschen: {whenLabel(it.when)}" title="Löschen" disabled={app.busy} onclick={() => drop(it.key)}><Icon name="delete" /></button>
-              </span>
             </div>
           </li>
         {/each}
@@ -152,7 +139,7 @@
   p {
     margin: 0;
   }
-  /* On wide windows the list stays narrow, so a Kriterium and its trash stay together (Vincent, 2026-12-11). */
+  /* On wide windows the list stays narrow (Vincent, 2026-12-11). */
   .narrow {
     max-width: var(--list-w);
   }
@@ -203,7 +190,7 @@
   li + li {
     border-top: 1px solid var(--md-outline-variant);
   }
-  /* No gap (the global .row has one): a marked row is coloured without a break up to its trash. */
+  /* No gap (the global .row has one): a marked row is coloured without a break up to its end. */
   .row {
     display: flex;
     align-items: stretch;
@@ -242,25 +229,15 @@
     outline: 2px solid var(--md-primary);
     outline-offset: -2px;
   }
-  /* Selected: colour only, like every list (Vincent, 2026-12-07); coloured to its end, the trash included. */
+  /* Selected: colour only, like every list (Vincent, 2026-12-07). */
   .entry.selected {
     background: var(--md-secondary-container);
     color: var(--md-on-secondary-container);
     box-shadow: inset 4px 0 0 var(--md-primary);
   }
-  .row:has(.entry.selected) .ends {
-    background: var(--md-secondary-container);
-  }
   .td {
     min-width: 0;
     overflow-wrap: anywhere;
-  }
-  .ends {
-    flex: none;
-    width: 56px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
   }
   /* The selection's bar, as in Regeln: over the content in its reserved place, nothing moves. */
   .actions {

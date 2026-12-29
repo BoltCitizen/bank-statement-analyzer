@@ -176,7 +176,7 @@
     <!-- On the PC the one list scrolls its rows under its heads; with rules and transactions both, the screen scrolls. -->
     <section class="box list" class:fill={!(sections.length && covered.length)} aria-label="Gefundene Regeln">
       {#if sections.length}
-        <RuleTable {app} {sections} sel={chosen} setSel={(next) => (chosen = next)} ondelete={(id) => app.deleteRules(new Set([id]), false)} testid="cleanup-rule" scroll={!covered.length} />
+        <RuleTable {app} {sections} sel={chosen} setSel={(next) => (chosen = next)} testid="cleanup-rule" scroll={!covered.length} />
       {/if}
       {#if covered.length}
         <div class="txsection" data-testid="cleanup-section" data-check="manual">

@@ -116,7 +116,7 @@ export interface RuleSection {
   groups: RuleGroup[];
   /**
    * "Regel möglich" (Vincent, 2026-12-10): rows that are proposals, not rules yet, by their row's id (the proposal's
-   * key): no number and no trash icon; a tap opens the editor filled in, the count their transactions.
+   * key): no number; a tap opens the editor filled in, the count their transactions.
    */
   suggestions?: Map<string, RuleSuggestion>;
 }
