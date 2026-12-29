@@ -9,16 +9,12 @@ import type { TableView } from '../table';
  * Raise it when the meaning of a line changes, and add the step that reads the older lines in log/format.ts. A device
  * that finds lines of a newer format keeps them out and writes nothing until the app is updated.
  * 2 (2026-12-08): category names keep case and spaces as typed; format 1 had them hyphen-joined and capitalized.
- * 3 (2026-12-08): category numbers are stored ("categoryNumber"); categories named in older lines keep the automatic
- * numbers those lines give (catsearch.ts legacyNumbers).
+ * 3 (2026-12-08): each category's place on its level was stored ("categoryNumber"; not used since 2026-12-29).
  * 4 (2026-12-16): category levels are separated by " › " instead of " · ", so "·" can be part of a Name.
  * 5 (2026-12-17): the Kommentar is the transaction's own ("comment" lines), no longer part of the manual
  * categorization: a "categorize" line without a category leaves it as it is.
  */
 export const LOG_FORMAT = 5;
-
-/** The first format that stores category numbers: categories of older lines keep their automatic numbers. */
-export const NUMBERS_FORMAT = 3;
 
 export type LogEntry = DeviceEntry | CategorizeEntry | UndoEntry | ImportEntry | RuleEntry | FollowUpEntry | VirtualEntry | MigrationEntry | ExclusionEntry | CategoryNoteEntry | CategoryNumberEntry | CategoryVorgangEntry | ViewEntry | GroupIgnoreEntry | GroupColumnsEntry | RuleSettingsEntry | CpiEntry | CheckEntry | CommentEntry | SplitEntry;
 
@@ -186,10 +182,8 @@ export interface CategoryNoteEntry extends Base {
 }
 
 /**
- * A category's number on its level (Vincent, 2026-12-08: fixed, set automatically for a new category, changed only by
- * hand; since 2026-12-11 never shown, only the order on its level, changed by dragging in Auswertung): its full number is its
- * parent's, a dot and n ("1.2"). The newest one per category (by key) wins;
- * n null takes it away (the category was renamed).
+ * A category's place on its level, only in older lines (2026-12-08 to 2026-12-29): the order comes from the Names now
+ * (Vincent, 2026-12-29: always alphanumeric). Read and kept in the files, but without any effect on the order.
  */
 export interface CategoryNumberEntry extends Base {
   type: 'categoryNumber';
@@ -328,7 +322,6 @@ export type NewEntry =
   | Omit<GroupIgnoreEntry, keyof Base>
   | Omit<ViewEntry, keyof Base>
   | Omit<CategoryNoteEntry, keyof Base>
-  | Omit<CategoryNumberEntry, keyof Base>
   | Omit<CategoryVorgangEntry, keyof Base>
   | Omit<ExclusionEntry, keyof Base>
   | Omit<FollowUpEntry, keyof Base>

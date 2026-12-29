@@ -9,7 +9,7 @@
   /**
    * "Verschieben" (Vincent, 2026-12-08: rebuilding the category tree): a category, leaf or node, goes below another
    * Oberkategorie or to the top level. Its sub-categories, manual categorizations, rules and notes move along in one
-   * step (app.moveCategory); it keeps its Name and comes last there. The Oberkategorie is chosen
+   * step (app.moveCategory); it keeps its Name. The Oberkategorie is chosen
    * on its own screen ("Kategorie wählen"), where a new one can be made; choosing only fills the field, "Speichern" saves.
    */
   let { app }: { app: App } = $props();

@@ -21,11 +21,11 @@ describe('export', () => {
     expect(sheet.map((r) => r[0])).not.toContain('Saldo'); // Vincent, 2026-12-08
     expect(sheet[5]).toEqual(['Kategorie', 'Ebene', 'Pfad', 'Summe', 'Ø/Monat', 'Umsätze', 'Unterste Ebene']);
     expect(sheet.slice(6).map((r) => r.slice(0, 3))).toEqual([
+      ['Ausgaben', '1', 'Ausgaben'],
+      ['Essen; Bio', '2', 'Ausgaben › Essen; Bio'],
+      ['Wohnen', '2', 'Ausgaben › Wohnen'],
       ['Ohne Kategorie', '1', 'Ohne Kategorie'],
       ['Einnahmen', '2', 'Ohne Kategorie › Einnahmen'],
-      ['Ausgaben', '1', 'Ausgaben'],
-      ['Wohnen', '2', 'Ausgaben › Wohnen'],
-      ['Essen; Bio', '2', 'Ausgaben › Essen; Bio'],
     ]);
   });
 
@@ -33,22 +33,22 @@ describe('export', () => {
     const stats = computeStats(T, eff, period('year', '2026-01-01'), '2026-12-31');
     const closed = statsSheet(stats, 'Nominal', { open: () => false });
     expect(closed.slice(6).map((r) => r.slice(0, 4))).toEqual([
-      ['Ohne Kategorie', '1', 'Ohne Kategorie', { euros: 3000 }],
       ['Ausgaben', '1', 'Ausgaben', { euros: -1210.49 }],
+      ['Ohne Kategorie', '1', 'Ohne Kategorie', { euros: 3000 }],
     ]);
     const some = statsSheet(stats, 'Nominal', { open: (r) => r.path === 'Ausgaben' });
-    expect(some.slice(6).map((r) => r[2])).toEqual(['Ohne Kategorie', 'Ausgaben', 'Ausgaben › Wohnen', 'Ausgaben › Essen; Bio']);
+    expect(some.slice(6).map((r) => r[2])).toEqual(['Ausgaben', 'Ausgaben › Essen; Bio', 'Ausgaben › Wohnen', 'Ohne Kategorie']);
   });
 
   it('marks every row whether it is a leaf, a closed category with sub-categories too (Vincent, 2026-12-11)', () => {
     const stats = computeStats(T, eff, period('year', '2026-01-01'), '2026-12-31');
     const all = statsSheet(stats, 'Nominal');
     expect(all.slice(6).map((r) => [r[2], r.at(-1)])).toEqual([
+      ['Ausgaben', { bool: false }],
+      ['Ausgaben › Essen; Bio', { bool: true }],
+      ['Ausgaben › Wohnen', { bool: true }],
       ['Ohne Kategorie', { bool: false }],
       ['Ohne Kategorie › Einnahmen', { bool: true }],
-      ['Ausgaben', { bool: false }],
-      ['Ausgaben › Wohnen', { bool: true }],
-      ['Ausgaben › Essen; Bio', { bool: true }],
     ]);
     const closed = statsSheet(stats, 'Nominal', { open: () => false });
     expect(closed.slice(6).map((r) => r.at(-1))).toEqual([{ bool: false }, { bool: false }]);
@@ -71,11 +71,11 @@ describe('export', () => {
     ]);
     const rows = sheet.slice(7);
     expect(rows.map((r) => [r[2], r[1], r.at(-1)])).toEqual([
-      ['Ohne Kategorie › Einnahmen', '2', { bool: true }],
-      ['Ausgaben › Wohnen › Ohne Unterkategorie', '3', { bool: true }],
+      ['Ausgaben › Essen; Bio', '2', { bool: true }],
       ['Ausgaben › Wohnen › Miete', '3', { bool: true }],
       ['Ausgaben › Wohnen › Strom', '3', { bool: true }],
-      ['Ausgaben › Essen; Bio', '2', { bool: true }],
+      ['Ausgaben › Wohnen › Ohne Unterkategorie', '3', { bool: true }],
+      ['Ohne Kategorie › Einnahmen', '2', { bool: true }],
     ]);
     const sum = rows.reduce((s, r) => s + Math.round((r[3] as { euros: number }).euros * 100), 0);
     expect(sum).toBe(stats.income + stats.expense);
@@ -107,7 +107,7 @@ describe('export', () => {
     // The top rows have sub-categories, so none of them is a leaf, and a flat list does not walk into them.
     expect(sheet.slice(7)).toEqual([]);
     const flat = statsSheet({ ...stats, rows: stats.rows.flatMap((r) => r.children) }, 'Nominal', { flat: true, leaves: true });
-    expect(flat.slice(7).map((r) => r[2])).toEqual(['Ohne Kategorie › Einnahmen', 'Ausgaben › Wohnen', 'Ausgaben › Essen; Bio']);
+    expect(flat.slice(7).map((r) => r[2])).toEqual(['Ausgaben › Essen; Bio', 'Ausgaben › Wohnen', 'Ohne Kategorie › Einnahmen']);
   });
 
   it('truth values: TRUE/FALSE in the CSV, boolean cells in ODS and XLSX', () => {

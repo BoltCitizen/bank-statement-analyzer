@@ -491,7 +491,7 @@ test('the back gesture closes the picker, then the dialog, without a change', as
   await expect(page.getByRole('button', { name: 'Rückgängig' })).toBeEnabled(); // the import is still the last step
 });
 
-test('names keep case and spaces; no numbers: the boxes keep the order, a name may start with a digit (Vincent, 2026-12-11)', async ({ page }) => {
+test('names keep case and spaces; no numbers: the boxes stand by Name, a name may start with a digit (Vincent, 2026-12-11)', async ({ page }) => {
   const rows = page.getByTestId('tx');
   const dialog = categoryDialog(page);
   const pick = picker(page);
@@ -512,14 +512,14 @@ test('names keep case and spaces; no numbers: the boxes keep the order, a name m
   await expect(rows.nth(1)).toContainText('Freizeit › Sport & Gesundheit');
   await expect(rows.nth(2)).toContainText('Ausgaben › BVE');
 
-  // No numbers (Vincent, 2026-12-11): the boxes keep the order the categories were first saved in. Nothing typed: no
+  // No numbers (Vincent, 2026-12-11): the boxes stand by Name (Vincent, 2026-12-29). Nothing typed: no
   // list, only the boxes (Vincent, 2026-12-10).
   await longPress(page, rows.nth(3).getByRole('button'));
   await bar(page).getByRole('button', { name: 'Manuell' }).click();
   const list = pick.getByRole('list', { name: 'Kategorien' });
   await expect(list).toHaveCount(0);
   await expect(search).toHaveAttribute('placeholder', 'Suche oder neu, Ebenen mit >');
-  await expect(pick.getByRole('group', { name: 'Ebene' }).getByRole('button')).toHaveText([/^Freizeit\s*1\s*›$/, /^Ausgaben\s*1\s*›$/]); // a Knoten shows its number of sub-categories
+  await expect(pick.getByRole('group', { name: 'Ebene' }).getByRole('button')).toHaveText([/^Ausgaben\s*1\s*›$/, /^Freizeit\s*1\s*›$/]); // a Knoten shows its number of sub-categories
   // With the first character the list comes, without what the boxes show.
   await search.fill('Aus');
   await expect(list.getByTestId('category-option')).toHaveText(['Ausgaben › BVE']);

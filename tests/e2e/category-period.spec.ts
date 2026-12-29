@@ -106,12 +106,11 @@ test('a category\'s screen lists all its bookings; the box shows "Alle" and the 
   await expect(screen.getByTestId('stat-sum')).toHaveText('−60,00 €');
 });
 
-test('"Nur Vorgänge" shows whole Vorgänge: their sum and last booking, whatever the Zeitraum', async ({ page }) => {
+test('"Nur Vorgänge" shows whole Vorgänge: their sum, whatever the Zeitraum', async ({ page }) => {
   const rows = await start(page);
   await page.getByTestId('stats-only-vorgaenge').click();
   await expect(rows).toHaveCount(1);
   await expect(rows.first().getByTestId('stat-value')).toHaveText('−60,00 €');
-  await expect(rows.first().getByTestId('stat-last')).toHaveText('Letzte Buchung 08.12.2026');
   await rows.first().getByRole('button', { name: /Einreichung 1/ }).click();
   await expect(page.getByRole('dialog', { name: 'Einreichung 1' }).getByTestId('stat-tx')).toHaveCount(5);
 });

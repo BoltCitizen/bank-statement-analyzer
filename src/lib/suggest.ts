@@ -11,6 +11,7 @@
  */
 import type { TxState } from './log/merge';
 import { categoryKey } from './names';
+import { compareCategories } from './catsearch';
 import { effectiveCategories, type CompiledRule, type Effective } from './rules/apply';
 import type { TextField, TextOp } from './rules/ast';
 import { casefold, evaluate } from './rules/evaluate';
@@ -249,7 +250,7 @@ export function suggestRules(input: SuggestInput): RuleSuggestion[] {
     }
   }
   return out
-    .sort((a, b) => b.covered.length - a.covered.length || a.category.localeCompare(b.category, 'de') || b.weight - a.weight || a.value.localeCompare(b.value, 'de'))
+    .sort((a, b) => b.covered.length - a.covered.length || compareCategories(a.category, b.category) || b.weight - a.weight || a.value.localeCompare(b.value, 'de'))
     .map(({ weight: _w, ...s }) => s);
 }
 

@@ -10,7 +10,7 @@ import type { State, TxState } from './log/merge';
 import type { NewEntry, RuleSplitPart, VirtualEntry } from './log/types';
 import { dates } from './dates.svelte';
 import { CATEGORY_SEP, canonicalCategory, categoryKey, joinCategory, normalizeName, parentOf } from './names';
-import { dropNumbers, knownCategoriesOf, levelOf, newCategoryNumbers, numbersOf, usedVorgaenge, type Place } from './categorynumbers';
+import { knownCategoriesOf, numbersOf, usedVorgaenge } from './categorynumbers';
 import type { Reopened } from './reopen';
 import { nestedWith, noVorgangIn, vorgangLevel, type Vorgang } from './vorgang';
 import { mergePlan, within } from './catmerge';
@@ -234,7 +234,7 @@ export class App {
   exclusions = $state.raw<Set<string>>(new Set());
   /** All categories in use, sorted. */
   knownCategories = $state.raw<string[]>([]);
-  /** Number of every category and level ("1.2"), fixed once a category is saved (categorynumbers.ts). */
+  /** Number of every category and level ("1.2"): their order by Name, never shown (categorynumbers.ts). */
   categoryNumbers = $state.raw<Map<string, string>>(new Map());
   /** Vorgänge by categoryKey, as their line wrote them, open or closed (vorgang.ts). */
   vorgaenge = $state.raw<Map<string, Vorgang>>(new Map());
@@ -644,7 +644,7 @@ export class App {
     this.ruleCounts = counts;
     this.knownCategories = st ? knownCategoriesOf(st) : [];
     this.categoryNumbers = st ? numbersOf(st, this.knownCategories) : new Map();
-    // Without the marks older steps left on categories no longer in use; the next step deletes them (numberRepairs).
+    // Without the marks older steps left on categories no longer in use; the next step deletes them (vorgangRepairs).
     this.vorgaenge = st ? usedVorgaenge(st, this.categoryNumbers) : new Map();
     const checked = new Set<string>();
     for (const [tx, with_] of st?.checks ?? []) if (checkStateOf(with_, this.effective.get(tx)?.category ?? null, false) === 'yes') checked.add(tx);
@@ -1552,25 +1552,6 @@ export class App {
     return null;
   }
 
-  /** A category's place on its level (the last part of "1.2"; never shown, Vincent 2026-12-11). */
-  localNumber(path: string): number {
-    return Number(this.categoryNumbers.get(path)?.split('.').at(-1) ?? 0);
-  }
-
-  /** The categories one level below parent ('' = the top level), from the numbered ones. */
-  private childrenOf(parent: string): string[] {
-    const depth = parent ? parent.split(CATEGORY_SEP).length + 1 : 1;
-    return [...this.categoryNumbers.keys()].filter((c) => c.split(CATEGORY_SEP).length === depth && (!parent || c.startsWith(parent + CATEGORY_SEP)));
-  }
-
-  /** The lowest number no category below parent has ('' = the top level): what a category moved there gets. */
-  freeNumber(parent: string): number {
-    const used = new Set(this.childrenOf(parent).map((c) => this.localNumber(c)));
-    let n = 1;
-    while (used.has(n)) n++;
-    return n;
-  }
-
   /**
    * Why a category can't go below parent ('' = the top level), or null: not into itself, not onto a taken name, and no
    * Vorgang into another one.
@@ -1583,15 +1564,12 @@ export class App {
   }
 
   /**
-   * The lines that give a category a new path and place (Vincent, 2026-12-08: names keep case and spaces; the order is
-   * fixed; categories can be renamed and moved). Everything that names it or a sub-category moves along: manual
-   * categorizations (with their Kommentar), rules, notes and places (the numbers, never shown; the sub-categories keep
-   * theirs). A category exists only through its uses, so nothing else is stored. New levels above it get their places
-   * when the step is written (DataFolder.write).
+   * The lines that give a category a new path (Vincent, 2026-12-08: names keep case and spaces; categories can be renamed
+   * and moved). Everything that names it or a sub-category moves along: manual categorizations (with their Kommentar),
+   * rules, notes, checks and marks as a Vorgang. A category exists only through its uses, so nothing else is stored.
    */
-  private relocation(path: string, next: string, number: number): NewEntry[] {
+  private relocation(path: string, next: string): NewEntry[] {
     const f = this.folder!;
-    const old = this.localNumber(path);
     const inside = (c: string | null | undefined) => !!c && (c === path || c.startsWith(path + CATEGORY_SEP));
     const moved = (c: string): string => next + c.slice(path.length);
     const entries: NewEntry[] = [];
@@ -1609,25 +1587,21 @@ export class App {
       }
       // "Geprüft" holds for the category as it was checked: it moves along, so a rename doesn't count as a change.
       entries.push(...movedChecks(f.state.checks, inside, moved));
-      // A Vorgang stays one under its new path, open or closed; the old line is taken back first, as with the numbers.
+      // A Vorgang stays one under its new path, open or closed; the old line is taken back first.
       for (const { category, closed } of this.vorgaengeInside(path)) {
         entries.push({ type: 'categoryVorgang', category, state: null });
         // Only a sub-category stays a Vorgang: one moved to the top level has nothing to count into.
         if (moved(category).includes(CATEGORY_SEP)) entries.push({ type: 'categoryVorgang', category: moved(category), state: closed ? 'closed' : 'open' });
       }
-      // The numbers go with the names: the old ones are taken away first, so a new spelling of the same name keeps one.
-      const nodes = [...this.categoryNumbers.keys()].filter(inside);
-      for (const c of nodes) entries.push({ type: 'categoryNumber', category: c, n: null });
-      for (const c of nodes) entries.push({ type: 'categoryNumber', category: moved(c), n: c === path ? number : this.localNumber(c) });
-    } else if (number !== old) entries.push({ type: 'categoryNumber', category: path, n: number });
+    }
     return entries;
   }
 
-  /** Writes a relocation (and extra lines of the same step) as one undoable step; the category's screen follows it. */
-  private async relocate(path: string, next: string, number: number, extra: NewEntry[] = []): Promise<void> {
+  /** Writes a relocation as one undoable step; the category's screen follows it. */
+  private async relocate(path: string, next: string): Promise<void> {
     await this.guard(async () => {
       const f = this.folder!;
-      const entries = [...this.relocation(path, next, number), ...extra];
+      const entries = this.relocation(path, next);
       this.renamingCategory = null;
       this.movingCategory = null;
       if (!entries.length) return;
@@ -1637,19 +1611,19 @@ export class App {
     });
   }
 
-  /** "Name ändern" of a category: a new Name on its level; it keeps its place there (see relocation). */
+  /** "Name ändern" of a category: a new Name on its level (see relocation). */
   async renameCategory(path: string, name: string): Promise<void> {
     if (this.renameProblem(path, name)) return;
-    await this.relocate(path, joinCategory(parentOf(path), normalizeName(name)), this.localNumber(path));
+    await this.relocate(path, joinCategory(parentOf(path), normalizeName(name)));
   }
 
   /**
    * "Verschieben" of a category (Vincent, 2026-12-08: rebuilding the category tree): below another parent ('' = the
-   * top level), with its sub-categories. It keeps its Name and comes last there (the lowest free place; see relocation).
+   * top level), with its sub-categories. It keeps its Name (see relocation).
    */
   async moveCategory(path: string, parent: string): Promise<void> {
     if (this.moveProblem(path, parent) || parent === parentOf(path)) return;
-    await this.relocate(path, joinCategory(parent, path.split(CATEGORY_SEP).at(-1)!), this.freeNumber(parent));
+    await this.relocate(path, joinCategory(parent, path.split(CATEGORY_SEP).at(-1)!));
   }
 
   /** A category or level as the numbers spell it, found by key; null if there is none. */
@@ -1688,13 +1662,13 @@ export class App {
   /**
    * The lines of "Zusammenführen" (Vincent, 2026-12-08): everything that names the category or a sub-category goes to
    * where it goes (catmerge.ts): manual categorizations (with their Kommentar), rules (their place in the order stays),
-   * notes (one that meets a note there goes below it) and numbers (those of the ones that come new). A Vorgang that comes
+   * and notes (one that meets a note there goes below it). A Vorgang that comes
    * new stays one, open or closed; one that goes into a category that is there already ends there, as that one keeps
    * what it is. Afterwards nothing names the category, so it is gone. Only existing line types (format 3 stays).
    */
   private mergeEntries(path: string, target: string): NewEntry[] {
     const f = this.folder!;
-    const { plan, to, into } = this.mergeMap(path, target);
+    const { to, into } = this.mergeMap(path, target);
     const entries: NewEntry[] = [];
     for (const [tx, t] of f.state.tx) {
       if (!within(t.category, path)) continue;
@@ -1718,9 +1692,6 @@ export class App {
       entries.push({ type: 'categoryVorgang', category, state: null });
       if (!into(category) && to(category).includes(CATEGORY_SEP)) entries.push({ type: 'categoryVorgang', category: to(category), state: closed ? 'closed' : 'open' });
     }
-    const nodes = [...this.categoryNumbers.keys()].filter((c) => within(c, path));
-    for (const c of nodes) entries.push({ type: 'categoryNumber', category: c, n: null });
-    for (const [category, n] of plan.numbers) entries.push({ type: 'categoryNumber', category, n });
     return entries;
   }
 
@@ -1753,44 +1724,12 @@ export class App {
   }
 
   /**
-   * Why a category can't be dropped at this place in Auswertung, or null: as with "Verschieben" (not into itself, not
-   * onto a Name the level has), and only after a category of that level. On its own level a Vorgang has no other place
-   * (Vincent, 2026-12-22: below the other categories, sorted by Name) and nothing else goes between or below them; from
-   * another level each lands where that order puts it.
+   * Why a category can't be dropped below parent in Auswertung, or null: as with "Verschieben" (not into itself, not onto a
+   * Name the level has). On its own level it has no other place (Vincent, 2026-12-29: always sorted by Name).
    */
-  dropProblem(path: string, place: Place): string | null {
-    if (place.parent !== parentOf(path)) {
-      const problem = this.moveProblem(path, place.parent);
-      if (problem) return problem;
-    }
-    if (place.after !== null && (place.after === path || !levelOf(this.categoryNumbers, place.parent).includes(place.after))) return 'Dort kann die Kategorie nicht hin.';
-    if (place.parent && place.parent === parentOf(path)) {
-      const level = levelOf(this.categoryNumbers, place.parent);
-      const moved = place.after !== (level[level.indexOf(path) - 1] ?? null);
-      if (moved && (this.vorgangState(path) || (place.after && this.vorgangState(place.after)))) return 'Vorgänge stehen immer unter den Unterkategorien, alphabetisch sortiert.';
-    }
-    return null;
+  dropProblem(path: string, parent: string): string | null {
+    return parent === parentOf(path) ? 'Kategorien stehen immer alphabetisch. Ziehen ändert nur die Oberkategorie.' : this.moveProblem(path, parent);
   }
-
-  /**
-   * A category dragged to another place in the tree of Auswertung (Vincent, 2026-12-08), leaf or node, on its level or
-   * into another branch: one step. Every level it leaves or enters is numbered 1, 2, 3 … in its order (his choice);
-   * into another branch, its uses move along like with "Verschieben".
-   */
-  async dropCategory(path: string, place: Place): Promise<void> {
-    if (this.dropProblem(path, place)) return;
-    const next = joinCategory(place.parent, path.split(CATEGORY_SEP).at(-1)!);
-    const changes = dropNumbers(this.categoryNumbers, path, place);
-    const lines = (skip: string | null): NewEntry[] =>
-      [...changes].filter(([c]) => c !== skip).map(([category, n]) => ({ type: 'categoryNumber', category, n }));
-    if (next !== path) return this.relocate(path, next, changes.get(next)!, lines(next));
-    if (!changes.size) return;
-    await this.guard(async () => {
-      await this.folder!.record(lines(null));
-      await this.saved();
-    });
-  }
-
 
   /**
    * Moves rules as one block before or after another one (Vincent, 2026-12-08: the grip in Regeln, dragged or with

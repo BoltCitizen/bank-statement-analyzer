@@ -297,7 +297,7 @@ test('Letzte x: unit, where it ends, whole years; the view stays and nothing mov
   await expect(page.getByTestId('period')).toHaveText('Alles');
 });
 
-test('"Name ändern" gives a category a new Name; it keeps its place, its uses move along, one step', async ({ page }) => {
+test('"Name ändern" gives a category a new Name; its uses move along, one step', async ({ page }) => {
   // A second rule (format 1, like the live data): "Miete" comes before "Wohnen" in the order they had.
   const miete = JSON.stringify({ v: 4, id: 'handy:3', device: 'handy', seq: 3, ts: '2026-01-01T10:00:03.000Z', action: 'handy:3', type: 'rule', rule: 'r_b', when: 'verwendungszweck contains "Miete"', category: 'Ausgaben › Miete', comment: '', pos: 1 }) + '\n';
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + rule + miete }, 'handy');
@@ -337,13 +337,10 @@ test('"Name ändern" gives a category a new Name; it keeps its place, its uses m
   await expect(rename).toBeHidden();
   const renamed = page.getByRole('dialog', { name: 'Wohnen & Energie' });
   await expect(renamed).toContainText('Ausgaben › Wohnen & Energie');
-  // It keeps its place: after "Miete", as before.
+  // No order is stored any more (Vincent, 2026-12-29).
   const lines = (await storeFiles(page))['log/handy.jsonl']!.trim().split('\n').slice(before).map((l) => JSON.parse(l) as { type: string; action: string; category?: string; n?: number | null });
   expect(new Set(lines.map((l) => l.action)).size).toBe(1);
-  expect(lines.filter((l) => l.type === 'categoryNumber').map((l) => [l.category, l.n])).toEqual([
-    ['Ausgaben › Wohnen', null],
-    ['Ausgaben › Wohnen & Energie', 2],
-  ]);
+  expect([...new Set(lines.map((l) => l.type))]).toEqual(['rule']);
   await renamed.getByRole('button', { name: 'Zurück' }).click();
   await expect(rows.nth(1)).toContainText('Wohnen & Energie');
   await page.getByRole('button', { name: 'Rückgängig' }).click();
@@ -446,7 +443,7 @@ test('PC: the choices stay open in the left pane and apply at once', async ({ pa
 });
 
 // Dragging categories in the tree (Vincent, 2026-12-08: "per Drag and Drop verschieben", the grip also on the phone;
-// every level it leaves or enters is numbered 1, 2, 3 … without gaps, his choice), in the mode "Reihenfolge": the whole
+// since 2026-12-29 it only changes the Oberkategorie, as every level is sorted by Name), in the mode "Verschieben": the whole
 // tree open, the grip on the left where the arrow stands, the sums stay (Vincent, 2026-12-08).
 const TREE: [string, string][] = [
   ['Miete', 'Ausgaben › Wohnen › Miete'],
@@ -490,9 +487,10 @@ async function openTree(page: Page, sort = true, vorgaenge: [string, 'open' | 'c
   await expect(page.getByTestId('tx')).toHaveCount(TREE.length);
   await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
   await choosePeriod(page, 'Alles');
-  if (sort) await page.getByRole('button', { name: 'Reihenfolge', exact: true }).click();
+  if (sort) await page.getByRole('button', { name: 'Verschieben', exact: true }).click();
 }
-const ALL = ['Ausgaben', '· Wohnen', '·· Miete', '·· Strom', '·· Internet', '· Freizeit', '·· Sport', '·· Kino', '·· Streaming', '· Internet', 'Einnahmen', '· Gehalt'];
+// By Name at every level, whatever order the older lines stored (TREE_NUMBERS; Vincent, 2026-12-29).
+const ALL = ['Ausgaben', '· Freizeit', '·· Kino', '·· Sport', '·· Streaming', '· Internet', '· Wohnen', '·· Internet', '·· Miete', '·· Strom', 'Einnahmen', '· Gehalt'];
 /** The tree as its names per shown row, a "·" for each level below the top ("·· Miete"): order and depth, no numbers. */
 const tree = (page: Page) =>
   page.getByTestId('stat-row').evaluateAll((rows) =>
@@ -537,8 +535,7 @@ async function dragCategory(page: Page, name: string, onto: Locator, at: number,
 /** Opens a category's own screen from the tree, by its path (its row must be shown). */
 const openCategory = (page: Page, path: string) => page.locator(`[data-testid="stat-row"][data-key="${path}"]`).locator('button.open').click();
 
-test('a category that is gone leaves no gap in the stored order: the ones after it move up, in the same step (Vincent, 2026-12-08)', async ({ page }) => {
-  // "Ich hab in der Kategorie Nr. 5 alle TA zu einer anderen Kategorie geschoben … Es gibt 4, dann 6. Aber 6 hätte zur 5 werden sollen."
+test('deleting a category stores no order for the others, one step', async ({ page }) => {
   await openTree(page, false);
   await page.getByRole('button', { name: 'Aufklappen: Ausgaben' }).click();
   await page.getByRole('button', { name: 'Aufklappen: Freizeit' }).click();
@@ -547,21 +544,21 @@ test('a category that is gone leaves no gap in the stored order: the ones after 
   const screen = page.getByRole('dialog', { name: 'Kino' });
   await screen.getByRole('button', { name: 'Löschen', exact: true }).click();
   await expect(screen).toBeHidden();
-  await page.getByRole('button', { name: 'Reihenfolge', exact: true }).click();
+  await page.getByRole('button', { name: 'Verschieben', exact: true }).click();
   // Its booking has no category now.
-  expect(await tree(page)).toEqual(['Ausgaben', '· Wohnen', '·· Miete', '·· Strom', '·· Internet', '· Freizeit', '·· Sport', '·· Streaming', '· Internet', 'Einnahmen', '· Gehalt', 'Ohne Kategorie', '· Ausgaben']);
-  // One step, with the line type the order always had (format 3 stays).
+  expect(await tree(page)).toEqual(['Ausgaben', '· Freizeit', '·· Sport', '·· Streaming', '· Internet', '· Wohnen', '·· Internet', '·· Miete', '·· Strom', 'Einnahmen', '· Gehalt', 'Ohne Kategorie', '· Ausgaben']);
+  // One step.
   const lines = (await storeFiles(page))['log/handy.jsonl']!.trim().split('\n').slice(before).map((l) => JSON.parse(l) as { type: string; action: string; category?: string; n?: number; v: number });
   expect(new Set(lines.map((l) => l.action)).size).toBe(1);
-  expect(lines.filter((l) => l.type === 'categoryNumber').map((l) => [l.category, l.n])).toEqual([['Ausgaben › Freizeit › Streaming', 2]]);
+  expect(lines.filter((l) => l.type === 'categoryNumber')).toEqual([]);
   expect(lines.every((l) => l.v === LOG)).toBe(true);
-  await page.getByRole('button', { name: 'Reihenfolge', exact: true }).click();
+  await page.getByRole('button', { name: 'Verschieben', exact: true }).click();
   await page.getByRole('button', { name: 'Rückgängig' }).click();
-  await page.getByRole('button', { name: 'Reihenfolge', exact: true }).click();
+  await page.getByRole('button', { name: 'Verschieben', exact: true }).click();
   expect(await tree(page)).toEqual(ALL);
 });
 
-test('a category without bookings in the period is not shown; the others keep their order (Vincent, 2026-12-11)', async ({ page }) => {
+test('a category without bookings in the period is not shown; the others stand by Name (Vincent, 2026-12-11, 2026-12-29)', async ({ page }) => {
   // "Reisen" and "Spenden" exist through their rules, which decide no booking (shown with 0 from 2026-12-08 to 2026-12-11).
   const tops = ['Wohnen', 'Freizeit', 'Mobilität', 'Reisen', 'Spenden', 'Gehalt'];
   let seq = 2;
@@ -578,7 +575,7 @@ test('a category without bookings in the period is not shown; the others keep th
   await expect(page.getByTestId('tx')).toHaveCount(4);
   await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
   await choosePeriod(page, 'Alles');
-  expect(await tree(page)).toEqual(['Wohnen', 'Freizeit', 'Mobilität', 'Gehalt']);
+  expect(await tree(page)).toEqual(['Freizeit', 'Gehalt', 'Mobilität', 'Wohnen']);
   await expect(page.getByTestId('stat-row').locator('.nr')).toHaveCount(0);
 });
 
@@ -614,9 +611,9 @@ test('"Zusammenführen" puts a category into another one that is there, one step
   await expect(into).toContainText('Ausgaben › Wohnen › Internet');
   await expect(into.getByTestId('stat-tx')).toHaveCount(2);
   await into.getByRole('button', { name: 'Zurück' }).click();
-  expect(await tree(page)).toEqual(['Ausgaben', '· Wohnen', '· Freizeit', 'Einnahmen']);
+  expect(await tree(page)).toEqual(['Ausgaben', '· Freizeit', '· Wohnen', 'Einnahmen']);
   await page.getByRole('button', { name: 'Rückgängig' }).click();
-  expect(await tree(page)).toEqual(['Ausgaben', '· Wohnen', '· Freizeit', '· Internet', 'Einnahmen']);
+  expect(await tree(page)).toEqual(['Ausgaben', '· Freizeit', '· Internet', '· Wohnen', 'Einnahmen']);
 });
 
 test('"Zusammenführen" of a node: a sub-category of the same Name meets its namesake, the others come new; only known lines', async ({ page }) => {
@@ -636,23 +633,23 @@ test('"Zusammenführen" of a node: a sub-category of the same Name meets its nam
   await expect(picker.getByRole('list', { name: 'Kategorien' }).getByTestId('category-option').filter({ hasText: /^Ausgaben$/ })).toHaveCount(0);
   await picker.getByRole('combobox').press('Enter');
   await expect(merge.getByTestId('merge-target')).toContainText('Ausgaben');
-  await expect(merge.getByTestId('merge-sub')).toHaveText(['Miete Ausgaben › Miete neu', 'Strom Ausgaben › Strom neu', 'Internet Ausgaben › Internet']);
+  await expect(merge.getByTestId('merge-sub')).toHaveText(['Internet Ausgaben › Internet', 'Miete Ausgaben › Miete neu', 'Strom Ausgaben › Strom neu']);
   await expect(merge.getByTestId('merge-status')).toHaveText('Ändert 0 manuelle Zuordnungen und 3 Regeln; „Wohnen“ gibt es danach nicht mehr.');
   const before = (await storeFiles(page))['log/handy.jsonl']!.trim().split('\n').length;
   await merge.getByRole('button', { name: 'Speichern' }).click();
   await expect(merge).toBeHidden();
   await page.getByRole('dialog', { name: 'Ausgaben' }).getByRole('button', { name: 'Zurück' }).click();
-  await page.getByRole('button', { name: 'Reihenfolge' }).click();
-  expect(await tree(page)).toEqual(['Ausgaben', '· Miete', '· Freizeit', '·· Sport', '·· Kino', '·· Streaming', '· Internet', '· Strom', 'Einnahmen', '· Gehalt']);
+  await page.getByRole('button', { name: 'Verschieben', exact: true }).click();
+  expect(await tree(page)).toEqual(['Ausgaben', '· Freizeit', '·· Kino', '·· Sport', '·· Streaming', '· Internet', '· Miete', '· Strom', 'Einnahmen', '· Gehalt']);
   await expect(statRow(page, 'Internet').getByTestId('stat-value')).toHaveText('−25,00 €');
   // One step of the line types "Verschieben" writes (format 3 stays).
   const lines = (await storeFiles(page))['log/handy.jsonl']!.trim().split('\n').slice(before).map((l) => JSON.parse(l) as { type: string; action: string; v: number });
   expect(new Set(lines.map((l) => l.action)).size).toBe(1);
-  expect([...new Set(lines.map((l) => l.type))].sort()).toEqual(['categoryNumber', 'rule']);
+  expect([...new Set(lines.map((l) => l.type))].sort()).toEqual(['rule']);
   expect(lines.every((l) => l.v === LOG)).toBe(true);
-  await page.getByRole('button', { name: 'Reihenfolge' }).click();
+  await page.getByRole('button', { name: 'Verschieben', exact: true }).click();
   await page.getByRole('button', { name: 'Rückgängig' }).click();
-  await page.getByRole('button', { name: 'Reihenfolge' }).click();
+  await page.getByRole('button', { name: 'Verschieben', exact: true }).click();
   expect(await tree(page)).toEqual(ALL);
 });
 
@@ -703,19 +700,19 @@ test('"Verschieben" offers an Oberkategorie that has sub-categories: typed, or b
   await move.getByRole('button', { name: 'Speichern' }).click();
   await expect(move).toBeHidden();
   await page.getByRole('dialog', { name: 'Kino' }).getByRole('button', { name: 'Zurück' }).click();
-  await page.getByRole('button', { name: 'Reihenfolge', exact: true }).click();
-  // "Kino" left "Freizeit"; the new "Medien" holds "Internet" and, after it, "Kino".
-  expect(await tree(page)).toEqual(['Ausgaben', '· Wohnen', '·· Miete', '·· Strom', '·· Internet', '· Freizeit', '·· Sport', '·· Streaming', '· Medien', '·· Internet', '·· Kino', 'Einnahmen', '· Gehalt']);
+  await page.getByRole('button', { name: 'Verschieben', exact: true }).click();
+  // "Kino" left "Freizeit"; the new "Medien" holds "Internet" and "Kino".
+  expect(await tree(page)).toEqual(['Ausgaben', '· Freizeit', '·· Sport', '·· Streaming', '· Medien', '·· Internet', '·· Kino', '· Wohnen', '·· Internet', '·· Miete', '·· Strom', 'Einnahmen', '· Gehalt']);
 });
 
-test('"Reihenfolge" opens the whole tree, a grip left of every category instead of the arrow; nothing moves, sums stay', async ({ page }) => {
+test('"Verschieben" opens the whole tree, a grip left of every category instead of the arrow; nothing moves, sums stay', async ({ page }) => {
   await openTree(page, false);
   // Without the mode: no grip, the tree as it was left.
   await expect(page.locator('[data-grip]')).toHaveCount(0);
   expect(await tree(page)).toEqual(['Ausgaben', 'Einnahmen']);
   const name = page.getByTestId('stat-row').first().locator('.name');
   const before = (await name.boundingBox())!;
-  const sort = page.getByRole('button', { name: 'Reihenfolge', exact: true });
+  const sort = page.getByRole('button', { name: 'Verschieben', exact: true });
   const width = (await sort.boundingBox())!.width;
   await sort.click();
   await expect(sort).toHaveAttribute('aria-pressed', 'true');
@@ -733,10 +730,10 @@ test('"Reihenfolge" opens the whole tree, a grip left of every category instead 
   await expect(sort).toHaveAttribute('aria-pressed', 'false');
   expect(await tree(page)).toEqual(['Ausgaben', 'Einnahmen']);
   await sort.click();
-  await dragCategory(page, 'Strom', statRow(page, 'Internet').last(), 0.3);
-  await expect.poll(() => tree(page)).toEqual(['Ausgaben', '· Wohnen', '·· Miete', '·· Internet', '· Freizeit', '·· Sport', '·· Kino', '·· Streaming', '·· Strom', '· Internet', 'Einnahmen', '· Gehalt']);
+  await dragCategory(page, 'Strom', statRow(page, 'Internet').first(), 0.3);
+  await expect.poll(() => tree(page)).toEqual(['Ausgaben', '· Freizeit', '·· Kino', '·· Sport', '·· Streaming', '·· Strom', '· Internet', '· Wohnen', '·· Internet', '·· Miete', 'Einnahmen', '· Gehalt']);
   await sort.click();
-  expect(await tree(page)).toEqual(['Ausgaben', '· Wohnen', '· Freizeit', '·· Sport', '·· Kino', '·· Streaming', '·· Strom', '· Internet', 'Einnahmen']);
+  expect(await tree(page)).toEqual(['Ausgaben', '· Freizeit', '·· Kino', '·· Sport', '·· Streaming', '·· Strom', '· Internet', '· Wohnen', 'Einnahmen']);
   await expect(page.locator('[data-grip]')).toHaveCount(0);
   // The back gesture ends it too.
   await sort.click();
@@ -770,7 +767,7 @@ test('"Alle aufklappen" and "Alle zuklappen"; the export holds exactly the rows 
   // Text and width stay; nothing above the tree moves.
   expect((await expand.boundingBox())!.width).toBe(width);
   expect(await name.boundingBox()).toEqual(before);
-  const all = ['Ausgaben', 'Ausgaben › Wohnen', 'Ausgaben › Wohnen › Miete', 'Ausgaben › Wohnen › Strom', 'Ausgaben › Wohnen › Internet', 'Ausgaben › Freizeit', 'Ausgaben › Freizeit › Sport', 'Ausgaben › Freizeit › Kino', 'Ausgaben › Freizeit › Streaming', 'Ausgaben › Internet', 'Einnahmen', 'Einnahmen › Gehalt'];
+  const all = ['Ausgaben', 'Ausgaben › Freizeit', 'Ausgaben › Freizeit › Kino', 'Ausgaben › Freizeit › Sport', 'Ausgaben › Freizeit › Streaming', 'Ausgaben › Internet', 'Ausgaben › Wohnen', 'Ausgaben › Wohnen › Internet', 'Ausgaben › Wohnen › Miete', 'Ausgaben › Wohnen › Strom', 'Einnahmen', 'Einnahmen › Gehalt'];
   expect(await exported()).toEqual(all);
   // One closed again by its own arrow: its sub-categories leave the view and the export, its own row stays.
   await page.getByRole('button', { name: 'Zuklappen: Wohnen' }).click();
@@ -779,8 +776,8 @@ test('"Alle aufklappen" and "Alle zuklappen"; the export holds exactly the rows 
   await collapse.click();
   expect(await tree(page)).toEqual(['Ausgaben', 'Einnahmen']);
   await expect(collapse).toBeDisabled();
-  // In "Reihenfolge" the whole tree is open anyway: both are greyed out, and the export holds every row.
-  await page.getByRole('button', { name: 'Reihenfolge' }).click();
+  // In "Verschieben" the whole tree is open anyway: both are greyed out, and the export holds every row.
+  await page.getByRole('button', { name: 'Verschieben', exact: true }).click();
   await expect(expand).toBeDisabled();
   await expect(collapse).toBeDisabled();
   expect(await exported()).toEqual(all);
@@ -820,13 +817,13 @@ test('"Nur unterste Ebene" exports only the leaves, whatever is open; every row 
   expect(lines[5]).toBe('Kategorie;Ebene;Pfad;Summe;Ø/Monat;Umsätze;Unterste Ebene');
   const rows = lines.slice(6).map((l) => l.split(';'));
   expect(rows.map((r) => [r[2], r[1], r.at(-1)])).toEqual([
-    ['Ausgaben › Wohnen › Miete', '3', 'TRUE'],
-    ['Ausgaben › Wohnen › Strom', '3', 'TRUE'],
-    ['Ausgaben › Wohnen › Internet', '3', 'TRUE'],
-    ['Ausgaben › Freizeit › Sport', '3', 'TRUE'],
     ['Ausgaben › Freizeit › Kino', '3', 'TRUE'],
+    ['Ausgaben › Freizeit › Sport', '3', 'TRUE'],
     ['Ausgaben › Freizeit › Streaming', '3', 'TRUE'],
     ['Ausgaben › Internet', '2', 'TRUE'],
+    ['Ausgaben › Wohnen › Internet', '3', 'TRUE'],
+    ['Ausgaben › Wohnen › Miete', '3', 'TRUE'],
+    ['Ausgaben › Wohnen › Strom', '3', 'TRUE'],
     ['Einnahmen › Gehalt', '2', 'TRUE'],
   ]);
   // The leaves add up to Einnahmen and Ausgaben.
@@ -839,7 +836,7 @@ test('"Nur unterste Ebene" exports only the leaves, whatever is open; every row 
   await expect(page.getByRole('switch', { name: 'Nur unterste Ebene' })).toHaveAttribute('aria-checked', 'true');
 });
 
-test('a category is dragged into another branch: both levels keep their order without gaps, its rule follows, one step', async ({ page }) => {
+test('a category is dragged into another branch: it stands there by its Name, its rule follows, one step', async ({ page }) => {
   await openTree(page);
   expect(await tree(page)).toEqual(ALL);
   // While dragging, the gap shows where it lands.
@@ -847,56 +844,48 @@ test('a category is dragged into another branch: both levels keep their order wi
   await expect(page.getByTestId('drop-slot')).toHaveCount(1);
   await page.mouse.up();
   await expect(page.getByTestId('drop-slot')).toHaveCount(0);
-  await expect.poll(() => tree(page)).toEqual(['Ausgaben', '· Wohnen', '·· Strom', '·· Internet', '· Freizeit', '·· Sport', '·· Miete', '·· Kino', '·· Streaming', '· Internet', 'Einnahmen', '· Gehalt']);
+  await expect.poll(() => tree(page)).toEqual(['Ausgaben', '· Freizeit', '·· Kino', '·· Miete', '·· Sport', '·· Streaming', '· Internet', '· Wohnen', '·· Internet', '·· Strom', 'Einnahmen', '· Gehalt']);
   // The rule giving it moved along: its booking is still on it.
   await expect(statRow(page, 'Miete').getByTestId('stat-value')).toHaveText('−10,00 €');
   const log = (await storeFiles(page))['log/handy.jsonl']!.trim().split('\n').map((l) => JSON.parse(l));
   const step = log.filter((e) => e.action === log.at(-1).action);
-  expect(step.map((e) => [e.type, e.category, e.n])).toEqual([
-    ['rule', 'Ausgaben › Freizeit › Miete', undefined],
-    ['categoryNumber', 'Ausgaben › Wohnen › Miete', null],
-    ['categoryNumber', 'Ausgaben › Freizeit › Miete', 2],
-    ['categoryNumber', 'Ausgaben › Freizeit › Kino', 3],
-    ['categoryNumber', 'Ausgaben › Freizeit › Streaming', 4],
-    ['categoryNumber', 'Ausgaben › Wohnen › Strom', 1],
-    ['categoryNumber', 'Ausgaben › Wohnen › Internet', 2],
-  ]);
+  expect(step.map((e) => [e.type, e.category])).toEqual([['rule', 'Ausgaben › Freizeit › Miete']]);
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect.poll(() => tree(page)).toEqual(ALL);
 });
 
-test('dragging on its level moves the ones in between; sideways chooses the level', async ({ page }) => {
+test('dragging on its level is refused with the reason (Vincent, 2026-12-29: always by Name); sideways chooses the level', async ({ page }) => {
   await openTree(page);
+  const alert = page.getByRole('alert');
+  // Put back where it was: nothing happens, no message.
+  await dragCategory(page, 'Sport', statRow(page, 'Sport'), 0.6);
+  await expect(page.getByTestId('drop-slot')).toHaveCount(0);
+  await expect(alert).toHaveCount(0);
   await dragCategory(page, 'Streaming', statRow(page, 'Sport'), 0.2);
-  await expect.poll(async () => (await tree(page)).slice(5, 9)).toEqual(['· Freizeit', '·· Streaming', '·· Sport', '·· Kino']);
-  // Strom dragged below the last of Freizeit, at its own level, goes in at its end.
-  await dragCategory(page, 'Strom', statRow(page, 'Internet').last(), 0.3);
-  await expect.poll(() => tree(page)).toEqual(['Ausgaben', '· Wohnen', '·· Miete', '·· Internet', '· Freizeit', '·· Streaming', '·· Sport', '·· Kino', '·· Strom', '· Internet', 'Einnahmen', '· Gehalt']);
-  // Sideways chooses the level: Kino below the last category of Ausgaben, a step to the left, goes up to that level.
-  await dragCategory(page, 'Kino', statRow(page, 'Einnahmen'), 0.3, -40);
-  await expect.poll(() => tree(page)).toEqual(['Ausgaben', '· Wohnen', '·· Miete', '·· Internet', '· Freizeit', '·· Streaming', '·· Sport', '·· Strom', '· Internet', '· Kino', 'Einnahmen', '· Gehalt']);
+  await expect(alert).toContainText('Kategorien stehen immer alphabetisch. Ziehen ändert nur die Oberkategorie.');
+  await alert.getByRole('button', { name: 'Schließen' }).click();
+  expect(await tree(page)).toEqual(ALL);
+  // Strom dragged below the last of Freizeit, at its own level, goes into it.
+  await dragCategory(page, 'Strom', statRow(page, 'Internet').first(), 0.3);
+  await expect.poll(() => tree(page)).toEqual(['Ausgaben', '· Freizeit', '·· Kino', '·· Sport', '·· Streaming', '·· Strom', '· Internet', '· Wohnen', '·· Internet', '·· Miete', 'Einnahmen', '· Gehalt']);
+  // Sideways chooses the level: Kino below the last category of Freizeit, a step to the left, goes up to that level.
+  await dragCategory(page, 'Kino', statRow(page, 'Internet').first(), 0.3, -40);
+  await expect.poll(() => tree(page)).toEqual(['Ausgaben', '· Freizeit', '·· Sport', '·· Streaming', '·· Strom', '· Internet', '· Kino', '· Wohnen', '·· Internet', '·· Miete', 'Einnahmen', '· Gehalt']);
 });
 
-test('the grip moves a category with the arrow keys and keeps the focus; a Name its new level has is refused', async ({ page }) => {
+test('the grip moves a category out and in with ← and → and keeps the focus; a Name its new level has is refused', async ({ page }) => {
   await openTree(page);
   const grip = (name: string) => page.getByRole('button', { name: `Verschieben: ${name}`, exact: true });
   await grip('Streaming').focus();
-  const freizeit = async () => (await tree(page)).slice(6, 9);
-  await page.keyboard.press('ArrowUp');
-  await expect.poll(freizeit).toEqual(['·· Sport', '·· Streaming', '·· Kino']);
-  await expect(grip('Streaming')).toBeFocused();
-  await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('ArrowUp'); // already first
-  await expect.poll(freizeit).toEqual(['·· Streaming', '·· Sport', '·· Kino']);
-  // ← out of Freizeit, right after it; → back into the category above, at its end.
+  // ← out of Freizeit, to its place by Name; → back into the next category above that has sub-categories.
   await page.keyboard.press('ArrowLeft');
-  await expect.poll(() => tree(page)).toEqual(['Ausgaben', '· Wohnen', '·· Miete', '·· Strom', '·· Internet', '· Freizeit', '·· Sport', '·· Kino', '· Streaming', '· Internet', 'Einnahmen', '· Gehalt']);
+  await expect.poll(() => tree(page)).toEqual(['Ausgaben', '· Freizeit', '·· Kino', '·· Sport', '· Internet', '· Streaming', '· Wohnen', '·· Internet', '·· Miete', '·· Strom', 'Einnahmen', '· Gehalt']);
   await expect(grip('Streaming')).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect.poll(() => tree(page)).toEqual(ALL);
   await expect(grip('Streaming')).toBeFocused();
   // "Ausgaben › Internet" exists: Internet of Wohnen can't go out to that level.
-  await statRow(page, 'Internet').first().getByRole('button', { name: 'Verschieben: Internet' }).focus();
+  await grip('Internet').last().focus();
   await page.keyboard.press('ArrowLeft');
   await expect(page.getByRole('alert')).toContainText('„Ausgaben › Internet“ gibt es schon.');
   expect(await tree(page)).toEqual(ALL);
@@ -904,38 +893,28 @@ test('the grip moves a category with the arrow keys and keeps the focus; a Name 
 
 test('Vorgänge stand below the other sub-categories, sorted by Name, and keep that place (Vincent, 2026-12-22)', async ({ page }) => {
   await openTree(page, true, [['Ausgaben › Freizeit › Sport', 'open'], ['Ausgaben › Freizeit › Kino', 'open']]);
-  // Stored as Sport, Kino, Streaming.
-  const freizeit = async () => (await tree(page)).slice(6, 9);
+  const freizeit = async () => (await tree(page)).slice(2, 5);
   await expect.poll(freizeit).toEqual(['·· Streaming', '·· Kino', '·· Sport']);
   const alert = page.getByRole('alert');
-  // Put back where it was: nothing happens, no message.
-  await dragCategory(page, 'Kino', statRow(page, 'Kino'), 0.6);
-  await expect(page.getByTestId('drop-slot')).toHaveCount(0);
-  await expect(alert).toHaveCount(0);
-  // Another place on its level is refused with the reason, also for a sub-category below a Vorgang.
-  const grip = (name: string) => page.getByRole('button', { name: `Verschieben: ${name}`, exact: true });
-  await grip('Streaming').focus();
-  await page.keyboard.press('ArrowDown');
-  await expect(alert).toContainText('Vorgänge stehen immer unter den Unterkategorien, alphabetisch sortiert.');
-  await alert.getByRole('button', { name: 'Schließen' }).click();
   await dragCategory(page, 'Sport', statRow(page, 'Streaming'), 0.2);
-  await expect(alert).toContainText('Vorgänge stehen immer unter den Unterkategorien');
+  await expect(alert).toContainText('Kategorien stehen immer alphabetisch.');
   await alert.getByRole('button', { name: 'Schließen' }).click();
   await expect.poll(freizeit).toEqual(['·· Streaming', '·· Kino', '·· Sport']);
   // Into another Oberkategorie it goes to its place there; a sub-category that comes to Freizeit stands above the Vorgänge.
-  await dragCategory(page, 'Sport', statRow(page, 'Internet').first(), 0.2);
-  await expect.poll(async () => (await tree(page)).slice(1, 6)).toEqual(['· Wohnen', '·· Miete', '·· Strom', '·· Internet', '·· Sport']);
+  await dragCategory(page, 'Sport', statRow(page, 'Miete'), 0.2);
+  await expect.poll(async () => (await tree(page)).slice(5, 10)).toEqual(['· Wohnen', '·· Internet', '·· Miete', '·· Strom', '·· Sport']);
   await dragCategory(page, 'Strom', statRow(page, 'Kino'), 0.8);
-  await expect.poll(async () => (await tree(page)).slice(5, 9)).toEqual(['· Freizeit', '·· Streaming', '·· Strom', '·· Kino']);
+  await expect.poll(async () => (await tree(page)).slice(1, 5)).toEqual(['· Freizeit', '·· Streaming', '·· Strom', '·· Kino']);
 });
 
-test('"Nur Vorgänge" lists them by Name, whatever their Oberkategorie (Vincent, 2026-12-22)', async ({ page }) => {
-  await openTree(page, false, [['Ausgaben › Wohnen › Strom', 'open'], ['Ausgaben › Freizeit › Sport', 'open'], ['Ausgaben › Freizeit › Kino', 'closed']]);
+test('"Nur Vorgänge" lists them with their path, by Oberkategorie, then by Name (Vincent, 2026-12-29)', async ({ page }) => {
+  await openTree(page, false, [['Ausgaben › Wohnen › Internet', 'open'], ['Ausgaben › Freizeit › Sport', 'open'], ['Ausgaben › Freizeit › Kino', 'closed']]);
   await page.getByTestId('stats-vorgaenge').selectOption('all');
   await page.getByTestId('stats-only-vorgaenge').click();
-  const rows = page.getByTestId('stat-row');
-  await expect(rows).toHaveCount(3);
-  for (const [i, name] of ['Kino', 'Sport', 'Strom'].entries()) await expect(rows.nth(i)).toContainText(name);
+  await expect(page.getByTestId('stat-row').locator('.name')).toHaveText(['Ausgaben › Freizeit › Kino', 'Ausgaben › Freizeit › Sport', 'Ausgaben › Wohnen › Internet']);
+  // Only the Vorgang itself has its colour, the path stays plain.
+  await expect(page.getByTestId('stat-row').locator('[data-vorgang]')).toHaveText(['Kino', 'Sport', 'Internet']);
+  await expect(page.getByText('Letzte Buchung')).toHaveCount(0);
 });
 
 test('a year without a booking on 01.01. counts as a whole year (Vincent, 2026-12-22)', async ({ page }) => {

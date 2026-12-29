@@ -164,7 +164,7 @@ describe('"Geprüft" stays gone once its category changed (Vincent, 2026-12-12: 
 
   it('only steps that can change a category need the repairs', () => {
     expect(changesCategories([check('v1', 'Essen')])).toBe(false);
-    expect(changesCategories([{ type: 'view', table: {} as never }, { type: 'categoryNumber', category: 'Essen', n: 1 }])).toBe(false);
+    expect(changesCategories([{ type: 'view', table: {} as never }, { type: 'categoryNote', category: 'Essen', note: 'x' }])).toBe(false);
     expect(changesCategories([check('v1', 'Essen'), { type: 'categorize', tx: 'v1', category: 'Essen', prev: null }])).toBe(true);
     expect(changesCategories([{ type: 'followup', tx: 'v1', note: 'Beleg', due: null }])).toBe(true); // rules can look at it
   });

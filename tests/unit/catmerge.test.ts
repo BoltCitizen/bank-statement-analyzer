@@ -21,10 +21,9 @@ describe('Zusammenführen (Vincent, 2026-12-08: "Geschenke" into "Mischwaren")',
     const plan = mergePlan(NUMBERS, 'Ausgaben › Internet', 'Ausgaben › Wohnen › Internet');
     expect([...plan.paths]).toEqual([['Ausgaben › Internet', 'Ausgaben › Wohnen › Internet']]);
     expect([...plan.into]).toEqual(['Ausgaben › Internet']);
-    expect(plan.numbers.size).toBe(0);
   });
 
-  it('sub-categories go into the target\'s of the same Name (any spelling), the others come new with the lowest free numbers', () => {
+  it('sub-categories go into the target\'s of the same Name (any spelling), the others come new', () => {
     const plan = mergePlan(NUMBERS, 'Ausgaben › Freizeit', 'Ausgaben › Wohnen');
     expect(Object.fromEntries(plan.paths)).toEqual({
       'Ausgaben › Freizeit': 'Ausgaben › Wohnen',
@@ -32,13 +31,12 @@ describe('Zusammenführen (Vincent, 2026-12-08: "Geschenke" into "Mischwaren")',
       'Ausgaben › Freizeit › Kino': 'Ausgaben › Wohnen › Kino',
     });
     expect([...plan.into]).toEqual(['Ausgaben › Freizeit']);
-    expect(Object.fromEntries(plan.numbers)).toEqual({ 'Ausgaben › Wohnen › Sport': 4, 'Ausgaben › Wohnen › Kino': 5 });
     const same = mergePlan(new Map([...NUMBERS, ['Ausgaben › Freizeit › internet', '1.2.3']]), 'Ausgaben › Freizeit', 'Ausgaben › Wohnen');
     expect(same.paths.get('Ausgaben › Freizeit › internet')).toBe('Ausgaben › Wohnen › Internet');
     expect(same.into.has('Ausgaben › Freizeit › internet')).toBe(true);
   });
 
-  it('into its own Oberkategorie: the numbers it leaves are free, a same-named sibling takes its sub-category', () => {
+  it('into its own Oberkategorie: a same-named sibling takes its sub-category', () => {
     const plan = mergePlan(NUMBERS, 'Ausgaben › Wohnen', 'Ausgaben');
     expect(Object.fromEntries(plan.paths)).toEqual({
       'Ausgaben › Wohnen': 'Ausgaben',
@@ -47,15 +45,10 @@ describe('Zusammenführen (Vincent, 2026-12-08: "Geschenke" into "Mischwaren")',
       'Ausgaben › Wohnen › Internet': 'Ausgaben › Internet',
     });
     expect([...plan.into].sort()).toEqual(['Ausgaben › Wohnen', 'Ausgaben › Wohnen › Internet']);
-    expect(Object.fromEntries(plan.numbers)).toEqual({ 'Ausgaben › Miete': 1, 'Ausgaben › Strom': 4 });
   });
 
-  it('a sub-category that comes new keeps its own sub-categories with their numbers', () => {
+  it('a sub-category that comes new keeps its own sub-categories', () => {
     const plan = mergePlan(NUMBERS, 'Ausgaben', 'Einnahmen');
     expect(plan.paths.get('Ausgaben › Wohnen › Strom')).toBe('Einnahmen › Wohnen › Strom');
-    expect(plan.numbers.get('Einnahmen › Wohnen')).toBe(2);
-    expect(plan.numbers.get('Einnahmen › Wohnen › Strom')).toBe(2);
-    expect(plan.numbers.get('Einnahmen › Freizeit')).toBe(3);
-    expect(plan.numbers.get('Einnahmen › Internet')).toBe(4);
   });
 });

@@ -15,7 +15,7 @@
    * Always its own screen (Material search view): the field has the keyboard when it opens; a tap on a
    * level or a category puts the keyboard away until the field is tapped again (Vincent, 2026-12-07).
    * No numbers (Vincent, 2026-12-11: "Die Zahlen bei den Kategorien sollen wieder ganz raus"): the boxes follow the
-   * categories' order (app.categoryNumbers, set by dragging in Auswertung), and a name may start with a digit.
+   * categories' order (app.categoryNumbers, by Name), and a name may start with a digit.
    * Closed Vorgänge are not offered (Vincent, 2026-12-08); with archived (only "Manuell") the chip "Abgeschlossene"
    * adds them. Typed, a hidden closed one is named instead of being made new, so it never comes twice.
    * With levels ("Verschieben", "Zusammenführen") a level without bookings of its own (one with sub-categories) can be

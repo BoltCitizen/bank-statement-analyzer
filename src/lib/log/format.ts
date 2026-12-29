@@ -40,8 +40,8 @@ const UPGRADES: Record<number, (e: LogEntry, ctx: UpgradeContext) => LogEntry> =
     }
   },
   /**
-   * 2 → 3 (2026-12-08): category numbers are stored. The lines themselves don't change; merge.ts keeps the categories
-   * named in lines older than format 3 (NUMBERS_FORMAT), which keep the automatic numbers they showed then.
+   * 2 → 3 (2026-12-08): each category's place on its level was stored ("categoryNumber"). The lines themselves don't
+   * change; since 2026-12-29 the order comes from the Names and those lines count for nothing.
    */
   2: (e) => e,
   /**

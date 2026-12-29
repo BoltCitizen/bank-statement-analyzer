@@ -1,6 +1,6 @@
 import type { FileStore } from './store/types';
 import { mergeLogs, parseLog, type LogProblem, type State } from './log/merge';
-import { lastNumbers, newCategoryNumbers, numberRepairs } from './categorynumbers';
+import { vorgangRepairs } from './categorynumbers';
 import { changesCategories, checkRepairs } from './checked';
 import { changeRepairs } from './repairs';
 import { LOG_FORMAT, type ImportEntry, type LogEntry, type NewEntry } from './log/types';
@@ -235,25 +235,23 @@ export class DataFolder {
     // "Geprüft" stays gone once its category changed (Vincent, 2026-12-12): a step that can change a category takes back
     // the checks older lines left with another category first, and those it ends itself after its lines (checked.ts).
     const repairChecks = undoable && changesCategories(newEntries);
-    // The numbers as the tree shows them come first, so the step's own numbers fit them (categorynumbers.ts).
-    const steps = [...(undoable ? numberRepairs(this.state) : []), ...(repairChecks ? checkRepairs(this.state) : []), ...newEntries];
-    // A category the step starts to use gets its fixed number with it (Vincent, 2026-12-08, categorynumbers.ts).
-    const lines = [...steps, ...newCategoryNumbers(this.state, steps), ...notes];
-    let { written, seq, action } = this.build(lastNumbers(lines));
+    // Marks of Vorgänge whose category is gone, left by older steps, go first (categorynumbers.ts).
+    const lines = [...(undoable ? vorgangRepairs(this.state) : []), ...(repairChecks ? checkRepairs(this.state) : []), ...newEntries, ...notes];
+    let { written, seq, action } = this.build(lines);
     let state = this.merged(written);
-    // A category the step leaves without uses is gone: the numbers after it on its level close up, in the same step;
-    // and every check whose category the step changed goes with it.
+    // A category the step leaves without uses is gone, and its mark as a Vorgang with it, in the same step; so is every
+    // check whose category the step changed.
     // What a step takes out of the lists takes along what was set on it, and a checked transaction it changes loses its
     // check (repairs.ts, Vincent 2026-12-20).
-    const closing = [...(undoable ? numberRepairs(state) : []), ...(repairChecks ? [...checkRepairs(state), ...changeRepairs(this.state, state)] : [])];
+    const closing = [...(undoable ? vorgangRepairs(state) : []), ...(repairChecks ? [...checkRepairs(state), ...changeRepairs(this.state, state)] : [])];
     if (closing.length) {
-      ({ written, seq, action } = this.build(lastNumbers([...lines, ...closing])));
+      ({ written, seq, action } = this.build([...lines, ...closing]));
       const before = state;
       state = this.merged(written);
-      // Number and check lines change no category, so the categories just worked out still hold.
+      // Vorgang and check lines change no category, so the categories just worked out still hold.
       if (!changesCategories(closing)) sameCategories(before, state);
     }
-    // A step that changes no category ("Geprüft" taps, notes, numbers) keeps the categories of the state before.
+    // A step that changes no category ("Geprüft" taps, notes) keeps the categories of the state before.
     if (!changesCategories([...lines, ...closing])) sameCategories(this.state, state);
     const next = [...this.own, ...written];
     // Whole file from memory: no append, no read-back of our own file.

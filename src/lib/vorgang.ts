@@ -91,10 +91,3 @@ export const VORGANG_SHOWS: [VorgangShow, string][] = [
   ['closed', 'Nur abgeschlossene'],
   ['none', 'Keine'],
 ];
-
-/** The newest booking date among a list of bookings (TT.MM.JJJJ is the caller's), or null. */
-export function lastDate(dates: Iterable<string>): string | null {
-  let last: string | null = null;
-  for (const d of dates) if (!last || d > last) last = d;
-  return last;
-}

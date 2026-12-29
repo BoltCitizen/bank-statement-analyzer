@@ -36,8 +36,8 @@ describe('DataFolder', () => {
     expect(laptop.state.tx.get('t1')?.category).toBe('Lebensmittel');
     await laptop.categorize('t2', 'Miete');
     expect([...store.files.keys()].sort()).toEqual(['log/handy.jsonl', 'log/laptop.jsonl']);
-    // Device, categorization, and the new category's number (categorynumbers.ts).
-    expect(store.files.get('log/handy.jsonl')!.split('\n').filter(Boolean)).toHaveLength(3);
+    // Device and categorization.
+    expect(store.files.get('log/handy.jsonl')!.split('\n').filter(Boolean)).toHaveLength(2);
   });
 
   it('continues the sequence after a restart', async () => {
@@ -47,8 +47,7 @@ describe('DataFolder', () => {
     const again = await device(store, 'handy', clock('2026-02-01T00:00:00.000Z'));
     await again.categorize('t1', 'Y');
     const ids = store.files.get('log/handy.jsonl')!.trim().split('\n').map((l) => JSON.parse(l).id);
-    // Each new category brings its number line.
-    expect(ids).toEqual(['handy:1', 'handy:2', 'handy:3', 'handy:4', 'handy:5']);
+    expect(ids).toEqual(['handy:1', 'handy:2', 'handy:3']);
   });
 
   it('undo takes back the newest action step by step, without deleting log lines', async () => {
@@ -63,8 +62,8 @@ describe('DataFolder', () => {
     expect(f.state.tx.has('t1')).toBe(false);
     expect(f.canUndo).toBe(false);
     expect(await f.undo()).toBeNull();
-    // Device, A and B with their numbers, two undo lines.
-    expect(store.files.get('log/handy.jsonl')!.trim().split('\n')).toHaveLength(7);
+    // Device, A and B, two undo lines.
+    expect(store.files.get('log/handy.jsonl')!.trim().split('\n')).toHaveLength(5);
   });
 
   it('marks a conflict when two devices change one transaction before syncing; the later one wins', async () => {
