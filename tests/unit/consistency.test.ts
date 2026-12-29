@@ -48,6 +48,10 @@ describe('consistency', () => {
     expect(files.filter((f) => f.src.includes('<RuleTable')).map((f) => f.name).sort()).toEqual(['Cleanup.svelte', 'Rules.svelte', 'SelectionList.svelte']);
   });
 
+  it('rules sort and filter like the transactions: the same column heads and filter chips in both tables (Vincent, 2026-12-29)', () => {
+    for (const part of ['<HeadButton', '<FilterChips']) expect(files.filter((f) => f.src.includes(part)).map((f) => f.name).sort(), part).toEqual(['RuleTable.svelte', 'TxTable.svelte']);
+  });
+
   it('one list for entries in Einstellungen: "Nie gruppieren" and "Nie vorschlagen" are the same page (Vincent, 2026-12-11)', () => {
     const app = readFileSync(new URL('../../src/App.svelte', import.meta.url), 'utf8');
     expect(app.match(/<NeverList [^>]*kind="(group|suggest)"/g)?.length).toBe(2);
@@ -80,7 +84,7 @@ describe('consistency', () => {
 
   it('one icon, one meaning: the funnel filters columns, "rule" is the rules, "label" Manuell, "list" the Umsätze view', () => {
     const users = (icon: string) => files.filter((f) => new RegExp(`(name="|icon: ')${icon}['"]`).test(f.src)).map((f) => f.name).sort();
-    expect(users('filter')).toEqual(['FieldMenu.svelte', 'TableSettings.svelte', 'TxTable.svelte']); // "Filtern nach …" opens the column filter (2026-12-17)
+    expect(users('filter')).toEqual(['FieldMenu.svelte', 'FilterChips.svelte', 'TableSettings.svelte']); // "Filtern nach …" opens the column filter (2026-12-17)
     expect(users('rule')).toEqual(['Nav.svelte', 'SelectionBar.svelte']);
     expect(users('label')).toEqual(['SelectionBar.svelte', 'TxTable.svelte']); // "Manuell" in the column Regel (2026-12-08)
     expect(users('list')).toEqual(['Nav.svelte', 'RuleTable.svelte']); // a rule's Umsätze (2026-12-09)

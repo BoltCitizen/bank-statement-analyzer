@@ -20,14 +20,9 @@
         ruleMatches({ nr: app.ruleNumbers.get(r.entry.rule) ?? 0, name: r.entry.comment, condition: whenLabel(r.entry.when), category: r.entry.category, note: r.entry.note }, app.ruleQuery),
     ),
   );
-  // What the search hides leaves the selection, so an action never touches a rule that isn't shown.
+  // What is no longer shown leaves the selection in the table itself; without any rule left there is no table.
   $effect(() => {
-    const ids = new Set(shown.map((r) => r.entry.rule));
-    const cur = app.selection;
-    if (cur && [...cur].some((id) => !ids.has(id))) {
-      const rest = [...cur].filter((id) => ids.has(id));
-      app.selection = rest.length ? new Set(rest) : null;
-    }
+    if (!app.rules.length && app.selection) app.selection = null;
   });
   // "Namen vorschlagen" applies to the selected ones without a Name.
   const unnamed = $derived(!!sel && app.rules.some((r) => sel.has(r.entry.rule) && !r.entry.comment.trim()));
@@ -54,7 +49,7 @@
   {#if app.rules.length === 0}
     <p class="muted">Noch keine Regeln.</p>
   {:else}
-    <RuleTable {app} rules={shown} total={app.rules.length} sortable={app.sorting === 'rules'} {sel} setSel={(n) => (app.selection = n)} ondelete={(id) => app.deleteRules(new Set([id]))}>
+    <RuleTable {app} list="rules" rules={shown} total={app.rules.length} sortable={app.sorting === 'rules'} {sel} setSel={(n) => (app.selection = n)} ondelete={(id) => app.deleteRules(new Set([id]))}>
       {#snippet tools()}
         <button class="chip" class:selected={app.ruleNoName} aria-pressed={app.ruleNoName} onclick={() => (app.ruleNoName = !app.ruleNoName)}>Ohne Name</button>
         <SortToggle {app} list="rules" />

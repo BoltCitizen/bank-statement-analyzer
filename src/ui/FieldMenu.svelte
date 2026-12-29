@@ -2,8 +2,7 @@
   import { onMount } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { formatCents, formatDate } from '../lib/format';
-  import { COLUMN, fieldFilter } from '../lib/table';
-  import { KEY } from '../lib/shortcuts';
+    import { KEY } from '../lib/shortcuts';
   import Icon from './Icon.svelte';
   import Mn from './Mn.svelte';
   let { app }: { app: App } = $props();
@@ -12,13 +11,13 @@
   // 2026-12-17: a Material menu at the pointer (Android's desktop guide: context menus on a secondary click). Its one
   // entry opens the column's filter filled in from the field; more entries may follow.
   const m = $derived(app.fieldMenu!);
-  const t = $derived(app.transactions.find((x) => x.id === m.tx));
-  const def = $derived(COLUMN.get(m.key)!);
-  const f = $derived(t ? fieldFilter(def, t, app.rowContext, m.sources) : null);
+  const def = $derived(app.listTable(m.list).head(m.key));
+  const f = $derived(app.menuFilter(m));
   // What the entry names: the value as the filter will hold it.
   const what = $derived.by(() => {
     if (!f) return '';
     if (f.kind === 'amount') return formatCents(f.min ?? 0);
+    if (f.kind === 'number') return String(f.min ?? '');
     if (f.kind === 'date') return formatDate(f.from ?? '');
     if (f.kind === 'choice') return f.values[0] ?? 'Ohne';
     if (f.values?.length) return f.values.join(', ');
