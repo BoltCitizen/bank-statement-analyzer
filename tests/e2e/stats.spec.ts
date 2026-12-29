@@ -481,8 +481,11 @@ function treeCsv(): Buffer {
   });
   return Buffer.from(head + rows.join('\n') + '\n');
 }
-async function openTree(page: Page, sort = true, vorgaenge: [string, 'open' | 'closed'][] = []) {
-  await openWith(page, treeFiles(vorgaenge), 'handy');
+async function openTree(page: Page, sort = true, vorgaenge: [string, 'open' | 'closed'][] = [], sport = 'Sport') {
+  const files = treeFiles(vorgaenge);
+  // sport: another name for the category "Sport".
+  files['log/handy.jsonl'] = files['log/handy.jsonl']!.replaceAll('› Sport"', `› ${sport}"`);
+  await openWith(page, files, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: treeCsv() });
   await expect(page.getByTestId('tx')).toHaveCount(TREE.length);
   await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
@@ -915,6 +918,27 @@ test('"Nur Vorgänge" lists them with their path, by Oberkategorie, then by Name
   // Only the Vorgang itself has its colour, the path stays plain.
   await expect(page.getByTestId('stat-row').locator('[data-vorgang]')).toHaveText(['Kino', 'Sport', 'Internet']);
   await expect(page.getByText('Letzte Buchung')).toHaveCount(0);
+});
+
+test('no name wraps while the window has room, and opening a category moves no value (Vincent, 2026-12-29)', async ({ page }) => {
+  const phone = test.info().project.name !== 'laptop';
+  // On the PC longer than 24rem; on the phone one that fits only without the arrows' empty column.
+  await openTree(page, false, [['Ausgaben › Freizeit › Sport', 'open']], phone ? 'Einreichung 10' : 'Sommerurlaub mit der ganzen Familie auf Teneriffa');
+  if (!phone) await page.setViewportSize({ width: 1600, height: 900 });
+  const rows = page.getByTestId('stat-row');
+  const wrapped = () => rows.locator('.name > span').evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().height > 30).map((e) => e.textContent));
+  const right = () => page.getByTestId('stat-value').first().evaluate((e) => e.getBoundingClientRect().right);
+  const before = await right();
+  await page.getByTestId('expand-all').click();
+  expect(await right()).toBe(before);
+  expect(await wrapped()).toEqual([]);
+  await page.getByTestId('stats-only-vorgaenge').click();
+  await expect(rows).toHaveCount(1);
+  expect(await wrapped()).toEqual([]);
+  // The value stays beside the name, on one line and inside the box.
+  const [name, value, box] = await Promise.all([rows.locator('.name > span'), page.getByTestId('stat-value'), page.locator('.tree')].map((l) => l.boundingBox()));
+  expect(value!.x).toBeGreaterThanOrEqual(name!.x + name!.width);
+  expect(value!.x + value!.width).toBeLessThanOrEqual(box!.x + box!.width);
 });
 
 test('a year without a booking on 01.01. counts as a whole year (Vincent, 2026-12-22)', async ({ page }) => {

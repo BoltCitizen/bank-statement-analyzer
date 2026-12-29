@@ -14,7 +14,7 @@ const rule =
 
 /*
  * A label and its value stay together (Vincent, 2026-12-08: "nicht ganz links „Umsätze“ und ganz rechts „16“").
- * Pairs are at most --pair-w (24rem) wide; the Auswertung tree has its values after a name column of 24rem, so its
+ * Pairs are at most --pair-w (24rem) wide; the Auswertung tree has its values after a name column of 24rem (wider only for a longer name), so its
  * column heads are the widest gap allowed. On wide windows nothing may stand further apart.
  */
 const LIMIT = 28 * 16;
