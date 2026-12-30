@@ -496,7 +496,7 @@ export function computeStats(
 }
 
 /**
- * Siblings in the categories' order (by Name, then the Vorgänge, then "Sonstige"), compared part by part as numbers ("1.9" before "1.10"). Rows without one ("Ohne Kategorie",
+ * Siblings in the categories' order (categoryOrder), compared part by part as numbers ("1.9" before "1.10"). Rows without one ("Ohne Kategorie",
  * "Ohne Unterkategorie") come after them.
  */
 function byNumber(a: StatRow, b: StatRow, numbers?: ReadonlyMap<string, string>): number {

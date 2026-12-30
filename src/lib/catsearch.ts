@@ -7,25 +7,47 @@
 import { CATEGORY_SEP, categoryKey, nameKey, normalizeCategory, parentOf } from './names';
 
 const collator = new Intl.Collator('de', { sensitivity: 'base', numeric: true });
+/** What a list of categories knows about them for their order: which are a Vorgang, open or closed. */
+export interface OrderContext {
+  vorgang?(path: string): boolean;
+}
+
+/** The Name "Sonstige", whatever its case: what fits nowhere else. */
+const isOther = (name: string) => nameKey(name) === 'sonstige';
+
 /**
  * The one order of categories, by Name or by whole path (Vincent, 2026-12-29: "Alle Sortierungen aller Kategorien ab jetzt
  * immer alphanumerisch"): case and accents aside, numbers as numbers ("Reise 2" before "Reise 10"), an Oberkategorie
- * before what lies below it. "Sonstige" is the one exception: always last on its level, with what lies below it (Vincent,
- * 2026-12-30), also with desc, a column sorted Z–A. Names that differ only in case or accents keep a fixed order too.
+ * before what lies below it. On each level first the categories, "Sonstige" last of them, then the Vorgänge, one named
+ * "Sonstige" last of those (Vincent, 2026-12-30); desc (a column sorted Z–A) turns only the Names around, not these
+ * groups. Names that differ only in case or accents keep a fixed order too. Make one per sorting: it remembers the paths.
  */
-export function compareCategories(a: string, b: string, desc = false): number {
-  const x = a.split(CATEGORY_SEP);
-  const y = b.split(CATEGORY_SEP);
-  const way = desc ? -1 : 1;
-  for (let i = 0; i < Math.min(x.length, y.length); i++) {
-    const c = Number(isOther(x[i]!)) - Number(isOther(y[i]!)) || way * collator.compare(x[i]!, y[i]!);
-    if (c) return c;
-  }
-  return way * (x.length - y.length || a.localeCompare(b, 'de'));
+export function categoryOrder(vorgang?: (path: string) => boolean): (a: string, b: string, desc?: boolean) => number {
+  const seen = new Map<string, { name: string; group: number }[]>();
+  const levelsOf = (path: string) => {
+    let levels = seen.get(path);
+    if (!levels) {
+      const names = path.split(CATEGORY_SEP);
+      levels = names.map((name, i) => ({ name, group: (vorgang?.(names.slice(0, i + 1).join(CATEGORY_SEP)) ? 2 : 0) + (isOther(name) ? 1 : 0) }));
+      seen.set(path, levels);
+    }
+    return levels;
+  };
+  return (a, b, desc = false) => {
+    if (a === b) return 0;
+    const x = levelsOf(a);
+    const y = levelsOf(b);
+    const way = desc ? -1 : 1;
+    for (let i = 0; i < Math.min(x.length, y.length); i++) {
+      const c = x[i]!.group - y[i]!.group || way * collator.compare(x[i]!.name, y[i]!.name);
+      if (c) return c;
+    }
+    return way * (x.length - y.length || a.localeCompare(b, 'de'));
+  };
 }
 
-/** The Name "Sonstige", whatever its case: what fits nowhere else, so it stands last. */
-const isOther = (name: string) => nameKey(name) === 'sonstige';
+/** categoryOrder where Vorgänge don't matter or aren't known. */
+export const compareCategories = (a: string, b: string): number => categoryOrder()(a, b);
 
 /** Lower case, no diacritics, ß → ss; the form everything is compared in. */
 export function fold(s: string): string {
@@ -275,16 +297,16 @@ export const byParentThenName = (a: string, b: string) => compareCategories(pare
 /**
  * The order of every category and every level above one, as numbers ("1", "1.2"; never shown since 2026-12-11): each
  * level by Name (compareCategories), first the plain categories, then the Vorgänge (keys in vorgaenge, open and closed
- * alike; Vincent, 2026-12-22), and "Sonstige" below them all ("immer ganz unten"; Vincent, 2026-12-30). It comes from the Names alone (Vincent, 2026-12-29); the places older lines stored
+ * alike; Vincent, 2026-12-22), "Sonstige" last of either (categoryOrder; Vincent, 2026-12-30). It comes from the Names alone (Vincent, 2026-12-29); the places older lines stored
  * ("categoryNumber") count no more.
  */
 export function categoryNumbers(known: readonly string[], vorgaenge: { has(key: string): boolean } = new Set<string>()): Map<string, string> {
   const children = childrenOf(known);
   const out = new Map<string, string>();
+  // A top-level category is never a Vorgang (vorgang.ts).
+  const order = categoryOrder((path) => !!parentOf(path) && vorgaenge.has(categoryKey(path)));
   const walk = (parent: string, prefix: string) => {
-    // A top-level category is never a Vorgang (vorgang.ts).
-    const last = (path: string) => (isOther(lastName(path)) ? 2 : parent && vorgaenge.has(categoryKey(path)) ? 1 : 0);
-    const kids = [...(children.get(parent)?.values() ?? [])].sort((a, b) => last(a) - last(b) || byName(a, b));
+    const kids = [...(children.get(parent)?.values() ?? [])].sort((a, b) => order(a, b));
     kids.forEach((path, i) => {
       const nr = prefix ? `${prefix}.${i + 1}` : String(i + 1);
       out.set(path, nr);

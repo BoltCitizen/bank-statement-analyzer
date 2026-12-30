@@ -5,7 +5,7 @@ import { parseDate } from './dkb/statement';
 import { formatCents, formatDate } from './format';
 import { readRuleColumns, type RuleColumns, type RuleRow } from './ruletable';
 import { CATEGORY_SEP } from './names';
-import { compareCategories } from './catsearch';
+import { categoryOrder, type OrderContext } from './catsearch';
 
 /**
  * The "Umsätze" table: which columns show in which order, how rows are sorted
@@ -99,7 +99,7 @@ export interface SortLevel {
 export const MANUAL = 'Manuell';
 
 /** What a row shows beyond the bank columns. */
-export interface RowContext {
+export interface RowContext extends OrderContext {
   category(t: Transaction): string;
   /** How the category came about: the rule's Name (its condition without one), MANUAL, or "" without category. */
   rule(t: Transaction): string;
@@ -564,7 +564,7 @@ export function textValues<T, C>(def: FieldDef<T, C>, rows: T[], ctx: C): { text
 }
 
 /** Values to offer in a choice filter: every value in use, for categories also their parents. */
-export function choiceValues<T, C>(def: FieldDef<T, C>, rows: T[], ctx: C): string[] {
+export function choiceValues<T, C extends OrderContext | null>(def: FieldDef<T, C>, rows: T[], ctx: C): string[] {
   const out = new Set<string>();
   for (const t of rows) {
     const v = String(def.get(t, ctx));
@@ -575,7 +575,8 @@ export function choiceValues<T, C>(def: FieldDef<T, C>, rows: T[], ctx: C): stri
       for (let i = 1; i < parts.length; i++) out.add(parts.slice(0, i).join(CATEGORY_SEP));
     }
   }
-  return [...out].sort(compareCategories);
+  const order = categoryOrder(ctx?.vorgang);
+  return [...out].sort((a, b) => order(a, b));
 }
 
 // ---------- Sorting ----------
@@ -598,11 +599,12 @@ export function rowComparator(view: TableView, ctx: RowContext): (a: Transaction
 }
 
 /** By sort levels, the first deciding; 0 when all are equal. */
-export function levelComparator<T, C>(levels: { def: FieldDef<T, C>; desc: boolean; abs?: boolean }[], ctx: C): (a: T, b: T) => number {
+export function levelComparator<T, C extends OrderContext | null>(levels: { def: FieldDef<T, C>; desc: boolean; abs?: boolean }[], ctx: C): (a: T, b: T) => number {
   const value = (def: FieldDef<T, C>, abs: boolean | undefined, t: T) => {
     const v = def.get(t, ctx);
     return abs && typeof v === 'number' ? Math.abs(v) : v;
   };
+  const order = categoryOrder(ctx?.vorgang);
   return (a, b) => {
     for (const { def, desc, abs } of levels) {
       const va = value(def, abs, a);
@@ -611,8 +613,8 @@ export function levelComparator<T, C>(levels: { def: FieldDef<T, C>; desc: boole
       const ea = va === '';
       const eb = vb === '';
       if (ea !== eb) return ea ? 1 : -1;
-      // Categories have their own order: "Sonstige" last on its level, whatever the direction.
-      const c = def.key === 'category' ? compareCategories(String(va), String(vb), desc) : compareValues(va, vb) * (desc ? -1 : 1);
+      // Categories have their own order: "Sonstige" and the Vorgänge last on their level, whatever the direction.
+      const c = def.key === 'category' ? order(String(va), String(vb), desc) : compareValues(va, vb) * (desc ? -1 : 1);
       if (c) return c;
     }
     return 0;

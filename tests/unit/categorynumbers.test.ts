@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byParentThenName, categoryNumbers, compareCategories } from '../../src/lib/catsearch';
+import { byParentThenName, categoryNumbers, categoryOrder } from '../../src/lib/catsearch';
 import { levelOf, numbersOf, usedVorgaenge, vorgangRepairs } from '../../src/lib/categorynumbers';
 import { DataFolder } from '../../src/lib/folder';
 import { MemoryStore } from '../../src/lib/store/memory';
@@ -121,8 +121,11 @@ describe('Vorgänge stand below the other categories of their level, sorted by N
   });
 });
 
-describe('"Sonstige" always stands last on its level (Vincent, 2026-12-30)', () => {
-  const sorted = (cats: string[], desc = false) => [...cats].sort((a, b) => compareCategories(a, b, desc));
+describe('"Sonstige" stands last of the categories, above the Vorgänge (Vincent, 2026-12-30)', () => {
+  const sorted = (cats: string[], desc = false, vorgaenge: string[] = []) => {
+    const order = categoryOrder((p) => vorgaenge.includes(p));
+    return [...cats].sort((a, b) => order(a, b, desc));
+  };
 
   it('by whole path, with what lies below it, also Z–A', () => {
     const cats = ['Ausgaben › Sonstige › Alt', 'Ausgaben › Wohnen', 'Sonstige', 'Ausgaben › Sonstige', 'Ausgaben', 'Ausgaben › Auto', 'Urlaub'];
@@ -134,11 +137,18 @@ describe('"Sonstige" always stands last on its level (Vincent, 2026-12-30)', () 
     expect(sorted(['sonstige', 'Zug', 'Sonstige Reisen', 'Auto'])).toEqual(['Auto', 'Sonstige Reisen', 'Zug', 'sonstige']);
   });
 
-  it('below the Vorgänge too, itself one or not', () => {
-    const cats = ['Rom 2026', 'Sonstige', 'Zug'].map((c) => `Ausgaben › ${c}`);
-    const want = ['Zug', 'Rom 2026', 'Sonstige'].map((c) => `Ausgaben › ${c}`);
-    const rom = categoryKey('Ausgaben › Rom 2026');
-    expect(levelOf(categoryNumbers(cats, new Set([rom])), 'Ausgaben')).toEqual(want);
-    expect(levelOf(categoryNumbers(cats, new Set([rom, categoryKey('Ausgaben › Sonstige')])), 'Ausgaben')).toEqual(want);
+  it('a Vorgang "Sonstige" is the last Vorgang; both directions keep the groups', () => {
+    const path = (names: string[]) => names.map((c) => `Ausgaben › ${c}`);
+    const cats = path(['Zug', 'Sonstige', 'Rom 2026', 'Auto', 'Alt 2025']);
+    const vorgaenge = path(['Rom 2026', 'Alt 2025']);
+    const numbers = (c: string[], v: string[]) => levelOf(categoryNumbers(c, new Set(v.map(categoryKey))), 'Ausgaben');
+    const want = path(['Auto', 'Zug', 'Sonstige', 'Alt 2025', 'Rom 2026']);
+    expect(numbers(cats, vorgaenge)).toEqual(want);
+    expect(sorted(cats, false, vorgaenge)).toEqual(want);
+    expect(sorted(cats, true, vorgaenge)).toEqual(path(['Zug', 'Auto', 'Sonstige', 'Rom 2026', 'Alt 2025']));
+    const withOther = [...vorgaenge, 'Ausgaben › Sonstige'];
+    const last = path(['Auto', 'Zug', 'Alt 2025', 'Rom 2026', 'Sonstige']);
+    expect(numbers(cats, withOther)).toEqual(last);
+    expect(sorted(cats, false, withOther)).toEqual(last);
   });
 });

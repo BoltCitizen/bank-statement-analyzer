@@ -5,6 +5,7 @@ import type { CompiledRule } from './rules/apply';
 import type { Aspect } from './rules/cleanup';
 import type { RuleSuggestion } from './suggest';
 import { whenLabel } from './rules/chips';
+import type { OrderContext } from './catsearch';
 import { isActive, levelComparator, passes, withLevel, type FieldDef, type Filter } from './table';
 
 /**
@@ -146,7 +147,7 @@ export interface RuleRow {
   count: number;
 }
 
-export type RuleField = FieldDef<RuleRow, null> & { key: RuleKey };
+export type RuleField = FieldDef<RuleRow, OrderContext | null> & { key: RuleKey };
 
 const field = (key: RuleKey, label: string, kind: RuleField['kind']): RuleField => ({ key, label, kind, get: (r) => r[key] });
 const KINDS: Record<RuleColumnKey, RuleField['kind']> = { nr: 'number', name: 'text', when: 'text', category: 'choice', note: 'text', followUp: 'text', created: 'date' };
@@ -185,10 +186,10 @@ export function ruleRow(r: CompiledRule, nr: number | undefined, created: string
  * order: it stays whole when one of its rules passes the filters, and sorts by its first rule, the one found. Equal ones
  * keep the order as it was; a section with nothing left goes.
  */
-export function viewSections(sections: RuleSection[], sort: RuleSort, filters: RuleFilters, row: (r: CompiledRule, s: RuleSection) => RuleRow): RuleSection[] {
+export function viewSections(sections: RuleSection[], sort: RuleSort, filters: RuleFilters, row: (r: CompiledRule, s: RuleSection) => RuleRow, ctx: OrderContext | null = null): RuleSection[] {
   const active = activeRuleFilters(filters);
   if (!sort.length && !active.length) return sections;
-  const compare = levelComparator(sort.map((s) => ({ def: RULE_FIELD.get(s.key)!, desc: s.desc })), null);
+  const compare = levelComparator(sort.map((s) => ({ def: RULE_FIELD.get(s.key)!, desc: s.desc })), ctx);
   return sections
     .map((s) => {
       const kept = s.groups

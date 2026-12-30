@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { barAction, choosePeriod, columnFilter, deviceLine, mark, openWith, picker, toLevel } from './helpers';
 
-// "Sonstige" always stands last on its level (Vincent, 2026-12-30: "immer ganz unten"), below the Vorgänge too.
+// On each level "Sonstige" stands last of the categories, then the Vorgänge, one named "Sonstige" last (Vincent, 2026-12-30).
 const CATS = ['Ausgaben › Sonstige', 'Ausgaben › Urlaub', 'Ausgaben › Auto', 'Ausgaben › Umzug 2026'];
-const ORDER = ['Auto', 'Urlaub', 'Umzug 2026', 'Sonstige'];
+const ORDER = ['Auto', 'Urlaub', 'Sonstige', 'Umzug 2026'];
 const line = (seq: number, o: object) => JSON.stringify({ v: 5, id: `handy:${seq}`, device: 'handy', seq, ts: '2026-01-01T10:00:03.000Z', action: `handy:${seq}`, ...o }) + '\n';
 const LOG =
   deviceLine('handy', 'Handy') +
@@ -16,17 +16,17 @@ const CSV = Buffer.from(
     '\n',
 );
 
-test('"Sonstige" stands last: in Auswertung, "Kategorie wählen", the Kategorie filter and a list sorted by Kategorie either way', async ({ page }) => {
+test('"Sonstige" stands below the categories and above the Vorgänge: in Auswertung, "Kategorie wählen", the Kategorie filter and a list sorted by Kategorie either way', async ({ page }) => {
   await openWith(page, { 'log/handy.jsonl': LOG }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: CSV });
   const tx = page.getByTestId('tx');
   await expect(tx).toHaveCount(4);
 
-  // The list sorted by Kategorie: here by whole path alone, so the Vorgang stands by its Name.
-  for (const [way, want] of [['Aufsteigend', ['Auto', 'Umzug 2026', 'Urlaub', 'Sonstige']], ['Absteigend', ['Urlaub', 'Umzug 2026', 'Auto', 'Sonstige']]] as const) {
+  // The list sorted by Kategorie, and that column's filter.
+  for (const [way, want] of [['Aufsteigend', ORDER], ['Absteigend', ['Urlaub', 'Auto', 'Sonstige', 'Umzug 2026']]] as const) {
     const filter = await columnFilter(page, page, 'category', 'Kategorie');
     await filter.getByRole('radio', { name: way }).click();
-    if (way === 'Aufsteigend') await expect(filter.getByRole('list', { name: 'Werte' }).getByRole('button').last()).toHaveText(/Sonstige/);
+    if (way === 'Aufsteigend') await expect(filter.getByRole('list', { name: 'Werte' }).getByRole('button')).toHaveText(['Ausgaben', ...ORDER].map((n) => new RegExp(n)));
     await filter.getByRole('button', { name: 'Schließen' }).click();
     await expect(filter).toBeHidden();
     await expect(tx).toHaveText(want.map((n) => new RegExp(n)));

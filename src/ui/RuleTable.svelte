@@ -82,7 +82,7 @@
   $effect(() => {
     if (sortable) app.ruleSort = [];
   });
-  const shown = $derived(viewSections(all, sortable ? [] : app.ruleSort, app.ruleFilters[list] ?? {}, rowOf));
+  const shown = $derived(viewSections(all, sortable ? [] : app.ruleSort, app.ruleFilters[list] ?? {}, rowOf, app.rowContext));
   const ids = $derived([...new Set(shown.flatMap((s) => s.groups.flatMap((g) => g.rules.map((r) => r.entry.rule))))]);
   // What the search or a filter hides leaves the selection, so an action never touches a rule that isn't shown.
   $effect(() => {
