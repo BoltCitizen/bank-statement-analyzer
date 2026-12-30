@@ -1,3 +1,4 @@
+import type { OrderContext } from './catsearch';
 import {
   choiceCounts,
   choiceValues,
@@ -68,7 +69,7 @@ interface Source<T, C> {
 
 const headOf = <T, C>(f: FieldDef<T, C>): Head => ({ key: f.key, label: f.label, kind: f.kind, always: f.always, isNote: !!f.notes });
 
-export function listTable<T, C>(s: Source<T, C>): ListTable {
+export function listTable<T, C extends OrderContext | null>(s: Source<T, C>): ListTable {
   const heads = s.fields.map(headOf);
   return {
     heads,

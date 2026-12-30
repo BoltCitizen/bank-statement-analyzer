@@ -316,6 +316,7 @@ export class App {
     comment: (t) => noteText(this.notes.get(t.id) ?? []),
     notes: (t) => this.notes.get(t.id) ?? [],
     checked: (t) => (this.checkState(t.id) === 'yes' ? CHECKED_YES : CHECKED_NO),
+    vorgang: (path) => this.vorgaenge.has(categoryKey(path)),
   };
 
   /**
@@ -1163,7 +1164,7 @@ export class App {
       return listTable({
         fields: RULE_FIELDS,
         rows: l.rules,
-        ctx: null,
+        ctx: this.rowContext,
         filters: () => this.ruleFilters[l.list] ?? {},
         setFilter: (key, f) => (this.ruleFilters = { ...this.ruleFilters, [l.list]: withFilter<RuleKey>(this.ruleFilters[l.list] ?? {}, key as RuleKey, f) }),
         active: () => activeRuleFilters(this.ruleFilters[l.list] ?? {}),
