@@ -611,8 +611,9 @@ export function levelComparator<T, C>(levels: { def: FieldDef<T, C>; desc: boole
       const ea = va === '';
       const eb = vb === '';
       if (ea !== eb) return ea ? 1 : -1;
-      const c = compareValues(va, vb);
-      if (c) return desc ? -c : c;
+      // Categories have their own order: "Sonstige" last on its level, whatever the direction.
+      const c = def.key === 'category' ? compareCategories(String(va), String(vb), desc) : compareValues(va, vb) * (desc ? -1 : 1);
+      if (c) return c;
     }
     return 0;
   };

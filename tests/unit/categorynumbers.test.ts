@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byParentThenName, categoryNumbers } from '../../src/lib/catsearch';
+import { byParentThenName, categoryNumbers, compareCategories } from '../../src/lib/catsearch';
 import { levelOf, numbersOf, usedVorgaenge, vorgangRepairs } from '../../src/lib/categorynumbers';
 import { DataFolder } from '../../src/lib/folder';
 import { MemoryStore } from '../../src/lib/store/memory';
@@ -118,5 +118,27 @@ describe('Vorgänge stand below the other categories of their level, sorted by N
     const cats = ['Reise 10', 'Zug', 'Reise 2', 'auto', 'Bus 10', 'Bus 9'].map((c) => `Ausgaben › ${c}`);
     const vorgaenge = new Set(['Ausgaben › Reise 10', 'Ausgaben › Reise 2', 'Ausgaben › auto'].map(categoryKey));
     expect(levelOf(categoryNumbers(cats, vorgaenge), 'Ausgaben')).toEqual(['Bus 9', 'Bus 10', 'Zug', 'auto', 'Reise 2', 'Reise 10'].map((c) => `Ausgaben › ${c}`));
+  });
+});
+
+describe('"Sonstige" always stands last on its level (Vincent, 2026-12-30)', () => {
+  const sorted = (cats: string[], desc = false) => [...cats].sort((a, b) => compareCategories(a, b, desc));
+
+  it('by whole path, with what lies below it, also Z–A', () => {
+    const cats = ['Ausgaben › Sonstige › Alt', 'Ausgaben › Wohnen', 'Sonstige', 'Ausgaben › Sonstige', 'Ausgaben', 'Ausgaben › Auto', 'Urlaub'];
+    expect(sorted(cats)).toEqual(['Ausgaben', 'Ausgaben › Auto', 'Ausgaben › Wohnen', 'Ausgaben › Sonstige', 'Ausgaben › Sonstige › Alt', 'Urlaub', 'Sonstige']);
+    expect(sorted(cats, true)).toEqual(['Urlaub', 'Ausgaben › Wohnen', 'Ausgaben › Auto', 'Ausgaben › Sonstige › Alt', 'Ausgaben › Sonstige', 'Ausgaben', 'Sonstige']);
+  });
+
+  it('whatever its case; a Name that only begins so keeps its place', () => {
+    expect(sorted(['sonstige', 'Zug', 'Sonstige Reisen', 'Auto'])).toEqual(['Auto', 'Sonstige Reisen', 'Zug', 'sonstige']);
+  });
+
+  it('below the Vorgänge too, itself one or not', () => {
+    const cats = ['Rom 2026', 'Sonstige', 'Zug'].map((c) => `Ausgaben › ${c}`);
+    const want = ['Zug', 'Rom 2026', 'Sonstige'].map((c) => `Ausgaben › ${c}`);
+    const rom = categoryKey('Ausgaben › Rom 2026');
+    expect(levelOf(categoryNumbers(cats, new Set([rom])), 'Ausgaben')).toEqual(want);
+    expect(levelOf(categoryNumbers(cats, new Set([rom, categoryKey('Ausgaben › Sonstige')])), 'Ausgaben')).toEqual(want);
   });
 });

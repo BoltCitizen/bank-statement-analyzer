@@ -4,15 +4,28 @@
  * existing categories. A new category is offered only where nothing matches exactly, and a near miss is
  * shown as "Meintest du …?" first, so a typo never creates a second category.
  */
-import { CATEGORY_SEP, categoryKey, normalizeCategory, parentOf } from './names';
+import { CATEGORY_SEP, categoryKey, nameKey, normalizeCategory, parentOf } from './names';
 
 const collator = new Intl.Collator('de', { sensitivity: 'base', numeric: true });
 /**
  * The one order of categories, by Name or by whole path (Vincent, 2026-12-29: "Alle Sortierungen aller Kategorien ab jetzt
  * immer alphanumerisch"): case and accents aside, numbers as numbers ("Reise 2" before "Reise 10"), an Oberkategorie
- * before what lies below it. Names that differ only in case or accents keep a fixed order too.
+ * before what lies below it. "Sonstige" is the one exception: always last on its level, with what lies below it (Vincent,
+ * 2026-12-30), also with desc, a column sorted Z–A. Names that differ only in case or accents keep a fixed order too.
  */
-export const compareCategories = (a: string, b: string): number => collator.compare(a, b) || a.localeCompare(b, 'de');
+export function compareCategories(a: string, b: string, desc = false): number {
+  const x = a.split(CATEGORY_SEP);
+  const y = b.split(CATEGORY_SEP);
+  const way = desc ? -1 : 1;
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    const c = Number(isOther(x[i]!)) - Number(isOther(y[i]!)) || way * collator.compare(x[i]!, y[i]!);
+    if (c) return c;
+  }
+  return way * (x.length - y.length || a.localeCompare(b, 'de'));
+}
+
+/** The Name "Sonstige", whatever its case: what fits nowhere else, so it stands last. */
+const isOther = (name: string) => nameKey(name) === 'sonstige';
 
 /** Lower case, no diacritics, ß → ss; the form everything is compared in. */
 export function fold(s: string): string {
@@ -262,7 +275,7 @@ export const byParentThenName = (a: string, b: string) => compareCategories(pare
 /**
  * The order of every category and every level above one, as numbers ("1", "1.2"; never shown since 2026-12-11): each
  * level by Name (compareCategories), first the plain categories, then the Vorgänge (keys in vorgaenge, open and closed
- * alike; Vincent, 2026-12-22). It comes from the Names alone (Vincent, 2026-12-29); the places older lines stored
+ * alike; Vincent, 2026-12-22), and "Sonstige" below them all ("immer ganz unten"; Vincent, 2026-12-30). It comes from the Names alone (Vincent, 2026-12-29); the places older lines stored
  * ("categoryNumber") count no more.
  */
 export function categoryNumbers(known: readonly string[], vorgaenge: { has(key: string): boolean } = new Set<string>()): Map<string, string> {
@@ -270,7 +283,7 @@ export function categoryNumbers(known: readonly string[], vorgaenge: { has(key: 
   const out = new Map<string, string>();
   const walk = (parent: string, prefix: string) => {
     // A top-level category is never a Vorgang (vorgang.ts).
-    const last = (path: string) => (parent && vorgaenge.has(categoryKey(path)) ? 1 : 0);
+    const last = (path: string) => (isOther(lastName(path)) ? 2 : parent && vorgaenge.has(categoryKey(path)) ? 1 : 0);
     const kids = [...(children.get(parent)?.values() ?? [])].sort((a, b) => last(a) - last(b) || byName(a, b));
     kids.forEach((path, i) => {
       const nr = prefix ? `${prefix}.${i + 1}` : String(i + 1);
