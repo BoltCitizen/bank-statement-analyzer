@@ -113,7 +113,7 @@ export interface State {
 }
 
 /** The local calendar day of an ISO time. */
-function localDay(ts: string): string {
+export function localDay(ts: string): string {
   const d = new Date(ts);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
