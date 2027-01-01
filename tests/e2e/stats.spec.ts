@@ -190,7 +190,7 @@ test('tree, exact dates, export and real values', async ({ page }) => {
 
   // Export: the file downloads; the button shows a check for a moment.
   const [csv] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV' }).click()]);
-  expect(csv.suggestedFilename()).toBe(`${today()} Auswertung 2026-05-01 bis 2026-05-30.csv`);
+  expect(csv.suggestedFilename()).toBe(`${today()} · Auswertung · 2026-05-01 bis 2026-05-30.csv`);
   const text = await (await csv.createReadStream()).toArray().then((c) => Buffer.concat(c).toString('utf8'));
   expect(text).toContain('Zeitraum;01.05.2026–30.05.2026');
   expect(text).not.toContain('Saldo');
@@ -801,7 +801,7 @@ test('"Nur unterste Ebene" exports only the leaves, whatever is open; every row 
   await expect(leaves).toHaveAttribute('aria-checked', 'false');
   // Off: what is shown, with the new last column; the closed top categories have sub-categories, so FALSE.
   let { name, lines } = await download();
-  expect(name).toMatch(new RegExp(`^${today()} Auswertung \\d{4}-\\d\\d-\\d\\d bis \\d{4}-\\d\\d-\\d\\d\\.csv$`));
+  expect(name).toMatch(new RegExp(`^${today()} · Auswertung · \\d{4}-\\d\\d-\\d\\d bis \\d{4}-\\d\\d-\\d\\d\\.csv$`));
   expect(lines[4]).toBe('Kategorie;Ebene;Pfad;Summe;Ø/Monat;Umsätze;Unterste Ebene');
   expect(lines.slice(5).map((l) => [l.split(';')[2], l.split(';').at(-1)])).toEqual([
     ['Ausgaben', 'FALSE'],
@@ -815,7 +815,7 @@ test('"Nur unterste Ebene" exports only the leaves, whatever is open; every row 
   expect(await tree(page)).toEqual(before);
   expect(await page.locator('.export').getByRole('button').first().boundingBox()).toEqual(box);
   ({ name, lines } = await download());
-  expect(name).toContain(`${today()} Auswertung unterste Ebene 20`);
+  expect(name).toContain(`${today()} · Auswertung unterste Ebene · 20`);
   expect(lines[2]).toBe('Kategorien;Nur unterste Ebene');
   expect(lines[5]).toBe('Kategorie;Ebene;Pfad;Summe;Ø/Monat;Umsätze;Unterste Ebene');
   const rows = lines.slice(6).map((l) => l.split(';'));

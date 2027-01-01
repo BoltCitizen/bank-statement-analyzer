@@ -143,7 +143,7 @@ test('"Exportieren" saves the bookings as the list shows them: all, then filtere
   };
   // All five, though the Zeitraum holds three; newest first, as listed.
   let { name, lines } = await download(0);
-  expect(name).toMatch(new RegExp(`^${today()} Umsätze Ausgaben Gesundheit Einreichung 1 2026-\\d\\d-\\d\\d bis 2026-12-08\\.csv$`));
+  expect(name).toMatch(new RegExp(`^${today()} · Umsätze Ausgaben Gesundheit Einreichung 1 · 2026-\\d\\d-\\d\\d bis 2026-12-08\\.csv$`));
   expect(lines.slice(0, 3)).toEqual(['Kategorie;Ausgaben › Gesundheit › Einreichung 1', 'Umsätze;5', 'Summe;-60,00']);
   expect(lines[3]).toMatch(/^Geprüft;Datum;Name;Verwendungszweck;Betrag;Kategorie;/);
   const purposes = () => lines.slice(lines.findIndex((l) => l.startsWith('Geprüft;')) + 1).map((l) => l.split(';')[3]);

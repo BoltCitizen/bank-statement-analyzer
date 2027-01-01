@@ -16,9 +16,9 @@ const eff = new Map<string, Effective>([
 
 describe('export', () => {
   it('names a file by the day of the export, what it holds and the days of its data, year first (Vincent, 2027-01-01)', () => {
-    expect(exportName('Auswertung', { from: '2026-01-01', to: '2026-12-31' }, '2027-01-01')).toBe('2027-01-01 Auswertung 2026-01-01 bis 2026-12-31');
+    expect(exportName('Auswertung', { from: '2026-01-01', to: '2026-12-31' }, '2027-01-01')).toBe('2027-01-01 · Auswertung · 2026-01-01 bis 2026-12-31');
     // Whatever the order of the list, and only characters Chrome takes.
-    expect(exportName('Umsätze Ausgaben › Essen; Bio', daysOf([T[1]!, T[2]!, T[0]!]), '2027-01-01')).toBe('2027-01-01 Umsätze Ausgaben Essen Bio 2026-01-05 bis 2026-01-07');
+    expect(exportName('Umsätze Ausgaben › Essen; Bio', daysOf([T[1]!, T[2]!, T[0]!]), '2027-01-01')).toBe('2027-01-01 · Umsätze Ausgaben Essen Bio · 2026-01-05 bis 2026-01-07');
     expect(daysOf([])).toBeNull();
   });
 
