@@ -4,7 +4,7 @@
   import type { Transaction } from '../lib/transactions';
   import { formatCents, showDate } from '../lib/format';
   import { KEY } from '../lib/shortcuts';
-  import { txSheet } from '../lib/export';
+  import { daysOf, txSheet } from '../lib/export';
   import DialogFooter from './DialogFooter.svelte';
   import Icon from './Icon.svelte';
   import Mn from './Mn.svelte';
@@ -233,7 +233,7 @@
       </div>
       <!-- In the box, not under the list as in Auswertung: on the phone it would lie below every booking.
            Greyed during a selection like the buttons around it: it takes every row shown, not the marked ones. -->
-      <ExportButtons sheet={() => txSheet(path, list!.current(), app.rowContext)} tab="Umsätze" name="Umsätze {path}" disabled={!!app.selection || !list?.current().rows.length} />
+      <ExportButtons sheet={() => txSheet(path, list!.current(), app.rowContext)} tab="Umsätze" name="Umsätze {path}" range={() => daysOf(list!.current().rows)} disabled={!!app.selection || !list?.current().rows.length} />
     </section>
     </div>
     <div class="txs fill">

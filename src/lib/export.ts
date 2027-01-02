@@ -122,8 +122,33 @@ function columnWidths(sheet: Sheet): number[] {
   return out;
 }
 
-/** Chrome drops a file name with an en dash, so only letters, digits, dots and hyphens stay. */
-export const exportName = (name: string): string => name.replace(/–/g, '-').replace(/[^\p{L}\p{N}.-]+/gu, ' ').trim();
+/** The first and the last day a file's data cover (ISO, inclusive). */
+export interface DayRange {
+  from: string;
+  to: string;
+}
+
+/** The days from the first to the last of these bookings, in any order; null without any. */
+export function daysOf(rows: readonly Transaction[]): DayRange | null {
+  if (!rows.length) return null;
+  let from = rows[0]!.date;
+  let to = from;
+  for (const { date } of rows) {
+    if (date < from) from = date;
+    if (date > to) to = date;
+  }
+  return { from, to };
+}
+
+/**
+ * A file's name without its ending: the day of the export, what it holds, the days its data cover (Vincent, 2027-01-01):
+ * "2027-01-01 · Auswertung · 2026-01-01 bis 2026-12-31". Year first whatever "Datumsformat" says, so files sort by day.
+ * Chrome drops a file name with an en dash, so of the name only letters, digits, dots and hyphens stay.
+ */
+export function exportName(name: string, range: DayRange | null, today: string): string {
+  const clean = name.replace(/–/g, '-').replace(/[^\p{L}\p{N}.-]+/gu, ' ').trim();
+  return [today, clean, range && `${range.from} bis ${range.to}`].filter(Boolean).join(' · ');
+}
 
 // ---------- CSV ----------
 

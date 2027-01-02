@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { LOG_FORMAT as LOG } from '../../src/lib/log/types';
-import { categoryDialog, choosePeriod, deviceLine, longPress, expectLevel, narrowLaptop, openWith, picker, storeFiles, toLevel } from './helpers';
+import { categoryDialog, choosePeriod, deviceLine, longPress, expectLevel, narrowLaptop, openWith, picker, storeFiles, toLevel, today } from './helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url));
 const rule = JSON.stringify({ v: 4, id: 'handy:2', device: 'handy', seq: 2, ts: '2026-01-01T10:00:02.000Z', action: 'handy:2', type: 'rule', rule: 'r_a', when: 'verwendungszweck contains "Contract"', category: 'Ausgaben › Wohnen', comment: '', pos: 0 }) + '\n';
@@ -190,7 +190,7 @@ test('tree, exact dates, export and real values', async ({ page }) => {
 
   // Export: the file downloads; the button shows a check for a moment.
   const [csv] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV' }).click()]);
-  expect(csv.suggestedFilename()).toBe('Auswertung 01.05.2026-30.05.2026.csv');
+  expect(csv.suggestedFilename()).toBe(`${today()} · Auswertung · 2026-05-01 bis 2026-05-30.csv`);
   const text = await (await csv.createReadStream()).toArray().then((c) => Buffer.concat(c).toString('utf8'));
   expect(text).toContain('Zeitraum;01.05.2026–30.05.2026');
   expect(text).not.toContain('Saldo');
@@ -801,7 +801,7 @@ test('"Nur unterste Ebene" exports only the leaves, whatever is open; every row 
   await expect(leaves).toHaveAttribute('aria-checked', 'false');
   // Off: what is shown, with the new last column; the closed top categories have sub-categories, so FALSE.
   let { name, lines } = await download();
-  expect(name).toBe('Auswertung Alles.csv');
+  expect(name).toMatch(new RegExp(`^${today()} · Auswertung · \\d{4}-\\d\\d-\\d\\d bis \\d{4}-\\d\\d-\\d\\d\\.csv$`));
   expect(lines[4]).toBe('Kategorie;Ebene;Pfad;Summe;Ø/Monat;Umsätze;Unterste Ebene');
   expect(lines.slice(5).map((l) => [l.split(';')[2], l.split(';').at(-1)])).toEqual([
     ['Ausgaben', 'FALSE'],
@@ -815,7 +815,7 @@ test('"Nur unterste Ebene" exports only the leaves, whatever is open; every row 
   expect(await tree(page)).toEqual(before);
   expect(await page.locator('.export').getByRole('button').first().boundingBox()).toEqual(box);
   ({ name, lines } = await download());
-  expect(name).toBe('Auswertung unterste Ebene Alles.csv');
+  expect(name).toContain(`${today()} · Auswertung unterste Ebene · 20`);
   expect(lines[2]).toBe('Kategorien;Nur unterste Ebene');
   expect(lines[5]).toBe('Kategorie;Ebene;Pfad;Summe;Ø/Monat;Umsätze;Unterste Ebene');
   const rows = lines.slice(6).map((l) => l.split(';'));

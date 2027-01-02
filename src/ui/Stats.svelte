@@ -214,6 +214,9 @@
     // "Nur Vorgänge" holds whole Vorgänge (Vincent, 2026-12-12), so its file reads "Alles", with the totals of all bookings.
     return statsSheet(flat ? { ...whole, rows: vorgangRows } : stats, mode, { open: isOpen, leaves, flat });
   }
+  // The days in the file's name: the Zeitraum as shown, "Alles" and "Nur Vorgänge" (whole Vorgänge) from the first to the
+  // newest booking.
+  const range = () => ({ from: (flat ? null : p.from) ?? bookings.first, to: (flat ? null : p.to) ?? bookings.newest });
   async function importCpi() {
     const file = cpiInput?.files?.[0];
     if (cpiInput) cpiInput.value = '';
@@ -414,7 +417,7 @@
     </div>
   {/if}
   <div class="export-box">
-    <ExportButtons {sheet} tab="Auswertung" name="Auswertung {leaves ? 'unterste Ebene ' : ''}{p.label}" disabled={!stats.rows.length}>
+    <ExportButtons {sheet} tab="Auswertung" name="Auswertung{leaves ? ' unterste Ebene' : ''}" {range} disabled={!stats.rows.length}>
       <!-- "Nur unterste Ebene" before the buttons: on the PC in their line, so the tree keeps its height (no wasted space,
            Vincent 2026-12-11); on the phone on its own line above them. -->
       <div class="row pair leaves">

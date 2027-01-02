@@ -253,3 +253,9 @@ export async function toLevel(pick: Locator, name: string): Promise<void> {
   if (await byPath(pick)) await pick.getByTestId('category-path').getByRole('button', { name, exact: true }).click();
   else await pick.getByTestId('level-head').getByText(name, { exact: true }).click();
 }
+
+/** Today in the browser's time zone (the same as the tests'), year first, as an export's file name starts. */
+export function today(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
