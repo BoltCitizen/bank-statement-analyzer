@@ -11,6 +11,8 @@ export interface Screen {
   statOpen: string | null;
   statBack: string[];
   cleaning: boolean;
+  /** Diagramme: the screen "Kategorien". */
+  chartCategories: boolean;
   ruleTxOpen: string | null;
   picking: string | null;
   /** Where ‹ › stand in Auswertung. */
@@ -48,6 +50,7 @@ export function cleanScreen(raw: unknown): Partial<Screen> {
     statOpen: text(r.statOpen),
     statBack: texts(r.statBack),
     cleaning: r.cleaning === true,
+    chartCategories: r.chartCategories === true,
     ruleTxOpen: text(r.ruleTxOpen),
     picking: text(r.picking),
     periodStep: Number.isInteger(r.periodStep) ? (r.periodStep as number) : 0,

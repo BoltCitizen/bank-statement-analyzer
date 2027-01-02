@@ -10,6 +10,7 @@
   import Migration from './ui/Migration.svelte';
   import Rules from './ui/Rules.svelte';
   import Stats from './ui/Stats.svelte';
+  import Charts from './ui/Charts.svelte';
   import RuleEditor from './ui/RuleEditor.svelte';
   import Nav from './ui/Nav.svelte';
   import Categorize from './ui/Categorize.svelte';
@@ -40,7 +41,7 @@
 
   // Every full-screen layer; sub-screens (Umsatz details, Kategorie for a form, a column's filter) sit above the one they came from.
   const isOpen = () =>
-    !!app.fieldMenu || !!app.pendingImport || !!app.picking || !!app.editing || !!app.splitting || !!app.pickCategory || app.editingChip || app.ruleSplitting || !!app.pendingMigration || app.editingRule !== null || !!app.listing || app.cleaning || !!app.ruleTxOpen || !!app.selection || !!app.tableOpen || !!app.filtersOpen || !!app.filtering || !!app.statOpen || !!app.renamingCategory || !!app.movingCategory || !!app.mergingCategory || app.periodOpen || !!app.sorting || !!datePick.req || !!info.req;
+    !!app.fieldMenu || !!app.pendingImport || !!app.picking || !!app.editing || !!app.splitting || !!app.pickCategory || app.editingChip || app.ruleSplitting || !!app.pendingMigration || app.editingRule !== null || !!app.listing || app.cleaning || !!app.ruleTxOpen || !!app.selection || !!app.tableOpen || !!app.filtersOpen || !!app.filtering || !!app.statOpen || !!app.renamingCategory || !!app.movingCategory || !!app.mergingCategory || app.periodOpen || app.chartCategories || !!app.sorting || !!datePick.req || !!info.req;
 
   $effect(() => {
     // The back gesture closes the topmost layer instead of leaving the app.
@@ -74,6 +75,7 @@
       else if (app.selection) app.selection = null;
       else if (app.statOpen) app.closeStat(); // back to the category screen it was opened from, if any
       else if (app.periodOpen) app.periodOpen = false;
+      else if (app.chartCategories) app.chartCategories = false;
       else if (app.sorting) app.sorting = null; // the mode "Reihenfolge" of Auswertung or Regeln
       else if (app.pendingMigration) app.cancelMigration();
       else if (app.pendingImport) app.cancelImport();
@@ -173,7 +175,7 @@
 
   // Focus: a layer takes it when it opens; when it closes, it goes back where it was (else to a row), so the keys go on.
   const depth = () =>
-    [app.pendingImport, app.cleaning, app.listing, app.ruleTxOpen, app.editing, app.splitting, app.editingRule !== null, app.pendingMigration, app.tableOpen, app.filtersOpen, app.filtering, app.pickCategory, app.editingChip, app.ruleSplitting, app.picking, app.statOpen, app.renamingCategory, app.movingCategory, app.mergingCategory, app.periodOpen, datePick.req, info.req].filter(Boolean).length;
+    [app.pendingImport, app.cleaning, app.listing, app.ruleTxOpen, app.editing, app.splitting, app.editingRule !== null, app.pendingMigration, app.tableOpen, app.filtersOpen, app.filtering, app.pickCategory, app.editingChip, app.ruleSplitting, app.picking, app.statOpen, app.renamingCategory, app.movingCategory, app.mergingCategory, app.periodOpen, app.chartCategories, datePick.req, info.req].filter(Boolean).length;
   let shownDepth = 0;
   const focusStack: (Element | null)[] = [];
   $effect(() => {
@@ -256,6 +258,8 @@
       <Categorize {app} />
     {:else if app.view === 'stats'}
       <Stats {app} />
+    {:else if app.view === 'charts'}
+      <Charts {app} />
     {:else if app.view === 'rules'}
       <Rules {app} />
     {:else}

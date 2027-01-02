@@ -2,10 +2,11 @@
   import Icon from './Icon.svelte';
   import type { App, View } from '../lib/app.svelte';
   let { app }: { app: App } = $props();
-  const items: { view: View; label: string; icon: 'list' | 'rule' | 'chart' | 'category' }[] = [
+  const items: { view: View; label: string; icon: 'list' | 'rule' | 'chart' | 'lines' | 'category' }[] = [
     { view: 'start', label: 'Umsätze', icon: 'list' },
     { view: 'categorize', label: 'Kategorisieren', icon: 'category' },
     { view: 'stats', label: 'Auswertung', icon: 'chart' },
+    { view: 'charts', label: 'Diagramme', icon: 'lines' },
     { view: 'rules', label: 'Regeln', icon: 'rule' },
   ];
 
@@ -23,7 +24,7 @@
 
 <nav aria-label="Ansichten" inert={!!app.selection || !!app.sorting} class:off={!!app.selection || !!app.sorting}>
   {#each items as it, i (it.view)}
-    <!-- Keys 1 to 4 switch the view on the PC (Vincent, 2026-12-07). -->
+    <!-- Keys 1 to 5 switch the view on the PC (Vincent, 2026-12-07). -->
     <button title="{it.label} ({i + 1})" aria-keyshortcuts={String(i + 1)} class:active={app.view === it.view} aria-current={app.view === it.view ? 'page' : undefined} onclick={() => go(it.view)}>
       <span class="pill"><Icon name={it.icon} /></span>
       <span class="name">{it.label}</span>
@@ -75,6 +76,16 @@
     }
     button {
       min-height: 64px;
+    }
+  }
+  /* Five tabs with their names beside the longest title: closer together while the window is narrow. */
+  @media (min-width: 900px) and (max-width: 1099px) {
+    nav {
+      margin-left: 4px;
+      gap: 0;
+    }
+    button {
+      padding: 0 8px;
     }
   }
   /* Where the names don't fit beside the title, the tabs show their symbols only; the name stays their label. */

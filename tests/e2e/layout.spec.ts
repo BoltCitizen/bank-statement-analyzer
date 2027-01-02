@@ -67,6 +67,16 @@ for (const width of [1920, 900]) {
       await check(page, 'Zeitraum');
       await closeTop(page, 'Zeitraum');
     }
+    await nav('Diagramme');
+    const pick = page.getByTestId('chart-categories');
+    if (await pick.isVisible()) {
+      await pick.click();
+      await page.getByRole('checkbox', { name: 'Ausgaben', exact: true }).check();
+      await check(page, 'Kategorien');
+      await closeTop(page, 'Kategorien');
+    } else await page.getByRole('checkbox', { name: 'Ausgaben', exact: true }).check();
+    await check(page, 'Diagramme');
+    await nav('Auswertung');
     const rows = page.getByTestId('stat-row');
     await rows.first().getByRole('button').first().click();
     await rows.nth(1).getByRole('button').first().click();

@@ -1,3 +1,4 @@
+import { ChartView } from './chartview.svelte';
 import { DataFolder, deviceIdFor, type Windows } from './folder';
 import { loadScreen, type Screen } from './screen';
 import { FsAccessStore, folderAccessSupported } from './store/fsaccess';
@@ -132,13 +133,13 @@ export interface SearchState {
 }
 
 export type Phase = 'loading' | 'unsupported' | 'pick' | 'permission' | 'device' | 'ready';
-export type View = 'start' | 'categorize' | 'rules' | 'stats' | 'settings' | 'neverGroup' | 'neverSuggest';
-const VIEWS: readonly string[] = ['start', 'categorize', 'rules', 'stats', 'settings', 'neverGroup', 'neverSuggest'] satisfies View[];
+export type View = 'start' | 'categorize' | 'rules' | 'stats' | 'charts' | 'settings' | 'neverGroup' | 'neverSuggest';
+const VIEWS: readonly string[] = ['start', 'categorize', 'rules', 'stats', 'charts', 'settings', 'neverGroup', 'neverSuggest'] satisfies View[];
 /**
  * The main views, switched by the tabs; any other view is a sub-page (Einstellungen and its pages "Nie gruppieren",
  * "Nie vorschlagen", Vincent 2026-12-11) with a back arrow and no tabs.
  */
-export const MAIN_VIEWS: readonly View[] = ['start', 'categorize', 'stats', 'rules'];
+export const MAIN_VIEWS: readonly View[] = ['start', 'categorize', 'stats', 'charts', 'rules'];
 export const isMainView = (v: View): boolean => MAIN_VIEWS.includes(v);
 /** A view kept in the browser's history, or the start view for one the app no longer has (e.g. "Erstattungen"). */
 export function viewOf(v: unknown): View {
@@ -378,6 +379,10 @@ export class App {
   periodStep = $state(0);
   /** Auswertung: the screen "Zeitraum" is open (Vincent, 2026-12-08: the period is chosen on its own screen). */
   periodOpen = $state(false);
+  /** Diagramme: the chosen categories, their colours and how the chart shows them (Vincent, 2027-01-02). */
+  readonly charts = new ChartView();
+  /** Diagramme under 1000 px: the screen "Kategorien" is open. */
+  chartCategories = $state(false);
   /**
    * The list in the mode "Reihenfolge" (Vincent, 2026-12-08): only then do its rows have the grip, on the left. The back
    * gesture and Escape end it, like the selection.
@@ -560,6 +565,7 @@ export class App {
       this.statOpen = s.statOpen && known(s.statOpen) ? s.statOpen : null;
       if (!this.statOpen) this.closeStat();
     }
+    this.chartCategories = this.view === 'charts' && !!s.chartCategories;
     this.cleaning = this.view === 'rules' && !!s.cleaning;
     if (s.ruleTxOpen && this.ruleNames.has(s.ruleTxOpen)) this.ruleTxOpen = s.ruleTxOpen;
     if (s.picking && this.txById(s.picking)) this.picking = s.picking;
@@ -572,6 +578,7 @@ export class App {
       statOpen: this.statOpen,
       statBack: this.statBack,
       cleaning: this.cleaning,
+      chartCategories: this.chartCategories,
       ruleTxOpen: typeof this.ruleTxOpen === 'string' ? this.ruleTxOpen : null,
       // Details above a window that isn't reopened close with it, so back never leads somewhere else.
       picking: this.editingRule === null && !this.listing ? this.picking : null,
@@ -1682,6 +1689,7 @@ export class App {
       if (!entries.length) return;
       if (this.statOpen === path) this.statOpen = next;
       await f.record(entries);
+      this.charts.follow((c) => (c === path || c.startsWith(path + CATEGORY_SEP) ? next + c.slice(path.length) : c));
       await this.saved();
     });
   }
@@ -1788,8 +1796,10 @@ export class App {
     const into = this.existingCategory(target)!;
     await this.guard(async () => {
       const entries = this.mergeEntries(path, into);
+      const { to } = this.mergeMap(path, into);
       this.mergingCategory = null;
       await this.folder!.record(entries);
+      this.charts.follow((c) => (c === path || c.startsWith(path + CATEGORY_SEP) ? to(c) : c));
       if (this.statOpen === path) {
         if (this.archivedLevel(into)) this.closeStat();
         else this.statOpen = into;
