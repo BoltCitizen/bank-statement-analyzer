@@ -44,6 +44,7 @@
     void app.followUps;
     void app.vorgaenge;
     void app.exclusions;
+    void app.groupSettings;
     return app.ruleSuggestions();
   });
   const proposalBy = $derived(new Map(proposals.map((p) => [p.key, p])));

@@ -4,12 +4,13 @@
 </script>
 
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import Icon from './Icon.svelte';
   import { GROUP_COLUMNS, groupColumnsOf, type GroupColumn } from '../lib/group';
   import { neverGroupItems } from '../lib/never';
   import { DATE_PATTERN, dates } from '../lib/dates.svelte';
+  import { DEFAULT_SUGGEST_MIN, parseSuggestMin } from '../lib/suggest';
   import { showBuilt } from '../lib/format';
   let { app, testBuild }: { app: App; testBuild: boolean } = $props();
   let input = $state<HTMLInputElement>();
@@ -25,6 +26,19 @@
     else on.add(column);
     if (on.size) app.setGroupColumns(groupColumnsOf(on));
   }
+  // From how many transactions "Regel möglich" proposes a rule (Vincent, 2027-01-02: "in den Einstellungen einen
+  // Mindestwert, Default 10"). Empty: the default, in grey. Saved on leaving the field or Enter, so typing is one step; what is
+  // no number stays and says so.
+  const storedMin = $derived(app.groupSettings.suggestMin?.toString() ?? '');
+  let minText = $derived(storedMin);
+  const min = $derived(parseSuggestMin(minText));
+  function saveMin() {
+    if (min === undefined) return;
+    minText = min?.toString() ?? '';
+    void app.setSuggestMin(min);
+  }
+  // The back gesture leaves the page without leaving the field first.
+  onDestroy(saveMin);
   // "Nie gruppieren" and "Nie vorschlagen" are pages of their own (Vincent, 2026-12-11), each opened from a row at the
   // end of the box it belongs to; greyed out while it has no entries.
   const neverGroup = $derived(neverGroupItems(app.groupIgnored).length);
@@ -106,6 +120,28 @@
     >
   </div>
   <p class="muted">Aus: Der Vorschlag lässt den Umsatztyp weg. In die Regel nehmen kannst du ihn immer selbst.</p>
+  <div class="amount">
+    <label for="suggest-min">„Regel möglich“ ab</label>
+    <input
+      id="suggest-min"
+      class="count num"
+      type="text"
+      inputmode="numeric"
+      autocomplete="off"
+      placeholder={String(DEFAULT_SUGGEST_MIN)}
+      aria-invalid={min === undefined}
+      aria-describedby="suggest-unit suggest-help"
+      bind:value={minText}
+      onchange={saveMin}
+      onkeydown={(e) => e.key === 'Enter' && saveMin()}
+    />
+    <span id="suggest-unit">Umsätzen</span>
+  </div>
+  <!-- Both stand in the same place, so nothing below moves when one takes the other's. -->
+  <div class="swap" id="suggest-help" role="status">
+    <p class="muted" class:gone={min === undefined}>So viele manuell kategorisierte Umsätze mit gleicher Kategorie muss eine Regel treffen, damit Bereinigen sie vorschlägt. Leer heißt: {DEFAULT_SUGGEST_MIN}.</p>
+    <p class="wrong" class:gone={min !== undefined}>Keine ganze Zahl ab 1, wird nicht angewendet.</p>
+  </div>
   {@render link('neverSuggest', 'Nie vorschlagen', app.exclusions.size)}
 </section>
 <section class="box">
@@ -160,6 +196,42 @@
   }
   p {
     margin: 0;
+  }
+  /* A number within its sentence, as "Letzte 3 Monate" in Zeitraum. */
+  .amount {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .count {
+    width: 4.5rem;
+    min-height: 48px;
+    padding: 0 12px;
+    border: 1px solid var(--md-outline);
+    border-radius: var(--md-shape-field);
+    background: transparent;
+    font: inherit;
+    color: inherit;
+  }
+  .count[aria-invalid='true'] {
+    border-color: var(--md-error);
+  }
+  .count:focus {
+    outline: 2px solid var(--md-primary);
+    outline-offset: -1px;
+  }
+  .swap {
+    display: grid;
+  }
+  .swap > p {
+    grid-area: 1 / 1;
+  }
+  .gone {
+    visibility: hidden;
+  }
+  .wrong {
+    color: var(--md-error);
   }
   /* A row that opens a page of its own (Material list item with a chevron), at the end of its box. */
   .linkrow {

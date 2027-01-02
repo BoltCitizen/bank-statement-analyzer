@@ -214,10 +214,36 @@ test('"Regel möglich" proposes rules from manual categories: Umsätze, editor, 
     await categoryDialog(page).getByRole('button', { name: 'Speichern' }).click();
     await expect(categoryDialog(page)).toBeHidden();
   }
+  // Einstellungen: from how many transactions a rule is proposed, 10 unless set (Vincent, 2027-01-02); two are too few.
+  const screen = page.getByRole('dialog', { name: 'Bereinigen' });
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Regeln' }).click();
+  await page.getByRole('button', { name: 'Bereinigen' }).click();
+  await expect(screen.getByTestId('cleanup-empty')).toBeVisible();
+  await screen.getByRole('button', { name: 'Zurück' }).click();
+  await page.getByRole('button', { name: 'Einstellungen' }).click();
+  const min = page.getByLabel('„Regel möglich“ ab');
+  await expect(min).toHaveValue('');
+  await expect(min).toHaveAttribute('placeholder', '10');
+  const never = page.getByTestId('neverSuggest-link');
+  const top = (await never.boundingBox())!.y - (await min.boundingBox())!.y;
+  await min.fill('0');
+  await min.press('Enter');
+  await expect(page.getByText('Keine ganze Zahl ab 1, wird nicht angewendet.')).toBeVisible();
+  expect((await never.boundingBox())!.y - (await min.boundingBox())!.y).toBe(top);
+  await min.fill('3');
+  await min.press('Enter');
+  await page.getByRole('button', { name: 'Rückgängig' }).click(); // one step
+  await expect(min).toHaveValue('');
+  // Left with the back gesture, without leaving the field first.
+  await min.fill('2');
+  await page.goBack();
+  await expect(min).toHaveCount(0);
+  await page.getByRole('button', { name: 'Einstellungen' }).click();
+  await expect(min).toHaveValue('2');
+  await page.goBack();
   // No rule yet: Bereinigen opens for the manual categorizations.
   await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Regeln' }).click();
   await page.getByRole('button', { name: 'Bereinigen' }).click();
-  const screen = page.getByRole('dialog', { name: 'Bereinigen' });
   await expect(screen.getByTestId('cleanup-section')).toHaveText(['Regel möglich · 1']);
   const proposal = screen.getByTestId('cleanup-rule');
   // The most stable field the two share; no number, as it is no rule yet.

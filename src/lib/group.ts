@@ -53,6 +53,8 @@ export interface GroupSettings {
   ruleMinDigits: number;
   /** A new rule's proposal has the Umsatztyp too (Vincent, 2026-12-07: off by default; it can always be added by hand). */
   ruleUmsatztyp: boolean;
+  /** "Regel möglich" needs this many manual categorizations; null: DEFAULT_SUGGEST_MIN. */
+  suggestMin: number | null;
 }
 
 export const DEFAULT_GROUP_SETTINGS: GroupSettings = {
@@ -63,6 +65,7 @@ export const DEFAULT_GROUP_SETTINGS: GroupSettings = {
   ruleMinLetters: 2,
   ruleMinDigits: 3,
   ruleUmsatztyp: false,
+  suggestMin: null,
 };
 
 /** Known group columns of a list, in GROUP_COLUMNS order. */
