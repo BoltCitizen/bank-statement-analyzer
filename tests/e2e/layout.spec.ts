@@ -72,8 +72,8 @@ for (const width of [1920, 900]) {
     if (await pick.isVisible()) {
       await pick.click();
       await page.getByRole('checkbox', { name: 'Ausgaben', exact: true }).check();
-      await check(page, 'Kategorien');
-      await closeTop(page, 'Kategorien');
+      await check(page, 'Kategorien wählen');
+      await closeTop(page, 'Kategorien wählen');
     } else await page.getByRole('checkbox', { name: 'Ausgaben', exact: true }).check();
     await check(page, 'Diagramme');
     await nav('Kategorien');

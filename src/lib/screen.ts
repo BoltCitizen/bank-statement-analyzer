@@ -11,7 +11,7 @@ export interface Screen {
   statOpen: string | null;
   statBack: string[];
   cleaning: boolean;
-  /** Diagramme: the screen "Kategorien". */
+  /** Diagramme: the screen "Kategorien wählen". */
   chartCategories: boolean;
   ruleTxOpen: string | null;
   picking: string | null;

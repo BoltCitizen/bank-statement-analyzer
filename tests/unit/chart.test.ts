@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { amountTicks, bucketAt, buckets, sums, timeTicks } from '../../src/lib/chart';
+import { amountTicks, bucketAt, buckets, sums, timeTicks, ownParts, stack } from '../../src/lib/chart';
 import { distance, freeSlot, oklab, slotColor } from '../../src/lib/chartcolors';
 import { ChartView } from '../../src/lib/chartview.svelte';
 import type { Transaction } from '../../src/lib/transactions';
@@ -91,10 +91,12 @@ describe('the chosen categories', () => {
     v.toggle('A');
     v.toggle('B');
     v.step = 'quarter';
+    v.form = 'bars';
     v.save();
     const again = new ChartView();
     expect([...again.picked]).toEqual([...v.picked]);
     expect(again.step).toBe('quarter');
+    expect(again.form).toBe('bars');
     store.set('bsa.charts', '{"picked":[["A","x"],3],"step":"nix"}');
     expect(new ChartView().picked.size).toBe(0);
     expect(new ChartView().step).toBe('month');
@@ -109,5 +111,22 @@ describe('the chosen categories', () => {
     expect(v.picked.get('Haus')).toBe(slot);
     v.follow((c) => (c === 'Haus' ? 'Essen' : c));
     expect([...v.picked.keys()]).toEqual(['\u0000Essen › Ohne Unterkategorie', 'Essen']);
+  });
+});
+
+describe('Balken', () => {
+  it('count nothing twice: a category without what a chosen one below it shows', () => {
+    const own = ownParts([
+      { path: 'Freizeit', values: [-100, -30] },
+      { path: 'Freizeit › Urlaub', values: [-80, 0] },
+      { path: 'Freizeit › Urlaub › Hotel', values: [-50, 0] },
+      { path: 'Freizeitpark', values: [-7, -7] },
+    ]);
+    expect(own.map((o) => o.values)).toEqual([[-20, -30], [-30, 0], [-50, 0], [-7, -7]]);
+    expect(own.map((o) => o.rest)).toEqual([true, true, false, false]);
+  });
+
+  it('pile up above and below 0 separately', () => {
+    expect(stack([[10, -5], [-3, -2], [4, 1]])).toEqual([[[0, 10], [0, -5]], [[0, -3], [-5, -7]], [[10, 14], [0, 1]]]);
   });
 });

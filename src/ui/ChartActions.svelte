@@ -1,8 +1,8 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import type { App } from '../lib/app.svelte';
-  /** What acts on the whole category tree of Diagramme: in the chart's bar on wide windows, above the tree on the
-   * screen "Kategorien". Only symbols for the tree, so it stays one line and the lists get the height. */
+  /** What acts on the whole category tree of Diagramme: in the tree's head on wide windows, above the tree on the
+   * screen "Kategorien wählen". Only symbols for the tree, so it stays one line and the lists get the height. */
   let { app, nodes }: { app: App; nodes: string[] } = $props();
   const c = $derived(app.charts);
 </script>

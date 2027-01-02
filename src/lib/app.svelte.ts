@@ -381,7 +381,7 @@ export class App {
   periodOpen = $state(false);
   /** Diagramme: the chosen categories, their colours and how the chart shows them (Vincent, 2027-01-02). */
   readonly charts = new ChartView();
-  /** Diagramme under 1000 px: the screen "Kategorien" is open. */
+  /** Diagramme under 1000 px: the screen "Kategorien wählen" is open. */
   chartCategories = $state(false);
   /**
    * The list in the mode "Reihenfolge" (Vincent, 2026-12-08): only then do its rows have the grip, on the left. The back

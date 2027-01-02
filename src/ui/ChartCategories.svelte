@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChartActions from './ChartActions.svelte';
   import Icon from './Icon.svelte';
   import CategoryName from './CategoryName.svelte';
   import { slotColor } from '../lib/chartcolors';
@@ -7,7 +8,7 @@
   import type { StatRow } from '../lib/stats';
   /**
    * The category tree of Diagramme: a box per category puts its line into the chart or takes it out, in the line's
-   * colour (Vincent, 2027-01-02). Below the chart from 1000 px, else on the screen "Kategorien". Any
+   * colour (Vincent, 2027-01-02). Below the chart from 1000 px, else on the screen "Kategorien wählen". Any
    * number can be on, a category and its sub-categories too. No Vorgänge: they only count into their category.
    */
   let {
@@ -15,12 +16,15 @@
     rows,
     sum,
     keyOf,
+    nodes,
   }: {
     app: App;
     rows: StatRow[];
     /** A row's sum in the Zeitraum, in cents. */
     sum: (r: StatRow) => number;
     keyOf: (r: StatRow) => string;
+    /** On the PC the head has the actions on the tree too; the screen "Kategorien wählen" has them in its own bar. */
+    nodes?: string[];
   } = $props();
 
   const c = $derived(app.charts);
@@ -43,7 +47,7 @@
 </script>
 
 <div class="tree">
-  <div class="head"><span></span><span>Kategorie</span><span>Summe</span></div>
+  <div class="head"><span></span><span class="title">Kategorie{#if nodes}<ChartActions {app} {nodes} />{/if}</span><span>Summe</span></div>
   <ul>
     {#each visible as r (keyOf(r))}
       {@const key = keyOf(r)}
@@ -103,6 +107,12 @@
     background: var(--list-bg);
     color: var(--md-on-surface-variant);
     font: var(--md-label-large);
+  }
+  .title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 16px;
   }
   .head span:last-child {
     text-align: right;

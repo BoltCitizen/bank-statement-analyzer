@@ -4,19 +4,20 @@
   import ChartActions from './ChartActions.svelte';
   import ChartCategories from './ChartCategories.svelte';
   import Icon from './Icon.svelte';
-  import LineChart from './LineChart.svelte';
+  import TimeChart from './TimeChart.svelte';
   import PeriodPanes from './PeriodPanes.svelte';
   import PillSelect from './PillSelect.svelte';
-  import { STEPS, bookingsOf, bucketAt, buckets, sums } from '../lib/chart';
+  import { FORMS, STEPS, bookingsOf, bucketAt, buckets, ownParts, sums } from '../lib/chart';
   import { slotColor } from '../lib/chartcolors';
   import { formatCents, showDate } from '../lib/format';
   import { PeriodView } from '../lib/periodview.svelte';
   import { computeStats, period, type StatRow } from '../lib/stats';
   import { hiddenLevel } from '../lib/vorgang';
+  import TotalsChart from './TotalsChart.svelte';
   import type { App } from '../lib/app.svelte';
   /**
    * "Diagramme" (Vincent, 2027-01-02: "eine umfassende visuelle Auswertung. Als neuen Bereich"): the chosen categories as
-   * lines over the Zeitraum, which is the one of Kategorien. Only lines (his choice), as many categories as he likes.
+   * lines, stacked bars or sums over the Zeitraum, which is the one of Kategorien; as many categories as he likes.
    */
   let { app }: { app: App } = $props();
   const view = new PeriodView(untrack(() => app));
@@ -78,15 +79,22 @@
   const from = $derived(view.p.from && view.p.from > b.first ? view.p.from : b.first);
   const to = $derived(view.p.to && view.p.to < b.newest ? view.p.to : b.newest);
   const list = $derived(buckets(c.step, from, to, { from: view.p.from && view.p.from > b.start ? view.p.from : b.start, to: b.full }));
-  const lines = $derived(
+  const shown = (v: number) => (c.absolute ? Math.abs(v) : v);
+  const series = $derived(
     [...c.picked].flatMap(([key, slot]) => {
       const r = allRows.get(key);
-      if (!r) return [];
-      const values = sums(bookingsOf(r), list, from, to, view.deflate).map((v) => (c.absolute ? Math.abs(v) : v));
-      // As wide as its longest value, so pointing elsewhere moves nothing in the legend.
-      return [{ key, path: r.path, ...slotColor(slot), values, chars: Math.max(0, ...values.map((v) => formatCents(v).length)) }];
+      return r ? [{ key, path: r.path, ...slotColor(slot), values: sums(bookingsOf(r), list, from, to, view.deflate) }] : [];
     }),
   );
+  const lines = $derived.by(() => {
+    const own = c.form === 'bars' ? ownParts(series) : null;
+    return series.map((s, i) => {
+      const values = (own?.[i]!.values ?? s.values).map(shown);
+      // As wide as its longest value, so pointing elsewhere moves nothing in the legend.
+      return { ...s, rest: own?.[i]!.rest ?? false, values, chars: Math.max(0, ...values.map((v) => formatCents(v).length)) };
+    });
+  });
+  const totals = $derived(c.form === 'totals' ? series.map((s) => ({ ...s, cents: shown(s.values.reduce((a, v) => a + v, 0)) })) : []);
   // The pointed day; the newest unit until one is pointed at, or when the day is no longer shown.
   let day = $state<string | null>(null);
   const at = $derived.by(() => {
@@ -96,14 +104,14 @@
   // None when no day of the Zeitraum has bookings yet (e.g. all in the running month, which isn't complete).
   const unit = $derived(list[at]);
   const title = $derived(!unit ? '' : unit.label + (unit.part && c.step !== 'day' ? ` · nur ${showDate(unit.part.from)} – ${showDate(unit.part.to)}` : ''));
-  const text = $derived([title, ...lines.map((l) => `${l.path} ${formatCents(l.values[at] ?? 0)}`)].join(', '));
+  const text = $derived([title, ...lines.map((l) => `${l.path}${l.rest ? ' (Rest)' : ''} ${formatCents(l.values[at] ?? 0)}`)].join(', '));
 </script>
 
 {#if app.chartCategories && !wide}
   <div class="layer" role="dialog" aria-modal="true" aria-labelledby="chart-categories-title">
     <header>
       <button class="icon-btn" aria-label="Zurück" onclick={() => (app.chartCategories = false)}><Icon name="back" /></button>
-      <h1 id="chart-categories-title">Kategorien</h1>
+      <h1 id="chart-categories-title">Kategorien wählen</h1>
     </header>
     <div class="content">
       <div class="bar"><ChartActions {app} {nodes} /></div>
@@ -118,32 +126,34 @@
       <p class="muted">Keine Umsätze vorhanden.</p>
     {:else}
       <div class="bar">
-        <PillSelect label="Einteilung" options={STEPS} bind:value={c.step} testid="chart-step" />
+        <PillSelect label="Form" options={FORMS} bind:value={c.form} testid="chart-form" />
+        <PillSelect label="Einteilung" options={STEPS} bind:value={c.step} testid="chart-step" disabled={c.form === 'totals'} />
         <div class="btns" role="radiogroup" aria-label="Vorzeichen">
           <button class="btn" class:filled={!c.absolute} role="radio" aria-checked={!c.absolute} onclick={() => (c.absolute = false)}>Normal</button>
           <button class="btn" class:filled={c.absolute} role="radio" aria-checked={c.absolute} onclick={() => (c.absolute = true)}>Absolut</button>
         </div>
-        {#if wide}
-          <ChartActions {app} {nodes} />
-        {:else}
+        {#if !wide}
           <button class="btn" aria-haspopup="dialog" data-testid="chart-categories" onclick={() => (app.chartCategories = true)}>Kategorien · {lines.length}</button>
         {/if}
       </div>
-      <div class="plot">
-        {#if list.length}<LineChart step={c.step} {list} {lines} {at} {text} onat={(i) => (day = list[i]!.from)} />{/if}
+      <div class="plot" class:totals={c.form === 'totals'}>
+        {#if list.length && c.form === 'totals'}<TotalsChart {app} rows={totals} />
+        {:else if list.length}<TimeChart bars={c.form === 'bars'} step={c.step} {list} {lines} {at} {text} onat={(i) => (day = list[i]!.from)} />{/if}
         {#if !list.length || !lines.length}<p class="none muted" class:alone={!list.length}>{list.length ? 'Keine Kategorie gewählt.' : 'Keine Umsätze in diesem Zeitraum.'}</p>{/if}
       </div>
+      {#if c.form !== 'totals'}
       <!-- Below the chart, so the chart stays where it is however many categories there are; on the PC of fixed height,
            so choosing one in the tree below moves nothing. -->
       <div class="legend" data-testid="chart-legend">
         <p class="when" data-testid="chart-at">{title}</p>
         <ul>
           {#each lines as l (l.key)}
-            <li><span class="key" style:--light={l.light} style:--dark={l.dark}></span><span class="name"><CategoryName {app} path={l.path} /></span><span class="num" style:min-width="{l.chars}ch">{formatCents(l.values[at] ?? 0)}</span></li>
+            <li><span class="key" style:--light={l.light} style:--dark={l.dark}></span><span class="name"><CategoryName {app} path={l.path} />{#if l.rest}&nbsp;(Rest){/if}</span><span class="num" style:min-width="{l.chars}ch">{formatCents(l.values[at] ?? 0)}</span></li>
           {/each}
         </ul>
       </div>
-      {#if wide}<ChartCategories {app} rows={tree} {sum} {keyOf} />{/if}
+      {/if}
+      {#if wide}<ChartCategories {app} rows={tree} {sum} {keyOf} {nodes} />{/if}
     {/if}
   </section>
 </PeriodPanes>
@@ -171,6 +181,9 @@
     position: relative;
     padding: 0 16px;
     flex: none;
+  }
+  .plot.totals {
+    min-height: clamp(200px, 34dvh, 560px);
   }
   .none {
     position: absolute;
@@ -241,6 +254,14 @@
     }
   }
   @media (min-width: 1000px) {
+    /* As high as the chart and its legend, so another form moves nothing. */
+    .plot.totals {
+      box-sizing: border-box;
+      height: calc(clamp(200px, 34dvh, 560px) + 5.75rem + 13px);
+      overflow: auto;
+      scrollbar-color: var(--md-outline) transparent;
+      border-bottom: 1px solid var(--md-outline-variant);
+    }
     .legend {
       border-bottom: 1px solid var(--md-outline-variant);
     }
