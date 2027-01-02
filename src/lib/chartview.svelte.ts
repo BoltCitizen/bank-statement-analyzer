@@ -1,16 +1,17 @@
-import { STEPS, type Step } from './chart';
+import { FORMS, STEPS, type Form, type Step } from './chart';
 import { CATEGORY_SEP } from './names';
 import { freeSlot } from './chartcolors';
 
 const KEY = 'bsa.charts';
 
 /**
- * What Diagramme shows, remembered per device: the chosen categories with their colours, "Einteilung" and
+ * What Diagramme shows, remembered per device: the chosen categories with their colours, "Form", "Einteilung" and
  * "Normal"/"Absolut". Kept in the app, not in the view, so a category renamed in Auswertung keeps its line and colour.
  */
 export class ChartView {
   /** Row key (path; a leading NUL: a category's own bookings, "Ohne Unterkategorie") → colour slot, in the order chosen. */
   picked = $state.raw<ReadonlyMap<string, number>>(new Map());
+  form = $state<Form>('lines');
   step = $state<Step>('month');
   /** "Absolut": amounts without their sign, so expenses go up. */
   absolute = $state(true);
@@ -23,6 +24,7 @@ export class ChartView {
         const rows = v.picked.filter((e): e is [string, number] => Array.isArray(e) && typeof e[0] === 'string' && Number.isInteger(e[1]) && e[1] >= 0);
         this.picked = new Map(rows);
       }
+      this.form = FORMS.find(([f]) => f === v.form)?.[0] ?? 'lines';
       this.step = STEPS.find(([s]) => s === v.step)?.[0] ?? 'month';
       this.absolute = v.absolute !== false;
       if (Array.isArray(v.expanded)) this.expanded = new Set(v.expanded.filter((e) => typeof e === 'string'));
@@ -34,7 +36,7 @@ export class ChartView {
   /** What is written to the device; Charts.svelte does it whenever it changes, pick and follow at once. */
   save(): void {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ picked: [...this.picked], step: this.step, absolute: this.absolute, expanded: [...this.expanded] }));
+      localStorage.setItem(KEY, JSON.stringify({ picked: [...this.picked], form: this.form, step: this.step, absolute: this.absolute, expanded: [...this.expanded] }));
     } catch {
       // not remembered
     }

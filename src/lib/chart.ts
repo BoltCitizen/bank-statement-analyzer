@@ -3,6 +3,7 @@
  * here is stored.
  */
 import { showDate } from './format';
+import { CATEGORY_SEP } from './names';
 import { period, type Deflate, type StatRow } from './stats';
 import type { Transaction } from './transactions';
 
@@ -14,6 +15,14 @@ export const STEPS: [Step, string][] = [
   ['month', 'Monate'],
   ['quarter', 'Quartale'],
   ['year', 'Jahre'],
+];
+
+/** "Form" (Vincent, 2027-01-02: "noch andere Diagrammformen, die Sinn ergeben, ohne zu verkomplizieren"). */
+export type Form = 'lines' | 'bars' | 'totals';
+export const FORMS: [Form, string][] = [
+  ['lines', 'Linien'],
+  ['bars', 'Balken'],
+  ['totals', 'Summen'],
 ];
 
 /** One point of the time axis: a whole day, week, month, quarter or year, and the days of it that count. */
@@ -72,6 +81,38 @@ export function sums(transactions: readonly Transaction[], list: readonly Bucket
     if (i >= 0) out[i]! += deflate ? Math.round(t.amountCents * deflate(t.date).factor) : t.amountCents;
   }
   return out;
+}
+
+/**
+ * For stacked bars, where nothing may count twice: a category without what a chosen one below it shows itself.
+ * rest: something was taken out.
+ */
+export function ownParts(lines: readonly { path: string; values: readonly number[] }[]): { values: number[]; rest: boolean }[] {
+  const out = lines.map((l) => ({ values: [...l.values], rest: false }));
+  for (const l of lines) {
+    let up = -1; // the nearest chosen one above
+    lines.forEach((a, i) => {
+      if (l.path.startsWith(a.path + CATEGORY_SEP) && (up < 0 || a.path.length > lines[up]!.path.length)) up = i;
+    });
+    if (up < 0) continue;
+    out[up]!.rest = true;
+    l.values.forEach((v, i) => (out[up]!.values[i]! -= v));
+  }
+  return out;
+}
+
+/** Where each category's piece of a bar starts and ends (cents): above 0 and below 0 each pile up on their own. */
+export function stack(values: readonly (readonly number[])[]): [number, number][][] {
+  const up: number[] = [];
+  const down: number[] = [];
+  return values.map((row) =>
+    row.map((v, i) => {
+      const side = v < 0 ? down : up;
+      const at = side[i] ?? 0;
+      side[i] = at + v;
+      return [at, at + v];
+    }),
+  );
 }
 
 /** Round values for the amount axis in euros, always with 0, covering min to max (cents). */
