@@ -5,7 +5,7 @@ import { previewImport } from '../../src/lib/importer';
 import { compileRules, effectiveCategories } from '../../src/lib/rules/apply';
 import { MemoryStore } from '../../src/lib/store/memory';
 import { vorgangLevel } from '../../src/lib/vorgang';
-import { adoptEffect, adoptText, exclusionKey, suggestRules } from '../../src/lib/suggest';
+import { adoptEffect, adoptText, exclusionKey, parseSuggestMin, suggestRules } from '../../src/lib/suggest';
 
 const FIXTURE = new Uint8Array(readFileSync(new URL('../fixtures/agent-scope/synthetic_data/DKB.csv', import.meta.url)));
 const HEAD =
@@ -30,12 +30,12 @@ const txs = (f: DataFolder) => [...f.state.transactions.values()];
 const byDate = (f: DataFolder, d: string) => txs(f).find((t) => t.date === d)!.id;
 const byKr = (f: DataFolder, i: number) => txs(f).find((t) => t.row['Kundenreferenz'] === `KR${i}`)!.id;
 
-function suggestions(f: DataFolder) {
+function suggestions(f: DataFolder, min = 1) {
   const st = f.state;
   const rules = compileRules(st.rules);
   const list = txs(f);
   const effective = effectiveCategories(list, st.tx, rules, { comments: st.comments, followUps: st.followUps });
-  return suggestRules({ transactions: list, manual: st.tx, rules, effective, exclusions: st.exclusions, followUps: st.followUps, closed: (c) => !!vorgangLevel(c, st.vorgaenge) });
+  return suggestRules({ transactions: list, manual: st.tx, rules, effective, exclusions: st.exclusions, followUps: st.followUps, closed: (c) => !!vorgangLevel(c, st.vorgaenge), min });
 }
 
 describe('rule suggestions ("Regel möglich" in Bereinigen)', () => {
@@ -94,6 +94,20 @@ describe('rule suggestions ("Regel möglich" in Bereinigen)', () => {
       ['verwendungszweck contains "Kinokarte"', 'Freizeit › Kino', 2, 0],
       ['zahlungspartei contains "Bäckerei Korn"', 'Lebensmittel', 2, 0],
     ]);
+  });
+
+  it('proposes only from as many manual ones of one category as Einstellungen says; ones without category do not count', async () => {
+    const f = await folder(csvOf(Array.from({ length: 14 }, (_, i) => row(i, 'Muster Markt', 'Einkauf'))));
+    for (let i = 0; i < 9; i++) await f.categorize(byKr(f, i), 'Lebensmittel');
+    expect(suggestions(f, 10)).toEqual([]);
+    expect(suggestions(f, 9)).toHaveLength(1);
+    await f.categorize(byKr(f, 9), 'Lebensmittel');
+    expect(suggestions(f, 10).map((s) => [s.when, s.covered.length, s.adds.length])).toEqual([['zahlungspartei contains "Muster Markt"', 10, 4]]);
+  });
+
+  it('reads the number typed in Einstellungen: empty is the default, only whole numbers from 1', () => {
+    expect(['', ' ', '1', ' 25 ', '010'].map(parseSuggestMin)).toEqual([null, null, 1, 25, 10]);
+    expect(['0', '-3', '2,5', 'zehn'].map(parseSuggestMin)).toEqual([undefined, undefined, undefined, undefined]);
   });
 
   it('proposes nothing into a closed Vorgang, where no rule may lead', async () => {

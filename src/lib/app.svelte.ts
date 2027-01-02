@@ -25,7 +25,7 @@ import { effectiveOf, transactionsOf, wholesOf } from './rules/followup';
 import { mapRuleCategories, numberParts, ruleCategories, ruleLine } from './rules/split';
 import { findCleanups, type CleanupInput, type Finding } from './rules/cleanup';
 import { manualCovered, type Covered } from './rules/covered';
-import { exclusionKey, suggestRules, type RuleSuggestion } from './suggest';
+import { DEFAULT_SUGGEST_MIN, exclusionKey, suggestRules, type RuleSuggestion } from './suggest';
 import { ruleNameSuggestion, whenLabel } from './rules/chips';
 import { moveTo, type Where } from './order';
 import { evaluate } from './rules/evaluate';
@@ -881,6 +881,15 @@ export class App {
     });
   }
 
+  /** Einstellungen → "Neue Regel": from how many transactions "Regel möglich" proposes a rule; null: the default (one step). */
+  async setSuggestMin(n: number | null): Promise<void> {
+    if (n === this.groupSettings.suggestMin) return;
+    await this.guard(async () => {
+      await this.folder!.record([{ type: 'ruleSettings', umsatztyp: this.groupSettings.ruleUmsatztyp, suggestMin: n }]);
+      await this.saved();
+    });
+  }
+
   /** "Nie gruppieren" (its screen under Einstellungen): takes these criteria back into grouping, one step; ends the selection. */
   async unignoreGroups(keys: Iterable<string>): Promise<void> {
     await this.guard(async () => {
@@ -1359,6 +1368,7 @@ export class App {
       exclusions: st.exclusions,
       followUps: st.followUps,
       closed: (c) => !!this.archivedLevel(c),
+      min: st.groupSettings.suggestMin ?? DEFAULT_SUGGEST_MIN,
     });
   }
 

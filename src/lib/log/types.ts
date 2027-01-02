@@ -223,10 +223,16 @@ export interface GroupColumnsEntry extends Base {
   columns: string[];
 }
 
-/** Einstellungen → "Neue Regel": whether proposals include the Umsatztyp. The newest one wins. */
+/**
+ * Einstellungen → "Neue Regel": whether proposals include the Umsatztyp, and from how many transactions "Regel möglich"
+ * proposes a rule. The newest one wins.
+ */
 export interface RuleSettingsEntry extends Base {
   type: 'ruleSettings';
+  /** On every line: an app version that only knows this field reads a missing one as off. */
   umsatztyp: boolean;
+  /** Missing: as before; null: the app's own (DEFAULT_SUGGEST_MIN). */
+  suggestMin?: number | null;
 }
 
 /** Consumer price index values from a file the user imported (Auswertung → Inflation). A later import wins per month. */

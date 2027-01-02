@@ -5,8 +5,8 @@
  *
  * For each category, the conditions that cover its manual categorizations that no rule decides, from the most stable
  * field (Mandatsreferenz, Gläubiger-ID, IBAN, party, then a word of the purpose), as the Python app's suggestions did.
- * A proposal never touches a transaction categorized differently by hand and must do more than repeat one manual
- * choice. A manual categorization a rule decides is either "Manuell wie Regel" (same category) or an exception (another
+ * A proposal covers at least as many of them as Einstellungen says (10 by default; Vincent, 2027-01-02), never touches
+ * a transaction categorized differently by hand and must do more than repeat one manual choice. A manual categorization a rule decides is either "Manuell wie Regel" (same category) or an exception (another
  * one): neither is proposed.
  */
 import type { TxState } from './log/merge';
@@ -26,6 +26,17 @@ export interface Thresholds {
 }
 
 export const DEFAULT_THRESHOLDS: Thresholds = { minLetters: 3, minDigits: 3 };
+
+/** From how many manual categorizations a rule is proposed, unless Einstellungen says otherwise (Vincent, 2027-01-02). */
+export const DEFAULT_SUGGEST_MIN = 10;
+
+/** The number typed in Einstellungen: null when empty (the default), undefined when it is no whole number from 1. */
+export function parseSuggestMin(text: string): number | null | undefined {
+  const s = text.trim();
+  if (!s) return null;
+  const n = /^\d+$/.test(s) ? Number(s) : 0;
+  return Number.isSafeInteger(n) && n >= 1 ? n : undefined;
+}
 
 export interface RuleSuggestion {
   /** Stable while category, field and value stay: the proposal's place in a selection. */
@@ -175,6 +186,8 @@ export interface SuggestInput {
   followUps?: Map<string, string>;
   /** A category no rule may lead to (a closed Vorgang, Vincent 2026-12-08). */
   closed?: (category: string) => boolean;
+  /** A proposal covers at least this many manual categorizations. */
+  min: number;
   th?: Thresholds;
 }
 
@@ -184,7 +197,7 @@ export interface SuggestInput {
  * most stable field.
  */
 export function suggestRules(input: SuggestInput): RuleSuggestion[] {
-  const { transactions: txs, manual, rules, effective, exclusions, th = DEFAULT_THRESHOLDS } = input;
+  const { transactions: txs, manual, rules, effective, exclusions, min, th = DEFAULT_THRESHOLDS } = input;
   const own = txs.filter((t) => {
     const m = manual.get(t.id);
     return !!m?.category && !m.conflict;
@@ -231,7 +244,7 @@ export function suggestRules(input: SuggestInput): RuleSuggestion[] {
               if (mine.has(x.id)) covered.push(x.id);
             } else if (!effective.get(x.id)) adds.push(x.id);
           }
-          if (conflict || !covered.length || covered.length + adds.length < 2) continue;
+          if (conflict || covered.length < Math.max(min, 1) || covered.length + adds.length < 2) continue;
           const when = renderNode({ kind: 'text', field: f.field, op: f.op, value });
           candidates.push({ key: `${SUGGESTION}${k}\u001e${ex}`, when, category, field: f.field, value, covered, adds, matches: hits.map((i) => txs[i]!.id), weight: f.weight });
         }
