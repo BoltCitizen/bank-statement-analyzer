@@ -349,6 +349,8 @@ export interface StatRow {
   count: number;
   /** Total divided by the months the period's data covers. */
   perMonth: number;
+  /** The total of the category above it; null for a top category. */
+  above: number | null;
   children: StatRow[];
   /** Transactions directly in this category (not in its children), newest first. */
   transactions: Transaction[];
@@ -409,7 +411,7 @@ export function computeStats(
   hide?: HideVorgaenge,
 ): Stats {
   const inside = [...transactions].filter((t) => (!p.from || t.date >= p.from) && (!p.to || t.date <= p.to));
-  const root: StatRow = { path: '', name: '', depth: -1, cents: 0, count: 0, perMonth: 0, children: [], transactions: [], estimated: false };
+  const root: StatRow = { path: '', name: '', depth: -1, cents: 0, count: 0, perMonth: 0, above: null, children: [], transactions: [], estimated: false };
   const byPath = new Map<string, StatRow>();
   // The bookings put on each category itself: their sum and whether a value was estimated.
   const own = new Map<StatRow, { cents: number; estimated: boolean }>();
@@ -434,7 +436,7 @@ export function computeStats(
       const path = parts.slice(0, i + 1).join(CATEGORY_SEP);
       let row = byPath.get(path);
       if (!row) {
-        row = { path, name, depth: i, cents: 0, count: 0, perMonth: 0, children: [], transactions: [], estimated: false };
+        row = { path, name, depth: i, cents: 0, count: 0, perMonth: 0, above: null, children: [], transactions: [], estimated: false };
         byPath.set(path, row);
         parent.children.push(row);
       }
@@ -469,29 +471,30 @@ export function computeStats(
   const covered = !!(start && end && end >= start);
   const months = covered ? Math.max(1, monthsBetween(start!, end!)) : 1;
   const days = covered ? Math.max(1, (Date.parse(end!) - Date.parse(start!)) / 86_400_000 + 1) : 1;
-  const finish = (rows: StatRow[]) => {
+  const finish = (rows: StatRow[], above: number | null) => {
     for (const r of rows) {
       const kids = r.children.length > 0;
       const k = kept.get(r);
       if (kids && r.transactions.length) {
         const o = own.get(r)!;
-        r.children.push({ path: `${r.path}${CATEGORY_SEP}${NO_SUBCATEGORY}`, name: NO_SUBCATEGORY, depth: r.depth + 1, cents: o.cents, count: r.transactions.length, perMonth: 0, children: [], transactions: r.transactions, estimated: o.estimated, rest: true });
+        r.children.push({ path: `${r.path}${CATEGORY_SEP}${NO_SUBCATEGORY}`, name: NO_SUBCATEGORY, depth: r.depth + 1, cents: o.cents, count: r.transactions.length, perMonth: 0, above: null, children: [], transactions: r.transactions, estimated: o.estimated, rest: true });
         r.transactions = [];
       }
       if (k && kids) {
         const name = HIDDEN_ROW[hide!.kind];
-        r.children.push({ path: `${r.path}${CATEGORY_SEP}${name}`, name, depth: r.depth + 1, cents: k.cents, count: k.transactions.length, perMonth: 0, children: [], transactions: k.transactions, estimated: k.estimated, rest: true, hidden: hide!.kind });
+        r.children.push({ path: `${r.path}${CATEGORY_SEP}${name}`, name, depth: r.depth + 1, cents: k.cents, count: k.transactions.length, perMonth: 0, above: null, children: [], transactions: k.transactions, estimated: k.estimated, rest: true, hidden: hide!.kind });
       }
       else if (k) r.transactions.push(...k.transactions);
     }
     rows.sort((a, b) => byNumber(a, b, numbers) || Number(!!a.rest) - Number(!!b.rest) || compareCategories(a.name, b.name) || a.cents - b.cents);
     for (const r of rows) {
       r.perMonth = Math.round(r.cents / months);
+      r.above = above;
       r.transactions.sort((a, b) => (a.date === b.date ? a.amountCents - b.amountCents : a.date < b.date ? 1 : -1));
-      finish(r.children);
+      finish(r.children, r.cents);
     }
   };
-  finish(root.children);
+  finish(root.children, null);
   return { period: p, income, expense, count: inside.length, months, days, rows: root.children, estimated };
 }
 
@@ -510,25 +513,18 @@ function byNumber(a: StatRow, b: StatRow, numbers?: ReadonlyMap<string, string>)
   return xs.length - ys.length;
 }
 
-/** What the list shows per category (Vincent, 2026-12-08): the total, an average per time unit, or a share. */
-export type Measure = 'total' | 'year' | 'month' | 'week' | 'day' | 'parent' | 'share';
+/** The Euro value per category (Vincent, 2026-12-08): the total, or an average per time unit. */
+export type Measure = 'total' | 'year' | 'month' | 'week' | 'day';
 export const MEASURES: [Measure, string][] = [
   ['total', 'Gesamt'],
   ['year', 'pro Jahr'],
   ['month', 'pro Monat'],
   ['week', 'pro Woche'],
   ['day', 'pro Tag'],
-  ['parent', '% der Oberkategorie'],
-  ['share', '% an Gesamt'],
 ];
 
-/**
- * A row's value: cents for the total and the averages (a year is 12 of the period's months, a week 7 of its days),
- * a percentage for the shares. "% der Oberkategorie" divides by the category above (a top category by the total of its
- * side); "% an Gesamt" by all income or all expenses, as the row is one or the other. null: nothing to divide by.
- */
-export function measureValue(r: StatRow, parent: StatRow | null, s: Stats, m: Measure): number | null {
-  const side = r.cents >= 0 ? s.income : s.expense;
+/** A row's value in cents: the total or an average (a year is 12 of the period's months, a week 7 of its days). */
+export function measureValue(r: StatRow, s: Stats, m: Measure): number {
   switch (m) {
     case 'total':
       return r.cents;
@@ -540,10 +536,20 @@ export function measureValue(r: StatRow, parent: StatRow | null, s: Stats, m: Me
       return Math.round((r.cents * 7) / s.days);
     case 'day':
       return Math.round(r.cents / s.days);
-    case 'parent':
-    case 'share': {
-      const whole = m === 'parent' && parent ? parent.cents : side;
-      return whole ? (r.cents / whole) * 100 : null;
-    }
   }
+}
+
+/** The names of the two shares, in Auswertung and its export. */
+export const SHARE_LABELS = { parent: '% Oberkategorie', income: '% Einnahmen' } as const;
+
+/**
+ * A row's two shares in percent, always beside its Euro value (Vincent, 2027-01-02). Both carry the sign of the amount
+ * ("minus ist minus, plus ist plus"). parent: of the category above, netted, so a category's sub-categories add up to
+ * 100 % with its sign; a refund in an expense category counts against it, and where both nearly cancel out the shares
+ * get huge. income: of all income, expenses too (his choice, 2027-01-02: where the income goes); past 100 % when more was
+ * spent than came in. null: nothing to divide by (a top category has none above, or the sum is 0).
+ */
+export function shares(r: StatRow, s: Stats): { parent: number | null; income: number | null } {
+  const of = (whole: number | null) => (whole ? (r.cents / Math.abs(whole)) * 100 : null);
+  return { parent: of(r.above), income: of(s.income) };
 }

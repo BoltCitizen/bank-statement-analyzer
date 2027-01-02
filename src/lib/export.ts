@@ -4,7 +4,7 @@
  */
 import { dates } from './dates.svelte';
 import { showDate } from './format';
-import type { Stats, StatRow } from './stats';
+import { SHARE_LABELS, shares, type Stats, type StatRow } from './stats';
 import { filterLabel, type ColumnDef, type Filter, type RowContext } from './table';
 import type { Transaction } from './transactions';
 
@@ -16,11 +16,13 @@ export const EXPORT_FORMATS: { format: ExportFormat; label: string; mime: string
   { format: 'xlsx', label: 'XLSX', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
 ];
 
-/** A cell: text, a number of euros (2 decimals), a truth value (TRUE/FALSE, Vincent 2026-12-11), or a date (ISO). */
-export type Cell = string | { euros: number } | { bool: boolean } | { date: string };
+/** A cell: text, a number of euros (2 decimals), a share in percent (1 decimal), a truth value (TRUE/FALSE, Vincent 2026-12-11), or a date (ISO). */
+export type Cell = string | { euros: number } | { percent: number } | { bool: boolean } | { date: string };
 export type Sheet = Cell[][];
 
 const euros = (cents: number): Cell => ({ euros: cents / 100 });
+/** Empty where there is nothing to divide by; rounded as Auswertung shows it. */
+const percent = (v: number | null): Cell => (v === null ? '' : { percent: Math.round(v * 10) / 10 });
 
 export interface SheetOptions {
   /** Whether a category's sub-categories are shown (Vincent, 2026-12-08: "was gerade sichtbar ist"). Without it, every level. */
@@ -32,7 +34,7 @@ export interface SheetOptions {
 }
 
 /**
- * The tree as rows: a title block (period, mode), then one row per category with its level and full path. "Ø/Monat"
+ * The tree as rows: a title block (period, mode), then one row per category with its level, full path and both shares. "Ø/Monat"
  * is left out for a single month, like in the view. Only what the view shows: a category's sub-categories only when
  * open says it is open, so a closed one stands with its own total only.
  *
@@ -51,12 +53,13 @@ export function statsSheet(stats: Stats, mode: string, options: SheetOptions = {
     ['Einnahmen', euros(stats.income)],
     ['Ausgaben', euros(stats.expense)],
     [],
-    ['Kategorie', 'Ebene', 'Pfad', 'Summe', ...(avg ? ['Ø/Monat'] : []), 'Umsätze', 'Unterste Ebene'],
+    ['Kategorie', 'Ebene', 'Pfad', 'Summe', SHARE_LABELS.parent, SHARE_LABELS.income, ...(avg ? ['Ø/Monat'] : []), 'Umsätze', 'Unterste Ebene'],
   ];
   const leaf = (r: StatRow) => r.children.length === 0;
   const walk = (list: StatRow[]) => {
     for (const r of list) {
-      if (!leaves || leaf(r)) rows.push([r.name, String(r.depth + 1), r.path, euros(r.cents), ...(avg ? [euros(r.perMonth)] : []), String(r.count), { bool: leaf(r) }]);
+      const share = shares(r, stats);
+      if (!leaves || leaf(r)) rows.push([r.name, String(r.depth + 1), r.path, euros(r.cents), percent(share.parent), percent(share.income), ...(avg ? [euros(r.perMonth)] : []), String(r.count), { bool: leaf(r) }]);
       if (!flat && (leaves || open(r))) walk(r.children);
     }
   };
@@ -103,6 +106,7 @@ function plain(c: Cell): string {
   if (typeof c === 'string') return c;
   if ('bool' in c) return c.bool ? 'TRUE' : 'FALSE';
   if ('date' in c) return showDate(c.date);
+  if ('percent' in c) return `${c.percent.toFixed(1).replace('.', ',')} %`;
   return c.euros.toFixed(2).replace('.', ',');
 }
 
@@ -263,6 +267,7 @@ export function toXlsx(sheet: Sheet, tab = 'Auswertung'): Uint8Array {
         .map((c, ci) => {
           const ref = `${colName(ci)}${ri + 1}`;
           if (typeof c !== 'string' && 'date' in c) return `<c r="${ref}" s="2"><v>${serial(c.date)}</v></c>`;
+          if (typeof c !== 'string' && 'percent' in c) return `<c r="${ref}" s="3"><v>${c.percent / 100}</v></c>`;
           if (typeof c !== 'string') return 'bool' in c ? `<c r="${ref}" t="b"><v>${c.bool ? 1 : 0}</v></c>` : `<c r="${ref}" s="1"><v>${c.euros}</v></c>`;
           return c === '' ? '' : `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xml(c)}</t></is></c>`;
         })
@@ -290,8 +295,8 @@ export function toXlsx(sheet: Sheet, tab = 'Auswertung'): Uint8Array {
     },
     {
       name: 'xl/styles.xml',
-      // Style 1: built-in number format 4 ("#,##0.00"). Style 2: a date as the app shows it.
-      text: `${head}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="${dates.yearFirst ? 'yyyy\\-mm\\-dd' : 'dd\\.mm\\.yyyy'}"/></numFmts><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
+      // Style 1: built-in number format 4 ("#,##0.00"). Style 2: a date as the app shows it. Style 3: a share.
+      text: `${head}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="${dates.yearFirst ? 'yyyy\\-mm\\-dd' : 'dd\\.mm\\.yyyy'}"/><numFmt numFmtId="165" formatCode="#,##0.0\\ %"/></numFmts><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
     },
     {
       name: 'xl/worksheets/sheet1.xml',
@@ -311,6 +316,7 @@ export function toOds(sheet: Sheet, tab = 'Auswertung'): Uint8Array {
           if (typeof c === 'string') return c === '' ? '<table:table-cell/>' : `<table:table-cell office:value-type="string">${c.split('\n').map((l) => `<text:p>${xml(l)}</text:p>`).join('')}</table:table-cell>`;
           if ('date' in c) return `<table:table-cell table:style-name="ce3" office:value-type="date" office:date-value="${c.date}"><text:p>${showDate(c.date)}</text:p></table:table-cell>`;
           if ('bool' in c) return `<table:table-cell table:style-name="ce2" office:value-type="boolean" office:boolean-value="${c.bool}"><text:p>${c.bool ? 'TRUE' : 'FALSE'}</text:p></table:table-cell>`;
+          if ('percent' in c) return `<table:table-cell table:style-name="ce4" office:value-type="percentage" office:value="${c.percent / 100}"><text:p>${plain(c)}</text:p></table:table-cell>`;
           return `<table:table-cell table:style-name="ce1" office:value-type="float" office:value="${c.euros}"><text:p>${c.euros.toFixed(2)}</text:p></table:table-cell>`;
         })
         .join('');
@@ -332,7 +338,7 @@ export function toOds(sheet: Sheet, tab = 'Auswertung'): Uint8Array {
     },
     {
       name: 'content.xml',
-      text: `${head}<office:document-content ${ns} office:version="1.2"><office:automatic-styles><number:number-style style:name="N1"><number:number number:decimal-places="2" number:min-decimal-places="2" number:min-integer-digits="1" number:grouping="true"/></number:number-style><style:style style:name="ce1" style:family="table-cell" style:data-style-name="N1"/><number:boolean-style style:name="N2"><number:boolean/></number:boolean-style><style:style style:name="ce2" style:family="table-cell" style:data-style-name="N2"/>${dateStyle}${widths.map((w, i) => `<style:style style:name="co${i + 1}" style:family="table-column"><style:table-column-properties style:column-width="${(w * 0.2).toFixed(1)}cm"/></style:style>`).join('')}</office:automatic-styles><office:body><office:spreadsheet><table:table table:name="${xml(tab)}">${widths.map((_, i) => `<table:table-column table:style-name="co${i + 1}"/>`).join('')}${rows}</table:table></office:spreadsheet></office:body></office:document-content>`,
+      text: `${head}<office:document-content ${ns} office:version="1.2"><office:automatic-styles><number:number-style style:name="N1"><number:number number:decimal-places="2" number:min-decimal-places="2" number:min-integer-digits="1" number:grouping="true"/></number:number-style><style:style style:name="ce1" style:family="table-cell" style:data-style-name="N1"/><number:boolean-style style:name="N2"><number:boolean/></number:boolean-style><style:style style:name="ce2" style:family="table-cell" style:data-style-name="N2"/><number:percentage-style style:name="N4"><number:number number:decimal-places="1" number:min-decimal-places="1" number:min-integer-digits="1" number:grouping="true"/><number:text> %</number:text></number:percentage-style><style:style style:name="ce4" style:family="table-cell" style:data-style-name="N4"/>${dateStyle}${widths.map((w, i) => `<style:style style:name="co${i + 1}" style:family="table-column"><style:table-column-properties style:column-width="${(w * 0.2).toFixed(1)}cm"/></style:style>`).join('')}</office:automatic-styles><office:body><office:spreadsheet><table:table table:name="${xml(tab)}">${widths.map((_, i) => `<table:table-column table:style-name="co${i + 1}"/>`).join('')}${rows}</table:table></office:spreadsheet></office:body></office:document-content>`,
     },
   ]);
 }

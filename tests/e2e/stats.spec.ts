@@ -46,17 +46,26 @@ test('totals per category and period, derived from the bookings', async ({ page 
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText('Ausgaben');
   await expect(rows.first()).toContainText('−8.400,40 €');
-  // "Werte" (Vincent, 2026-12-08): one value per category, the total by default, else per time unit or a share
-  // (netted, of all expenses or all income).
+  // "Werte" (Vincent, 2026-12-08): the total by default, else per time unit; both shares always beside it, with the sign
+  // of the amount (Vincent, 2027-01-02). A top category has none above it.
   const value = rows.first().getByTestId('stat-value');
-  await page.getByTestId('measure').selectOption({ label: '% an Gesamt' });
-  await expect(value).toHaveText('99,7 %');
-  await expect(page.locator('.head')).toContainText('% an Gesamt');
+  const share = (row: number) => Promise.all(['stat-parent', 'stat-share'].map((id) => rows.nth(row).getByTestId(id).textContent()));
+  expect(await share(0)).toEqual(['–', '–']); // no income in these bookings
+  await expect(page.locator('.head')).toContainText('% Oberkategorie');
+  await expect(page.locator('.head')).toContainText('% Einnahmen');
+  // On the PC each in its own column beside the value, on the phone small under it.
+  const [euro, pct] = [(await value.boundingBox())!, (await rows.first().getByTestId('stat-share').boundingBox())!];
+  if (test.info().project.name === 'laptop') expect(pct.x).toBeGreaterThan(euro.x + euro.width);
+  else expect(pct.y).toBeGreaterThanOrEqual(euro.y + euro.height - 1);
+  await page.getByTestId('measure').selectOption({ label: 'pro Monat' });
+  await expect(value).not.toHaveText('−8.400,40 €');
+  expect(await share(0)).toEqual(['–', '–']);
   await page.getByTestId('measure').selectOption({ label: 'Gesamt' });
   await expect(value).toHaveText('−8.400,40 €');
   await rows.first().getByRole('button').first().click();
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(1)).toContainText('Wohnen');
+  expect(await share(1)).toEqual(['−100,0 %', '–']);
 
   // A category's bookings open on their own screen (Vincent, 2026-12-08); a manual category moves a booking at once.
   await rows.nth(1).getByRole('button').first().click();
@@ -802,7 +811,7 @@ test('"Nur unterste Ebene" exports only the leaves, whatever is open; every row 
   // Off: what is shown, with the new last column; the closed top categories have sub-categories, so FALSE.
   let { name, lines } = await download();
   expect(name).toMatch(new RegExp(`^${today()} · Auswertung · \\d{4}-\\d\\d-\\d\\d bis \\d{4}-\\d\\d-\\d\\d\\.csv$`));
-  expect(lines[4]).toBe('Kategorie;Ebene;Pfad;Summe;Ø/Monat;Umsätze;Unterste Ebene');
+  expect(lines[4]).toBe('Kategorie;Ebene;Pfad;Summe;% Oberkategorie;% Einnahmen;Ø/Monat;Umsätze;Unterste Ebene');
   expect(lines.slice(5).map((l) => [l.split(';')[2], l.split(';').at(-1)])).toEqual([
     ['Ausgaben', 'FALSE'],
     ['Einnahmen', 'FALSE'],
@@ -817,7 +826,7 @@ test('"Nur unterste Ebene" exports only the leaves, whatever is open; every row 
   ({ name, lines } = await download());
   expect(name).toContain(`${today()} · Auswertung unterste Ebene · 20`);
   expect(lines[2]).toBe('Kategorien;Nur unterste Ebene');
-  expect(lines[5]).toBe('Kategorie;Ebene;Pfad;Summe;Ø/Monat;Umsätze;Unterste Ebene');
+  expect(lines[5]).toBe('Kategorie;Ebene;Pfad;Summe;% Oberkategorie;% Einnahmen;Ø/Monat;Umsätze;Unterste Ebene');
   const rows = lines.slice(6).map((l) => l.split(';'));
   expect(rows.map((r) => [r[2], r[1], r.at(-1)])).toEqual([
     ['Ausgaben › Freizeit › Kino', '3', 'TRUE'],
@@ -932,6 +941,7 @@ test('no name wraps while the window has room, and opening a category moves no v
   await page.getByTestId('expand-all').click();
   expect(await right()).toBe(before);
   expect(await wrapped()).toEqual([]);
+  await expect(rows.filter({ hasText: 'Gehalt' }).getByTestId('stat-share')).toHaveText('100,0 %');
   await page.getByTestId('stats-only-vorgaenge').click();
   await expect(rows).toHaveCount(1);
   await expect.poll(wrapped).toEqual([]); // the width is measured a frame after the rows change
