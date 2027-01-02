@@ -1,13 +1,14 @@
 <script lang="ts">
-  import { amountTicks, timeTicks, type Bucket, type Step } from '../lib/chart';
+  import { amountTicks, stack, timeTicks, type Bucket, type Step } from '../lib/chart';
   /**
-   * The lines of Diagramme. A point is pointed at with the mouse, tapped, dragged to with a finger or reached with ← →;
-   * its values stand in the legend, so nothing floats over the lines. A unit that is only partly there is dashed.
+   * Diagramme over time: a line per category, or one bar per unit with the categories piled up. A point is pointed at with the mouse, tapped, dragged to with a finger or reached with ← →;
+   * its values stand in the legend, so nothing floats over them. A unit that is only partly there is dashed, its bar paler.
    */
   let {
     step,
     list,
     lines,
+    bars = false,
     at,
     onat,
     text,
@@ -15,6 +16,7 @@
     step: Step;
     list: Bucket[];
     lines: { key: string; light: string; dark: string; values: number[] }[];
+    bars?: boolean;
     /** The pointed bucket. */
     at: number;
     onat: (i: number) => void;
@@ -30,11 +32,12 @@
   const euro = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
   const axis = (v: number) => `${euro.format(v).replace('-', '−')} €`;
 
+  const pieces = $derived(bars ? stack(lines.map((l) => l.values)) : []);
   const extent = $derived.by(() => {
     let min = 0;
     let max = 0;
-    for (const l of lines)
-      for (const v of l.values) {
+    for (const row of bars ? pieces.map((p) => p.map(([, end]) => end)) : lines.map((l) => l.values))
+      for (const v of row) {
         if (v < min) min = v;
         if (v > max) max = v;
       }
@@ -44,6 +47,7 @@
   const left = $derived(Math.ceil(Math.max(...ticks.map((t) => axis(t).length)) * CHAR) + 8);
   const right = 12;
   const band = $derived(Math.max(0, width - left - right) / Math.max(1, list.length));
+  const thick = $derived(Math.max(1, Math.min(48, band * 0.72)));
   const x = (i: number) => left + band * (i + 0.5);
   const y = (cents: number) => {
     const lo = ticks[0]!;
@@ -114,15 +118,21 @@
           <text x={left - 8} y={y(t * 100) + 4} text-anchor="end">{axis(t)}</text>
         {/each}
         {#each names as n (n.i)}<text x={n.x} y={height - 8} text-anchor="middle">{list[n.i]!.label}</text>{/each}
-        <line class="at" x1={x(at)} x2={x(at)} y1={TOP} y2={height - BOTTOM} />
-        {#each lines as l (l.key)}
+        {#if bars}<rect class="band" x={left + band * at} y={TOP} width={band} height={Math.max(0, height - TOP - BOTTOM)} />{:else}<line class="at" x1={x(at)} x2={x(at)} y1={TOP} y2={height - BOTTOM} />{/if}
+        {#each lines as l, k (l.key)}
           <g class="line" style:--light={l.light} style:--dark={l.dark} data-testid="chart-line">
+            {#if bars}
+              {#each pieces[k] ?? [] as [a, z], i (i)}
+                {#if a !== z}<rect class:part={list[i]?.part} x={x(i) - thick / 2} width={thick} y={y(Math.max(a, z))} height={Math.max(1, Math.abs(y(a) - y(z)) - (band >= 8 ? 1 : 0))} />{/if}
+              {/each}
+            {:else}
             <path d={path(l.values, false)} />
             <path class="part" d={path(l.values, true)} />
             {#if band >= 20}
               {#each l.values as v, i (i)}<circle cx={x(i)} cy={y(v)} r="3" />{/each}
             {/if}
             <circle class="on" cx={x(at)} cy={y(l.values[at] ?? 0)} r="5" />
+            {/if}
           </g>
         {/each}
       </svg>
@@ -183,6 +193,16 @@
   }
   path.part {
     stroke-dasharray: 3 6;
+  }
+  .line rect {
+    fill: var(--c);
+  }
+  .line rect.part {
+    opacity: 0.55;
+  }
+  .band {
+    fill: var(--md-on-surface);
+    opacity: 0.12;
   }
   circle {
     fill: var(--c);

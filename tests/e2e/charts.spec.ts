@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { choosePeriod, deviceLine, openWith } from './helpers';
 
-/** "Diagramme" (Vincent, 2027-01-02): categories as lines over the Zeitraum. */
+/** "Diagramme" (Vincent, 2027-01-02): categories as lines, bars or sums over the Zeitraum. */
 const line = (seq: number, o: Record<string, unknown>) => JSON.stringify({ v: 5, id: `handy:${seq}`, device: 'handy', seq, ts: '2026-01-01T10:00:00.000Z', action: `handy:${seq}`, ...o }) + '\n';
 const CATS: [string, string][] = [
   ['Miete', 'Wohnen › Miete'],
@@ -107,6 +107,28 @@ test('Einteilung, Normal and Absolut, and the values of the pointed unit', async
   await expect(at).toHaveText(/^2026 · nur 0[12]\.0[13]\.2026 – 30\.06\.2026$/);
 });
 
+test('Form: bars count nothing twice, sums stand largest first, the form is remembered', async ({ page }) => {
+  await open(page);
+  await categories(page, async () => {
+    await box(page, 'Wohnen').check();
+    await page.getByRole('button', { name: 'Alle aufklappen' }).click();
+    await box(page, 'Wohnen › Strom').check();
+    await box(page, 'Gehalt').check();
+  });
+  const form = page.getByTestId('chart-form');
+  await form.selectOption('bars');
+  await expect(legend(page).filter({ hasText: '(Rest)' })).toContainText('800,00 €');
+  await expect(legend(page).filter({ hasText: 'Strom' })).toContainText('60,00 €');
+  await expect(page.getByTestId('chart-line').first().locator('rect')).toHaveCount(6);
+  await form.selectOption('totals');
+  await expect(page.getByTestId('chart-totals').getByRole('listitem')).toHaveText([/Wohnen\s*6\.010,00/, /Gehalt\s*2\.000,00/, /Strom\s*210,00/]);
+  await expect(page.getByTestId('chart-step')).toBeDisabled();
+  const nav = page.getByRole('navigation', { name: 'Ansichten' });
+  await nav.getByRole('button', { name: 'Regeln' }).click();
+  await nav.getByRole('button', { name: 'Diagramme' }).click();
+  await expect(page.getByTestId('chart-form')).toHaveValue('totals');
+});
+
 test('the Zeitraum is the one of Auswertung', async ({ page }) => {
   await open(page);
   await choosePeriod(page, 'Letzte', async (s) => {
@@ -156,6 +178,11 @@ test('choosing and pointing move nothing on the PC', async ({ page }) => {
   await page.getByTestId('chart').hover({ position: { x: 120, y: 60 } });
   expect(await places()).toEqual(before);
   expect(await lefts()).toEqual(at);
+  // Another form: the chart's box may hold something else, the tree stays.
+  for (const form of ['bars', 'totals']) {
+    await page.getByTestId('chart-form').selectOption(form);
+    expect((await page.evaluate(() => JSON.stringify(document.querySelector('.tree')!.getBoundingClientRect())))).toBe(before[2]);
+  }
 });
 
 test('a Zeitraum without bookings says so, and another one shows the chart', async ({ page }) => {
