@@ -17,6 +17,8 @@
     view,
     totals,
     inflationLast = false,
+    picker,
+    folded = $bindable(),
     children,
   }: {
     app: App;
@@ -25,6 +27,10 @@
     totals?: Snippet;
     /** Where the boxes stand one under the other: Nominal/Real after the view's own box. */
     inflationLast?: boolean;
+    /** From 1000 px a box of its own in the left column, under Nominal/Real; it gets the column's rest. */
+    picker?: Snippet;
+    /** Given: from 1000 px the choices of the Zeitraum fold away, so the picker has room. */
+    folded?: boolean;
     children: Snippet;
   } = $props();
 
@@ -95,10 +101,13 @@
     {/if}
     <button class="icon-btn" aria-label="Zeitraum davor" disabled={!view.canBack} onclick={() => view.move(-1)}><Icon name="left" /></button>
     <button class="icon-btn" aria-label="Zeitraum danach" disabled={!view.canOn} onclick={() => view.move(1)}><Icon name="right" /></button>
+    {#if wide && folded !== undefined}
+      <button class="icon-btn fold" aria-label={folded ? 'Zeitraum aufklappen' : 'Zeitraum zuklappen'} aria-expanded={!folded} data-testid="period-fold" onclick={() => (folded = !folded)}><Icon name="expand" /></button>
+    {/if}
   </div>
   <!-- The hint of "Letzte" on its own line under the dates, without brackets (Vincent, 2026-12-08). -->
   <small class="dates" class:flush={wide}><span data-testid="period-dates">{view.dates.range}</span>{#if view.dates.note}<span data-testid="period-note">{view.dates.note}</span>{/if}</small>
-  {#if wide}
+  {#if wide && !folded}
     <PeriodChoices bind:c={view.choice} bind:nText {bookings} onchange={() => (app.periodStep = 0)} />
   {/if}
   {@render totals?.()}
@@ -123,6 +132,7 @@
     </div>
   {/if}
 </section>
+{#if wide}{@render picker?.()}{/if}
 </div>
 {@render children()}
 </div>
@@ -168,6 +178,17 @@
       overflow: auto;
       scrollbar-color: var(--md-outline) transparent;
     }
+    .after {
+      order: 0;
+    }
+    /* On a low window with the Zeitraum open the column scrolls; the picker never gets lower than some rows. */
+    .layout :global(.picker) {
+      flex: 1 0 18rem;
+      min-height: 0;
+    }
+    .side > :global(.box:not(.picker)) {
+      flex: none;
+    }
     .layout > :global(.list) {
       grid-area: list;
       align-self: stretch;
@@ -201,6 +222,9 @@
   }
   .pick.wide > .icon-btn {
     margin-bottom: 0;
+  }
+  .fold[aria-expanded='true'] :global(svg) {
+    transform: rotate(180deg);
   }
   .shown {
     flex: 1;
