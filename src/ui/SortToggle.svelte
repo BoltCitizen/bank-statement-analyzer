@@ -3,7 +3,7 @@
   import type { App, SortList } from '../lib/app.svelte';
   /**
    * The button "Reihenfolge" of every list sorted by dragging (Vincent, 2026-12-08: same everywhere; named "Reihenfolge", not "Sortieren", so it
-   * doesn't clash with "Sortierung" of the table's rows; "Verschieben" in Auswertung, where the order comes from the
+   * doesn't clash with "Sortierung" of the table's rows; "Verschieben" in Kategorien, where the order comes from the
    * Names and dragging only changes the Oberkategorie, Vincent 2026-12-29): it turns the mode on
    * and off, filled while on, with the same text and width. Only in the mode do the rows have the grip, on the left; a
    * tree is fully open then. The back gesture and Escape end it too (App.svelte).

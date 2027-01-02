@@ -124,10 +124,10 @@
   const measureLabel = $derived(MEASURES.find(([m]) => m === measure)![1]);
   const valueLabel = $derived(measure === 'total' ? 'Summe' : measureLabel);
   const shown = (r: StatRow) => formatCents(measureValue(r, flat ? whole : stats, measure));
-  // Both shares always beside the Euro value (Vincent, 2027-01-02).
+  // Both shares always beside the Euro value (Vincent, 2027-01-02); empty where there is none, as a dash reads as a minus.
   function percents(r: StatRow): { parent: string; income: string } {
     const v = shares(r, flat ? whole : stats);
-    const text = (x: number | null) => (x === null ? '–' : formatPercent(x));
+    const text = (x: number | null) => (x === null ? '' : formatPercent(x));
     return { parent: text(v.parent), income: text(v.income) };
   }
 
@@ -167,7 +167,7 @@
   const openedShown = $derived(
     app.statOpen && p.kind !== 'all' && p.from && p.to ? { row: find((openHidden ? unhidden(p) : stats).rows, app.statOpen), from: p.from, to: p.to } : null,
   );
-  // Leaving Auswertung closes them and ends "Verschieben".
+  // Leaving Kategorien closes them and ends "Verschieben".
   $effect(() => () => ((app.statOpen = null), (app.statBack = []), app.sorting === 'categories' && (app.sorting = null)));
 
   // Dragging a category by its grip (Vincent, 2026-12-08: "per Drag and Drop verschieben", on the phone too), in the
@@ -252,7 +252,7 @@
       <div class="sizer" bind:offsetWidth={shareW}><div class="label" data-text={SHARE_LABELS.parent}></div>{#each sizing as r (rowKey(r))}<div class="num" data-text={percents(r).parent}></div>{/each}</div>
       <div class="sizer" bind:offsetWidth={incomeW}><div class="label" data-text={SHARE_LABELS.income}></div>{#each sizing as r (rowKey(r))}<div class="num" data-text={percents(r).income}></div>{/each}</div>
     </div>
-    <div class="head"><span></span><span>Kategorie</span><span class="value">{valueLabel}</span><span class="shares"><span>{SHARE_LABELS.parent}</span><span class="dot">·</span><span>{SHARE_LABELS.income}</span></span></div>
+    <div class="head"><span></span><span>Kategorie</span><span class="value">{valueLabel}</span><span class="shares"><span>{SHARE_LABELS.parent}</span><span>{SHARE_LABELS.income}</span></span></div>
     <ul bind:this={treeEl} class:dragging={!!reorder.dragging} class:dropping={reorder.dropping}>
       {#each visible as r (rowKey(r))}
         {@const key = rowKey(r)}
@@ -281,7 +281,7 @@
             <button class="open" aria-haspopup="dialog" onclick={() => ((app.statBack = []), (app.statOpen = rowKey(r)))}>
               <span class="name">{#if flat}<span><CategoryName {app} path={r.path} /></span>{:else}<span><CategoryName {app} path={r.path} name={r.name} mark={r.hidden} /></span>{/if}</span>
               <span class="num amount" class:income={r.cents > 0} data-testid="stat-value">{shown(r)}</span>
-              <span class="num shares"><span data-testid="stat-parent">{share.parent}</span><span class="dot">·</span><span data-testid="stat-share">{share.income}</span></span>
+              <span class="num shares"><span data-testid="stat-parent">{share.parent}</span><span data-testid="stat-share">{share.income}</span></span>
             </button>
           </div>
         </li>
@@ -293,7 +293,7 @@
     </div>
   {/if}
   <div class="export-box">
-    <ExportButtons {sheet} tab="Auswertung" name="Auswertung{leaves ? ' unterste Ebene' : ''}" {range} disabled={!stats.rows.length}>
+    <ExportButtons {sheet} tab="Kategorien" name="Kategorien{leaves ? ' unterste Ebene' : ''}" {range} disabled={!stats.rows.length}>
       <!-- "Nur unterste Ebene" before the buttons: on the PC in their line, so the tree keeps its height (no wasted space,
            Vincent 2026-12-11); on the phone on its own line above them. -->
       <div class="row pair leaves">
@@ -569,20 +569,24 @@
   .open > .shares {
     grid-column: 1 / 3;
   }
+  /* Its own column, so an empty one beside it can't be mistaken. */
+  .shares > :last-child {
+    min-width: var(--income-need);
+  }
   /* The arrow in line with the name. */
   .twist {
     align-self: flex-start;
   }
   .shares {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
     color: var(--md-on-surface-variant);
     white-space: nowrap;
   }
   .shares {
     font-size: 0.8125rem;
     line-height: 1.125rem;
-  }
-  .dot {
-    margin: 0 0.35em;
   }
   /* Wide windows: the value stands right after the name column, not at the far edge (Vincent, 2026-12-08: "schwer
      zuzuordnen"). That column is 24rem, or as wide as the longest name needs on one line (Vincent, 2026-12-29). Each
@@ -621,9 +625,6 @@
     .open > .shares {
       display: contents;
       font-size: inherit;
-    }
-    .dot {
-      display: none;
     }
     .twist {
       align-self: auto;

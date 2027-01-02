@@ -37,9 +37,9 @@ async function open(page: Page, virtual: Record<string, string> = {}, shown = TR
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: csv() });
   await expect(page.getByTestId('tx')).toHaveCount(shown);
 }
-/** A category's screen, opened from Auswertung's tree (the whole period, all levels open). */
+/** A category's screen, opened from Kategorien's tree (the whole period, all levels open). */
 async function category(page: Page, name: string) {
-  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Kategorien' }).click();
   await choosePeriod(page, 'Alles');
   const all = page.getByRole('button', { name: 'Alle aufklappen' });
   if (await all.isEnabled()) await all.click();

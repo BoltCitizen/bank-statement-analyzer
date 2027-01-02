@@ -8,7 +8,7 @@
   import type { StatRow } from '../lib/stats';
   /**
    * The category tree of Diagramme: a box per category puts its line into the chart or takes it out, in the line's
-   * colour (Vincent, 2027-01-02). Below the chart from 1000 px, else on the screen "Kategorien". Any
+   * colour (Vincent, 2027-01-02). Below the chart from 1000 px, else on the screen "Kategorien wählen". Any
    * number can be on, a category and its sub-categories too. No Vorgänge: they only count into their category.
    */
   let {
@@ -23,7 +23,7 @@
     /** A row's sum in the Zeitraum, in cents. */
     sum: (r: StatRow) => number;
     keyOf: (r: StatRow) => string;
-    /** On the PC the head has the actions on the tree too; the screen "Kategorien" has them in its own bar. */
+    /** On the PC the head has the actions on the tree too; the screen "Kategorien wählen" has them in its own bar. */
     nodes?: string[];
   } = $props();
 
@@ -94,7 +94,7 @@
     margin: 0;
     padding: 0;
   }
-  /* The same columns as Auswertung's tree: the sum right after a name column of 24rem, lined up at every depth. */
+  /* The same columns as Kategorien's tree: the sum right after a name column of 24rem, lined up at every depth. */
   .head {
     justify-content: start;
     display: grid;

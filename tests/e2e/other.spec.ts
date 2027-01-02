@@ -16,7 +16,7 @@ const CSV = Buffer.from(
     '\n',
 );
 
-test('"Sonstige" stands below the categories and above the Vorgänge: in Auswertung, "Kategorie wählen", the Kategorie filter and a list sorted by Kategorie either way', async ({ page }) => {
+test('"Sonstige" stands below the categories and above the Vorgänge: in Kategorien, "Kategorie wählen", the Kategorie filter and a list sorted by Kategorie either way', async ({ page }) => {
   await openWith(page, { 'log/handy.jsonl': LOG }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: CSV });
   const tx = page.getByTestId('tx');
@@ -32,7 +32,7 @@ test('"Sonstige" stands below the categories and above the Vorgänge: in Auswert
     await expect(tx).toHaveText(want.map((n) => new RegExp(n)));
   }
 
-  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Kategorien' }).click();
   await choosePeriod(page, 'Alles');
   const rows = page.getByTestId('stat-row');
   await rows.first().getByRole('button', { name: 'Aufklappen: Ausgaben' }).click();

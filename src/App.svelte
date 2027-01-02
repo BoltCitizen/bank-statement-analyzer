@@ -76,7 +76,7 @@
       else if (app.statOpen) app.closeStat(); // back to the category screen it was opened from, if any
       else if (app.periodOpen) app.periodOpen = false;
       else if (app.chartCategories) app.chartCategories = false;
-      else if (app.sorting) app.sorting = null; // the mode "Reihenfolge" of Auswertung or Regeln
+      else if (app.sorting) app.sorting = null; // the mode "Reihenfolge" of Kategorien or Regeln
       else if (app.pendingMigration) app.cancelMigration();
       else if (app.pendingImport) app.cancelImport();
       else app.view = viewOf(history.state?.view);

@@ -37,12 +37,12 @@ async function open(page: Page): Promise<string[]> {
   await choosePeriod(page, 'Alles');
   return errors;
 }
-/** Where the boxes are: below the chart, or on the screen "Kategorien". */
+/** Where the boxes are: below the chart, or on the screen "Kategorien wählen". */
 async function categories(page: Page, work: () => Promise<void>): Promise<void> {
   const button = page.getByTestId('chart-categories');
   if (!(await button.isVisible())) return work();
   await button.click();
-  await expect(page.getByRole('dialog', { name: 'Kategorien' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Kategorien wählen' })).toBeVisible();
   await work();
   await page.goBack();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -129,7 +129,7 @@ test('Form: bars count nothing twice, sums stand largest first, the form is reme
   await expect(page.getByTestId('chart-form')).toHaveValue('totals');
 });
 
-test('the Zeitraum is the one of Auswertung', async ({ page }) => {
+test('the Zeitraum is the one of Kategorien', async ({ page }) => {
   await open(page);
   await choosePeriod(page, 'Letzte', async (s) => {
     await s.getByTestId('last-n').fill('2');
@@ -137,7 +137,7 @@ test('the Zeitraum is the one of Auswertung', async ({ page }) => {
   });
   const dates = await page.getByTestId('period-dates').textContent();
   const nav = page.getByRole('navigation', { name: 'Ansichten' });
-  await nav.getByRole('button', { name: 'Auswertung' }).click();
+  await nav.getByRole('button', { name: 'Kategorien' }).click();
   await expect(page.getByTestId('period-dates')).toHaveText(dates!);
   await page.getByTestId('real').click();
   await nav.getByRole('button', { name: 'Diagramme' }).click();
@@ -152,7 +152,7 @@ test('a renamed category keeps its line and colour', async ({ page }) => {
   });
   const before = await color(page, 'Essen');
   const nav = page.getByRole('navigation', { name: 'Ansichten' });
-  await nav.getByRole('button', { name: 'Auswertung' }).click();
+  await nav.getByRole('button', { name: 'Kategorien' }).click();
   await page.getByTestId('stat-row').filter({ hasText: 'Essen' }).locator('button.open').click();
   await page.getByRole('dialog', { name: 'Essen' }).getByRole('button', { name: 'Name ändern' }).click();
   const dialog = page.getByRole('dialog', { name: 'Name ändern' });

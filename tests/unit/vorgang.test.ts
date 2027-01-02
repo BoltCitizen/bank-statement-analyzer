@@ -71,7 +71,7 @@ describe('Vorgänge', () => {
   });
 });
 
-describe('Auswertung with Vorgänge hidden (Vincent, 2026-12-08: they count into the Oberkategorie)', () => {
+describe('Kategorien with Vorgänge hidden (Vincent, 2026-12-08: they count into the Oberkategorie)', () => {
   const tx = (id: string, cents: number): Transaction =>
     ({ id, date: '2026-03-01', amountCents: cents, keys: [], payer: '', payee: id, purpose: '', pending: false, row: {}, uids: [], files: [] }) as unknown as Transaction;
   const T = [tx('flug', -40000), tx('hotel', -60000), tx('erstattung', 10000), tx('mallorca', -30000), tx('direkt', -5000)];

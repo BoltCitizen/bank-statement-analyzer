@@ -112,7 +112,7 @@
     margin: 0;
     font: var(--md-title-large);
   }
-  /* Full screen in the full width on every window, like a category's screen in Auswertung: the table needs it. */
+  /* Full screen in the full width on every window, like a category's screen in Kategorien: the table needs it. */
   .content {
     flex: 1;
     overflow: auto;

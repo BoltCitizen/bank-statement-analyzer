@@ -8,7 +8,7 @@
   import type { Bookings, PeriodChoice } from '../lib/stats';
   /**
    * "Zeitraum" (Vincent, 2026-12-08: the period is chosen on its own screen, the phone's full screen, a dialog on
-   * narrower PC windows; from 1000 px the same list stays open in Auswertung's left pane). Only "Übernehmen" applies;
+   * narrower PC windows; from 1000 px the same list stays open in Kategorien's left pane). Only "Übernehmen" applies;
    * ✕ and the back gesture discard.
    */
   let {

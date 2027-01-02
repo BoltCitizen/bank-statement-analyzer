@@ -38,8 +38,8 @@ async function start(page: Page) {
   await expect(tx.filter({ hasText: 'Einreichung 1' })).toHaveCount(5);
   for (const name of ['Erstattung 1', 'Erstattung 2']) await tx.filter({ hasText: name }).getByTestId('check').click();
   await expect(tx.getByRole('checkbox', { checked: true })).toHaveCount(2);
-  // Auswertung for November only: the refunds lie after it.
-  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+  // Kategorien for November only: the refunds lie after it.
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Kategorien' }).click();
   await choosePeriod(page, 'Von–Bis', async (screen) => {
     for (const [name, value] of [['Von', '01.11.2026'], ['Bis', '30.11.2026']] as const) {
       const field = screen.getByRole('textbox', { name });

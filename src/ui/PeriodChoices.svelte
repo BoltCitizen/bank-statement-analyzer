@@ -7,7 +7,7 @@
   /**
    * The choices of "Zeitraum" (Vincent, 2026-12-08): Alles, "Letzte x" with "Endet", Von–Bis, each with the value it
    * gives. The fields always stand there, so nothing moves, and using one chooses its row. One list for the screen
-   * "Zeitraum" (phone, narrow windows) and the open left pane of Auswertung on wide windows (Vincent, 2026-12-08:
+   * "Zeitraum" (phone, narrow windows) and the open left pane of Kategorien on wide windows (Vincent, 2026-12-08:
    * "am Laptop braucht Zeitraum nicht noch ein Untermenü"). It changes c in place and calls onchange after each change.
    */
   let {

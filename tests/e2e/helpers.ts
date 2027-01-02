@@ -143,16 +143,16 @@ export function syntheticCsv(n: number): Buffer {
 }
 
 /**
- * Chooses a period in Auswertung on the screen "Zeitraum" (Vincent, 2026-12-08) and applies it with "Übernehmen";
+ * Chooses a period in Kategorien on the screen "Zeitraum" (Vincent, 2026-12-08) and applies it with "Übernehmen";
  * set may fill the fields of "Letzte" or "Von–Bis" first.
  */
-/** On the laptop, a window under 1000 px, where Auswertung's "Zeitraum" is a field that opens its screen. */
+/** On the laptop, a window under 1000 px, where Kategorien's "Zeitraum" is a field that opens its screen. */
 export async function narrowLaptop(page: Page): Promise<void> {
   if (test.info().project.name === 'laptop') await page.setViewportSize({ width: 900, height: 800 });
 }
 
 export async function choosePeriod(page: Page, name: string, set?: (screen: Locator) => Promise<void>): Promise<void> {
-  // From 1000 px the choices stand open in Auswertung and apply at once; narrower, on the screen "Zeitraum".
+  // From 1000 px the choices stand open in Kategorien and apply at once; narrower, on the screen "Zeitraum".
   const field = page.getByTestId('period-field');
   if (!(await field.isVisible())) {
     const pane = page.getByRole('region', { name: 'Zeitraum' });

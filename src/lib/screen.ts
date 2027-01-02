@@ -11,11 +11,11 @@ export interface Screen {
   statOpen: string | null;
   statBack: string[];
   cleaning: boolean;
-  /** Diagramme: the screen "Kategorien". */
+  /** Diagramme: the screen "Kategorien wählen". */
   chartCategories: boolean;
   ruleTxOpen: string | null;
   picking: string | null;
-  /** Where ‹ › stand in Auswertung. */
+  /** Where ‹ › stand in Kategorien. */
   periodStep: number;
   groupMode: GroupMode;
   skipped: string[];

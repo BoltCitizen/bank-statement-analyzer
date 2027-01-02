@@ -33,7 +33,7 @@ test('takes over the state files after the statement was imported', async ({ pag
   await expect(dialog).toBeHidden();
   await expect(page.getByText('Übernommen.')).toBeVisible();
   await page.getByRole('button', { name: 'Zurück' }).click();
-  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Kategorien' }).click();
   await choosePeriod(page, 'Alles');
   await page.getByRole('button', { name: /^Expenses/ }).first().click();
   await expect(page.getByTestId('category-note')).toHaveText('Synthetic category summary');

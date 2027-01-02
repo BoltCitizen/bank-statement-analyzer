@@ -6,7 +6,7 @@ const KEY = 'bsa.charts';
 
 /**
  * What Diagramme shows, remembered per device: the chosen categories with their colours, "Form", "Einteilung" and
- * "Normal"/"Absolut". Kept in the app, not in the view, so a category renamed in Auswertung keeps its line and colour.
+ * "Normal"/"Absolut". Kept in the app, not in the view, so a category renamed in Kategorien keeps its line and colour.
  */
 export class ChartView {
   /** Row key (path; a leading NUL: a category's own bookings, "Ohne Unterkategorie") → colour slot, in the order chosen. */

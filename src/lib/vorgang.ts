@@ -1,7 +1,7 @@
 /**
  * Vorgänge (Vincent, 2026-12-08, instead of Gruppen): a sub-category marked as a Vorgang, e.g. "Ausgaben › Urlaub ›
  * Teneriffa 2026", a refund still to come or money lent; "offen" while bookings are still missing, "abgeschlossen" once
- * it is complete. A closed one and everything below it count into its Oberkategorie in Auswertung without being shown
+ * it is complete. A closed one and everything below it count into its Oberkategorie in Kategorien without being shown
  * there (unless "Vorgänge" shows them), are not offered in "Kategorie wählen" (only "Manuell" shows them after the chip
  * "Abgeschlossene"), and no rule is newly led to them; rules from before stay, and a new transaction one puts there with
  * an import opens it again (Vincent, 2026-12-26: reopen.ts). Only a sub-category can be a Vorgang: a top-level one has nothing to
@@ -16,7 +16,7 @@ export interface Vorgang {
 }
 /** The Vorgänge by categoryKey. */
 export type VorgangMap = ReadonlyMap<string, Vorgang>;
-/** Which Vorgänge Auswertung shows on their own (Vincent, 2026-12-08); the others count into their Oberkategorie. */
+/** Which Vorgänge Kategorien shows on their own (Vincent, 2026-12-08); the others count into their Oberkategorie. */
 export type VorgangShow = 'none' | 'open' | 'closed' | 'all';
 
 /**
@@ -76,7 +76,7 @@ export function vorgangSplit(path: string, vorgaenge: VorgangMap): { head: strin
 }
 
 /**
- * Auswertung: the level at which a category counts into its Oberkategorie because show hides its kind of Vorgang
+ * Kategorien: the level at which a category counts into its Oberkategorie because show hides its kind of Vorgang
  * ("Keine": every one; "Offene": the closed ones; "Abgeschlossene": the open ones; "Alle": none), or null.
  */
 export function hiddenLevel(path: string, vorgaenge: VorgangMap, show: VorgangShow): string | null {
@@ -84,7 +84,7 @@ export function hiddenLevel(path: string, vorgaenge: VorgangMap, show: VorgangSh
   return vorgangLevel(path, vorgaenge, (v) => show === 'none' || (show === 'open' ? v.closed : !v.closed));
 }
 
-/** The choices of "Vorgänge" in Auswertung; "Alle" on top (Vincent, 2026-12-17), the default stays "Nur offene". */
+/** The choices of "Vorgänge" in Kategorien; "Alle" on top (Vincent, 2026-12-17), the default stays "Nur offene". */
 export const VORGANG_SHOWS: [VorgangShow, string][] = [
   ['all', 'Alle'],
   ['open', 'Nur offene'],

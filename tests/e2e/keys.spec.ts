@@ -318,7 +318,7 @@ test('"Nie gruppieren" under Einstellungen: its letters, / searches, A marks all
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Einstellungen');
 });
 
-test('Auswertung: the category screen has its letters; Escape ends the selection first, then closes the screen', async ({ page }) => {
+test('Kategorien: the category screen has its letters; Escape ends the selection first, then closes the screen', async ({ page }) => {
   await page.keyboard.press('3');
   await choosePeriod(page, 'Alles');
   await page.getByTestId('stat-row').first().getByRole('button').first().click();
@@ -337,7 +337,7 @@ test('Auswertung: the category screen has its letters; Escape ends the selection
   await expect(screen).toBeHidden();
 });
 
-test('Auswertung: the screen "Zeitraum" has its letters; Ctrl+Enter applies, Escape discards', async ({ page }) => {
+test('Kategorien: the screen "Zeitraum" has its letters; Ctrl+Enter applies, Escape discards', async ({ page }) => {
   await narrowLaptop(page); // from 1000 px the choices stand open instead
   await page.keyboard.press('3');
   await page.getByTestId('period-field').click();
@@ -455,7 +455,7 @@ test('phone: no letters underlined (Vincent, 2026-12-07: PC only)', async ({ pag
   await expect(k).toHaveCSS('text-decoration-line', 'none');
 });
 
-test('Auswertung: Ä changes the Name of a category; its dialog has its letters', async ({ page }) => {
+test('Kategorien: Ä changes the Name of a category; its dialog has its letters', async ({ page }) => {
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Space');
   await page.keyboard.press('m');
@@ -481,7 +481,7 @@ test('Auswertung: Ä changes the Name of a category; its dialog has its letters'
   await expect(page.getByRole('dialog', { name: 'BVE Beitrag' })).toBeVisible();
 });
 
-test('Auswertung: U merges a category into another one; its dialog has its letters, Ctrl+Enter saves', async ({ page }) => {
+test('Kategorien: U merges a category into another one; its dialog has its letters, Ctrl+Enter saves', async ({ page }) => {
   for (const [i, c] of [
     [0, 'Ausgaben > BVE'],
     [1, 'Ausgaben > Beitrag'],

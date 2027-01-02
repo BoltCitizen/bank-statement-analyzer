@@ -9,7 +9,7 @@
   import type { PeriodView } from '../lib/periodview.svelte';
   import { periodName } from '../lib/stats';
   /**
-   * The frame Auswertung and Diagramme share (Vincent, 2027-01-02: the same Zeitraum): the boxes Zeitraum and
+   * The frame Kategorien and Diagramme share (Vincent, 2027-01-02: the same Zeitraum): the boxes Zeitraum and
    * Nominal/Real, and beside them (from 1000 px) or below them the view's own box, a section with the class "list".
    */
   let {
