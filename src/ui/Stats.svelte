@@ -2,16 +2,15 @@
   import Icon from './Icon.svelte';
   import { untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
-  import { MEASURES, choicePeriod, computeStats, dataStart, lastFullDay, measureValue, normalizeChoice, period, periodDates, periodName, type Bookings, type Measure, type HideVorgaenge, type PeriodChoice, type StatRow } from '../lib/stats';
+  import { MEASURES, computeStats, measureValue, period, type Measure, type HideVorgaenge, type StatRow } from '../lib/stats';
   import { VORGANG_SHOWS, hiddenLevel, type VorgangShow } from '../lib/vorgang';
-  import { CPI_SERIES, deflator, latestMonth, monthLabel } from '../lib/cpi';
+  import { monthLabel } from '../lib/cpi';
+  import { PeriodView, loadStatsView, saveStatsView } from '../lib/periodview.svelte';
   import { statsSheet } from '../lib/export';
   import ExportButtons from './ExportButtons.svelte';
   import SelectionBar from './SelectionBar.svelte';
   import StatCategory from './StatCategory.svelte';
-  import PeriodLayer from './PeriodLayer.svelte';
-  import PeriodChoices from './PeriodChoices.svelte';
-  import SplitHandle from './SplitHandle.svelte';
+  import PeriodPanes from './PeriodPanes.svelte';
   import PillSelect from './PillSelect.svelte';
   import SortToggle from './SortToggle.svelte';
   import CategoryName from './CategoryName.svelte';
@@ -22,26 +21,18 @@
   import { CATEGORY_SEP, fromLegacy, joinCategory } from '../lib/names';
   let { app }: { app: App } = $props();
 
-  // Per-device view state; the browser may refuse storage, then it is just not remembered.
-  const KEY = 'bsa.stats';
-  function load(): { expanded?: string[]; sep?: string; real?: boolean; measure?: Measure; vorgaenge?: string; onlyVorgaenge?: boolean; leaves?: boolean; years?: number; kind?: string; last?: unknown; from?: string; to?: string } {
-    try {
-      return JSON.parse(localStorage.getItem(KEY) ?? '{}');
-    } catch {
-      return {};
-    }
-  }
-  const saved = load();
+  const saved = loadStatsView() as { expanded?: string[]; sep?: string; measure?: Measure; vorgaenge?: string; onlyVorgaenge?: boolean; leaves?: boolean };
+  // The Zeitraum and Nominal/Real, shared with Diagramme.
+  const view = new PeriodView(untrack(() => app));
+  const p = $derived(view.p);
+  const bookings = $derived(view.bookings);
+  const real = $derived(view.real);
+  const ref = $derived(view.ref);
+  const deflate = $derived(view.deflate);
 
-  // The kind of period with the settings of "Letzte" and "Von–Bis" (Vincent, 2026-12-08); chosen on "Zeitraum".
-  let choice = $state<PeriodChoice>(normalizeChoice(saved));
-  // Where ‹ › stand (app.periodStep): kept while the app is open, so coming back to Auswertung shows the same period
-  // (Vincent, 2026-12-08: "Es soll bei der letzten Ansicht bleiben"). The kind of period and its settings are kept per device.
-  const step = $derived(app.periodStep);
   /** Categories whose sub-categories are shown. */
   // Stored before 2026-12-16 (no sep): paths with "·" between the levels.
   let expanded = $state<Set<string>>(new Set((saved.expanded ?? []).map((p) => (saved.sep ? p : fromLegacy(p)))));
-  let real = $state(!!saved.real);
   // What the list shows per category (Vincent, 2026-12-08): Gesamt, per year, month, week or day, or a share.
   let measure = $state<Measure>(MEASURES.some(([m]) => m === saved.measure) ? saved.measure! : 'total');
   // "Vorgänge" (Vincent, 2026-12-08): which Vorgänge stand on their own in the tree; the others count into their
@@ -51,74 +42,11 @@
   let onlyVorgaenge = $state(!!saved.onlyVorgaenge);
   // "Nur unterste Ebene" (Vincent, 2026-12-11): the export holds only the leaves, whatever is open; the view stays.
   let leaves = $state(!!saved.leaves);
-  let help = $state(false);
-  let cpiInput = $state<HTMLInputElement>();
+  $effect(() => saveStatsView({ sep: '›', expanded: [...expanded], measure, vorgaenge: vorgangShow, onlyVorgaenge, leaves }));
 
-  $effect(() => {
-    const value = JSON.stringify({ sep: '›', expanded: [...expanded], real, measure, vorgaenge: vorgangShow, onlyVorgaenge, leaves, ...choice });
-    try {
-      localStorage.setItem(KEY, value);
-    } catch {
-      // not remembered
-    }
-  });
-
-  // Periods count from the newest booking, so the first view is never empty because a month just began.
-  const now = new Date();
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const bookings = $derived.by<Bookings>(() => {
-    const newest = app.transactions[0]?.date ?? today;
-    const first = app.transactions.at(-1)?.date ?? today;
-    return { newest, first, start: dataStart(first, app.imported), full: lastFullDay(newest, app.imported, today) };
-  });
-  const p = $derived(choicePeriod(choice, bookings, step));
-  const dates = $derived(periodDates(choice, p, bookings));
-  // Only periods with bookings can be chosen (Vincent, 2026-12-08): ‹ › stop at the period holding the first or the
-  // newest booking.
-  const canBack = $derived(choice.kind !== 'all' && !!p.from && p.from > bookings.first);
-  const canOn = $derived(choice.kind !== 'all' && !!p.to && p.to < bookings.newest);
-  function apply(c: PeriodChoice) {
-    choice = c;
-    app.periodStep = 0;
-    app.periodOpen = false;
-  }
-  // ‹ ›: Von–Bis takes the moved dates as its own, so its fields show them; the others keep a step until the app closes.
-  function move(d: number) {
-    if (choice.kind !== 'range') return void (app.periodStep += d);
-    const q = choicePeriod(choice, bookings, d);
-    choice.from = q.from!;
-    choice.to = q.to!;
-  }
-
-  // From 1000 px the choices stay open in the left pane and apply at once (Vincent, 2026-12-08: "am Laptop braucht
-  // Zeitraum nicht noch ein Untermenü"); narrower, the field opens the screen "Zeitraum".
-  const wideQuery = window.matchMedia('(min-width: 1000px)');
-  let wide = $state(wideQuery.matches);
-  $effect(() => {
-    const on = () => (wide = wideQuery.matches);
-    wideQuery.addEventListener('change', on);
-    return () => wideQuery.removeEventListener('change', on);
-  });
-  let nText = $state(untrack(() => String(choice.last.n)));
-  $effect(() => {
-    // A count applied on the screen "Zeitraum" shows here too; one being typed (empty, not a number) stays.
-    const n = choice.last.n;
-    if (/^\d+$/.test(untrack(() => nText)) && Number(untrack(() => nText)) !== n) nText = String(n);
-  });
-  // Von–Bis starts from the period shown, as on the screen: while another kind is chosen, its dates follow it.
-  const clamp = (d: string) => (d < bookings.first ? bookings.first : d > bookings.newest ? bookings.newest : d);
-  $effect(() => {
-    if (!wide || choice.kind === 'range') return;
-    const from = clamp(p.from ?? bookings.first);
-    const to = clamp(p.to ?? bookings.newest);
-    if (choice.from !== from) choice.from = from;
-    if (choice.to !== to) choice.to = to;
-  });
-  const ref = $derived(latestMonth(app.cpi));
   const hide = $derived<HideVorgaenge | undefined>(
     vorgangShow === 'all' ? undefined : { level: (c) => hiddenLevel(c, app.vorgaenge, vorgangShow), kind: vorgangShow === 'none' ? 'both' : vorgangShow === 'open' ? 'closed' : 'open' },
   );
-  const deflate = $derived(real && ref ? deflator(app.cpi, ref) : undefined);
   const stats = $derived(computeStats(app.transactions, app.effective, p, undefined, deflate, app.categoryNumbers, hide));
   // "Verschieben" (Vincent, 2026-12-08): the whole tree is open and every category has its grip on the left, where the
   // arrow to open it stands otherwise; the sums stay. Without the mode, no grips.
@@ -217,11 +145,6 @@
   // The days in the file's name: the Zeitraum as shown, "Alles" and "Nur Vorgänge" (whole Vorgänge) from the first to the
   // newest booking.
   const range = () => ({ from: (flat ? null : p.from) ?? bookings.first, to: (flat ? null : p.to) ?? bookings.newest });
-  async function importCpi() {
-    const file = cpiInput?.files?.[0];
-    if (cpiInput) cpiInput.value = '';
-    if (file) await app.importCpi(file);
-  }
   // A category's bookings open on their own screen (app.statOpen holds the row's key, as in the list below).
   const rowKey = (r: StatRow) => (r.rest ? '\u0000' : '') + r.path;
   const find = (rows: StatRow[], key: string): StatRow | null => {
@@ -242,7 +165,7 @@
     app.statOpen && p.kind !== 'all' && p.from && p.to ? { row: find((openHidden ? unhidden(p) : stats).rows, app.statOpen), from: p.from, to: p.to } : null,
   );
   // Leaving Auswertung closes them and ends "Verschieben".
-  $effect(() => () => ((app.statOpen = null), (app.statBack = []), (app.periodOpen = false), app.sorting === 'categories' && (app.sorting = null)));
+  $effect(() => () => ((app.statOpen = null), (app.statBack = []), app.sorting === 'categories' && (app.sorting = null)));
 
   // Dragging a category by its grip (Vincent, 2026-12-08: "per Drag and Drop verschieben", on the phone too), in the
   // mode "Verschieben": into another branch (app.moveCategory); on its level the Name decides its place (Vincent,
@@ -286,72 +209,18 @@
     return x || y ? `translate(${x}px, ${y}px)` : null;
   }
 
-  // Wide windows: the period and Nominal/Real on the left, the categories beside them (Material: supporting pane);
-  // the border is the one of Kategorisieren and the rule editor.
-  let layoutEl = $state<HTMLElement | null>(null);
 </script>
 
 {#if !app.statOpen}<SelectionBar {app} />{/if}
 {#if app.statOpen}
   <StatCategory {app} row={opened} path={app.statOpen.replace('\u0000', '')} shown={openedShown} real={real && ref ? monthLabel(ref) : null} />
 {/if}
-{#if app.periodOpen}
-  <PeriodLayer {app} {choice} shown={p} {bookings} onapply={apply} />
-{/if}
-
-<div class="layout" bind:this={layoutEl} style:--cols={app.tableView.split ? `${app.tableView.split}rem minmax(0, 1fr)` : undefined}>
-<SplitHandle {app} container={layoutEl} />
-<!-- Wide windows: the left column scrolls on its own when it doesn't fit, the categories beside it stay. -->
-<div class="side">
-<section class="box period" aria-label="Zeitraum">
-  <!-- One field that opens "Zeitraum", ‹ › beside it (Material: what belongs together stands together). Its text never
-       changes the width of anything (Vincent, 2026-12-08: buttons must not move); the exact dates are always under it. -->
-  <div class="pick" class:wide>
-    {#if wide}
-      <!-- Wide: the choices are open below; here what they give, to move with ‹ ›. -->
-      <div class="shown"><span class="muted">Zeitraum</span><span class="value" data-testid="period">{periodName(choice, p, step)}</span></div>
-    {:else}
-      <div class="field">
-        <span id="period-label">Zeitraum</span>
-        <button class="select" aria-haspopup="dialog" data-testid="period-field" aria-labelledby="period-label period-value" onclick={() => (app.periodOpen = true)}>
-          <span class="value" id="period-value" data-testid="period">{periodName(choice, p, step)}</span><Icon name="expand" />
-        </button>
-      </div>
-    {/if}
-    <button class="icon-btn" aria-label="Zeitraum davor" disabled={!canBack} onclick={() => move(-1)}><Icon name="left" /></button>
-    <button class="icon-btn" aria-label="Zeitraum danach" disabled={!canOn} onclick={() => move(1)}><Icon name="right" /></button>
-  </div>
-  <!-- The hint of "Letzte" on its own line under the dates, without brackets (Vincent, 2026-12-08). -->
-  <small class="dates" class:flush={wide}><span data-testid="period-dates">{dates.range}</span>{#if dates.note}<span data-testid="period-note">{dates.note}</span>{/if}</small>
-  {#if wide}
-    <PeriodChoices bind:c={choice} bind:nText {bookings} onchange={() => (app.periodStep = 0)} />
-  {/if}
-  <!-- No "≈" and no "Saldo" (Vincent, 2026-12-08). -->
-  <div class="row pair"><span>Einnahmen</span><span class="num income" data-testid="income">{formatCents(stats.income)}</span></div>
-  <div class="row pair"><span>Ausgaben</span><span class="num" data-testid="expense">{formatCents(stats.expense)}</span></div>
-</section>
-
-<section class="box inflation" aria-label="Inflation">
-  <div class="row">
-    <div class="btns" role="radiogroup" aria-label="Beträge">
-      <button class="btn" class:filled={!real} role="radio" aria-checked={!real} onclick={() => (real = false)}>Nominal</button>
-      <button class="btn" class:filled={real} role="radio" aria-checked={real} disabled={!ref} data-testid="real" onclick={() => (real = true)}>
-        {ref ? `Real · Preise ${monthLabel(ref)}` : 'Real'}
-      </button>
-    </div>
-    <button class="icon-btn" aria-label="Hilfe zu Inflation" aria-expanded={help} onclick={() => (help = !help)}><Icon name="help" /></button>
-  </div>
-  {#if help}
-    <div class="help small" data-testid="cpi-help">
-      <p>Real: Beträge in Preisen von {ref ? monthLabel(ref) : '–'}, umgerechnet mit dem Verbraucherpreisindex (Destatis, 2020 = 100). Der Index reicht bis {ref ? monthLabel(ref) : '–'}; spätere Monate rechnen mit dem letzten Wert.</p>
-      <p>Neuere Werte: bei der Bundesbank die Zeitreihe {CPI_SERIES} als CSV laden und hier importieren.</p>
-      <button class="btn" disabled={app.busy} onclick={() => cpiInput?.click()}><Icon name="upload" />Index importieren</button>
-      <input bind:this={cpiInput} type="file" accept=".csv,text/csv" hidden data-testid="cpi-input" onchange={importCpi} />
-    </div>
-  {/if}
-</section>
-</div>
-
+<PeriodPanes {app} {view}>
+  {#snippet totals()}
+    <!-- No "≈" and no "Saldo" (Vincent, 2026-12-08). -->
+    <div class="row pair"><span>Einnahmen</span><span class="num income" data-testid="income">{formatCents(stats.income)}</span></div>
+    <div class="row pair"><span>Ausgaben</span><span class="num" data-testid="expense">{formatCents(stats.expense)}</span></div>
+  {/snippet}
 <section class="box list" class:fill={stats.rows.length > 0} aria-label="Kategorien">
   {#if !stats.rows.length}
     <p class="muted">Keine Umsätze in diesem Zeitraum.</p>
@@ -427,28 +296,16 @@
     </ExportButtons>
   </div>
 </section>
-</div>
+</PeriodPanes>
 
 <style>
   .open .name {
     overflow-wrap: break-word;
     hyphens: auto;
   }
-  .layout {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-  }
-  .side {
-    display: contents;
-  }
-  /* The PC: the view takes the window's rest; the categories' box fills it and only the tree scrolls (Vincent,
-     2026-12-11), under its column heads; the fields above it and "Exportieren" below stay. */
+  /* The PC: the view takes the window's rest (PeriodPanes); the categories' box fills it and only the tree scrolls
+     (Vincent, 2026-12-11), under its column heads; the fields above it and "Exportieren" below stay. */
   @media (min-width: 600px) and (min-height: 480px) {
-    .layout {
-      flex: 1 1 0;
-      min-height: 0;
-    }
     .tree {
       flex: 1 1 auto;
       min-height: 0;
@@ -471,129 +328,6 @@
       min-height: calc(100dvh - 88px - var(--selbar, 0px));
     }
   }
-  /* Wide windows (like Kategorisieren): the period and Nominal/Real on the left, the categories beside them. */
-  @media (min-width: 1000px) {
-    .layout {
-      display: grid;
-      grid-template-columns: var(--cols, minmax(0, 2fr) minmax(0, 3fr));
-      grid-template-rows: minmax(0, 1fr);
-      grid-template-areas: 'side list';
-      align-items: start;
-      position: relative;
-    }
-    .side {
-      grid-area: side;
-      align-self: stretch;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-      min-height: 0;
-      overflow: auto;
-      scrollbar-color: var(--md-outline) transparent;
-    }
-    .list {
-      grid-area: list;
-      align-self: stretch;
-    }
-  }
-  @media (min-width: 1400px) {
-    .layout {
-      grid-template-columns: var(--cols, minmax(0, 1fr) minmax(0, 2fr));
-    }
-  }
-  @media (max-width: 599px) {
-    .layout {
-      gap: 8px;
-    }
-  }
-  .pick {
-    display: flex;
-    align-items: flex-end;
-    gap: 4px;
-  }
-  .pick .field {
-    flex: 1;
-    min-width: 0;
-  }
-  .pick > .icon-btn {
-    flex: none;
-    margin-bottom: 4px;
-  }
-  .pick.wide {
-    align-items: center;
-  }
-  .pick.wide > .icon-btn {
-    margin-bottom: 0;
-  }
-  .shown {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .shown .value {
-    font: var(--md-title-medium);
-  }
-  /* Under the name, not under a field: no inset. */
-  .dates.flush {
-    padding: 0;
-  }
-  /* The list of choices sits inside the box, without a second box around it. */
-  .period :global(.opts) {
-    padding: 0;
-    background: transparent;
-  }
-  /* Looks like the "Werte" field: outlined, the value and the arrow of a drop-down. */
-  .select {
-    min-height: var(--md-field-height);
-    padding: 0 8px 0 16px;
-    border: 1px solid var(--md-outline);
-    border-radius: var(--md-shape-field);
-    background: transparent;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font: inherit;
-    color: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-  .select .value {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .select :global(svg) {
-    width: 24px;
-    height: 24px;
-    fill: currentColor;
-    flex: none;
-  }
-  .select:focus-visible {
-    outline: 2px solid var(--md-primary);
-    outline-offset: -1px;
-  }
-  /* Material supporting text; room for two lines, so a longer hint moves nothing (Vincent, 2026-12-07). */
-  .dates {
-    margin-top: -8px;
-    padding: 0 16px;
-    min-height: 2rem;
-    font-size: 0.75rem;
-    line-height: 1rem;
-    color: var(--md-on-surface-variant);
-  }
-  .dates span {
-    display: block;
-  }
-  .help {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    align-items: flex-start;
-  }
   .export-box {
     padding: 8px 16px 0;
   }
@@ -608,9 +342,6 @@
   }
   p {
     margin: 0;
-  }
-  .small {
-    font-size: var(--text-secondary);
   }
   .list {
     padding: 8px 0;

@@ -9,6 +9,7 @@
     start: 'Umsätze',
     categorize: 'Kategorisieren',
     stats: 'Auswertung',
+    charts: 'Diagramme',
     rules: 'Regeln',
     settings: 'Einstellungen',
     neverGroup: 'Nie gruppieren',

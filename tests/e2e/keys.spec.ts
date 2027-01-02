@@ -267,7 +267,7 @@ test('N, then Alt+L empties the note and Enter takes the follow-up away (Vincent
   await expect(flagged).toHaveCount(0);
 });
 
-test('1 to 4 switch the view; in Kategorisieren Ü skips the group and R makes a rule from the selection', async ({ page }) => {
+test('1 to 5 switch the view; in Kategorisieren Ü skips the group and R makes a rule from the selection', async ({ page }) => {
   await page.keyboard.press('2');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kategorisieren');
   const label = page.getByTestId('group-label');
@@ -287,6 +287,8 @@ test('1 to 4 switch the view; in Kategorisieren Ü skips the group and R makes a
   await page.keyboard.press('Escape');
   await expect(editor).toBeHidden();
   await page.keyboard.press('4');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Diagramme');
+  await page.keyboard.press('5');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Regeln');
   unique(await letters(page));
 });

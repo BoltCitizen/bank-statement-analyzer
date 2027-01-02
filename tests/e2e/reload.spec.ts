@@ -34,7 +34,7 @@ async function openData(page: Page) {
 
 test('a reload stays on the same view, its sub-pages too, and back still leads where it did', async ({ page }) => {
   await openData(page);
-  for (const name of ['Kategorisieren', 'Regeln', 'Auswertung']) {
+  for (const name of ['Kategorisieren', 'Regeln', 'Diagramme', 'Auswertung']) {
     await nav(page, name).click();
     await page.reload();
     await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
