@@ -91,7 +91,9 @@
   const now = $derived(current === undefined ? at : current);
   // Closed Vorgänge only after the chip; it starts on when the current category is in one, so it can be seen.
   let showArchived = $state(untrack(() => archived && !!app.archivedLevel(now)));
-  const known = $derived(showArchived ? app.knownCategories : app.knownCategories.filter((c) => !app.archivedLevel(c)));
+  // Every category and every level above one: an Oberkategorie stays although all that lies below it is closed (Vincent,
+  // 2027-01-02: "3 Durchlaufposten" was missing on the top level, only the search found it).
+  const known = $derived([...new Set([...app.knownCategories, ...app.categoryNumbers.keys()])].filter((c) => showArchived || !app.archivedLevel(c)));
   let node = $state<string[]>(untrack(() => [...(resume?.node ?? startLevel(now, known, !allowNew))]));
   // Still on the level of the category now set: the search finds everywhere.
   let start = $state(untrack(() => (resume ? !!resume.start : node.length > 0)));
@@ -133,15 +135,14 @@
     }
     return null;
   });
-  // What can be chosen: the known categories, with levels also every level above one.
-  // Without levels ("Manuell", the rule editor) a category with sub-categories can't be chosen, unless only Vorgänge lie
+  // What can be chosen: every category and level. Without levels ("Manuell", the rule editor) a category with sub-categories can't be chosen, unless only Vorgänge lie
   // below it (Vincent, 2026-12-10: "Ein Knoten soll nicht als Kategorie gewählt werden dürfen … Außer es sind nur
   // Vorgänge unter dem Knoten"); typed, such a level is no "Neue Kategorie" either. Its box opens it.
   const locked = $derived(lockedNodes(order.keys(), (p) => !!app.vorgangState(p)));
   const lockedNode = (c: string) => !levels && locked.has(categoryKey(c));
-  const pickable = $derived(levels ? [...new Set([...known, ...[...order.keys()].filter((c) => showArchived || !app.archivedLevel(c))])] : known.filter((c) => !lockedNode(c)));
+  const pickable = $derived(known.filter((c) => !lockedNode(c)));
   // What the search finds: also the levels that can't be chosen, to open them.
-  const found = $derived(levels ? pickable : [...pickable, ...[...order.keys()].filter((c) => lockedNode(c) && (showArchived || !app.archivedLevel(c)))]);
+  const found = $derived([...pickable, ...known.filter(lockedNode)]);
   // Named exactly, below the open level or (at the start) from the top: it is chosen, not made again.
   const exact = $derived(exactCategory(query, pickable) ?? exactCategory(wanted, pickable));
   const matches = $derived(
