@@ -15,6 +15,10 @@ export class ChartView {
   step = $state<Step>('month');
   /** "Absolut": amounts without their sign, so expenses go up. */
   absolute = $state(true);
+  /** "Mittelwert": the mean per unit as a horizontal line and in the legend. */
+  mean = $state(false);
+  /** From 1000 px: the choices of the Zeitraum are folded away, so the categories under them have room. */
+  periodFolded = $state(true);
   expanded = $state.raw<ReadonlySet<string>>(new Set());
 
   constructor() {
@@ -27,6 +31,8 @@ export class ChartView {
       this.form = FORMS.find(([f]) => f === v.form)?.[0] ?? 'lines';
       this.step = STEPS.find(([s]) => s === v.step)?.[0] ?? 'month';
       this.absolute = v.absolute !== false;
+      this.mean = v.mean === true;
+      this.periodFolded = v.periodFolded !== false;
       if (Array.isArray(v.expanded)) this.expanded = new Set(v.expanded.filter((e) => typeof e === 'string'));
     } catch {
       // nothing remembered
@@ -36,7 +42,7 @@ export class ChartView {
   /** What is written to the device; Charts.svelte does it whenever it changes, pick and follow at once. */
   save(): void {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ picked: [...this.picked], form: this.form, step: this.step, absolute: this.absolute, expanded: [...this.expanded] }));
+      localStorage.setItem(KEY, JSON.stringify({ picked: [...this.picked], form: this.form, step: this.step, absolute: this.absolute, mean: this.mean, periodFolded: this.periodFolded, expanded: [...this.expanded] }));
     } catch {
       // not remembered
     }

@@ -7,11 +7,11 @@
   import TimeChart from './TimeChart.svelte';
   import PeriodPanes from './PeriodPanes.svelte';
   import PillSelect from './PillSelect.svelte';
-  import { FORMS, STEPS, bookingsOf, bucketAt, buckets, ownParts, sums } from '../lib/chart';
+  import { FORMS, STEPS, STEP_MEAN, bookingsOf, bucketAt, buckets, mean, ownParts, sums } from '../lib/chart';
   import { slotColor } from '../lib/chartcolors';
-  import { formatCents, showDate } from '../lib/format';
+  import { formatCents, formatPercent, showDate } from '../lib/format';
   import { PeriodView } from '../lib/periodview.svelte';
-  import { computeStats, period, type StatRow } from '../lib/stats';
+  import { computeStats, period, shares, type StatRow } from '../lib/stats';
   import { hiddenLevel } from '../lib/vorgang';
   import TotalsChart from './TotalsChart.svelte';
   import type { App } from '../lib/app.svelte';
@@ -24,6 +24,13 @@
   const c = $derived(app.charts);
   $effect(() => c.save());
 
+  const narrowQuery = window.matchMedia('(max-width: 599px)');
+  let narrow = $state(narrowQuery.matches);
+  $effect(() => {
+    const on = () => (narrow = narrowQuery.matches);
+    narrowQuery.addEventListener('change', on);
+    return () => narrowQuery.removeEventListener('change', on);
+  });
   const wideQuery = window.matchMedia('(min-width: 1000px)');
   let wide = $state(wideQuery.matches);
   $effect(() => {
@@ -32,7 +39,7 @@
     return () => wideQuery.removeEventListener('change', on);
   });
   $effect(() => {
-    if (wide && app.chartCategories) app.chartCategories = false; // the tree stands below the chart then
+    if (wide && app.chartCategories) app.chartCategories = false; // the tree stands in the left column then
   });
   $effect(() => () => void (app.chartCategories = false));
 
@@ -50,7 +57,13 @@
   }
   const allRows = $derived(byKey(all.rows));
   const periodRows = $derived(byKey(inPeriod.rows));
-  const sum = (r: StatRow) => periodRows.get(keyOf(r))?.cents ?? 0;
+  // The two shares of Kategorien behind every sum (Vincent, 2027-01-02); empty where there is none.
+  function percents(key: string, sign = true): { parent: string; income: string } {
+    const r = periodRows.get(key);
+    const v = r ? shares(r, inPeriod) : { parent: null, income: null };
+    const text = (x: number | null) => (x === null ? '' : formatPercent(sign ? x : Math.abs(x)));
+    return { parent: text(v.parent), income: text(v.income) };
+  }
   $effect(() => {
     const known = allRows;
     untrack(() => c.keep((key) => known.has(key)));
@@ -79,6 +92,20 @@
   const from = $derived(view.p.from && view.p.from > b.first ? view.p.from : b.first);
   const to = $derived(view.p.to && view.p.to < b.newest ? view.p.to : b.newest);
   const list = $derived(buckets(c.step, from, to, { from: view.p.from && view.p.from > b.start ? view.p.from : b.start, to: b.full }));
+  // What the tree shows per category (Vincent, 2027-01-02: "entsprechend dem, was die Einteilung ist, nicht als absolute
+  // Summe"): the mean per unit, the same as "Ø" in the legend; the whole sum only with the form "Summen".
+  const amounts = $derived.by(() => {
+    const out = new Map<string, number>();
+    const walk = (rows: StatRow[]) => {
+      for (const r of rows) {
+        const k = keyOf(r);
+        out.set(k, c.form === 'totals' ? (periodRows.get(k)?.cents ?? 0) : (mean(sums(bookingsOf(allRows.get(k)!), list, from, to, view.deflate), list) ?? 0));
+        walk(r.children);
+      }
+    };
+    walk(tree);
+    return out;
+  });
   const shown = (v: number) => (c.absolute ? Math.abs(v) : v);
   const series = $derived(
     [...c.picked].flatMap(([key, slot]) => {
@@ -89,23 +116,37 @@
   const lines = $derived.by(() => {
     const own = c.form === 'bars' ? ownParts(series) : null;
     return series.map((s, i) => {
-      const values = (own?.[i]!.values ?? s.values).map(shown);
+      const raw = own?.[i]!.values ?? s.values;
+      const values = raw.map(shown);
+      const avg = c.mean ? mean(raw, list) : null;
       // As wide as its longest value, so pointing elsewhere moves nothing in the legend.
-      return { ...s, rest: own?.[i]!.rest ?? false, values, chars: Math.max(0, ...values.map((v) => formatCents(v).length)) };
+      return { ...s, rest: own?.[i]!.rest ?? false, values, mean: avg === null ? null : shown(avg), chars: Math.max(0, ...values.map((v) => formatCents(v).length)) };
     });
   });
-  const totals = $derived(c.form === 'totals' ? series.map((s) => ({ ...s, cents: shown(s.values.reduce((a, v) => a + v, 0)) })) : []);
-  // The pointed day; the newest unit until one is pointed at, or when the day is no longer shown.
-  let day = $state<string | null>(null);
-  const at = $derived.by(() => {
-    const i = day ? bucketAt(list, day) : -1;
-    return i < 0 ? list.length - 1 : i;
+  // With "Mittelwert" the bars as a whole get a mean too, and their own entry in the legend.
+  const whole = $derived.by(() => {
+    if (!c.mean || c.form !== 'bars' || !lines.length) return null;
+    const values = list.map((_, i) => lines.reduce((a, l) => a + l.values[i]!, 0));
+    return { values, mean: mean(values, list), chars: Math.max(0, ...values.map((v) => formatCents(v).length)) };
   });
-  // None when no day of the Zeitraum has bookings yet (e.g. all in the running month, which isn't complete).
+  const totals = $derived(c.form === 'totals' ? series.map((s) => ({ ...s, cents: shown(s.values.reduce((a, v) => a + v, 0)), share: percents(s.key, !c.absolute) })) : []);
+  // The pointed day; none until one is pointed at, and when the mouse leaves the chart (Vincent, 2027-01-02). The legend
+  // keeps the room of the values.
+  let day = $state<string | null>(null);
+  const at = $derived(day ? bucketAt(list, day) : -1);
   const unit = $derived(list[at]);
   const title = $derived(!unit ? '' : unit.label + (unit.part && c.step !== 'day' ? ` · nur ${showDate(unit.part.from)} – ${showDate(unit.part.to)}` : ''));
-  const text = $derived([title, ...lines.map((l) => `${l.path}${l.rest ? ' (Rest)' : ''} ${formatCents(l.values[at] ?? 0)}`)].join(', '));
+  const valueAt = (values: number[]) => (at < 0 ? '' : formatCents(values[at] ?? 0));
+  const text = $derived(!unit ? 'Kein Zeitpunkt gewählt' : [title, ...lines.map((l) => `${l.path}${l.rest ? ' (Rest)' : ''} ${formatCents(l.values[at] ?? 0)}${l.mean === null ? '' : `, Mittelwert ${formatCents(l.mean)}`}`)].join(', '));
 </script>
+
+{#snippet chooser()}
+  <div class="bar"><ChartActions {app} {nodes} /></div>
+  <ChartCategories {app} rows={tree} amount={(r) => amounts.get(keyOf(r)) ?? 0} label={c.form === 'totals' ? 'Summe' : STEP_MEAN[c.step]} {percents} {keyOf} />
+{/snippet}
+{#snippet picker()}
+  {#if app.transactions.length}<section class="box picker" aria-label="Kategorien wählen">{@render chooser()}</section>{/if}
+{/snippet}
 
 {#if app.chartCategories && !wide}
   <div class="layer" role="dialog" aria-modal="true" aria-labelledby="chart-categories-title">
@@ -114,13 +155,12 @@
       <h1 id="chart-categories-title">Kategorien wählen</h1>
     </header>
     <div class="content">
-      <div class="bar"><ChartActions {app} {nodes} /></div>
-      <ChartCategories {app} rows={tree} {sum} {keyOf} />
+      {@render chooser()}
     </div>
   </div>
 {/if}
 
-<PeriodPanes {app} {view} inflationLast>
+<PeriodPanes {app} {view} inflationLast {picker} bind:folded={c.periodFolded}>
   <section class="box list" class:fill={wide} aria-label="Diagramm">
     {#if !app.transactions.length}
       <p class="muted">Keine Umsätze vorhanden.</p>
@@ -132,28 +172,33 @@
           <button class="btn" class:filled={!c.absolute} role="radio" aria-checked={!c.absolute} onclick={() => (c.absolute = false)}>Normal</button>
           <button class="btn" class:filled={c.absolute} role="radio" aria-checked={c.absolute} onclick={() => (c.absolute = true)}>Absolut</button>
         </div>
+        <button class="btn mean" class:filled={c.mean} aria-pressed={c.mean} aria-label="Mittelwert" title="Mittelwert" disabled={c.form === 'totals'} onclick={() => (c.mean = !c.mean)}>{narrow ? 'Ø' : 'Mittelwert'}</button>
         {#if !wide}
           <button class="btn" aria-haspopup="dialog" data-testid="chart-categories" onclick={() => (app.chartCategories = true)}>Kategorien · {lines.length}</button>
         {/if}
       </div>
+      <div class="stage" class:alone={c.form === 'totals'}>
       <div class="plot" class:totals={c.form === 'totals'}>
         {#if list.length && c.form === 'totals'}<TotalsChart {app} rows={totals} />
-        {:else if list.length}<TimeChart bars={c.form === 'bars'} step={c.step} {list} {lines} {at} {text} onat={(i) => (day = list[i]!.from)} />{/if}
+        {:else if list.length}<TimeChart {app} bars={c.form === 'bars'} total={whole?.mean ?? null} step={c.step} {list} {lines} {at} {text} onat={(i) => (day = list[i]?.from ?? null)} />{/if}
         {#if !list.length || !lines.length}<p class="none muted" class:alone={!list.length}>{list.length ? 'Keine Kategorie gewählt.' : 'Keine Umsätze in diesem Zeitraum.'}</p>{/if}
       </div>
       {#if c.form !== 'totals'}
-      <!-- Below the chart, so the chart stays where it is however many categories there are; on the PC of fixed height,
-           so choosing one in the tree below moves nothing. -->
+      <!-- Right of the chart where there is room (Vincent, 2027-01-02: "rechts einen festen Platz … alles schön aligned"), else
+           below it. Its size is fixed from 1000 px, so choosing and pointing move nothing. -->
       <div class="legend" data-testid="chart-legend">
         <p class="when" data-testid="chart-at">{title}</p>
         <ul>
           {#each lines as l (l.key)}
-            <li><span class="key" style:--light={l.light} style:--dark={l.dark}></span><span class="name"><CategoryName {app} path={l.path} />{#if l.rest}&nbsp;(Rest){/if}</span><span class="num" style:min-width="{l.chars}ch">{formatCents(l.values[at] ?? 0)}</span></li>
+            <li><span class="key" style:--light={l.light} style:--dark={l.dark}></span><span class="name"><CategoryName {app} path={l.path} />{#if l.rest}&nbsp;(Rest){/if}</span><span class="num" style:min-width="{l.chars}ch">{valueAt(l.values)}</span>{#if l.mean !== null}<span class="num avg">Ø {formatCents(l.mean)}</span>{/if}</li>
           {/each}
+          {#if whole}
+            <li><span class="key none-key"></span><span class="name">Gesamt</span><span class="num" style:min-width="{whole.chars}ch">{valueAt(whole.values)}</span><span class="num avg">Ø {formatCents(whole.mean ?? 0)}</span></li>
+          {/if}
         </ul>
       </div>
       {/if}
-      {#if wide}<ChartCategories {app} rows={tree} {sum} {keyOf} {nodes} />{/if}
+      </div>
     {/if}
   </section>
 </PeriodPanes>
@@ -162,6 +207,12 @@
   .list {
     padding: 8px 0;
     gap: 0;
+  }
+  .picker {
+    padding: 8px 0 0;
+    gap: 0;
+    display: flex;
+    flex-direction: column;
   }
   .list > p {
     padding: 8px 16px;
@@ -204,18 +255,22 @@
     font: var(--md-label-large);
     min-height: 1.5rem;
   }
+  /* One category per line, the values under each other. */
   .legend ul {
     list-style: none;
     margin: 0;
     padding: 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 24px;
+    display: grid;
+    grid-template-columns: auto minmax(0, max-content) auto auto;
+    gap: 4px 8px;
+    justify-content: start;
   }
   .legend li {
-    display: flex;
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
     align-items: baseline;
-    gap: 8px;
+    row-gap: 0;
     min-width: 0;
   }
   .legend .name {
@@ -226,6 +281,9 @@
     text-align: right;
     white-space: nowrap;
   }
+  .legend .avg {
+    color: var(--md-on-surface-variant);
+  }
   .key {
     flex: none;
     align-self: center;
@@ -234,42 +292,82 @@
     border-radius: 3px;
     background: var(--light);
   }
+  .none-key {
+    visibility: hidden;
+  }
   @media (prefers-color-scheme: dark) {
-    .key {
+    .key:not(.none-key) {
       background: var(--dark);
     }
   }
-  /* The phone: one category per line, the values under each other. */
   @media (max-width: 599px) {
-    .legend ul {
-      display: grid;
-      grid-template-columns: auto minmax(0, max-content) auto;
-      gap: 4px 8px;
-      justify-content: start;
+    /* Normal, Absolut, Ø and Kategorien in one row. */
+    .bar .btn {
+      padding: 0 12px;
     }
-    .legend li {
-      display: grid;
-      grid-column: 1 / -1;
-      grid-template-columns: subgrid;
+    .bar .mean {
+      width: var(--md-button-height);
+      padding: 0;
+      justify-content: center;
     }
   }
+  /* The chart takes the window's rest; the legend keeps its place, so choosing one moves nothing. */
   @media (min-width: 1000px) {
-    /* As high as the chart and its legend, so another form moves nothing. */
-    .plot.totals {
-      box-sizing: border-box;
-      height: calc(clamp(200px, 34dvh, 560px) + 5.75rem + 13px);
-      overflow: auto;
-      scrollbar-color: var(--md-outline) transparent;
-      border-bottom: 1px solid var(--md-outline-variant);
-    }
-    .legend {
-      border-bottom: 1px solid var(--md-outline-variant);
+    .list {
+      container-type: size;
     }
     .legend ul {
-      height: 4.25rem; /* two lines; the third shows its top, so one sees that there is more */
+      height: 6rem; /* three lines; the fourth shows its top, so one sees that there is more */
       overflow: auto;
       align-content: start;
       scrollbar-color: var(--md-outline) transparent;
+    }
+  }
+  @media (min-width: 1000px) and (min-height: 480px) {
+    .stage {
+      flex: 1 1 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .plot {
+      --chart-h: 100%;
+      flex: 1 1 0;
+      min-width: 0;
+      min-height: 0;
+    }
+    .plot.totals {
+      min-height: 0;
+      overflow: auto;
+      scrollbar-color: var(--md-outline) transparent;
+    }
+    /* The legend on the right: names on the left, every number in one column, the means under the values. */
+    @container (min-width: 660px) {
+      .stage {
+        flex-direction: row;
+      }
+      .legend {
+        flex: none;
+        box-sizing: border-box;
+        width: 16rem;
+        padding: 4px 16px 8px 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .when {
+        min-height: 3rem; /* two lines, for a unit that is only partly there */
+      }
+      .legend ul {
+        flex: 1 1 0;
+        min-height: 0;
+        height: auto;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        row-gap: 10px;
+        justify-content: stretch;
+      }
+      .legend .avg {
+        grid-column: 2 / 4;
+      }
     }
   }
   .layer {

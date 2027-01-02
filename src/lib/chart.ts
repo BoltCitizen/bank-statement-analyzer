@@ -25,6 +25,9 @@ export const FORMS: [Form, string][] = [
   ['totals', 'Summen'],
 ];
 
+/** The column head for a mean per unit: "Ø Monat". */
+export const STEP_MEAN: Record<Step, string> = { day: 'Ø Tag', week: 'Ø Woche', month: 'Ø Monat', quarter: 'Ø Quartal', year: 'Ø Jahr' };
+
 /** One point of the time axis: a whole day, week, month, quarter or year, and the days of it that count. */
 export interface Bucket {
   /** The calendar unit, ISO, inclusive. */
@@ -113,6 +116,16 @@ export function stack(values: readonly (readonly number[])[]): [number, number][
       return [at, at + v];
     }),
   );
+}
+
+/**
+ * The mean per unit, in cents. Only whole units count, as a month that has just begun would pull it down; units without
+ * bookings count as 0. All of them when none is whole. null: no units.
+ */
+export function mean(values: readonly number[], list: readonly Bucket[]): number | null {
+  const whole = values.filter((_, i) => !list[i]?.part);
+  const use = whole.length ? whole : values;
+  return use.length ? Math.round(use.reduce((a, v) => a + v, 0) / use.length) : null;
 }
 
 /** Round values for the amount axis in euros, always with 0, covering min to max (cents). */

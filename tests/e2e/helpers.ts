@@ -156,6 +156,8 @@ export async function choosePeriod(page: Page, name: string, set?: (screen: Loca
   const field = page.getByTestId('period-field');
   if (!(await field.isVisible())) {
     const pane = page.getByRole('region', { name: 'Zeitraum' });
+    const fold = pane.getByRole('button', { name: 'Zeitraum aufklappen' }); // in Diagramme
+    if (await fold.isVisible()) await fold.click();
     await pane.getByRole('radio', { name, exact: true }).check();
     if (set) await set(pane);
     return;

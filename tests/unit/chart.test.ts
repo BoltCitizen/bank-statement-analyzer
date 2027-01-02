@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { amountTicks, bucketAt, buckets, sums, timeTicks, ownParts, stack } from '../../src/lib/chart';
+import { amountTicks, bucketAt, buckets, sums, timeTicks, mean, ownParts, stack } from '../../src/lib/chart';
 import { distance, freeSlot, oklab, slotColor } from '../../src/lib/chartcolors';
 import { ChartView } from '../../src/lib/chartview.svelte';
 import type { Transaction } from '../../src/lib/transactions';
@@ -129,4 +129,11 @@ describe('Balken', () => {
   it('pile up above and below 0 separately', () => {
     expect(stack([[10, -5], [-3, -2], [4, 1]])).toEqual([[[0, 10], [0, -5]], [[0, -3], [-5, -7]], [[10, 14], [0, 1]]]);
   });
+});
+
+it('the mean counts whole units only, empty ones as 0', () => {
+  const b = (part: boolean) => ({ from: '', to: '', label: '', part: part ? { from: '', to: '' } : null });
+  expect(mean([-900, 0, -300, -10], [b(false), b(false), b(false), b(true)])).toBe(-400);
+  expect(mean([-10], [b(true)])).toBe(-10);
+  expect(mean([], [])).toBeNull();
 });

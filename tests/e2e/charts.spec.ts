@@ -85,10 +85,14 @@ test('Einteilung, Normal and Absolut, and the values of the pointed unit', async
   await open(page);
   await categories(page, () => box(page, 'Wohnen').check());
   const at = page.getByTestId('chart-at');
+  // Nothing pointed at: no values.
+  await expect(at).toHaveText('');
+  await expect(legend(page)).toHaveText('Wohnen');
+  const chart = page.getByTestId('chart');
+  await chart.press('ArrowLeft');
   await expect(at).toHaveText('Jun 2026');
   await expect(legend(page)).toContainText('860,00 €');
   await expect(legend(page)).not.toContainText('−');
-  const chart = page.getByTestId('chart');
   const b = (await chart.boundingBox())!;
   // March: its Vorgang counts into Wohnen.
   const spot = { x: 70 + ((b.width - 82) * 2.5) / 6, y: b.height / 2 };
@@ -96,7 +100,19 @@ test('Einteilung, Normal and Absolut, and the values of the pointed unit', async
   else await chart.hover({ position: spot });
   await expect(at).toHaveText('Mär 2026');
   await expect(legend(page)).toContainText('1.830,00 €');
+  if (test.info().project.name !== 'phone') {
+    // The mouse out of the chart: the values go, back in: they come (Vincent, 2027-01-02).
+    await page.mouse.move(5, 5);
+    await expect(legend(page)).toHaveText('Wohnen');
+    await chart.hover({ position: spot });
+    await chart.press('End');
+    await chart.press('Home');
+    await chart.press('ArrowRight');
+    await chart.press('ArrowRight');
+    await expect(at).toHaveText('Mär 2026');
+  }
   await page.getByRole('radio', { name: 'Normal' }).click();
+  if (test.info().project.name !== 'phone') for (const key of ['Home', 'ArrowRight', 'ArrowRight']) await chart.press(key); // the mouse left
   await expect(legend(page)).toContainText('−1.830,00 €');
   await page.getByTestId('chart-step').selectOption('quarter');
   await expect(at).toHaveText('Q1 2026');
@@ -117,16 +133,87 @@ test('Form: bars count nothing twice, sums stand largest first, the form is reme
   });
   const form = page.getByTestId('chart-form');
   await form.selectOption('bars');
+  await page.getByTestId('chart').press('End');
   await expect(legend(page).filter({ hasText: '(Rest)' })).toContainText('800,00 €');
   await expect(legend(page).filter({ hasText: 'Strom' })).toContainText('60,00 €');
   await expect(page.getByTestId('chart-line').first().locator('rect')).toHaveCount(6);
   await form.selectOption('totals');
   await expect(page.getByTestId('chart-totals').getByRole('listitem')).toHaveText([/Wohnen\s*6\.010,00/, /Gehalt\s*2\.000,00/, /Strom\s*210,00/]);
+  await expect(page.getByTestId('chart-totals').getByRole('listitem').filter({ hasText: 'Strom' })).toContainText(/3,5 %\s*10,5 %/);
+  await categories(page, async () => {
+    const strom = page.getByTestId('chart-category').filter({ hasText: 'Strom' });
+    await expect(strom.getByTestId('chart-parent')).toHaveText('−3,5 %');
+    await expect(strom.getByTestId('chart-share')).toHaveText('−10,5 %');
+  });
   await expect(page.getByTestId('chart-step')).toBeDisabled();
   const nav = page.getByRole('navigation', { name: 'Ansichten' });
   await nav.getByRole('button', { name: 'Regeln' }).click();
   await nav.getByRole('button', { name: 'Diagramme' }).click();
   await expect(page.getByTestId('chart-form')).toHaveValue('totals');
+});
+
+test('Mittelwert: a line each, one for the bars as a whole, in the legend too', async ({ page }) => {
+  await open(page);
+  await categories(page, async () => {
+    await box(page, 'Wohnen').check();
+    await box(page, 'Gehalt').check();
+  });
+  // The tree: the mean per unit too, by Einteilung.
+  const amount = async (step: string, label: string, text: string) => {
+    await page.getByTestId('chart-step').selectOption(step);
+    await categories(page, async () => {
+      await expect(page.getByTestId('chart-amount-label')).toHaveText(label);
+      await expect(page.getByTestId('chart-category').filter({ hasText: 'Wohnen' }).getByTestId('chart-amount')).toHaveText(text);
+    });
+  };
+  await amount('quarter', 'Ø Quartal', '−3.005,00 €');
+  await amount('month', 'Ø Monat', '−1.001,67 €');
+  await expect(page.getByTestId('chart-mean')).toHaveCount(0);
+  const button = page.getByRole('button', { name: 'Mittelwert' });
+  await button.click();
+  await expect(page.getByTestId('chart-mean')).toHaveCount(2);
+  // January begins with its first booking on the 2nd, but the statement covers it: six whole months.
+  await expect(legend(page).filter({ hasText: 'Wohnen' })).toContainText('Ø 1.001,67 €');
+  await page.getByRole('radio', { name: 'Normal' }).click();
+  await expect(legend(page).filter({ hasText: 'Wohnen' })).toContainText('Ø −1.001,67 €');
+  await page.getByTestId('chart-form').selectOption('bars');
+  await expect(page.getByTestId('chart-mean')).toHaveCount(1);
+  await page.getByTestId('chart').press('End');
+  await expect(legend(page).filter({ hasText: 'Gesamt' })).toContainText(/1\.140,00\s€\s*Ø\s−668,33\s€/);
+  await page.getByTestId('chart-form').selectOption('totals');
+  await expect(button).toBeDisabled();
+});
+
+test('exactly on a point or a piece of a bar: its category and value right there', async ({ page }) => {
+  await open(page);
+  await categories(page, async () => {
+    await box(page, 'Wohnen').check();
+    await box(page, 'Gehalt').check();
+  });
+  const chart = page.getByTestId('chart');
+  const tip = page.getByTestId('chart-tip');
+  const phone = test.info().project.name === 'phone';
+  const at = async (x: number, y: number) => {
+    const b = (await chart.boundingBox())!;
+    if (phone) await page.touchscreen.tap(x, y);
+    else await page.mouse.move(x, y);
+    expect(y).toBeGreaterThan(b.y);
+  };
+  // March of Wohnen, 1.830 €.
+  const dot = (await page.getByTestId('chart-line').first().locator('circle').nth(2).boundingBox())!;
+  await at(dot.x + dot.width / 2, dot.y + dot.height / 2);
+  await expect(tip).toHaveText(/^\s*Wohnen\s*1\.830,00\s€\s*$/);
+  await at(dot.x + dot.width / 2, dot.y + 60);
+  await expect(tip).toHaveCount(0);
+  await expect(legend(page).first()).toContainText('1.830,00');
+  await page.getByTestId('chart-form').selectOption('bars');
+  const piece = (await page.getByTestId('chart-line').first().locator('rect').nth(2).boundingBox())!;
+  await at(piece.x + piece.width / 2, piece.y + piece.height / 2);
+  await expect(tip).toHaveText(/^\s*Wohnen\s*1\.830,00\s€\s*$/);
+  if (!phone) {
+    await page.mouse.move(5, 5);
+    await expect(tip).toHaveCount(0);
+  }
 });
 
 test('the Zeitraum is the one of Kategorien', async ({ page }) => {
@@ -168,6 +255,10 @@ test('choosing and pointing move nothing on the PC', async ({ page }) => {
   test.skip(test.info().project.name !== 'laptop');
   await page.setViewportSize({ width: 1280, height: 800 });
   await open(page);
+  // The choices of the Zeitraum fold away for the categories; the chart has the window's height either way.
+  await page.getByRole('button', { name: 'Zeitraum zuklappen' }).click();
+  await expect(page.getByRole('radio', { name: 'Von–Bis' })).toHaveCount(0);
+  expect((await page.getByTestId('chart').boundingBox())!.height).toBeGreaterThan(400);
   await box(page, 'Gehalt').check();
   const places = () => page.evaluate(() => ['.chart', '.legend', '.tree'].map((s) => JSON.stringify(document.querySelector(s)!.getBoundingClientRect())));
   const before = await places();
