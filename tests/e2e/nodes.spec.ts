@@ -46,8 +46,8 @@ test('"Kategorie wählen" marks Knoten, not leaves nor a category with only Vorg
   await expect(deeper.locator('svg')).toHaveCount(0);
 });
 
-test('the Auswertung tree marks Knoten the same way', async ({ page }) => {
-  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+test('the Kategorien tree marks Knoten the same way', async ({ page }) => {
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Kategorien' }).click();
   await choosePeriod(page, 'Alles');
   const rows = page.getByTestId('stat-row');
   await expect(rows.filter({ hasText: 'Ausgaben' }).first().locator('[data-node]')).toHaveText('Ausgaben');

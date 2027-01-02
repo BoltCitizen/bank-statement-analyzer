@@ -16,7 +16,7 @@
   import SplitHandle from './SplitHandle.svelte';
   import TxTable from './TxTable.svelte';
   /**
-   * A category's bookings in Auswertung, on their own screen (Vincent, 2026-12-08: inline they could not be seen to
+   * A category's bookings in Kategorien, on their own screen (Vincent, 2026-12-08: inline they could not be seen to
    * close again; sub-steps are screens of their own). The back arrow, the back gesture and Escape close it.
    * "Name ändern" (Vincent, 2026-12-08: "Ändern" alone did not say what; no number since 2026-12-11) gives it a new
    * Name (CategoryRename, app.renameCategory); "Verschieben" puts it below another Oberkategorie (CategoryMove,
@@ -28,7 +28,7 @@
    * (Vincent, 2026-12-26). "+ Virtuell" adds a virtual transaction with this category (addVirtual). A row of
    * Vorgänge that "Vorgänge" does not show holds their bookings and changes nothing.
    * It lists all its bookings, whatever the Zeitraum (Vincent, 2026-12-12: refunds after the Zeitraum's end were missing
-   * from a Vorgang); the box on top shows them in the column "Alle" and, beside it, the Auswertung's Zeitraum (shown;
+   * from a Vorgang); the box on top shows them in the column "Alle" and, beside it, the Kategorien's Zeitraum (shown;
    * none with "Alles", where both would be the same): "Links alle, rechts der ausgewählte Zeitraum".
    * "Exportieren" saves the bookings as the list shows them (Vincent, 2026-12-27: "so, wie es gerade sortiert oder
    * gefiltert ist"): all of them, whatever the Zeitraum, narrowed only by the list's own filters and search.
@@ -36,7 +36,7 @@
    * nominal (Vincent, 2026-12-11, his choice "Nur Hinweis bei Real": a Vorgang that adds up to 0 by hand showed a small
    * minus, since every booking takes its own month's index).
    * From 1000 px the box stands on the left and the bookings beside it over the full height, like Kategorisieren and
-   * Auswertung (Vincent, 2026-12-20: "an der Seite links ein paar Informationen und rechts die Transaktionen"), with
+   * Kategorien (Vincent, 2026-12-20: "an der Seite links ein paar Informationen und rechts die Transaktionen"), with
    * the same border (SplitHandle); narrower windows stack them as before.
    */
   let {
@@ -50,7 +50,7 @@
     /** The category's row over all bookings. */
     row: StatRow | null;
     path: string;
-    /** The same row in the Auswertung's Zeitraum (null: no bookings there) and the Zeitraum's dates; null with "Alles". */
+    /** The same row in the Kategorien's Zeitraum (null: no bookings there) and the Zeitraum's dates; null with "Alles". */
     shown?: { row: StatRow | null; from: string; to: string } | null;
     /** With "Real": the month whose prices the sums are in. */
     real?: string | null;
@@ -231,7 +231,7 @@
       <div class="btns">
         <button class="btn" aria-haspopup="dialog" aria-keyshortcuts={app.selection ? undefined : KEY.transfer} disabled={app.busy || !!app.selection} onclick={addTransfer} data-testid="stat-transfer"><Icon name="add" /><Mn text="Umbuchung" k={app.selection ? '' : KEY.transfer} /></button>
       </div>
-      <!-- In the box, not under the list as in Auswertung: on the phone it would lie below every booking.
+      <!-- In the box, not under the list as in Kategorien: on the phone it would lie below every booking.
            Greyed during a selection like the buttons around it: it takes every row shown, not the marked ones. -->
       <ExportButtons sheet={() => txSheet(path, list!.current(), app.rowContext)} tab="Umsätze" name="Umsätze {path}" range={() => daysOf(list!.current().rows)} disabled={!!app.selection || !list?.current().rows.length} />
     </section>

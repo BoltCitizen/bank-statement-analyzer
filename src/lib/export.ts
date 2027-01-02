@@ -1,5 +1,5 @@
 /**
- * Export as CSV, ODS and XLSX: Auswertung's tree, and the bookings of a category. ODS and XLSX are zip files of XML,
+ * Export as CSV, ODS and XLSX: Kategorien's tree, and the bookings of a category. ODS and XLSX are zip files of XML,
  * written here without a library (store-only zip, no compression).
  */
 import { dates } from './dates.svelte';
@@ -21,7 +21,7 @@ export type Cell = string | { euros: number } | { percent: number } | { bool: bo
 export type Sheet = Cell[][];
 
 const euros = (cents: number): Cell => ({ euros: cents / 100 });
-/** Empty where there is nothing to divide by; rounded as Auswertung shows it. */
+/** Empty where there is nothing to divide by; rounded as Kategorien shows it. */
 const percent = (v: number | null): Cell => (v === null ? '' : { percent: Math.round(v * 10) / 10 });
 
 export interface SheetOptions {
@@ -39,7 +39,7 @@ export interface SheetOptions {
  * open says it is open, so a closed one stands with its own total only.
  *
  * "Nur unterste Ebene" (Vincent, 2026-12-11) takes only the leaves of the tree, whatever is open: rows without
- * sub-categories, as Auswertung builds them, so shown Vorgänge are leaves, a category's own bookings beside its
+ * sub-categories, as Kategorien builds them, so shown Vorgänge are leaves, a category's own bookings beside its
  * sub-categories are its leaf "Ohne Unterkategorie", and the leaves add up to Einnahmen and Ausgaben. The last column
  * "Unterste Ebene" says it for every row (TRUE/FALSE): a closed category with sub-categories is FALSE.
  */
@@ -146,7 +146,7 @@ export function daysOf(rows: readonly Transaction[]): DayRange | null {
 
 /**
  * A file's name without its ending: the day of the export, what it holds, the days its data cover (Vincent, 2027-01-01):
- * "2027-01-01 · Auswertung · 2026-01-01 bis 2026-12-31". Year first whatever "Datumsformat" says, so files sort by day.
+ * "2027-01-01 · Kategorien · 2026-01-01 bis 2026-12-31". Year first whatever "Datumsformat" says, so files sort by day.
  * Chrome drops a file name with an en dash, so of the name only letters, digits, dots and hyphens stay.
  */
 export function exportName(name: string, range: DayRange | null, today: string): string {
@@ -260,7 +260,7 @@ function colName(i: number): string {
 /** Days since 1899-12-30, how a spreadsheet stores a date. */
 const serial = (iso: string): number => Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.UTC(1899, 11, 30)) / 86_400_000);
 
-export function toXlsx(sheet: Sheet, tab = 'Auswertung'): Uint8Array {
+export function toXlsx(sheet: Sheet, tab = 'Kategorien'): Uint8Array {
   const rows = sheet
     .map((r, ri) => {
       const cells = r
@@ -307,7 +307,7 @@ export function toXlsx(sheet: Sheet, tab = 'Auswertung'): Uint8Array {
 
 // ---------- ODS ----------
 
-export function toOds(sheet: Sheet, tab = 'Auswertung'): Uint8Array {
+export function toOds(sheet: Sheet, tab = 'Kategorien'): Uint8Array {
   const widths = columnWidths(sheet);
   const rows = sheet
     .map((r) => {

@@ -10,7 +10,7 @@ import type { Effective } from './rules/apply';
 import type { Transaction } from './transactions';
 
 /**
- * What Auswertung shows (Vincent, 2026-12-08): "Letzte x" units, exact dates Von–Bis, or everything. The running
+ * What Kategorien shows (Vincent, 2026-12-08): "Letzte x" units, exact dates Von–Bis, or everything. The running
  * week, month, quarter and year were taken out the same day (Vincent: "Das würde man dann mit von bis machen");
  * calendar periods remain inside, for "Letzte x" and the averages.
  */
@@ -334,7 +334,7 @@ export const NO_SUBCATEGORY = 'Ohne Unterkategorie';
  */
 export const HIDDEN_ROW: Record<'open' | 'closed' | 'both', string> = { closed: 'Abgeschlossene Vorgänge', open: 'Offene Vorgänge', both: 'Vorgänge' };
 
-/** Hides Vorgänge in Auswertung: the level a category counts into its Oberkategorie at (vorgang.ts hiddenLevel), and which kind that is. */
+/** Hides Vorgänge in Kategorien: the level a category counts into its Oberkategorie at (vorgang.ts hiddenLevel), and which kind that is. */
 export interface HideVorgaenge {
   level: (category: string) => string | null;
   kind: 'open' | 'closed' | 'both';
@@ -407,7 +407,7 @@ export function computeStats(
   deflate?: Deflate,
   /** The categories' order as numbers ("1.2", never shown): siblings are sorted by it, else by Name. */
   numbers?: ReadonlyMap<string, string>,
-  /** Hides Vorgänge ("Vorgänge" in Auswertung, Vincent 2026-12-08). */
+  /** Hides Vorgänge ("Vorgänge" in Kategorien, Vincent 2026-12-08). */
   hide?: HideVorgaenge,
 ): Stats {
   const inside = [...transactions].filter((t) => (!p.from || t.date >= p.from) && (!p.to || t.date <= p.to));
@@ -539,7 +539,7 @@ export function measureValue(r: StatRow, s: Stats, m: Measure): number {
   }
 }
 
-/** The names of the two shares, in Auswertung and its export. */
+/** The names of the two shares, in Kategorien and its export. */
 export const SHARE_LABELS = { parent: '% Oberkategorie', income: '% Einnahmen' } as const;
 
 /**

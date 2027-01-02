@@ -8,7 +8,7 @@
   const TITLES: Record<View, string> = {
     start: 'Umsätze',
     categorize: 'Kategorisieren',
-    stats: 'Auswertung',
+    stats: 'Kategorien',
     charts: 'Diagramme',
     rules: 'Regeln',
     settings: 'Einstellungen',

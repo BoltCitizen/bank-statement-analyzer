@@ -16,7 +16,7 @@
   import type { App } from '../lib/app.svelte';
   /**
    * "Diagramme" (Vincent, 2027-01-02: "eine umfassende visuelle Auswertung. Als neuen Bereich"): the chosen categories as
-   * lines over the Zeitraum, which is the one of Auswertung. Only lines (his choice), as many categories as he likes.
+   * lines over the Zeitraum, which is the one of Kategorien. Only lines (his choice), as many categories as he likes.
    */
   let { app }: { app: App } = $props();
   const view = new PeriodView(untrack(() => app));
@@ -54,7 +54,7 @@
     const known = allRows;
     untrack(() => c.keep((key) => known.has(key)));
   });
-  // The tree, like Auswertung's: categories with bookings in the Zeitraum; a chosen one always, so it can be taken out.
+  // The tree, like Kategorien's: categories with bookings in the Zeitraum; a chosen one always, so it can be taken out.
   const tree = $derived.by(() => {
     const walk = (rows: StatRow[]): StatRow[] =>
       rows.flatMap((r) => {

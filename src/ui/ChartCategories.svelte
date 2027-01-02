@@ -90,7 +90,7 @@
     margin: 0;
     padding: 0;
   }
-  /* The same columns as Auswertung's tree: the sum right after a name column of 24rem, lined up at every depth. */
+  /* The same columns as Kategorien's tree: the sum right after a name column of 24rem, lined up at every depth. */
   .head {
     justify-content: start;
     display: grid;

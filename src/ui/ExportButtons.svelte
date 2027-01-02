@@ -4,7 +4,7 @@
   import { localDay } from '../lib/log/merge';
   import Icon from './Icon.svelte';
   /**
-   * "Exportieren" with a button per format, the same in Auswertung (the tree) and on a category's screen (its bookings,
+   * "Exportieren" with a button per format, the same in Kategorien (the tree) and on a category's screen (its bookings,
    * Vincent, 2026-12-27). The file is made on the tap, saved through the browser's download; the button then shows a
    * check for 2 s, as wide as before. Its name starts with the day of the export and ends with the days its data cover
    * (Vincent, 2027-01-01).

@@ -33,11 +33,11 @@ export const KEY = {
   unskip: 'Z',
   /** Nie gruppieren: E ("Ni̲e"), since G went to "Geprüft" (Vincent, 2026-12-16). */
   neverGroup: 'E',
-  /** Ändern: a hand-entered transaction; "Name ändern" of a category (Auswertung). */
+  /** Ändern: a hand-entered transaction; "Name ändern" of a category (Kategorien). */
   edit: 'Ä',
-  /** Verschieben: a category, below another parent (its screen in Auswertung). */
+  /** Verschieben: a category, below another parent (its screen in Kategorien). */
   move: 'C',
-  /** Zusammenführen: a category into another one (its screen in Auswertung); rules of one category ("Bereinigen"). */
+  /** Zusammenführen: a category into another one (its screen in Kategorien); rules of one category ("Bereinigen"). */
   merge: 'U',
   /**
    * Löschen: the selected rules (their bar), and inside the dialogs for transactions (Manuell, a rule, the

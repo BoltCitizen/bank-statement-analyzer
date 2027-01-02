@@ -4,7 +4,7 @@ import { choicePeriod, dataStart, lastFullDay, normalizeChoice, periodDates, typ
 
 const KEY = 'bsa.stats';
 
-/** What Auswertung and Diagramme remember per device; the browser may refuse storage, then it is just not remembered. */
+/** What Kategorien and Diagramme remember per device; the browser may refuse storage, then it is just not remembered. */
 export function loadStatsView(): Record<string, unknown> {
   try {
     const v: unknown = JSON.parse(localStorage.getItem(KEY) ?? '{}');
@@ -23,7 +23,7 @@ export function saveStatsView(part: Record<string, unknown>): void {
 }
 
 /**
- * The Zeitraum and Nominal/Real, one setting for Auswertung and Diagramme (Vincent, 2027-01-02: "Dieselben Zeitbereiche
+ * The Zeitraum and Nominal/Real, one setting for Kategorien and Diagramme (Vincent, 2027-01-02: "Dieselben Zeitbereiche
  * wie unter Auswertung"). Made by the view while it is set up (it holds effects); PeriodPanes.svelte shows it.
  */
 export class PeriodView {

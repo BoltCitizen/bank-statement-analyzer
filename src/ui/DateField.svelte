@@ -10,7 +10,7 @@
    * sein"), or as JJJJ-MM-TT when Einstellungen says year first (2026-12-27); the browser's own date field shows its language's format. Typed (also "1.2.26", "01022026" or with ",") or
    * picked in the calendar behind the icon (Material's date input with a calendar; the app's own "Datum wählen", since
    * the browser's spoke its own language, Vincent 2026-12-08). min and max keep it inside, e.g. the dates with bookings
-   * in Auswertung; a day that doesn't exist becomes the month's last one while typing (correctDate).
+   * in Kategorien; a day that doesn't exist becomes the month's last one while typing (correctDate).
    * first and last (the first and newest booking) give the calendar "Erster/Letzter verfügbarer Tag".
    * value is ISO ("2026-05-29"), "" for none.
    */

@@ -5,7 +5,7 @@
   const items: { view: View; label: string; icon: 'list' | 'rule' | 'chart' | 'lines' | 'category' }[] = [
     { view: 'start', label: 'Umsätze', icon: 'list' },
     { view: 'categorize', label: 'Kategorisieren', icon: 'category' },
-    { view: 'stats', label: 'Auswertung', icon: 'chart' },
+    { view: 'stats', label: 'Kategorien', icon: 'chart' },
     { view: 'charts', label: 'Diagramme', icon: 'lines' },
     { view: 'rules', label: 'Regeln', icon: 'rule' },
   ];

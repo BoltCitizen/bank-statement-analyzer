@@ -35,7 +35,7 @@ describe('consistency', () => {
     expect(files.filter((f) => /<span>(Kommentar|Nachverfolgen|Notiz)<\/span>\s*<(input|textarea|WrapInput)/.test(f.src)).map((f) => f.name)).toEqual([]);
   });
 
-  it('"Exportieren" is one component, in Auswertung and on a category\'s screen (Vincent, 2026-12-27)', () => {
+  it('"Exportieren" is one component, in Kategorien and on a category\'s screen (Vincent, 2026-12-27)', () => {
     expect(files.filter((f) => f.src.includes('<ExportButtons')).map((f) => f.name).sort()).toEqual(['StatCategory.svelte', 'Stats.svelte']);
     expect(files.filter((f) => f.src.includes('a.download')).map((f) => f.name)).toEqual(['ExportButtons.svelte']);
   });

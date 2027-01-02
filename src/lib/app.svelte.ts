@@ -145,7 +145,7 @@ export const isMainView = (v: View): boolean => MAIN_VIEWS.includes(v);
 export function viewOf(v: unknown): View {
   return typeof v === 'string' && VIEWS.includes(v) ? (v as View) : 'start';
 }
-/** The lists sorted by dragging: the category tree in Auswertung, Regeln, the columns under "Tabelle". */
+/** The lists sorted by dragging: the category tree in Kategorien, Regeln, the columns under "Tabelle". */
 export type SortList = 'categories' | 'rules' | 'columns';
 
 /** Where the app keeps "who am I and which folder" between starts. Replaced by a test double in e2e builds. */
@@ -186,7 +186,7 @@ export class App {
   wholes = $state.raw<Transaction[]>([]);
   /** The parts of each whole transaction a rule splits, by its id. */
   ruleParts = $state.raw<Map<string, Transaction[]>>(new Map());
-  /** Each statement import: its local day and its "Zeitraum" (for "Letzte" and "Endet" in Auswertung). */
+  /** Each statement import: its local day and its "Zeitraum" (for "Letzte" and "Endet" in Kategorien). */
   imported = $state.raw<{ day: string; from: string | null; to: string | null }[]>([]);
   categories = $state.raw<Map<string, TxState>>(new Map());
   /** An import waiting for the user to resolve unclear matches. */
@@ -365,19 +365,19 @@ export class App {
   fieldMenu = $state.raw<{ x: number; y: number; key: ColumnKey | RuleKey; /** The row: a transaction, or a rule in a rule table. */ tx: string; list: TableList; sources?: NoteSource[]; fromDetails?: boolean } | null>(null);
   /** The phone's screen "Aktive Filter" of this list (Vincent, 2026-12-16), opened by "Filter · N" in its head row. */
   filtersOpen = $state.raw<TableList | null>(null);
-  /** Auswertung: the category whose bookings are shown on their own screen (its row key, see Stats.svelte). */
+  /** Kategorien: the category whose bookings are shown on their own screen (its row key, see Stats.svelte). */
   statOpen = $state<string | null>(null);
   /** The category screens statOpen was opened from (openStatFrom), the last one on top: closing returns there. */
   statBack = $state.raw<string[]>([]);
-  /** "Name ändern": the category whose Name is being changed (from its screen in Auswertung). */
+  /** "Name ändern": the category whose Name is being changed (from its screen in Kategorien). */
   renamingCategory = $state<string | null>(null);
-  /** "Verschieben": the category being put under another parent (from its screen in Auswertung). */
+  /** "Verschieben": the category being put under another parent (from its screen in Kategorien). */
   movingCategory = $state<string | null>(null);
-  /** "Zusammenführen": the category being merged into another one (from its screen in Auswertung). */
+  /** "Zusammenführen": the category being merged into another one (from its screen in Kategorien). */
   mergingCategory = $state<string | null>(null);
-  /** Auswertung: where ‹ › stand; kept until the app closes, also over a reload (Vincent, 2026-12-08 and 2026-12-26). */
+  /** Kategorien: where ‹ › stand; kept until the app closes, also over a reload (Vincent, 2026-12-08 and 2026-12-26). */
   periodStep = $state(0);
-  /** Auswertung: the screen "Zeitraum" is open (Vincent, 2026-12-08: the period is chosen on its own screen). */
+  /** Kategorien: the screen "Zeitraum" is open (Vincent, 2026-12-08: the period is chosen on its own screen). */
   periodOpen = $state(false);
   /** Diagramme: the chosen categories, their colours and how the chart shows them (Vincent, 2027-01-02). */
   readonly charts = new ChartView();
@@ -1809,7 +1809,7 @@ export class App {
   }
 
   /**
-   * Why a category can't be dropped below parent in Auswertung, or null: as with "Verschieben" (not into itself, not onto a
+   * Why a category can't be dropped below parent in Kategorien, or null: as with "Verschieben" (not into itself, not onto a
    * Name the level has). On its own level it has no other place (Vincent, 2026-12-29: always sorted by Name).
    */
   dropProblem(path: string, parent: string): string | null {

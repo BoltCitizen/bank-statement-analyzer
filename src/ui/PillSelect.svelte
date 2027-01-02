@@ -1,7 +1,7 @@
 <script lang="ts" generics="T extends string">
   import Icon from './Icon.svelte';
   /**
-   * A drop-down in a row of buttons (Auswertung's bar, Vincent 2026-12-22: "teilweise sehr große Kästen, die sind eckig,
+   * A drop-down in a row of buttons (Kategorien's bar, Vincent 2026-12-22: "teilweise sehr große Kästen, die sind eckig,
    * dann rund"): as high and round as the buttons beside it, its name inside before the value. In a form a drop-down
    * stays a field (`.field select`). It is as wide as its longest option, so choosing moves nothing.
    */

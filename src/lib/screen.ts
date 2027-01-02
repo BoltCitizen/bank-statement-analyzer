@@ -15,7 +15,7 @@ export interface Screen {
   chartCategories: boolean;
   ruleTxOpen: string | null;
   picking: string | null;
-  /** Where ‹ › stand in Auswertung. */
+  /** Where ‹ › stand in Kategorien. */
   periodStep: number;
   groupMode: GroupMode;
   skipped: string[];

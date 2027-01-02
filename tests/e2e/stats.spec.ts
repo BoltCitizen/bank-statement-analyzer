@@ -10,7 +10,7 @@ test('totals per category and period, derived from the bookings', async ({ page 
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + rule }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
   await expect(page.getByTestId('tx')).toHaveCount(5);
-  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Kategorien' }).click();
 
   // Opens on the last 5 years up to the last complete month: the data end on 29.05.2026, so with April
   // (Vincent, 2026-12-08: complete means the data reach the month's last day).
@@ -50,7 +50,7 @@ test('totals per category and period, derived from the bookings', async ({ page 
   // of the amount (Vincent, 2027-01-02). A top category has none above it.
   const value = rows.first().getByTestId('stat-value');
   const share = (row: number) => Promise.all(['stat-parent', 'stat-share'].map((id) => rows.nth(row).getByTestId(id).textContent()));
-  expect(await share(0)).toEqual(['–', '–']); // no income in these bookings
+  expect(await share(0)).toEqual(['', '']); // no income in these bookings
   await expect(page.locator('.head')).toContainText('% Oberkategorie');
   await expect(page.locator('.head')).toContainText('% Einnahmen');
   // On the PC each in its own column beside the value, on the phone small under it.
@@ -59,13 +59,13 @@ test('totals per category and period, derived from the bookings', async ({ page 
   else expect(pct.y).toBeGreaterThanOrEqual(euro.y + euro.height - 1);
   await page.getByTestId('measure').selectOption({ label: 'pro Monat' });
   await expect(value).not.toHaveText('−8.400,40 €');
-  expect(await share(0)).toEqual(['–', '–']);
+  expect(await share(0)).toEqual(['', '']);
   await page.getByTestId('measure').selectOption({ label: 'Gesamt' });
   await expect(value).toHaveText('−8.400,40 €');
   await rows.first().getByRole('button').first().click();
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(1)).toContainText('Wohnen');
-  expect(await share(1)).toEqual(['−100,0 %', '–']);
+  expect(await share(1)).toEqual(['−100,0 %', '']);
 
   // A category's bookings open on their own screen (Vincent, 2026-12-08); a manual category moves a booking at once.
   await rows.nth(1).getByRole('button').first().click();
@@ -101,7 +101,7 @@ test('tree, exact dates, export and real values', async ({ page }) => {
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + rule }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
   await expect(page.getByTestId('tx')).toHaveCount(5);
-  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Kategorien' }).click();
   await choosePeriod(page, 'Alles');
 
   // Sub-categories show and hide with their own button; the bookings open with the row.
@@ -199,7 +199,7 @@ test('tree, exact dates, export and real values', async ({ page }) => {
 
   // Export: the file downloads; the button shows a check for a moment.
   const [csv] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV' }).click()]);
-  expect(csv.suggestedFilename()).toBe(`${today()} · Auswertung · 2026-05-01 bis 2026-05-30.csv`);
+  expect(csv.suggestedFilename()).toBe(`${today()} · Kategorien · 2026-05-01 bis 2026-05-30.csv`);
   const text = await (await csv.createReadStream()).toArray().then((c) => Buffer.concat(c).toString('utf8'));
   expect(text).toContain('Zeitraum;01.05.2026–30.05.2026');
   expect(text).not.toContain('Saldo');
@@ -226,7 +226,7 @@ test('tree, exact dates, export and real values', async ({ page }) => {
   await expect(page.getByTestId('real')).toHaveText('Real · Preise Jan 2040');
   // The view state stays on this device.
   await page.reload();
-  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Kategorien' }).click();
   await expect(page.getByTestId('real')).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByTestId('period')).toHaveText('Alles');
 });
@@ -237,7 +237,7 @@ test('Letzte x: unit, where it ends, whole years; the view stays and nothing mov
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
   await expect(page.getByTestId('tx')).toHaveCount(5);
   const nav = page.getByRole('navigation', { name: 'Ansichten' });
-  await nav.getByRole('button', { name: 'Auswertung' }).click();
+  await nav.getByRole('button', { name: 'Kategorien' }).click();
   const back = page.getByRole('button', { name: 'Zeitraum davor' });
   const at = await back.boundingBox();
 
@@ -287,13 +287,13 @@ test('Letzte x: unit, where it ends, whole years; the view stays and nothing mov
 
   // The view stays when coming back (Vincent, 2026-12-08), and ‹ › never move whatever the field shows.
   await nav.getByRole('button', { name: 'Umsätze' }).click();
-  await nav.getByRole('button', { name: 'Auswertung' }).click();
+  await nav.getByRole('button', { name: 'Kategorien' }).click();
   await expect(page.getByTestId('period-dates')).toHaveText('01.11.2025 – 31.01.2026');
   await expect(page.getByTestId('period-note')).toHaveText('weniger Daten vorhanden');
   expect(await back.boundingBox()).toEqual(at);
   // A reload keeps the view and the place ‹ › moved to (Vincent, 2026-12-26); they go once the app closes.
   await page.reload();
-  await expect(nav.getByRole('button', { name: 'Auswertung' })).toHaveAttribute('aria-current', 'page');
+  await expect(nav.getByRole('button', { name: 'Kategorien' })).toHaveAttribute('aria-current', 'page');
   await choosePeriod(page, 'Alles');
   await expect(page.getByTestId('period')).toHaveText('Alles');
   expect(await back.boundingBox()).toEqual(at);
@@ -312,7 +312,7 @@ test('"Name ändern" gives a category a new Name; its uses move along, one step'
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + rule + miete }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
   await expect(page.getByTestId('tx')).toHaveCount(5);
-  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Kategorien' }).click();
   await choosePeriod(page, 'Alles');
   const rows = page.getByTestId('stat-row');
   await rows.first().getByRole('button').first().click();
@@ -363,7 +363,7 @@ test('"Verschieben" puts a category below another Oberkategorie, also a new one;
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + rule + miete }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
   await expect(page.getByTestId('tx')).toHaveCount(5);
-  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Kategorien' }).click();
   await choosePeriod(page, 'Alles');
   const rows = page.getByTestId('stat-row');
   await rows.first().getByRole('button').first().click();
@@ -403,7 +403,7 @@ test('PC: the choices stay open in the left pane and apply at once', async ({ pa
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
   await expect(page.getByTestId('tx')).toHaveCount(5);
-  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Kategorien' }).click();
   // No field and no screen from 1000 px (Vincent, 2026-12-08: "am Laptop braucht Zeitraum nicht noch ein Untermenü").
   const pane = page.getByRole('region', { name: 'Zeitraum' });
   await expect(page.getByTestId('period-field')).toHaveCount(0);
@@ -497,7 +497,7 @@ async function openTree(page: Page, sort = true, vorgaenge: [string, 'open' | 'c
   await openWith(page, files, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: treeCsv() });
   await expect(page.getByTestId('tx')).toHaveCount(TREE.length);
-  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Kategorien' }).click();
   await choosePeriod(page, 'Alles');
   if (sort) await page.getByRole('button', { name: 'Verschieben', exact: true }).click();
 }
@@ -585,7 +585,7 @@ test('a category without bookings in the period is not shown; the others stand b
   const rows = ['Gehalt', 'Mobilität', 'Freizeit', 'Wohnen'].map((w, i) => `"0${i + 2}.01.26";"0${i + 2}.01.26";"Gebucht";"Kim Muster";"Laden ${i}";"${w} Januar";"Ausgang";"DE00${1000 + i}";"-${10 + i},00";"";"";"KR${i}"`);
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: Buffer.from(head + rows.join('\n') + '\n') });
   await expect(page.getByTestId('tx')).toHaveCount(4);
-  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Kategorien' }).click();
   await choosePeriod(page, 'Alles');
   expect(await tree(page)).toEqual(['Freizeit', 'Gehalt', 'Mobilität', 'Wohnen']);
   await expect(page.getByTestId('stat-row').locator('.nr')).toHaveCount(0);
@@ -810,7 +810,7 @@ test('"Nur unterste Ebene" exports only the leaves, whatever is open; every row 
   await expect(leaves).toHaveAttribute('aria-checked', 'false');
   // Off: what is shown, with the new last column; the closed top categories have sub-categories, so FALSE.
   let { name, lines } = await download();
-  expect(name).toMatch(new RegExp(`^${today()} · Auswertung · \\d{4}-\\d\\d-\\d\\d bis \\d{4}-\\d\\d-\\d\\d\\.csv$`));
+  expect(name).toMatch(new RegExp(`^${today()} · Kategorien · \\d{4}-\\d\\d-\\d\\d bis \\d{4}-\\d\\d-\\d\\d\\.csv$`));
   expect(lines[4]).toBe('Kategorie;Ebene;Pfad;Summe;% Oberkategorie;% Einnahmen;Ø/Monat;Umsätze;Unterste Ebene');
   expect(lines.slice(5).map((l) => [l.split(';')[2], l.split(';').at(-1)])).toEqual([
     ['Ausgaben', 'FALSE'],
@@ -824,7 +824,7 @@ test('"Nur unterste Ebene" exports only the leaves, whatever is open; every row 
   expect(await tree(page)).toEqual(before);
   expect(await page.locator('.export').getByRole('button').first().boundingBox()).toEqual(box);
   ({ name, lines } = await download());
-  expect(name).toContain(`${today()} · Auswertung unterste Ebene · 20`);
+  expect(name).toContain(`${today()} · Kategorien unterste Ebene · 20`);
   expect(lines[2]).toBe('Kategorien;Nur unterste Ebene');
   expect(lines[5]).toBe('Kategorie;Ebene;Pfad;Summe;% Oberkategorie;% Einnahmen;Ø/Monat;Umsätze;Unterste Ebene');
   const rows = lines.slice(6).map((l) => l.split(';'));
@@ -844,7 +844,7 @@ test('"Nur unterste Ebene" exports only the leaves, whatever is open; every row 
   expect(rows.reduce((s, r) => s + cents(r[3]!), 0)).toBe(total);
   // Remembered per device, like the view's settings: back from another view it is still on.
   await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Umsätze' }).click();
-  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Kategorien' }).click();
   await expect(page.getByRole('switch', { name: 'Nur unterste Ebene' })).toHaveAttribute('aria-checked', 'true');
 });
 
@@ -959,7 +959,7 @@ test('a year without a booking on 01.01. counts as a whole year (Vincent, 2026-1
   const csv = head + ['10.01.24', '15.06.25', '20.03.26'].map(row).join('\n') + '\n';
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
   await expect(page.getByTestId('tx')).toHaveCount(3);
-  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Kategorien' }).click();
   await choosePeriod(page, 'Letzte', async (s) => {
     await s.getByTestId('last-end').selectOption({ label: 'letztes vollständiges Jahr' });
   });

@@ -71,8 +71,8 @@ test('every list has the same table; each list filters its own rows', async ({ p
   await expect(editor).toBeVisible();
   await editor.getByRole('button', { name: 'Schließen' }).click();
 
-  // Auswertung.
-  await nav(page, 'Auswertung').click();
+  // Kategorien.
+  await nav(page, 'Kategorien').click();
   await choosePeriod(page, 'Alles');
   await page.getByTestId('stat-row').first().getByRole('button').first().click(); // Ohne Kategorie
   await page.getByTestId('stat-row').nth(1).getByRole('button').first().click(); // · Ausgaben, its bookings on their own screen
@@ -502,9 +502,9 @@ test('PC: only the rows scroll; the header with its tabs, the import row and the
   await expect(title).toHaveText('Regeln');
 });
 
-test('PC: every list fills its view and only its rows scroll, under heads that stay: Kategorisieren, Regeln, Auswertung', async ({ page }, info) => {
+test('PC: every list fills its view and only its rows scroll, under heads that stay: Kategorisieren, Regeln, Kategorien', async ({ page }, info) => {
   // Vincent, 2026-12-11: "Es sollen nur die TAs scrollen, alles bis Header bleibt immer sichtbar", for all lists, the rule
-  // table and the Auswertung tree too.
+  // table and the Kategorien tree too.
   test.skip(info.project.name !== 'laptop', 'the phone scrolls the page');
   const cats = ['Lebensmittel › Bäcker', 'Lebensmittel › Markt', 'Wohnen › Strom', 'Freizeit › Kino', 'Freizeit › Bücher', 'Gesundheit › Apotheke', 'Auto › Tanken'];
   let log = deviceLine('handy', 'Handy');
@@ -533,7 +533,7 @@ test('PC: every list fills its view and only its rows scroll, under heads that s
   await nav(page, 'Regeln').click();
   const rules = page.getByRole('region', { name: 'Regeln' });
   await check(rules.locator('.scroll'), rules.locator('.row.head'), page.getByTestId('rule').nth(2));
-  await nav(page, 'Auswertung').click();
+  await nav(page, 'Kategorien').click();
   await choosePeriod(page, 'Alles');
   await page.getByTestId('expand-all').click();
   const tree = page.getByRole('region', { name: 'Kategorien' });
@@ -622,8 +622,8 @@ test('"Nach oben": shown after a screen of scrolling, above the bars, never over
   await expect(top).toBeHidden();
   await expect(rows.first().getByRole('button').first()).toBeFocused();
 
-  // The same in a list on its own screen (Auswertung → a category): it scrolls that screen (phone) or the list's box (PC).
-  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+  // The same in a list on its own screen (Kategorien → a category): it scrolls that screen (phone) or the list's box (PC).
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Kategorien' }).click();
   await choosePeriod(page, 'Alles');
   await page.getByTestId('stat-row').first().getByRole('button').first().click(); // Ohne Kategorie
   await page.getByTestId('stat-row').nth(1).getByRole('button').first().click(); // · Ausgaben

@@ -34,7 +34,7 @@ async function openData(page: Page) {
 
 test('a reload stays on the same view, its sub-pages too, and back still leads where it did', async ({ page }) => {
   await openData(page);
-  for (const name of ['Kategorisieren', 'Regeln', 'Diagramme', 'Auswertung']) {
+  for (const name of ['Kategorisieren', 'Regeln', 'Diagramme', 'Kategorien']) {
     await nav(page, name).click();
     await page.reload();
     await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
@@ -43,14 +43,14 @@ test('a reload stays on the same view, its sub-pages too, and back still leads w
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name: 'Einstellungen' })).toBeVisible();
   await page.goBack();
-  await expect(page.getByRole('heading', { level: 1, name: 'Auswertung' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Kategorien' })).toBeVisible();
   await nav(page, 'Umsätze').click();
   await expect(page.getByRole('heading', { level: 1, name: 'Umsätze' })).toBeVisible();
 });
 
 test("a category's screen and the details above it come back; a window with input closes", async ({ page }) => {
   await openData(page);
-  await nav(page, 'Auswertung').click();
+  await nav(page, 'Kategorien').click();
   await choosePeriod(page, 'Alles');
   await page.getByTestId('stat-row').filter({ hasText: 'Urlaub' }).locator('button.open').click();
   const cat = page.getByRole('dialog', { name: 'Urlaub' });
@@ -76,16 +76,16 @@ test("a category's screen and the details above it come back; a window with inpu
   await expect(categoryDialog(page)).toHaveCount(0);
   await page.goBack();
   await expect(cat).toHaveCount(0);
-  await expect(page.getByRole('heading', { level: 1, name: 'Auswertung' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Kategorien' })).toBeVisible();
   // With no layer left, its history entry is gone too: one step back is Umsätze.
   await page.reload();
   await page.goBack();
   await expect(page.getByRole('heading', { level: 1, name: 'Umsätze' })).toBeVisible();
 });
 
-test('a category gone meanwhile leads to Auswertung', async ({ page }) => {
+test('a category gone meanwhile leads to Kategorien', async ({ page }) => {
   await openData(page);
-  await nav(page, 'Auswertung').click();
+  await nav(page, 'Kategorien').click();
   await choosePeriod(page, 'Alles');
   await page.getByTestId('stat-row').filter({ hasText: 'Urlaub' }).locator('button.open').click();
   await expect(page.getByRole('dialog', { name: 'Urlaub' })).toBeVisible();
@@ -128,11 +128,11 @@ test('two windows: the other one shows the change after a reload, on its screen,
   const b = await context.newPage();
   await b.goto(url);
   await expect(b.getByTestId('tx').first()).toBeVisible();
-  await nav(b, 'Auswertung').click();
+  await nav(b, 'Kategorien').click();
   await choosePeriod(b, 'Alles');
   await categorizeFirst(a, 'Urlaub');
   await b.reload();
-  await expect(b.getByRole('heading', { level: 1, name: 'Auswertung' })).toBeVisible();
+  await expect(b.getByRole('heading', { level: 1, name: 'Kategorien' })).toBeVisible();
   await expect(b.getByTestId('stat-row').filter({ hasText: 'Urlaub' })).toBeVisible();
 
   // Without a reload in between: b saves on top of a's newer change, then a on top of b's.

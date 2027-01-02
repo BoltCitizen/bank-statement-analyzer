@@ -21,7 +21,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function openTrip(page: Page) {
-  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Kategorien' }).click();
   await choosePeriod(page, 'Alles');
   const rows = page.getByTestId('stat-row');
   // Opened before, the tree stays open.
@@ -50,7 +50,7 @@ async function closeTrip(page: Page) {
   return screen;
 }
 
-test('a Vorgang is closed with the switch "Abgeschlossen": hidden in Auswertung, its sum stays in the Oberkategorie; "Vorgänge" shows it, one step', async ({ page }) => {
+test('a Vorgang is closed with the switch "Abgeschlossen": hidden in Kategorien, its sum stays in the Oberkategorie; "Vorgänge" shows it, one step', async ({ page }) => {
   let screen = await openTrip(page);
   const rows = page.getByTestId('stat-row');
   const urlaub = rows.filter({ hasText: 'Urlaub' });
@@ -137,7 +137,7 @@ test('a Vorgang is closed with the switch "Abgeschlossen": hidden in Auswertung,
 });
 
 test('lists mark a Vorgang, open or closed; "Manuell" offers a closed one only after "Abgeschlossene", a rule never', async ({ page }) => {
-  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Kategorien' }).click();
   await choosePeriod(page, 'Alles');
   const rows = page.getByTestId('stat-row');
   await rows.filter({ hasText: 'Ausgaben' }).first().getByRole('button', { name: /^Aufklappen: Ausgaben$/ }).click();
@@ -157,7 +157,7 @@ test('lists mark a Vorgang, open or closed; "Manuell" offers a closed one only a
   const wohnenCell = tx.filter({ hasText: 'Wohnen' }).first().locator('[data-col="category"]');
   await expect(wohnenCell.locator('[data-vorgang="open"]')).toHaveText('Wohnen');
 
-  await nav.getByRole('button', { name: 'Auswertung' }).click();
+  await nav.getByRole('button', { name: 'Kategorien' }).click();
   await closeTrip(page);
   await nav.getByRole('button', { name: 'Umsätze' }).click();
   const cell = tx.first().locator('[data-col="category"]');
@@ -227,7 +227,7 @@ test('lists mark a Vorgang, open or closed; "Manuell" offers a closed one only a
 
 test('closing a Vorgang keeps the rules leading to it; a new transaction one of them puts there opens it again, with a notice (Vincent, 2026-12-26)', async ({ page }) => {
   const nav = page.getByRole('navigation', { name: 'Ansichten' });
-  await nav.getByRole('button', { name: 'Auswertung' }).click();
+  await nav.getByRole('button', { name: 'Kategorien' }).click();
   await choosePeriod(page, 'Alles');
   const rows = page.getByTestId('stat-row');
   await rows.filter({ hasText: 'Ausgaben' }).first().getByRole('button', { name: /^Aufklappen: Ausgaben$/ }).click();
@@ -326,7 +326,7 @@ for (const [name, below] of [
     await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + rule + vorgang + below }, 'handy');
     await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
     await expect(page.getByTestId('tx')).toHaveCount(5);
-    await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+    await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Kategorien' }).click();
     await choosePeriod(page, 'Alles');
     const rows = page.getByTestId('stat-row');
     await rows.filter({ hasText: 'Ausgaben' }).first().getByRole('button', { name: 'Aufklappen: Ausgaben' }).click();
@@ -395,7 +395,7 @@ test('Vorgänge nested from before stay until one is switched off; a plain sub-c
   await openWith(page, { 'log/handy.jsonl': deviceLine('handy', 'Handy') + rule.replace('Ausgaben › Wohnen', 'Ausgaben › Wohnen › Miete') + nested }, 'handy');
   await page.getByTestId('csv-input').setInputFiles({ name: 'DKB.csv', mimeType: 'text/csv', buffer: FIXTURE });
   await expect(page.getByTestId('tx')).toHaveCount(5);
-  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Auswertung' }).click();
+  await page.getByRole('navigation', { name: 'Ansichten' }).getByRole('button', { name: 'Kategorien' }).click();
   await choosePeriod(page, 'Alles');
   await page.getByTestId('expand-all').click();
   const rows = page.getByTestId('stat-row');

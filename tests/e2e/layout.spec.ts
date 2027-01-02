@@ -14,7 +14,7 @@ const rule =
 
 /*
  * A label and its value stay together (Vincent, 2026-12-08: "nicht ganz links „Umsätze“ und ganz rechts „16“").
- * Pairs are at most --pair-w (24rem) wide; the Auswertung tree has its values after a name column of 24rem (wider only for a longer name), so its
+ * Pairs are at most --pair-w (24rem) wide; the Kategorien tree has its values after a name column of 24rem (wider only for a longer name), so its
  * column heads are the widest gap allowed. On wide windows nothing may stand further apart.
  */
 const LIMIT = 28 * 16;
@@ -59,8 +59,8 @@ for (const width of [1920, 900]) {
 
     await nav('Kategorisieren');
     await check(page, 'Kategorisieren');
-    await nav('Auswertung');
-    await check(page, 'Auswertung');
+    await nav('Kategorien');
+    await check(page, 'Kategorien');
     const field = page.getByTestId('period-field');
     if (await field.isVisible()) {
       await field.click();
@@ -76,7 +76,7 @@ for (const width of [1920, 900]) {
       await closeTop(page, 'Kategorien');
     } else await page.getByRole('checkbox', { name: 'Ausgaben', exact: true }).check();
     await check(page, 'Diagramme');
-    await nav('Auswertung');
+    await nav('Kategorien');
     const rows = page.getByTestId('stat-row');
     await rows.first().getByRole('button').first().click();
     await rows.nth(1).getByRole('button').first().click();

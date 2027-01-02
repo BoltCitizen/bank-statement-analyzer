@@ -22,7 +22,7 @@ export const icons = {
   add: 'M440-440H200v-80h240v-240h80v240h240v80H520v240h-80v-240Z',
   left: 'M560-240 320-480l240-240 56 56-184 184 184 184-56 56Z',
   right: 'M504-480 320-664l56-56 240 240-240 240-56-56 184-184Z',
-  /** Alle aufklappen / Alle zuklappen: the whole category tree in Auswertung (unfold_more, unfold_less). */
+  /** Alle aufklappen / Alle zuklappen: the whole category tree in Kategorien (unfold_more, unfold_less). */
   expandAll: 'M480-120 300-300l58-58 122 122 122-122 58 58-180 180ZM358-598l-58-58 180-180 180 180-58 58-122-122-122 122Z',
   collapseAll: 'm356-160-56-56 180-180 180 180-56 56-124-124-124 124Zm124-404L300-744l56-56 124 124 124-124 56 56-180 180Z',
   expand: 'M480-345 240-585l56-56 184 184 184-184 56 56-240 240Z',

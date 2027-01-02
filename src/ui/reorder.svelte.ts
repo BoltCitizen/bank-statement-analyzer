@@ -268,7 +268,7 @@ const LEVEL_STEP = 32;
 const LEVEL_INDENT = 16;
 
 /**
- * Moving categories in the tree of Auswertung by their grip (Vincent, 2026-12-08: "per Drag and Drop verschieben … auch in
+ * Moving categories in the tree of Kategorien by their grip (Vincent, 2026-12-08: "per Drag and Drop verschieben … auch in
  * den anderen Ast"), on the phone and the PC alike, with the plumbing of the flat lists. A category goes with its
  * shown sub-categories as one block below another Oberkategorie; its place there comes from its Name (Vincent,
  * 2026-12-29). Up and down choose the gap, sideways the level: right one step (32 px) goes a level deeper, left one

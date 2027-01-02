@@ -107,7 +107,7 @@ test('Einteilung, Normal and Absolut, and the values of the pointed unit', async
   await expect(at).toHaveText(/^2026 · nur 0[12]\.0[13]\.2026 – 30\.06\.2026$/);
 });
 
-test('the Zeitraum is the one of Auswertung', async ({ page }) => {
+test('the Zeitraum is the one of Kategorien', async ({ page }) => {
   await open(page);
   await choosePeriod(page, 'Letzte', async (s) => {
     await s.getByTestId('last-n').fill('2');
@@ -115,7 +115,7 @@ test('the Zeitraum is the one of Auswertung', async ({ page }) => {
   });
   const dates = await page.getByTestId('period-dates').textContent();
   const nav = page.getByRole('navigation', { name: 'Ansichten' });
-  await nav.getByRole('button', { name: 'Auswertung' }).click();
+  await nav.getByRole('button', { name: 'Kategorien' }).click();
   await expect(page.getByTestId('period-dates')).toHaveText(dates!);
   await page.getByTestId('real').click();
   await nav.getByRole('button', { name: 'Diagramme' }).click();
@@ -130,7 +130,7 @@ test('a renamed category keeps its line and colour', async ({ page }) => {
   });
   const before = await color(page, 'Essen');
   const nav = page.getByRole('navigation', { name: 'Ansichten' });
-  await nav.getByRole('button', { name: 'Auswertung' }).click();
+  await nav.getByRole('button', { name: 'Kategorien' }).click();
   await page.getByTestId('stat-row').filter({ hasText: 'Essen' }).locator('button.open').click();
   await page.getByRole('dialog', { name: 'Essen' }).getByRole('button', { name: 'Name ändern' }).click();
   const dialog = page.getByRole('dialog', { name: 'Name ändern' });
