@@ -2,7 +2,7 @@
   import Icon from './Icon.svelte';
   import { untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
-  import { MEASURES, computeStats, measureValue, period, type Measure, type HideVorgaenge, type StatRow } from '../lib/stats';
+  import { MEASURES, SHARE_LABELS, computeStats, measureValue, period, shares, type Measure, type HideVorgaenge, type StatRow } from '../lib/stats';
   import { VORGANG_SHOWS, hiddenLevel, type VorgangShow } from '../lib/vorgang';
   import { monthLabel } from '../lib/cpi';
   import { PeriodView, loadStatsView, saveStatsView } from '../lib/periodview.svelte';
@@ -33,7 +33,7 @@
   /** Categories whose sub-categories are shown. */
   // Stored before 2026-12-16 (no sep): paths with "·" between the levels.
   let expanded = $state<Set<string>>(new Set((saved.expanded ?? []).map((p) => (saved.sep ? p : fromLegacy(p)))));
-  // What the list shows per category (Vincent, 2026-12-08): Gesamt, per year, month, week or day, or a share.
+  // What the list shows per category (Vincent, 2026-12-08): Gesamt, or per year, month, week or day.
   let measure = $state<Measure>(MEASURES.some(([m]) => m === saved.measure) ? saved.measure! : 'total');
   // "Vorgänge" (Vincent, 2026-12-08): which Vorgänge stand on their own in the tree; the others count into their
   // Oberkategorie (by default the closed ones). The export follows it. "Nur Vorgänge" lists just the shown ones, flat,
@@ -72,35 +72,36 @@
     if (flat) walk(whole.rows);
     return out.sort((a, b) => byParentThenName(a.path, b.path));
   });
-  // Each shown row with the category above it (null at the top), for "% der Oberkategorie".
   const visible = $derived.by(() => {
-    const out: { r: StatRow; parent: StatRow | null }[] = [];
-    const walk = (rows: StatRow[], parent: StatRow | null) => {
+    const out: StatRow[] = [];
+    const walk = (rows: StatRow[]) => {
       for (const r of rows) {
-        out.push({ r, parent });
-        if (isOpen(r)) walk(r.children, r);
+        out.push(r);
+        if (isOpen(r)) walk(r.children);
       }
     };
-    if (flat) return vorgangRows.map((r) => ({ r, parent: null }));
-    walk(stats.rows, null);
+    if (flat) return vorgangRows;
+    walk(stats.rows);
     return out;
   });
   // The name column is as wide as the longest name on one line, so none wraps while the window has room (Vincent,
   // 2026-12-29: "kein Zeilenumbruch"). Measured over every row, open or not: opening a category moves no value.
   const sizing = $derived.by(() => {
     if (flat) return visible;
-    const out: typeof visible = [];
-    const walk = (rows: StatRow[], parent: StatRow | null) => {
+    const out: StatRow[] = [];
+    const walk = (rows: StatRow[]) => {
       for (const r of rows) {
-        out.push({ r, parent });
-        walk(r.children, r);
+        out.push(r);
+        walk(r.children);
       }
     };
-    walk(stats.rows, null);
+    walk(stats.rows);
     return out;
   });
   let nameW = $state(0);
   let valueW = $state(0);
+  let shareW = $state(0);
+  let incomeW = $state(0);
   // "Alle aufklappen" and "Alle zuklappen" (Vincent, 2026-12-08): every category of the tree that has sub-categories.
   // Each is greyed out when it would change nothing: in "Verschieben", where the whole tree is open anyway, and with "Nur
   // Vorgänge", a flat list.
@@ -122,10 +123,12 @@
   const collapseAll = () => (expanded = new Set());
   const measureLabel = $derived(MEASURES.find(([m]) => m === measure)![1]);
   const valueLabel = $derived(measure === 'total' ? 'Summe' : measureLabel);
-  function shown(r: StatRow, parent: StatRow | null): string {
-    const v = measureValue(r, parent, flat ? whole : stats, measure);
-    if (v === null) return '–';
-    return measure === 'parent' || measure === 'share' ? formatPercent(v) : formatCents(v);
+  const shown = (r: StatRow) => formatCents(measureValue(r, flat ? whole : stats, measure));
+  // Both shares always beside the Euro value (Vincent, 2027-01-02).
+  function percents(r: StatRow): { parent: string; income: string } {
+    const v = shares(r, flat ? whole : stats);
+    const text = (x: number | null) => (x === null ? '–' : formatPercent(x));
+    return { parent: text(v.parent), income: text(v.income) };
   }
 
   function toggle(set: Set<string>, path: string): Set<string> {
@@ -171,7 +174,7 @@
   // mode "Verschieben": into another branch (app.moveCategory); on its level the Name decides its place (Vincent,
   // 2026-12-29). The dashed slot shows where it goes.
   let treeEl = $state<HTMLElement>();
-  const rowsByKey = $derived(new Map(visible.map(({ r }) => [rowKey(r), r])));
+  const rowsByKey = $derived(new Map(visible.map((r) => [rowKey(r), r])));
   /** A row's category (null for "Ohne Kategorie" and "Ohne Unterkategorie", which can't be dragged). */
   const categoryOf = (r: StatRow) => (!r.rest && app.categoryNumbers.has(r.path) ? r.path : null);
   function treeRow(key: string): TreeRow {
@@ -241,17 +244,20 @@
       </div>
     </div>
     <!-- On the PC the tree scrolls in its box under its column heads, which stay (Vincent, 2026-12-11). -->
-    <div class="tree" class:flat style:--name-need="{nameW + 1}px" style:--value-need="{valueW + 1}px">
+    <div class="tree" class:flat style:--name-need="{nameW + 1}px" style:--value-need="{valueW + 1}px" style:--share-need="{shareW + 1}px" style:--income-need="{incomeW + 1}px">
     <!-- Only for measuring (texts as attributes: nothing to read or find). -->
     <div class="sizers" aria-hidden="true">
-      <div class="sizer" bind:offsetWidth={nameW}>{#each sizing as { r } (rowKey(r))}<div data-text={flat ? r.path : r.name} style="--depth: {flat ? 0 : r.depth}"></div>{/each}</div>
-      <div class="sizer" bind:offsetWidth={valueW}><div class="label" data-text={valueLabel}></div>{#each sizing as { r, parent } (rowKey(r))}<div class="num amount" data-text={shown(r, parent)}></div>{/each}</div>
+      <div class="sizer" bind:offsetWidth={nameW}>{#each sizing as r (rowKey(r))}<div data-text={flat ? r.path : r.name} style="--depth: {flat ? 0 : r.depth}"></div>{/each}</div>
+      <div class="sizer" bind:offsetWidth={valueW}><div class="label" data-text={valueLabel}></div>{#each sizing as r (rowKey(r))}<div class="num amount" data-text={shown(r)}></div>{/each}</div>
+      <div class="sizer" bind:offsetWidth={shareW}><div class="label" data-text={SHARE_LABELS.parent}></div>{#each sizing as r (rowKey(r))}<div class="num" data-text={percents(r).parent}></div>{/each}</div>
+      <div class="sizer" bind:offsetWidth={incomeW}><div class="label" data-text={SHARE_LABELS.income}></div>{#each sizing as r (rowKey(r))}<div class="num" data-text={percents(r).income}></div>{/each}</div>
     </div>
-    <div class="head"><span></span><span>Kategorie</span><span>{valueLabel}</span></div>
+    <div class="head"><span></span><span>Kategorie</span><span class="value">{valueLabel}</span><span class="shares"><span>{SHARE_LABELS.parent}</span><span class="dot">·</span><span>{SHARE_LABELS.income}</span></span></div>
     <ul bind:this={treeEl} class:dragging={!!reorder.dragging} class:dropping={reorder.dropping}>
-      {#each visible as { r, parent } (rowKey(r))}
+      {#each visible as r (rowKey(r))}
         {@const key = rowKey(r)}
         {@const path = categoryOf(r)}
+        {@const share = percents(r)}
         <li data-testid="stat-row" data-key={key} style="--depth: {flat ? 0 : r.depth}" class:parent={r.children.length > 0} class:lifted={reorder.moving.has(key)} class:first={reorder.dragging === key} style:transform={moveOf(key)}>
           <div class="cat">
             {#if sorting && path}
@@ -274,7 +280,8 @@
             {/if}
             <button class="open" aria-haspopup="dialog" onclick={() => ((app.statBack = []), (app.statOpen = rowKey(r)))}>
               <span class="name">{#if flat}<span><CategoryName {app} path={r.path} /></span>{:else}<span><CategoryName {app} path={r.path} name={r.name} mark={r.hidden} /></span>{/if}</span>
-              <span class="num amount" class:income={r.cents > 0} data-testid="stat-value">{shown(r, parent)}</span>
+              <span class="num amount" class:income={r.cents > 0} data-testid="stat-value">{shown(r)}</span>
+              <span class="num shares"><span data-testid="stat-parent">{share.parent}</span><span class="dot">·</span><span data-testid="stat-share">{share.income}</span></span>
             </button>
           </div>
         </li>
@@ -524,7 +531,8 @@
   li.parent > .cat .amount {
     font-weight: 600;
   }
-  .head span:nth-child(3) {
+  .head .value,
+  .shares {
     text-align: right;
   }
   li {
@@ -542,6 +550,40 @@
     font-size: var(--text-amount);
     text-align: right;
   }
+  /* The two shares (Vincent, 2027-01-02): small on a line of their own under the value, so the names keep their room
+     (the phone). */
+  .head,
+  .open {
+    grid-template-rows: auto auto;
+    row-gap: 0;
+  }
+  .head {
+    align-content: center;
+  }
+  .open {
+    align-content: center;
+  }
+  .head > .shares {
+    grid-column: 2 / 4;
+  }
+  .open > .shares {
+    grid-column: 1 / 3;
+  }
+  /* The arrow in line with the name. */
+  .twist {
+    align-self: flex-start;
+  }
+  .shares {
+    color: var(--md-on-surface-variant);
+    white-space: nowrap;
+  }
+  .shares {
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+  }
+  .dot {
+    margin: 0 0.35em;
+  }
   /* Wide windows: the value stands right after the name column, not at the far edge (Vincent, 2026-12-08: "schwer
      zuzuordnen"). That column is 24rem, or as wide as the longest name needs on one line (Vincent, 2026-12-29). Each
      row's name column is shorter by its indent, so the values line up at every depth; when the window is too narrow
@@ -549,16 +591,42 @@
   @media (min-width: 600px) {
     .tree {
       --name-w: max(24rem, var(--name-need));
-      --value-w: minmax(var(--value-need), 10rem);
     }
     li {
       --indent: calc(var(--depth) * 16px + min(var(--depth), 1) * 2px);
     }
     .head {
-      grid-template-columns: var(--twist) min(var(--name-w), 100% - 24px - var(--twist) - var(--value-need)) var(--value-w);
+      grid-template-columns: var(--twist) min(var(--name-w), 100% - 24px - var(--twist) - var(--value-need)) var(--value-need);
     }
     .open {
-      grid-template-columns: min(var(--name-w) - var(--indent), 100% - 12px - var(--value-need)) var(--value-w);
+      grid-template-columns: min(var(--name-w) - var(--indent), 100% - 12px - var(--value-need)) var(--value-need);
+    }
+  }
+  /* Where the box has room (the PC), each share is a column of its own beside the value (Vincent, 2027-01-02). */
+  @container (min-width: 640px) {
+    .tree {
+      --rest: calc(var(--value-need) + var(--share-need) + var(--income-need) + 36px);
+    }
+    .head,
+    .open {
+      grid-template-rows: auto;
+    }
+    .head {
+      grid-template-columns: var(--twist) min(var(--name-w), 100% - 12px - var(--twist) - var(--rest)) var(--value-need) var(--share-need) var(--income-need);
+    }
+    .open {
+      grid-template-columns: min(var(--name-w) - var(--indent), 100% - var(--rest)) var(--value-need) var(--share-need) var(--income-need);
+    }
+    .head > .shares,
+    .open > .shares {
+      display: contents;
+      font-size: inherit;
+    }
+    .dot {
+      display: none;
+    }
+    .twist {
+      align-self: auto;
     }
   }
 </style>

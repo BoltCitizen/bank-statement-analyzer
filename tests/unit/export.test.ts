@@ -26,7 +26,7 @@ describe('export', () => {
     const sheet = statsSheet(computeStats(T, eff, period('year', '2026-01-01'), '2026-12-31'), 'Nominal');
     expect(sheet[0]).toEqual(['Zeitraum', '2026']);
     expect(sheet.map((r) => r[0])).not.toContain('Saldo'); // Vincent, 2026-12-08
-    expect(sheet[5]).toEqual(['Kategorie', 'Ebene', 'Pfad', 'Summe', 'Ø/Monat', 'Umsätze', 'Unterste Ebene']);
+    expect(sheet[5]).toEqual(['Kategorie', 'Ebene', 'Pfad', 'Summe', '% Oberkategorie', '% Einnahmen', 'Ø/Monat', 'Umsätze', 'Unterste Ebene']);
     expect(sheet.slice(6).map((r) => r.slice(0, 3))).toEqual([
       ['Ausgaben', '1', 'Ausgaben'],
       ['Essen; Bio', '2', 'Ausgaben › Essen; Bio'],
@@ -34,6 +34,19 @@ describe('export', () => {
       ['Ohne Kategorie', '1', 'Ohne Kategorie'],
       ['Einnahmen', '2', 'Ohne Kategorie › Einnahmen'],
     ]);
+  });
+
+  it('has both shares beside the sum, as percent cells; empty for a top category (Vincent, 2027-01-02)', () => {
+    const sheet = statsSheet(computeStats(T, eff, period('year', '2026-01-01'), '2026-12-31'), 'Nominal');
+    expect(sheet.slice(6, 9).map((r) => r.slice(3, 6))).toEqual([
+      [{ euros: -1210.49 }, '', { percent: -40.3 }],
+      [{ euros: -9.99 }, { percent: -0.8 }, { percent: -0.3 }],
+      [{ euros: -1200.5 }, { percent: -99.2 }, { percent: -40 }],
+    ]);
+    expect(toCsv(sheet)).toContain(';-1200,50;-99,2 %;-40,0 %;');
+    const text = (b: Uint8Array) => new TextDecoder().decode(b);
+    expect(text(toXlsx(sheet))).toContain('s="3"><v>-0.992</v>');
+    expect(text(toOds(sheet))).toContain('office:value-type="percentage" office:value="-0.992"><text:p>-99,2 %</text:p>');
   });
 
   it('leaves out the sub-categories of a closed category (Vincent, 2026-12-08: what is shown)', () => {
@@ -74,7 +87,7 @@ describe('export', () => {
       ['Einnahmen', { euros: 3000 }],
       ['Ausgaben', { euros: -1780.49 }],
       [],
-      ['Kategorie', 'Ebene', 'Pfad', 'Summe', 'Ø/Monat', 'Umsätze', 'Unterste Ebene'],
+      ['Kategorie', 'Ebene', 'Pfad', 'Summe', '% Oberkategorie', '% Einnahmen', 'Ø/Monat', 'Umsätze', 'Unterste Ebene'],
     ]);
     const rows = sheet.slice(7);
     expect(rows.map((r) => [r[2], r[1], r.at(-1)])).toEqual([

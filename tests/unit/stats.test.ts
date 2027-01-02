@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LAST_ENDS, choicePeriod, computeStats, dataStart, endHelp, endLabel, fitEnd, lastFullDay, lastPeriod, measureValue, normalizeChoice, period, periodDates, periodName, rangePeriod, type LastSpec } from '../../src/lib/stats';
+import { LAST_ENDS, choicePeriod, computeStats, dataStart, endHelp, endLabel, fitEnd, lastFullDay, lastPeriod, measureValue, normalizeChoice, period, periodDates, periodName, rangePeriod, shares, type LastSpec } from '../../src/lib/stats';
 import type { Effective } from '../../src/lib/rules/apply';
 import type { Transaction } from '../../src/lib/transactions';
 
@@ -229,19 +229,40 @@ describe('statistics', () => {
     expect(all.months).toBe(1 + 20 / 28);
   });
 
-  it('shows each category as the total, per year, month, week or day, or as a share (Vincent, 2026-12-08)', () => {
+  it('shows each category as the total, per year, month, week or day (Vincent, 2026-12-08)', () => {
     // February 2026: 28 days, one month. Wohnen −2000, Karte −28.29, income +3500.
     const s = computeStats(T, eff, period('month', '2026-02-01'), '2026-12-31');
     expect([s.months, s.days]).toEqual([1, 28]);
     const ausgaben = s.rows.find((r) => r.path === 'Ausgaben')!;
     const wohnen = ausgaben.children.find((r) => r.name === 'Wohnen')!;
-    const v = (m: Parameters<typeof measureValue>[3]) => measureValue(wohnen, ausgaben, s, m);
+    const v = (m: Parameters<typeof measureValue>[2]) => measureValue(wohnen, s, m);
     expect([v('total'), v('year'), v('month'), v('week'), v('day')]).toEqual([-200000, -2400000, -200000, -50000, -7143]);
-    // Shares are netted and per side (Vincent chose it): of the category above, or of all expenses / all income.
-    expect(v('parent')).toBeCloseTo((200000 / 202829) * 100);
-    expect(v('share')).toBeCloseTo((200000 / 202829) * 100);
-    expect(measureValue(ausgaben, null, s, 'parent')).toBe(100); // a top category: of its side
-    const income = s.rows.find((r) => r.cents > 0)!;
-    expect(measureValue(income, null, s, 'share')).toBe(100);
+  });
+
+  it('gives each category its share of the one above, netted, and of all income, with the sign of its amount (Vincent, 2027-01-02)', () => {
+    const list: [string, number, string][] = [
+      ['g', 260000, 'Gehalt'],
+      ['m', -100000, 'Wohnen › Miete'],
+      ['h', -30000, 'Urlaub › Hotel'],
+      ['f', -20000, 'Urlaub › Flug'],
+      ['e', 10000, 'Urlaub › Erstattung'],
+      ['k', -50000, 'Auslagen › Kauf'],
+      ['r', 50000, 'Auslagen › Rückzahlung'],
+    ];
+    const s = computeStats(
+      list.map(([id, cents]) => tx(id, '2026-02-03', cents)),
+      new Map(list.map(([id, , category]) => [id, { category }])),
+      period('month', '2026-02-01'),
+      '2026-12-31',
+    );
+    const row = (path: string) => s.rows.flatMap((r) => [r, ...r.children]).find((r) => r.path === path)!;
+    const parent = (path: string) => shares(row(path), s).parent;
+    // Urlaub −400: minus is minus, plus is plus, together −100 %.
+    expect([parent('Urlaub › Hotel'), parent('Urlaub › Flug'), parent('Urlaub › Erstattung')]).toEqual([-75, -50, 25]);
+    // A top category has none above it; a sum of 0 can't be divided by.
+    expect([parent('Urlaub'), parent('Auslagen › Kauf')]).toEqual([null, null]);
+    // Income 3.200: 2.600 + 100 + 500. Without any, nothing to divide by.
+    expect([shares(row('Urlaub'), s).income, shares(row('Urlaub › Hotel'), s).income, shares(row('Gehalt'), s).income]).toEqual([-12.5, -9.375, 81.25]);
+    expect(shares(row('Urlaub'), { ...s, income: 0 }).income).toBeNull();
   });
 });
